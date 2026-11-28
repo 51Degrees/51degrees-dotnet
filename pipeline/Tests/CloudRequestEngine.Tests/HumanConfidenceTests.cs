@@ -445,28 +445,60 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// The Derived Cloud Engine gives the two Properties only after a
-        /// Cloud Request Engine, so a Pipeline with no Cloud Request
-        /// Engine is refused when it is built, saying why, rather than
-        /// giving a Value it could not have redeemed.
+        /// In a Pipeline with no Cloud Request Engine, a request that
+        /// carries a sealed result gives Medium and Active, with no error
+        /// and no request. The Pipeline is built, not refused.
         /// </summary>
         [TestMethod]
         public void NotRedeemed_NoCloudRequestEngine()
         {
-            var derived = new DerivedCloudEngineBuilder(_loggers).Build();
-            _disposables.Add(derived);
+            using var pipeline = new PipelineBuilder(_loggers)
+                .AddFlowElement(new DerivedCloudEngineBuilder(_loggers).Build())
+                .Build();
 
-            var refused = Assert.ThrowsExactly<
-                Core.Exceptions.PipelineConfigurationException>(
-                () => new PipelineBuilder(_loggers)
-                    .AddFlowElement(derived)
-                    .SetSuppressProcessExceptions(true)
-                    .Build());
+            using (var data = Process(pipeline,
+                ("query.humanconfidence", SealedResult),
+                ("query.humanconfidencepage", "0123456789abcdef0123456789abcdef")))
+            {
+                AssertNotRedeemed(data);
+                Assert.AreEqual(0, data.Errors?.Count ?? 0);
+            }
 
-            StringAssert.Contains(refused.Message, "CloudRequestEngine");
             Assert.IsEmpty(_handler.Requests);
+            CollectionAssert.AreEquivalent(
+                new[] { "HumanConfidence", "HumanConfidenceSource" },
+                pipeline.ElementAvailableProperties[
+                    Constants.DERIVED_ELEMENT_DATA_KEY].Keys.ToList());
         }
 
+        /// <summary>
+        /// In a Pipeline with no Cloud Request Engine, a request that
+        /// carries no sealed result gives neither Property a value, and a
+        /// read of either gives the reason, with no error and no request.
+        /// </summary>
+        [TestMethod]
+        public void NoCloudRequestEngine_NoSealedResult_NoValueAndTheReason()
+        {
+            using var pipeline = new PipelineBuilder(_loggers)
+                .AddFlowElement(new DerivedCloudEngineBuilder(_loggers).Build())
+                .Build();
+
+            using (var data = Process(pipeline))
+            {
+                var derived = Derived(data);
+                foreach (var value in new[] {
+                    derived.HumanConfidence, derived.HumanConfidenceSource })
+                {
+                    Assert.IsFalse(value.HasValue);
+                    Assert.AreEqual(
+                        DerivedCloudEngine.NO_REQUEST_ENGINE_MESSAGE,
+                        value.NoValueMessage);
+                }
+                Assert.AreEqual(0, data.Errors?.Count ?? 0);
+            }
+
+            Assert.IsEmpty(_handler.Requests);
+        }
         /// <summary>
         /// Redemption needs the License Key, so an engine without one
         /// redeems nothing, even where the Evidence offers one, and its

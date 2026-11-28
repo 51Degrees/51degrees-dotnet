@@ -50,6 +50,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
     /// HumanConfidence is the redeemed Value, or <c>Medium</c> where
     /// nothing was redeemed. A consumer only reads the two Properties.
     /// </para>
+    /// <para>
+    /// In a Pipeline with no Cloud Request Engine nothing is redeemed, so
+    /// this engine gives the two Properties as <c>Medium</c> and
+    /// <c>Active</c> on a request that carries a sealed result, and no
+    /// value, with the reason, on any other request.
+    /// </para>
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md">Specification</see>
     /// </summary>
     public class DerivedCloudEngine : CloudAspectEngineBase<IDerivedCloudData>
@@ -71,6 +77,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// list has been fetched.
         /// </summary>
         private readonly List<IElementPropertyMetaData> _propertyTypes;
+
+        /// <summary>
+        /// Why neither Property has a value on a request with no sealed
+        /// result in a Pipeline with no Cloud Request Engine.
+        /// </summary>
+        internal const string NO_REQUEST_ENGINE_MESSAGE =
+            "The Pipeline has no CloudRequestEngine, so HumanConfidence " +
+            "and HumanConfidenceSource have a value only on a request that " +
+            "carries a sealed result. Add a CloudRequestEngine before the " +
+            "DerivedCloudEngine for other requests.";
 
         /// <summary>
         /// Constructor.
@@ -109,6 +125,28 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             Constants.DERIVED_ELEMENT_DATA_KEY;
 
         /// <summary>
+        /// The Properties the Cloud Request Engine's property list gives
+        /// for this engine, or in a Pipeline with no Cloud Request Engine,
+        /// the two Properties described locally, so that Pipeline is built.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
+        /// </summary>
+        public override IList<IAspectPropertyMetaData> Properties =>
+            HasNoRequestEngine()
+                ? _propertyTypes.Cast<IAspectPropertyMetaData>().ToList()
+                : base.Properties;
+
+        /// <summary>
+        /// True where the engine is in one Pipeline and it holds no Cloud
+        /// Request Engine.
+        /// </summary>
+        private bool HasNoRequestEngine()
+        {
+            var pipelines = Pipelines;
+            return pipelines.Count == 1 &&
+                pipelines[0].GetElement<ICloudRequestEngine>() == null;
+        }
+
+        /// <summary>
         /// The sealed result and the page id beside it, so a web
         /// integration adds them to the Evidence. The sealed result is
         /// never written to the Element Data.
@@ -142,6 +180,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
             if (SealedResultFlowCache.HasSealedResult(data) == false)
             {
+                if (HasNoRequestEngine())
+                {
+                    aspectData.PopulateFrom(new Dictionary<string, object>
+                    {
+                        [Constants.HUMAN_CONFIDENCE] = NoValue(),
+                        [Constants.HUMAN_CONFIDENCE_SOURCE] = NoValue(),
+                    });
+                    return;
+                }
                 base.ProcessEngine(data, aspectData);
                 return;
             }
@@ -155,6 +202,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         Constants.HUMAN_CONFIDENCE_SOURCE_ACTIVE),
             });
         }
+
+        /// <summary>
+        /// A value of one of the two Properties with no value, and the
+        /// reason, in a Pipeline with no Cloud Request Engine.
+        /// </summary>
+        private static AspectPropertyValue<string> NoValue() =>
+            new AspectPropertyValue<string>
+            {
+                NoValueMessage = NO_REQUEST_ENGINE_MESSAGE,
+            };
 
         /// <inheritdoc/>
         protected override void ProcessCloudEngine(
@@ -217,7 +274,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         private string RedeemedValue(IFlowData data)
         {
-            if (TryGetResponse(data, out var requestData, out var json) == false ||
+            if (HasNoRequestEngine() ||
+                TryGetResponse(data, out var requestData, out var json) == false ||
                 requestData.SealedResultSent == false ||
                 string.IsNullOrEmpty(json))
             {
