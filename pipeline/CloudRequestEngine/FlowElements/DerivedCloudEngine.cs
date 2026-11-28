@@ -44,7 +44,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
     /// HumanConfidenceSource.
     /// <para>
     /// On a request that carries no sealed result, both are read from the
-    /// <c>derived</c> member of the cloud service's response. On a request
+    /// <c>derived</c> member of the cloud service's response, and any text
+    /// there other than High, Medium, Low or Unknown gives HumanConfidence
+    /// no value, with the reason. On a request
     /// that carries one, the <see cref="CloudRequestEngine"/> redeems it
     /// through its own call, HumanConfidenceSource is <c>Active</c>, and
     /// HumanConfidence is the redeemed Value, or <c>Medium</c> where
@@ -69,6 +71,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             "High",
             "Medium",
             "Low",
+        };
+
+        /// <summary>
+        /// The Values HumanConfidence can have. Any other text in a
+        /// response, such as a sealed result, is never its value.
+        /// </summary>
+        private static readonly string[] PROPERTY_VALUES =
+        {
+            "High",
+            "Medium",
+            "Low",
+            "Unknown",
         };
 
         /// <summary>
@@ -242,7 +256,31 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         ? null
                         : (object)p.Value.ToString(),
                     StringComparer.OrdinalIgnoreCase);
-            aspectData.PopulateFrom(CreateAPVDictionary(values, _propertyTypes));
+            // HumanConfidence is only ever one of its own values, so other
+            // text reads as a missing value.
+            var notAValue =
+                values.TryGetValue(Constants.HUMAN_CONFIDENCE, out var text) &&
+                text != null &&
+                PROPERTY_VALUES.Contains((string)text, StringComparer.Ordinal) == false;
+            if (notAValue)
+            {
+                values.Remove(Constants.HUMAN_CONFIDENCE);
+                values.Remove(Constants.HUMAN_CONFIDENCE + "nullreason");
+            }
+            var result = CreateAPVDictionary(values, _propertyTypes);
+            if (notAValue)
+            {
+                result[Constants.HUMAN_CONFIDENCE] = new AspectPropertyValue<string>
+                {
+                    NoValueMessage = MissingPropertyServiceCloud.Instance
+                        .GetMissingPropertyReason(
+                            Constants.HUMAN_CONFIDENCE,
+                            new IAspectEngine[] { this },
+                            aspectData)
+                        .Description,
+                };
+            }
+            aspectData.PopulateFrom(result);
         }
 
         /// <summary>

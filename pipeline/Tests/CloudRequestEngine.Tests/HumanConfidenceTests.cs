@@ -1641,5 +1641,58 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 }
             }
         }
+
+        /// <summary>
+        /// On a request that carries no sealed result, HumanConfidence is
+        /// only ever High, Medium, Low or Unknown. Any other text in the
+        /// response gives it no value and the reason, while
+        /// HumanConfidenceSource and the stored response are unchanged.
+        /// </summary>
+        [TestMethod]
+        [DataRow("\"" + SealedResult + "\"", DisplayName = "A sealed result")]
+        [DataRow("\"high\"", DisplayName = "Wrong case")]
+        [DataRow("\"Very High\"", DisplayName = "Another word")]
+        [DataRow("\"\"", DisplayName = "Empty")]
+        [DataRow("3", DisplayName = "A number")]
+        public void NoSealedResult_NotOneOfItsValues_NoValueAndTheReason(
+            string value)
+        {
+            var pipeline = NewPipeline();
+            var answer = "{\"derived\":{" +
+                "\"humanconfidence\":" + value + "," +
+                "\"humanconfidencesource\":\"Passive\"}}";
+            _handler.Answer = () => Json(answer);
+
+            using var data = Process(pipeline);
+
+            var derived = Derived(data);
+            Assert.IsFalse(derived.HumanConfidence.HasValue);
+            StringAssert.Contains(derived.HumanConfidence.NoValueMessage,
+                Constants.HUMAN_CONFIDENCE);
+            Assert.AreEqual("Passive", derived.HumanConfidenceSource.Value);
+            Assert.AreEqual(answer, data.GetFromElement(
+                pipeline.GetElement<ICloudRequestEngine>()).JsonResponse);
+        }
+
+        /// <summary>
+        /// On a request that carries no sealed result, each of the four
+        /// Values HumanConfidence can have is given as it is.
+        /// </summary>
+        [TestMethod]
+        [DataRow("High")]
+        [DataRow("Medium")]
+        [DataRow("Low")]
+        [DataRow("Unknown")]
+        public void NoSealedResult_EachOfItsValues_Given(string value)
+        {
+            var pipeline = NewPipeline();
+            _handler.Answer = () => Json("{\"derived\":{" +
+                "\"humanconfidence\":\"" + value + "\"," +
+                "\"humanconfidencesource\":\"Passive\"}}");
+
+            using var data = Process(pipeline);
+
+            Assert.AreEqual(value, Derived(data).HumanConfidence.Value);
+        }
     }
 }
