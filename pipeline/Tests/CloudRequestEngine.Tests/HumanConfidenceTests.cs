@@ -103,10 +103,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                             "\"Properties\":[{\"Name\":\"HumanConfidence\"," +
                             "\"Type\":\"String\",\"Category\":\"Bot Detection\"}," +
                             "{\"Name\":\"HumanConfidenceSource\"," +
-                            "\"Type\":\"String\",\"Category\":\"Bot Detection\"}]}," +
-                            "\"browserderived\":{\"DataTier\":\"CloudV4\"," +
-                            "\"Properties\":[{\"Name\":\"BrowserTestsJavaScript\"," +
-                            "\"Type\":\"JavaScript\",\"Category\":\"Bot Detection\"}]}}}");
+                            "\"Type\":\"String\",\"Category\":\"Bot Detection\"}]}}}");
                     default:
                         return Answer();
                 }
@@ -901,10 +898,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// The Derived and Browser Derived Cloud Engines take no results
-        /// cache, because their Evidence filters do not say what the
-        /// response depends on, and one cache entry would answer every
-        /// request.
+        /// The Derived Cloud Engine takes no results cache, because its
+        /// Evidence filter does not say what the response depends on, and
+        /// one cache entry would answer every request.
         /// </summary>
         [TestMethod]
         public void Cache_RefusedByTheEnginesThatReadTheResponse()
@@ -913,9 +909,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 Core.Exceptions.PipelineConfigurationException>(() =>
                 new DerivedCloudEngineBuilder(_loggers).SetCacheSize(10).Build());
             StringAssert.Contains(derived.Message, "CloudRequestEngine");
-            Assert.ThrowsExactly<Core.Exceptions.PipelineConfigurationException>(
-                () => new BrowserDerivedCloudEngineBuilder(_loggers)
-                    .SetCacheSize(10).Build());
         }
 
         /// <summary>
@@ -1580,39 +1573,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 Derived(data).HumanConfidenceSource.Value);
             Assert.IsFalse(_handler.DataCalls().Single()
                 .ContainsKey("humanconfidence"));
-        }
-
-        /// <summary>
-        /// A request that names HumanConfidence is given the browser tests
-        /// as the JavaScript Property browserderived.BrowserTestsJavaScript,
-        /// which the Browser Derived Cloud Engine gives, so a client script
-        /// served by the Pipeline runs them.
-        /// </summary>
-        [TestMethod]
-        public void BrowserTests_GivenAsAJavaScriptProperty()
-        {
-            var engine = NewEngineBuilder().Build();
-            using var pipeline = new PipelineBuilder(_loggers)
-                .AddFlowElement(engine)
-                .AddFlowElement(new DerivedCloudEngineBuilder(_loggers).Build())
-                .AddFlowElement(
-                    new BrowserDerivedCloudEngineBuilder(_loggers).Build())
-                .Build();
-            _handler.Answer = () => Json("{\"derived\":{" +
-                "\"humanconfidence\":\"Medium\"," +
-                "\"humanconfidencesource\":\"Passive\"}," +
-                "\"browserderived\":{\"browsertestsjavascript\":" +
-                "\"fod.tests();\"}}");
-
-            using var data = Process(pipeline);
-
-            var tests = data.Get<IBrowserDerivedCloudData>()
-                .BrowserTestsJavaScript;
-            Assert.IsTrue(tests.HasValue);
-            Assert.AreEqual("fod.tests();", tests.Value.ToString());
-            Assert.IsTrue(pipeline.ElementAvailableProperties
-                [BrowserDerivedCloudEngine.ELEMENT_DATA_KEY]
-                .ContainsKey("BrowserTestsJavaScript"));
         }
 
         /// <summary>

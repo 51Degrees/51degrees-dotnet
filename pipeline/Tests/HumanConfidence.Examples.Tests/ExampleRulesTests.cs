@@ -279,9 +279,6 @@ public class ExampleRulesTests
             $"{Page} should send its page id back beside the sealed value.");
         Assert.DoesNotContain("51Degrees.core.js", page + program,
             "The page loads the cloud's client script, not the Pipeline's.");
-        Assert.DoesNotContain("BrowserDerivedCloudEngine", program +
-            Text("HumanConfidenceWeb/HumanConfidencePipeline.cs"),
-            "The Pipeline serves no client script, so it needs no browser tests.");
     }
 
     [TestMethod]
