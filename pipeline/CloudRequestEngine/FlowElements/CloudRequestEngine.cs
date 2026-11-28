@@ -1152,21 +1152,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 queryData.Add("license", _endpointsAndKeys.LicenseKey);
             }
 
-            if (HasRequestedProperties)
+            // A call that redeems names HumanConfidence even where the
+            // configured list does not, or where none is configured, and
+            // only the configured list is compared with the answer.
+            // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#redeeming-through-the-json-call
+            IEnumerable<string> names = HasRequestedProperties
+                ? _endpointsAndKeys.RequestedProperties
+                : Enumerable.Empty<string>();
+            if (call.SealedResult != null &&
+                names.Contains(
+                    HUMAN_CONFIDENCE_PROPERTY,
+                    StringComparer.OrdinalIgnoreCase) == false)
             {
-                // A call that redeems names HumanConfidence even where the
-                // configured list does not, and only the configured list is
-                // compared with the answer.
-                var names = _endpointsAndKeys.RequestedProperties;
-                if (call.SealedResult != null &&
-                    names.Contains(
-                        HUMAN_CONFIDENCE_PROPERTY,
-                        StringComparer.OrdinalIgnoreCase) == false)
-                {
-                    names = names.Concat(new[] { HUMAN_CONFIDENCE_PROPERTY })
-                        .ToList();
-                }
-                queryData.Add("values", string.Join(",", names));
+                names = names.Concat(new[] { HUMAN_CONFIDENCE_PROPERTY });
+            }
+            var values = names.ToList();
+            if (values.Count > 0)
+            {
+                queryData.Add("values", string.Join(",", values));
             }
 
             var evidence = data.GetEvidence().AsDictionary();

@@ -1213,6 +1213,39 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
+        /// A call that redeems names HumanConfidence where no Requested
+        /// Properties are configured, so it sends values with that name
+        /// alone. A call that redeems nothing sends no values, and nothing
+        /// is reported as not returned. A License Key alone with no
+        /// Requested Properties is still refused when the engine is built.
+        /// </summary>
+        [TestMethod]
+        public void RequestedProperties_HumanConfidenceAddedWhereNoneAreConfigured()
+        {
+            var pipeline = NewPipeline();
+            CallFromPage(pipeline);
+            Assert.IsFalse(_handler.DataCalls().Last().ContainsKey("values"));
+            _handler.Answer = () => Json(RedeemAnswer("\"High\""));
+
+            using (var data = Redeem(pipeline))
+            {
+                Assert.AreEqual("High", Derived(data).HumanConfidence.Value);
+            }
+
+            Assert.AreEqual("derived.HumanConfidence",
+                _handler.DataCalls().Last()["values"]);
+            Assert.IsFalse(_loggers.Logger.Entries.Any(e =>
+                e.Contains("derived.HumanConfidence",
+                    StringComparison.OrdinalIgnoreCase)),
+                "The added name is not reported as missing.");
+            Assert.ThrowsExactly<Core.Exceptions.PipelineConfigurationException>(
+                () => new CloudRequestEngineBuilder(
+                    _loggers, new HttpClient(_handler))
+                    .SetLicenseKey(LicenseKey)
+                    .Build());
+        }
+
+        /// <summary>
         /// No log entry and no error message holds the sealed result, the
         /// License Key, or the transaction, in whole or in part, even where
         /// the cloud service repeats them in its answer.
