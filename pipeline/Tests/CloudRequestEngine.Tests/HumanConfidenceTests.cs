@@ -501,17 +501,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
         /// <summary>
         /// Redemption needs the License Key, so an engine without one
-        /// redeems nothing, even where the Evidence offers one, and its
+        /// redeems nothing, even for a page it issued with a transaction
+        /// kept, and even where the Evidence offers a License Key. Its
         /// call carries neither the sealed result nor a transaction.
         /// </summary>
         [TestMethod]
         public void NotRedeemed_NoLicenseKey()
         {
             var pipeline = NewPipeline(NewEngineBuilder(licenseKey: null));
-            using (var page = Process(pipeline,
-                ("query.session-id", Page), ("query.sequence", 2)))
-            {
-            }
+            CallFromPage(pipeline);
             _handler.Answer = () => Json(RedeemAnswer("\"High\""));
 
             using var data = Redeem(pipeline, Page,
