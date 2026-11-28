@@ -29,12 +29,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 {
     /// <summary>
     /// The transactions the Cloud Request Engine has given pages, kept on
-    /// the server by page id. The server issues a page id when it renders
-    /// a page, and the page loads its client script with the page id, so
-    /// every call from the page carries it and sends the page's
-    /// transaction. The page sends the sealed result back with its page
-    /// id, and the transaction is taken, so used once. The page id is only
-    /// a handle, and the transaction is never taken from a request.
+    /// the server by page id. The server issues a
+    /// <see cref="FlowElements.HumanConfidencePage"/> when it renders a
+    /// page, and the page loads the cloud service's client script from the
+    /// address it gives, which carries the transaction. The page sends the
+    /// sealed result back with its page id, and the transaction is taken,
+    /// so used once. The page id is only a handle, and the transaction is
+    /// never taken from a request.
     /// <para>
     /// A page id is 128 random bits, and only a page id in that form is
     /// looked up. At most <see cref="Capacity"/> pages are kept, each for
@@ -190,10 +191,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 
         /// <summary>
         /// Issues a new page id with a new transaction, and keeps the
-        /// transaction for <see cref="LIFETIME"/>.
+        /// transaction for the lifetime given.
         /// </summary>
-        /// <returns>The page id.</returns>
-        public string Issue()
+        /// <returns>The page.</returns>
+        public FlowElements.HumanConfidencePage Issue()
         {
             var id = RandomHex();
             var transaction = RandomHex();
@@ -208,29 +209,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                     Remove(_order.First);
                 }
             }
-            return id;
-        }
-
-        /// <summary>
-        /// The transaction kept for the page, which a call from the page
-        /// sends so the cloud service binds the sealed result it makes to
-        /// it, or null where none is kept.
-        /// </summary>
-        /// <param name="id">The page id the call carries.</param>
-        /// <returns>The transaction, or null.</returns>
-        public string Find(string id)
-        {
-            if (IsPageId(id) == false)
-            {
-                return null;
-            }
-            lock (_lock)
-            {
-                DropExpired(_now());
-                return _pages.TryGetValue(id, out var node)
-                    ? node.Value.Transaction
-                    : null;
-            }
+            return new FlowElements.HumanConfidencePage(id, transaction);
         }
 
         /// <summary>

@@ -258,20 +258,30 @@ public class ExampleRulesTests
     }
 
     /// <summary>
-    /// The server issues a page id for each page it serves, and the page
-    /// loads its client script with it, so the script's address, and the
-    /// calls it makes, are the page's own.
+    /// The server issues a page for each page it serves, and the page loads
+    /// the cloud's own client script from the address the page gives, which
+    /// carries the page's transaction, so the page sends the transaction to
+    /// the cloud itself. The page sends its page id back beside the sealed
+    /// value, and never loads a client script from the server's Pipeline.
     /// </summary>
     [TestMethod]
-    public void EachPageLoadsItsClientScriptWithItsOwnPageId()
+    public void EachPageLoadsTheCloudsClientScriptWithItsOwnTransaction()
     {
-        StringAssert.Contains(Text(Program), "IssueHumanConfidencePage()",
-            $"{Program} should issue a page id for each page it serves.");
-        StringAssert.Contains(Text(Page),
-            "51Degrees.core.js?humanconfidencepage=",
-            $"{Page} should load the client script with its page id.");
-        StringAssert.Contains(Text(Page), "body.set(\"humanconfidencepage\", PAGE)",
+        var program = Text(Program);
+        var page = Text(Page);
+        StringAssert.Contains(program, "IssueHumanConfidencePage()",
+            $"{Program} should issue a page for each page it serves.");
+        StringAssert.Contains(program, ".ScriptUrl(api, resource)",
+            $"{Program} should give the page the client script's address.");
+        StringAssert.Contains(page, "script.src = SCRIPT_URL;",
+            $"{Page} should load the client script from that address.");
+        StringAssert.Contains(page, "body.set(\"humanconfidencepage\", PAGE)",
             $"{Page} should send its page id back beside the sealed value.");
+        Assert.DoesNotContain("51Degrees.core.js", page + program,
+            "The page loads the cloud's client script, not the Pipeline's.");
+        Assert.DoesNotContain("BrowserDerivedCloudEngine", program +
+            Text("HumanConfidenceWeb/HumanConfidencePipeline.cs"),
+            "The Pipeline serves no client script, so it needs no browser tests.");
     }
 
     [TestMethod]

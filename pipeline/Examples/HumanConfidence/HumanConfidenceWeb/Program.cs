@@ -32,13 +32,14 @@
 // 1. Passive. The page asks this server, whose Pipeline asks the cloud
 //    with the visitor's request. HumanConfidenceSource is Passive and
 //    HumanConfidence is a plain level for the request alone.
-// 2. Active. This server asks the Pipeline for a page id as it serves
-//    the page, and the page loads the 51Degrees client script from this
-//    server's Pipeline with that id as humanconfidencepage. The script
-//    runs the browser tests and sends the answers back through the
-//    Pipeline, which adds the page's transaction on every call to the
+// 2. Active. This server asks the Pipeline for a new page as it serves
+//    the page. The page loads the cloud's own 51Degrees client script
+//    from the address the Pipeline gives, which carries the page's
+//    transaction, so the page sends the transaction to the cloud itself.
+//    The script runs the browser tests and sends the answers to the
 //    cloud. HumanConfidenceSource is then Active and HumanConfidence
-//    holds a sealed value the browser can't read or change.
+//    holds a sealed value, bound to the transaction, that the browser
+//    can't read or change.
 // 3. Redeemed. The page sends the sealed value back to this server as
 //    humanconfidence, with its page id as humanconfidencepage. The
 //    Pipeline redeems it with the transaction it kept for that page and
@@ -67,6 +68,7 @@ using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Web;
 using FiftyOne.Pipeline.Web.Services;
+using System.Text.Json;
 
 var resource = Environment.GetEnvironmentVariable("_51DEGREES_RESOURCE_KEY");
 if (string.IsNullOrWhiteSpace(resource))
@@ -114,7 +116,6 @@ builder.Configuration.AddInMemoryCollection(
     HumanConfidencePipeline.Configuration(resource, license, api));
 builder.Services.AddSingleton<CloudRequestEngineBuilder>();
 builder.Services.AddSingleton<DerivedCloudEngineBuilder>();
-builder.Services.AddSingleton<BrowserDerivedCloudEngineBuilder>();
 builder.Services.AddFiftyOne(builder.Configuration);
 var app = builder.Build();
 
@@ -155,28 +156,32 @@ string ReadPage() => File.ReadAllText(
 byte[] ReadCss() => File.ReadAllBytes(
     Path.Combine(AppContext.BaseDirectory, "examples-main.min.css"));
 
-// The Pipeline runs for the client script, the JSON it posts its evidence
-// to, and the page's own requests for the two Properties. The web
-// integration makes one Flow Data for each of those requests, and
+// The Pipeline runs for the page's own requests for the two Properties.
+// The page loads its client script from the cloud, not from this server.
+// The web integration makes one Flow Data for each of those requests, and
 // disposes of it when the request ends. A Flow Data cannot be used by two
 // threads at once, so work handed to another thread gets the values it
 // needs, read on the request's thread, not the Flow Data.
 app.UseWhen(
-    context => context.Request.Path.Equals("/51Degrees.core.js", StringComparison.OrdinalIgnoreCase)
-        || context.Request.Path.Equals("/51dpipeline/json", StringComparison.OrdinalIgnoreCase)
-        || context.Request.Path.Equals("/humanconfidence", StringComparison.OrdinalIgnoreCase),
+    context => context.Request.Path.Equals("/humanconfidence", StringComparison.OrdinalIgnoreCase),
     pipeline => pipeline.UseFiftyOne());
 
 app.MapGet("/", (HttpResponse response) =>
 {
     // The page must never come from a cache, as each load runs the tests.
     response.Headers.CacheControl = "no-store";
-    // A new page id for each page, which the Pipeline keeps a transaction
-    // for. It's only a handle, so it can go in the page. Without a License
-    // Key there is none, and the page still shows Passive and Active.
-    var page = engine?.IssueHumanConfidencePage() ?? "";
+    // A new page for each page served, whose transaction the Pipeline
+    // keeps. The page gets the client script's address, which carries the
+    // transaction, and the page id, which is only a handle. Without a
+    // License Key nothing is redeemed, and the page still shows Passive
+    // and Active.
+    var page = engine?.IssueHumanConfidencePage();
+    var script = page?.ScriptUrl(api, resource) ?? "";
     return Results.Content(
-        ReadPage().Replace("__CARRIES__", carries).Replace("__PAGE__", page),
+        ReadPage()
+            .Replace("__CARRIES__", carries)
+            .Replace("\"__SCRIPT__\"", JsonSerializer.Serialize(script))
+            .Replace("\"__PAGE__\"", JsonSerializer.Serialize(page?.Id ?? "")),
         "text/html; charset=utf-8");
 });
 

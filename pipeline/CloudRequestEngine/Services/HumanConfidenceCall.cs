@@ -32,20 +32,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
     /// Confidence, and the values no log entry or error message made from
     /// the call may hold.
     /// <para>
-    /// The server issues a page id when it renders a page, through
+    /// The server issues a page when it renders one, through
     /// <see cref="FlowElements.CloudRequestEngine.IssueHumanConfidencePage"/>,
-    /// and the page loads its client script with the page id as
-    /// humanconfidencepage. The script then sends it on every call, as the
-    /// Evidence <see cref="EVIDENCE_PAGE"/>, and each such call carries the
-    /// page's transaction, so the cloud service binds the sealed result it
-    /// makes to it.
+    /// and the page loads the cloud service's client script from the
+    /// address the page gives, which carries the page's transaction, so
+    /// the cloud service binds the sealed result it makes to it. The page
+    /// sends its page id back beside the sealed result, as the Evidence
+    /// <see cref="EVIDENCE_PAGE"/>.
     /// </para>
     /// <para>
     /// A request whose Evidence holds a sealed result, and the page id,
     /// redeems it where the engine has a License Key and still keeps a
     /// transaction for that page. The call then carries the sealed result
     /// and that transaction. Otherwise it carries neither, and nothing is
-    /// redeemed.
+    /// redeemed. A call for any other request carries no transaction.
     /// </para>
     /// <para>
     /// How the page id is issued and sent back is a choice the
@@ -118,15 +118,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// <summary>
         /// True where the response to the request is for that request
         /// alone, so it is neither stored in nor served from a results
-        /// cache: the request carries a page id, whose call may carry the
-        /// page's transaction, or a value named humanconfidence under any
-        /// prefix or none. Only query.humanconfidence is a sealed result
-        /// that is redeemed, and none of the others is sent, but a request
-        /// that carries one is still kept out of the cache.
+        /// cache: the request carries a value named humanconfidence under
+        /// any prefix or none. Only query.humanconfidence is a sealed
+        /// result that is redeemed, and none of the others is sent, but a
+        /// request that carries one is still kept out of the cache.
         /// </summary>
         /// <param name="data">The Flow Data of the request.</param>
         public static bool IsForOneRequest(IFlowData data) =>
-            Text(data, EVIDENCE_PAGE) != null ||
             data.GetEvidence().AsDictionary().Any(e =>
                 NameOf(e.Key).Equals(
                     SEALED_RESULT_FIELD, StringComparison.OrdinalIgnoreCase) &&
@@ -149,8 +147,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// <param name="data">The Flow Data of the request.</param>
         /// <param name="licenseKey">
         /// The engine's License Key, from its configuration. Redemption
-        /// needs it, so without one nothing is redeemed and no transaction
-        /// is given.
+        /// needs it, so without one nothing is redeemed.
         /// </param>
         /// <param name="transactions">The transactions kept for pages.</param>
         /// <returns>What the call carries.</returns>
@@ -179,12 +176,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                     null,
                     null,
                     new[] { sealedResult, licenseKey, pageId });
-            }
-            var kept = hasLicenseKey ? transactions.Find(pageId) : null;
-            if (kept != null)
-            {
-                return new HumanConfidenceCall(
-                    null, kept, new[] { kept, pageId });
             }
             return None;
         }

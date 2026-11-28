@@ -1072,62 +1072,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// 1 once the engine is known to be in a Pipeline that gives
-        /// HumanConfidence, 2 once it is known not to be, and 0 before.
-        /// </summary>
-        private int _givesHumanConfidence;
-
-        /// <summary>
-        /// Issues a page id for a page the server is about to render, and
-        /// keeps a new transaction for it. The page loads its client script
-        /// with the page id as the query parameter humanconfidencepage, so
-        /// every call from the page carries the page's transaction to the
-        /// cloud service, and sends it back as humanconfidencepage beside
-        /// its sealed result. The transaction itself never leaves this
-        /// engine except in its calls to the cloud service.
+        /// Issues a page for a page the server is about to render, and
+        /// keeps a new transaction for it. The page loads the cloud
+        /// service's client script from
+        /// <see cref="HumanConfidencePage.ScriptUrl"/>, which carries the
+        /// transaction, so the page sends the transaction to the cloud
+        /// service itself. It sends <see cref="HumanConfidencePage.Id"/>
+        /// back as humanconfidencepage beside its sealed result, and this
+        /// engine redeems the sealed result with the transaction it kept,
+        /// once. The transaction is never offered to the consumer.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#the-transaction">Specification</see>
         /// </summary>
-        /// <returns>
-        /// The page id, or null where nothing could be redeemed for the
-        /// page: the engine has no License Key, or its Pipeline holds no
-        /// <see cref="DerivedCloudEngine"/>.
-        /// </returns>
-        public string IssueHumanConfidencePage()
-        {
-            if (string.IsNullOrWhiteSpace(_endpointsAndKeys.LicenseKey) ||
-                GivesHumanConfidence() == false)
-            {
-                return null;
-            }
-            return _transactions.Issue();
-        }
-
-        /// <summary>
-        /// True where a Pipeline the engine is in holds a
-        /// <see cref="DerivedCloudEngine"/>. Only then are pages given
-        /// transactions. That engine gives the two Properties, and its
-        /// Evidence filter is what lets a web integration take the page id
-        /// and the sealed result from a request, so in a Pipeline without
-        /// it a page id would never come back.
-        /// </summary>
-        private bool GivesHumanConfidence()
-        {
-            var known = Volatile.Read(ref _givesHumanConfidence);
-            if (known != 0)
-            {
-                return known == 1;
-            }
-            var pipelines = Pipelines;
-            var gives = pipelines.Any(
-                p => p.GetElement<DerivedCloudEngine>() != null);
-            // Remembered only once the engine is in a Pipeline, as the
-            // answer cannot change after that.
-            if (pipelines.Count > 0)
-            {
-                Volatile.Write(ref _givesHumanConfidence, gives ? 1 : 2);
-            }
-            return gives;
-        }
+        /// <returns>The page.</returns>
+        public HumanConfidencePage IssueHumanConfidencePage() =>
+            _transactions.Issue();
 
         /// <summary>
         /// Text from an answer, made safe for a log entry or an error
@@ -1149,7 +1107,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// Results are cached through a cache that never stores or serves
         /// the result of a request that carries a sealed Human Confidence
-        /// result, or that carries a page id.
+        /// result.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/caching.md#values-created-for-one-request">Specification</see>
         /// </summary>
         /// <param name="cache">The cache to use.</param>

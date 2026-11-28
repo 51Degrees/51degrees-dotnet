@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <!-- Human Confidence demo page.
      Served by the small server beside this file, which puts in whether
-     the key carries Human Confidence. The 51Degrees Pipeline on that
-     server serves the client script, asks the cloud, and holds both keys,
-     so neither is in this page. Styling is the 51Degrees example design
+     the key carries Human Confidence, the client script's address, and
+     the page id. The 51Degrees Pipeline on that server asks the cloud and
+     redeems the sealed value, and holds the License Key, which is not in
+     this page. Styling is the 51Degrees example design
      system, vendored beside this page as the 51Did demo vendors it. -->
 <html lang="en">
 <head>
@@ -88,9 +89,11 @@
   // Whether the key carries Human Confidence, as the server read it from
   // its Pipeline: "yes", "no", or "unknown".
   var CARRIES = "__CARRIES__";
-  // The page id the server's Pipeline issued for this page. The client
-  // script is loaded with it, so every call the script makes carries it,
-  // and the page sends it back beside its sealed value.
+  // The client script's address and the page id the server's Pipeline
+  // issued for this page. The address carries this page's transaction, so
+  // the sealed value the script gives is bound to this page, and the page
+  // sends the page id back beside its sealed value.
+  var SCRIPT_URL = "__SCRIPT__";
   var PAGE = "__PAGE__";
   var PASS = "c-eg-status c-eg-status--pass";
   var FAIL = "c-eg-status c-eg-status--fail";
@@ -152,13 +155,12 @@
       show("redeem-level", "no level", NONE);
     }
   }
-  // Step 2. The client script from the server's Pipeline runs the browser
-  // tests, sends the answers, and calls back through its complete
-  // function with the final result.
+  // Step 2. The cloud's client script runs the browser tests, sends the
+  // answers to the cloud, and calls back through its complete function
+  // with the final result.
   var script = document.createElement("script");
   script.async = true;
-  script.src = "51Degrees.core.js?humanconfidencepage="
-    + encodeURIComponent(PAGE);
+  script.src = SCRIPT_URL;
   script.onerror = function () {
     show("active-source", "the 51Degrees script didn't load", FAIL);
   };

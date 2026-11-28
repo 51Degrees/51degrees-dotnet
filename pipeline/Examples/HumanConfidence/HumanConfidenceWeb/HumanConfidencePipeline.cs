@@ -43,8 +43,8 @@ public static class HumanConfidencePipeline
     /// PipelineOptions. The Cloud Request Engine asks the cloud with the
     /// Resource Key, and with the License Key where there is one, which
     /// stays on this server. The Derived Cloud Engine gives the two
-    /// Properties, and the Browser Derived Cloud Engine gives the browser
-    /// tests to the client script the Pipeline serves.
+    /// Properties. The page loads its client script from the cloud, so the
+    /// Pipeline serves none.
     /// </summary>
     /// <param name="resource">The Resource Key.</param>
     /// <param name="license">The License Key, or null.</param>
@@ -58,8 +58,7 @@ public static class HumanConfidencePipeline
             ["PipelineOptions:Elements:0:BuildParameters:ResourceKey"] = resource,
             ["PipelineOptions:Elements:0:BuildParameters:EndPoint"] = api,
             ["PipelineOptions:Elements:1:BuilderName"] = "DerivedCloudEngine",
-            ["PipelineOptions:Elements:2:BuilderName"] = "BrowserDerivedCloudEngine",
-            ["PipelineOptions:ClientSideEvidenceEnabled"] = "true",
+            ["PipelineOptions:ClientSideEvidenceEnabled"] = "false",
             // A slow or failed call to the cloud gives the page a message,
             // not an error page.
             ["PipelineOptions:BuildParameters:SuppressProcessExceptions"] = "true",

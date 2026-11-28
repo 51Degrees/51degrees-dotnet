@@ -39,11 +39,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
     /// <summary>
     /// Cloud engine for the <c>browserderived</c> Element Data, which holds
     /// the 51Degrees browser tests the cloud service gives a request that
-    /// names HumanConfidence. With it in a Pipeline whose web integration
-    /// serves the client script, the page runs the tests and sends their
-    /// answers back through the Pipeline, so the page's calls to the cloud
-    /// service carry the transaction the <see cref="CloudRequestEngine"/>
-    /// keeps for the page.
+    /// names HumanConfidence, as the JavaScript Property
+    /// BrowserTestsJavaScript. With it in a Pipeline whose web integration
+    /// serves the client script, that script runs the tests like any other
+    /// JavaScript Property and sends their answers with its next request.
+    /// Those calls carry no transaction, so a sealed result made from them
+    /// is not one the <see cref="CloudRequestEngine"/> redeems. A page that
+    /// sends a sealed result back loads the cloud service's client script
+    /// from <see cref="HumanConfidencePage.ScriptUrl"/> instead.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#when-a-pages-results-complete">Specification</see>
     /// </summary>
     public class BrowserDerivedCloudEngine : CloudAspectEngineBase<IBrowserDerivedCloudData>

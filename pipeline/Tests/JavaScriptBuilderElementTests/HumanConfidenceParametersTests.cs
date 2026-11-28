@@ -36,10 +36,10 @@ using System.Collections.Generic;
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
     /// <summary>
-    /// The client script sends back every query parameter its own request
-    /// carried, so a page that loads it with its Human Confidence page id
-    /// sends the page id on each of its calls. A sealed Human Confidence
-    /// result is never written into the script.
+    /// The client script sends back the query parameters its own request
+    /// carried, but never a sealed Human Confidence result, nor the page
+    /// id a page sends beside it, which only names the page the sealed
+    /// result came from.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
     /// </summary>
     [TestClass]
@@ -54,15 +54,19 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             string key, out IElementData value);
 
         [TestMethod]
-        public void PageId_IsSentBackByTheScript()
+        [DataRow("query.humanconfidencepage")]
+        [DataRow("query.HumanConfidencePage")]
+        public void PageId_IsNeverWrittenIntoTheScript(string key)
         {
             var script = Render(new Dictionary<string, object>
             {
-                ["query.humanconfidencepage"] = PageId,
+                [key] = PageId,
+                ["query.mark"] = "keptMark42",
             });
 
-            StringAssert.Contains(script, PageId);
-            StringAssert.Contains(script, "humanconfidencepage");
+            StringAssert.Contains(script, "keptMark42");
+            Assert.DoesNotContain(PageId, script);
+            Assert.DoesNotContain("humanconfidencepage", script.ToLowerInvariant());
         }
 
         [TestMethod]
@@ -72,11 +76,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         {
             var script = Render(new Dictionary<string, object>
             {
-                ["query.humanconfidencepage"] = PageId,
+                ["query.mark"] = "keptMark42",
                 [key] = SealedResult,
             });
 
-            StringAssert.Contains(script, PageId);
+            StringAssert.Contains(script, "keptMark42");
             Assert.DoesNotContain(SealedResult, script);
         }
 

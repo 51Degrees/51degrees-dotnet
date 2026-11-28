@@ -281,30 +281,52 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             new Dictionary<string, string>();
 
         /// <summary>
+        /// The client script address each page was given, by the page's
+        /// name in a test.
+        /// </summary>
+        private readonly Dictionary<string, string> _scriptUrls =
+            new Dictionary<string, string>();
+
+        /// <summary>
+        /// The transaction a client script address carries, as the page
+        /// sends it to the cloud service when it loads the script.
+        /// </summary>
+        private static string TransactionIn(string scriptUrl)
+        {
+            var query = new Uri(scriptUrl).Query.TrimStart('?');
+            return Fields(query)["transaction"];
+        }
+
+        /// <summary>
         /// The pages whose sealed result has been sent back, so a later
         /// call from the page is from a page rendered again.
         /// </summary>
         private readonly HashSet<string> _sent = new HashSet<string>();
 
         /// <summary>
-        /// Renders the page named, so the server issues it a page id, as a
-        /// server does before it writes the client script's address into
-        /// the page.
+        /// Renders the page named, so the server issues it a page, as a
+        /// server does before it writes the client script's address and
+        /// the page id into the page.
         /// </summary>
         private string RenderPage(IPipeline pipeline, string page = Page)
         {
-            _pageIds[page] = pipeline
+            var issued = pipeline
                 .GetElement<FlowElements.CloudRequestEngine>()
                 .IssueHumanConfidencePage();
+            _pageIds[page] = issued.Id;
+            _scriptUrls[page] = issued.ScriptUrl(
+                Constants.CLOUD_URI_DEFAULT, ResourceKey);
             _sent.Remove(page);
             return _pageIds[page];
         }
 
         /// <summary>
-        /// A call from the page named, as its client script makes one with
-        /// the page id from the script's address, rendering the page first
-        /// where it has not been or its sealed result was sent back.
-        /// Returns the transaction the call carried.
+        /// A request from the page named that carries its page id and no
+        /// sealed result, rendering the page first where it has not been
+        /// or its sealed result was sent back. The call it makes carries
+        /// no transaction, because the page sends the transaction to the
+        /// cloud service itself, in the client script's address. Returns
+        /// that transaction.
         /// </summary>
         private string CallFromPage(
             IPipeline pipeline,
@@ -324,10 +346,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 // Waits for a lazy loaded result.
                 _ = Derived(data).HumanConfidenceSource;
             }
-            var call = _handler.DataCalls().Skip(before).Single();
-            Assert.IsTrue(call.TryGetValue("transaction", out var transaction),
-                "A call from a page carries the page's transaction.");
-            return transaction;
+            var call = _handler.DataCalls().Skip(before).SingleOrDefault();
+            Assert.IsFalse(call?.ContainsKey("transaction") ?? false,
+                "A call that redeems nothing carries no transaction.");
+            return TransactionIn(_scriptUrls[page]);
         }
 
         /// <summary>
@@ -867,51 +889,72 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// A Pipeline that does not give HumanConfidence issues no page id
-        /// and keeps nothing, whatever its License Key.
+        /// A call that redeems nothing carries no transaction, though the
+        /// request carries the page id of a page the engine issued and
+        /// still keeps. The page sends its transaction to the cloud service
+        /// itself, so the engine adds it to no other call.
         /// </summary>
         [TestMethod]
-        public void Transaction_NoneWithoutHumanConfidence()
+        public void Transaction_NeverAddedToACallThatRedeemsNothing()
         {
-            var engine = NewEngineBuilder().Build();
-            using var pipeline = new PipelineBuilder(_loggers)
-                .AddFlowElement(engine)
-                .Build();
+            var pipeline = NewPipeline();
+            var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
+            var pageId = RenderPage(pipeline);
 
-            Assert.IsNull(engine.IssueHumanConfidencePage());
             using (var data = Process(pipeline,
-                ("query.humanconfidencepage", "0123456789abcdef0123456789abcdef")))
+                ("query.humanconfidencepage", pageId),
+                ("query.session-id", SharedSession),
+                ("query.sequence", 2)))
             {
             }
 
-            Assert.IsFalse(_handler.DataCalls().Single()
-                .ContainsKey("transaction"));
-            Assert.AreEqual(0, engine.KeptTransactions);
+            var call = _handler.DataCalls().Single();
+            Assert.IsFalse(call.ContainsKey("transaction"));
+            Assert.IsFalse(call.ContainsKey("humanconfidencepage"));
+            Assert.AreEqual(1, engine.KeptTransactions,
+                "The page's transaction is still kept for its sealed result.");
         }
-
         /// <summary>
-        /// An engine with no License Key issues no page id, as nothing
-        /// could be redeemed for the page.
+        /// Each page served is issued a page whose client script address
+        /// carries a new transaction, kept by the engine, whatever its
+        /// License Key. The address is the cloud service's own client
+        /// script for the Resource Key, and the page offers no other way
+        /// to read the transaction.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#the-transaction">Specification</see>
         /// </summary>
         [TestMethod]
-        public void Transaction_NoneWithoutALicenseKey()
+        [DataRow(LicenseKey)]
+        [DataRow(null)]
+        public void Page_ScriptUrlCarriesANewTransaction(string licenseKey)
         {
-            var pipeline = NewPipeline(NewEngineBuilder(licenseKey: null));
+            var pipeline = NewPipeline(NewEngineBuilder(licenseKey));
             var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
 
-            Assert.IsNull(engine.IssueHumanConfidencePage());
-            Assert.AreEqual(0, engine.KeptTransactions);
-        }
+            var first = engine.IssueHumanConfidencePage();
+            var second = engine.IssueHumanConfidencePage();
 
+            Assert.AreEqual(2, engine.KeptTransactions);
+            var url = first.ScriptUrl("https://cloud.example.test/api/v4", "my key");
+            StringAssert.StartsWith(url,
+                "https://cloud.example.test/api/v4/my%20key.js?transaction=");
+            var transaction = TransactionIn(url);
+            Assert.AreEqual(32, transaction.Length);
+            Assert.AreNotEqual(first.Id, transaction);
+            Assert.AreNotEqual(transaction, TransactionIn(
+                second.ScriptUrl(Constants.CLOUD_URI_DEFAULT, ResourceKey)));
+            Assert.AreEqual(transaction, TransactionIn(
+                first.ScriptUrl(Constants.CLOUD_URI_DEFAULT, ResourceKey)),
+                "A page's address always carries its own transaction.");
+            Assert.DoesNotContain(transaction, first.ToString());
+            StringAssert.Contains(first.ToString(), first.Id);
+        }
         /// <summary>
-        /// Requested Properties that name HumanConfidence are not enough
-        /// for page ids to be issued. Without a Derived Cloud Engine, the
-        /// Pipeline's Evidence filter takes neither the page id nor the
-        /// sealed result from a request, so a page id would never come
-        /// back. With one, it takes both.
+        /// Without a Derived Cloud Engine, the Pipeline's Evidence filter
+        /// takes neither the page id nor the sealed result from a request.
+        /// With one, it takes both.
         /// </summary>
         [TestMethod]
-        public void Transaction_NeedsADerivedCloudEngine()
+        public void EvidenceFilter_NeedsADerivedCloudEngine()
         {
             var engine = NewEngineBuilder()
                 .SetRequestedProperties(new List<string>
@@ -923,18 +966,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.IsFalse(without.EvidenceKeyFilter.Include(
                 "query.humanconfidencepage"));
-            Assert.IsNull(engine.IssueHumanConfidencePage());
-            Assert.AreEqual(0, engine.KeptTransactions);
+            Assert.IsFalse(without.EvidenceKeyFilter.Include(
+                "query.humanconfidence"));
 
             var with = NewPipeline();
             Assert.IsTrue(with.EvidenceKeyFilter.Include(
                 "query.humanconfidencepage"));
             Assert.IsTrue(with.EvidenceKeyFilter.Include(
                 "query.humanconfidence"));
-            Assert.IsNotNull(with.GetElement<FlowElements.CloudRequestEngine>()
-                .IssueHumanConfidencePage());
         }
-
         /// <summary>
         /// The number of pages kept, and how long, can be set on the
         /// builder, and the oldest page gives way when every place is
@@ -955,11 +995,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             Assert.AreEqual(2, engine.HumanConfidencePageCapacity);
             Assert.AreEqual(2, engine.KeptTransactions);
             using (var data = Process(pipeline,
-                ("query.humanconfidencepage", first)))
+                ("query.humanconfidence", SealedResult),
+                ("query.humanconfidencepage", first.Id)))
             {
+                AssertNotRedeemed(data);
             }
-            Assert.IsFalse(_handler.DataCalls().Last().ContainsKey("transaction"),
-                "The oldest page gave way.");
+            AssertNoRedeemingCall();
             Assert.AreEqual(Constants.HUMAN_CONFIDENCE_PAGE_CAPACITY_DEFAULT,
                 NewEngineBuilder().Build().HumanConfidencePageCapacity);
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(
@@ -998,9 +1039,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// A call carries a transaction only with a page id the engine
-        /// issued and still keeps. A page id in another form, however long,
-        /// or one it never issued, looks up nothing.
+        /// A sealed result redeems only with a page id the engine issued
+        /// and still keeps. A page id in another form, however long, or one
+        /// it never issued, looks up nothing.
         /// </summary>
         [TestMethod]
         [DataRow("0123456789abcdef0123456789abcdef")]
@@ -1012,22 +1053,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
             RenderPage(pipeline);
 
-            using (var data = Process(pipeline,
-                ("query.humanconfidencepage", pageId)))
+            foreach (var id in new[] { pageId, new string('x', 5000) })
             {
-            }
-            using (var data = Process(pipeline,
-                ("query.humanconfidencepage", new string('x', 5000))))
-            {
-            }
-
-            foreach (var call in _handler.DataCalls())
-            {
-                Assert.IsFalse(call.ContainsKey("transaction"));
+                using (var data = Process(pipeline,
+                    ("query.humanconfidence", SealedResult),
+                    ("query.humanconfidencepage", id)))
+                {
+                    AssertNotRedeemed(data);
+                }
+                AssertNoRedeemingCall();
             }
             Assert.AreEqual(1, engine.KeptTransactions);
         }
-
         /// <summary>
         /// Ordinary traffic in a web Pipeline, where the Sequence Element
         /// gives every request a session id, issues no page and keeps
@@ -1102,9 +1139,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// A page's calls carry its own transaction and not one from the
-        /// Evidence. Each page has a transaction of its own, and its later
-        /// calls carry the same one.
+        /// Each page has a transaction of its own, and its sealed result
+        /// redeems with that one and not one from the Evidence.
         /// </summary>
         [TestMethod]
         public void Transaction_OnePerPage()
@@ -1114,8 +1150,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             var first = CallFromPage(pipeline);
             var again = CallFromPage(pipeline);
             var other = CallFromPage(pipeline, OtherPage);
-            using (var data = Process(pipeline,
-                ("query.humanconfidencepage", _pageIds[Page]),
+            _handler.Answer = () => Json(RedeemAnswer("\"High\""));
+            using (var data = Redeem(pipeline, Page,
                 ("query.transaction", "fromquery")))
             {
             }
@@ -1125,15 +1161,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             Assert.AreEqual(first, _handler.DataCalls().Last()["transaction"]);
             Assert.AreEqual(32, first.Length);
         }
-
         /// <summary>
-        /// A request that carries a page id may carry the page's
-        /// transaction, so it is neither stored in nor served from the
-        /// results cache, though another request with the same cached
-        /// Evidence is in it.
+        /// A request that carries a page id and no sealed result makes the
+        /// same call as one without it, so the results cache serves it.
         /// </summary>
         [TestMethod]
-        public void Cache_RequestWithAPageId_NeverStoredOrServed()
+        public void Cache_RequestWithAPageIdAlone_IsServed()
         {
             var pipeline = NewPipeline(NewEngineBuilder()
                 .SetCacheSize(10)
@@ -1143,19 +1176,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             {
             }
 
-            var first = CallFromPage(pipeline, Page);
-            var second = CallFromPage(pipeline, OtherPage);
+            var pageId = RenderPage(pipeline);
             using (var data = Process(pipeline,
-                ("query.humanconfidencepage", _pageIds[Page])))
+                ("query.humanconfidencepage", pageId)))
             {
-                Assert.IsFalse(data.GetFromElement(engine).CacheHit);
+                Assert.IsTrue(data.GetFromElement(engine).CacheHit);
             }
 
-            Assert.HasCount(4, _handler.DataCalls());
-            Assert.AreNotEqual(first, second);
-            Assert.AreEqual(first, _handler.DataCalls().Last()["transaction"]);
+            Assert.HasCount(1, _handler.DataCalls());
+            Assert.IsFalse(_handler.DataCalls().Single().ContainsKey("transaction"));
         }
-
         /// <summary>
         /// A call that redeems names HumanConfidence where the configured
         /// Requested Properties do not, and the name it adds is left out
@@ -1348,47 +1378,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// A transaction the cloud service repeats in an answer to a page's
-        /// call is hidden too, not only on the call that redeems.
-        /// </summary>
-        [TestMethod]
-        public void Transaction_NoPartInAMessage_OnAPagesCall()
-        {
-            var pipeline = NewPipeline(suppress: false);
-            var transaction = CallFromPage(pipeline);
-            _handler.Answer = () => Json(
-                $"{{\"errors\":[\"Refused {transaction} {_pageIds[Page]}\"]}}",
-                HttpStatusCode.BadRequest);
-
-            var text = new System.Text.StringBuilder();
-            using (var data = pipeline.CreateFlowData())
-            {
-                data.AddEvidence("query.humanconfidencepage", _pageIds[Page]);
-                try
-                {
-                    data.Process();
-                }
-                catch (AggregateException ex)
-                {
-                    text.AppendLine(ex.ToString());
-                }
-            }
-            lock (_loggers.Logger.Entries)
-            {
-                text.AppendLine(string.Join(Environment.NewLine,
-                    _loggers.Logger.Entries));
-            }
-
-            var all = text.ToString();
-            StringAssert.Contains(all, "Refused");
-            foreach (var part in PartsOf(transaction).Concat(PartsOf(_pageIds[Page])))
-            {
-                Assert.DoesNotContain(part, all,
-                    $"Part of a hidden value appears in:{Environment.NewLine}{all}");
-            }
-        }
-
-        /// <summary>
         /// A value named humanconfidence under any prefix but query, or
         /// none, is not a sealed result: it is never sent or redeemed, the
         /// request's own transaction is never sent beside it, and the
@@ -1436,8 +1425,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// No public member of the package hands out a transaction. The
-        /// store and the call are internal, and issuing a page gives only
-        /// its page id, which is not the transaction its calls carry.
+        /// store and the call are internal, and a page issued gives its
+        /// page id, and the transaction only within the client script's
+        /// address.
         /// </summary>
         [TestMethod]
         public void NoPublicAccessorForTheTransaction()
@@ -1454,10 +1444,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                         $"{type.Name}.{member.Name} could hand out a transaction.");
                 }
             }
-            var pipeline = NewPipeline();
-            var pageId = RenderPage(pipeline);
-            var transaction = CallFromPage(pipeline);
-            Assert.AreNotEqual(pageId, transaction);
+            var page = NewPipeline()
+                .GetElement<FlowElements.CloudRequestEngine>()
+                .IssueHumanConfidencePage();
+            CollectionAssert.AreEquivalent(
+                new[] { nameof(HumanConfidencePage.Id) },
+                typeof(HumanConfidencePage).GetProperties()
+                    .Select(m => m.Name).ToList(),
+                "A page gives its id and nothing else as a property.");
+            Assert.IsEmpty(typeof(HumanConfidencePage).GetFields());
+            Assert.AreNotEqual(page.Id, TransactionIn(
+                page.ScriptUrl(Constants.CLOUD_URI_DEFAULT, ResourceKey)));
         }
 
         /// <summary>

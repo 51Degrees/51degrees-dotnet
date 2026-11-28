@@ -117,25 +117,31 @@ public class PipelineReadTests
     }
 
     /// <summary>
-    /// Serves a page as the example does: issues the page id, then makes
-    /// the call the page's client script makes with it, which carries the
-    /// page's transaction.
+    /// Serves a page as the example does: issues the page, whose client
+    /// script address carries the page's transaction to the cloud.
+    /// Returns the page id and that transaction.
     /// </summary>
-    private static string ServePage(IPipeline pipeline)
+    private static (string PageId, string Transaction) ServePage(IPipeline pipeline)
     {
-        var pageId = pipeline.GetElement<CloudRequestEngine>()
+        var page = pipeline.GetElement<CloudRequestEngine>()
             .IssueHumanConfidencePage();
-        Read(pipeline, ("query.humanconfidencepage", pageId));
-        return pageId;
+        return (page.Id, TransactionIn(page.ScriptUrl(Api, Resource)));
     }
 
     /// <summary>
+    /// The transaction a client script address carries.
+    /// </summary>
+    private static string TransactionIn(string scriptUrl) =>
+        HttpUtility.ParseQueryString(new Uri(scriptUrl).Query)["transaction"]!;
+
+    /// <summary>
     /// The whole path through the elements a web integration runs: the
-    /// server issues a page id, the client script served with it repeats
-    /// it, the script's call carries the page's transaction, and the
-    /// sealed value sent back with the page id redeems. Each request's
-    /// Evidence is only what the Pipeline's Evidence filter takes from the
-    /// request, as the web integration takes it.
+    /// server issues a page, whose client script address carries the
+    /// page's transaction to the cloud, and the sealed value sent back with
+    /// the page id redeems with that transaction. Each request's Evidence
+    /// is only what the Pipeline's Evidence filter takes from the request,
+    /// as the web integration takes it, and no call the Pipeline makes
+    /// carries a transaction except the one that redeems.
     /// </summary>
     [TestMethod]
     public void WholePath_ThroughTheEvidenceFilter_Redeems()
@@ -160,39 +166,19 @@ public class PipelineReadTests
         _cloud.Answer = "{\"derived\":{\"humanconfidencesource\":\"Passive\"," +
             "\"humanconfidence\":\"Low\"}}";
 
-        // The server renders the page.
-        var pageId = engine.IssueHumanConfidencePage();
+        // The server renders the page, with the client script's address.
+        var page = engine.IssueHumanConfidencePage();
+        var scriptUrl = page.ScriptUrl(Api, Resource);
+        StringAssert.StartsWith(scriptUrl, $"{Api}{Resource}.js?transaction=");
+        var transaction = TransactionIn(scriptUrl);
 
-        // The page asks for its client script with its page id.
-        string session;
-        using (var script = Request(pipeline, new Dictionary<string, object>
+        // The page's passive request.
+        using (var passive = Request(pipeline, new Dictionary<string, object>()))
         {
-            ["query.humanconfidencepage"] = pageId,
-        }))
-        {
-            var javaScript = script.Get<IJavaScriptBuilderElementData>().JavaScript;
-            StringAssert.Contains(javaScript, "humanconfidencepage");
-            StringAssert.Contains(javaScript, pageId,
-                "The script repeats the page id on its calls.");
-            Assert.DoesNotContain(pageId,
-                script.Get<IJsonBuilderElementData>().Json,
-                "The JSON Builder reads no Evidence, so it holds no page id.");
-            session = (string)script.GetEvidence()[
-                "query.session-id"];
+            Assert.AreEqual("Low", HumanConfidencePipeline.Read(passive).HumanConfidence);
         }
-        var transaction = _cloud.DataCalls().Last()["transaction"];
-
-        // The script's call, with the parameters it was given.
-        using (var call = Request(pipeline, new Dictionary<string, object>
-        {
-            ["query.humanconfidencepage"] = pageId,
-            ["query.session-id"] = session,
-            ["query.sequence"] = "1",
-        }))
-        {
-        }
-        Assert.AreEqual(transaction, _cloud.DataCalls().Last()["transaction"],
-            "The script's call carries the page's transaction.");
+        Assert.IsFalse(_cloud.DataCalls().Last().ContainsKey("transaction"),
+            "Only the page sends its transaction, and only to the cloud.");
 
         // The page sends its sealed value back with its page id.
         _cloud.Answer = "{\"derived\":{\"humanconfidencesource\":\"Active\"," +
@@ -200,19 +186,21 @@ public class PipelineReadTests
         using (var redeem = Request(pipeline, new Dictionary<string, object>
         {
             ["query.humanconfidence"] = Sealed,
-            ["query.humanconfidencepage"] = pageId,
+            ["query.humanconfidencepage"] = page.Id,
         }))
         {
             var answer = HumanConfidencePipeline.Read(redeem);
             Assert.AreEqual("Active", answer.Source);
             Assert.AreEqual("High", answer.HumanConfidence);
-            Assert.DoesNotContain(Sealed,
-                redeem.Get<IJavaScriptBuilderElementData>().JavaScript,
+            var javaScript = redeem.Get<IJavaScriptBuilderElementData>().JavaScript;
+            Assert.DoesNotContain(Sealed, javaScript,
                 "The sealed value is not repeated in the script.");
+            Assert.DoesNotContain(page.Id, javaScript,
+                "The page id is not repeated in the script.");
             var json = redeem.Get<IJsonBuilderElementData>().Json;
             Assert.DoesNotContain(Sealed, json,
                 "The sealed value is not in the JSON Builder's output.");
-            Assert.DoesNotContain(pageId, json,
+            Assert.DoesNotContain(page.Id, json,
                 "The page id is not in the JSON Builder's output.");
         }
         var redeeming = _cloud.DataCalls().Last();
@@ -254,8 +242,9 @@ public class PipelineReadTests
             settings["PipelineOptions:Elements:0:BuilderName"]);
         Assert.AreEqual("DerivedCloudEngine",
             settings["PipelineOptions:Elements:1:BuilderName"]);
-        Assert.AreEqual("BrowserDerivedCloudEngine",
-            settings["PipelineOptions:Elements:2:BuilderName"]);
+        Assert.IsFalse(settings.ContainsKey("PipelineOptions:Elements:2:BuilderName"),
+            "The page loads the cloud's client script, so no other element is needed.");
+        Assert.AreEqual("false", settings["PipelineOptions:ClientSideEvidenceEnabled"]);
         Assert.AreEqual(License,
             settings["PipelineOptions:Elements:0:BuildParameters:LicenseKey"]);
         Assert.AreEqual(1, settings.Values.Count(v => v == License),
@@ -283,14 +272,12 @@ public class PipelineReadTests
     public void Sealed_ThePipelineRedeemsIt_AndTheExampleReadsTheLevel()
     {
         var pipeline = NewPipeline();
-        // A later call from the page, which gives the page its transaction.
-        var pageId = ServePage(pipeline);
-        var transaction = _cloud.DataCalls().Last()["transaction"];
+        var (pageId, transaction) = ServePage(pipeline);
         _cloud.Answer = "{\"derived\":{\"humanconfidencesource\":\"Active\"," +
             "\"humanconfidence\":\"High\"}}";
 
         var answer = Read(pipeline,
-            ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId!));
+            ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId));
 
         Assert.AreEqual("Active", answer.Source);
         Assert.AreEqual("High", answer.HumanConfidence);
@@ -307,14 +294,14 @@ public class PipelineReadTests
     public void Sealed_SentAgain_IsMedium()
     {
         var pipeline = NewPipeline();
-        var pageId = ServePage(pipeline);
+        var (pageId, _) = ServePage(pipeline);
         _cloud.Answer = "{\"derived\":{\"humanconfidencesource\":\"Active\"," +
             "\"humanconfidence\":\"High\"}}";
         Read(pipeline,
-            ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId!));
+            ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId));
 
         var again = Read(pipeline,
-            ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId!));
+            ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId));
 
         Assert.AreEqual("Active", again.Source);
         Assert.AreEqual("Medium", again.HumanConfidence);
@@ -327,12 +314,12 @@ public class PipelineReadTests
     public void Sealed_WithoutALicenseKey_IsMedium()
     {
         var pipeline = NewPipeline(license: null);
-        Assert.IsNull(pipeline.GetElement<CloudRequestEngine>()
-            .IssueHumanConfidencePage(), "No page id without a License Key.");
+        var (pageId, _) = ServePage(pipeline);
         _cloud.Answer = "{\"derived\":{\"humanconfidencesource\":\"Active\"," +
             "\"humanconfidence\":\"High\"}}";
 
-        var answer = Read(pipeline, ("query.humanconfidence", Sealed));
+        var answer = Read(pipeline,
+            ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId));
 
         Assert.AreEqual("Active", answer.Source);
         Assert.AreEqual("Medium", answer.HumanConfidence);

@@ -197,10 +197,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine
         public const string HUMAN_CONFIDENCE_SOURCE = "HumanConfidenceSource";
 
         /// <summary>
-        /// The Evidence key a page sends the page id
-        /// <see cref="FlowElements.CloudRequestEngine.IssueHumanConfidencePage"/>
-        /// gave it back under, on its client script's calls and beside its
-        /// sealed result. It is a handle only, never the transaction.
+        /// The Evidence key a page sends the page id of the
+        /// <see cref="FlowElements.HumanConfidencePage"/> it was given back
+        /// under, beside its sealed result. It is a handle only, never the
+        /// transaction.
         /// </summary>
         public const string EVIDENCE_HUMAN_CONFIDENCE_PAGE =
             Core.Constants.EVIDENCE_QUERY_PREFIX +

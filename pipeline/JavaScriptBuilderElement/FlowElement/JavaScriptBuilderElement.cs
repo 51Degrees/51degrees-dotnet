@@ -121,10 +121,19 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         private const string EVIDENCE_HUMAN_CONFIDENCE = "query.humanconfidence";
 
         /// <summary>
+        /// The Evidence key of the Human Confidence page id a page sends
+        /// beside its sealed result. It only names the page the sealed
+        /// result came from, so the script has no use for it.
+        /// </summary>
+        private const string EVIDENCE_HUMAN_CONFIDENCE_PAGE =
+            "query.humanconfidencepage";
+
+        /// <summary>
         /// These parameters are excluded from the parameters object used to 
         /// configure the JavaScript. The session id and the sequence are
-        /// added explicitly, and a sealed Human Confidence result is never
-        /// written into the script. Keys are compared ignoring letter case.
+        /// added explicitly, and a sealed Human Confidence result and the
+        /// page id sent beside it are never written into the script. Keys
+        /// are compared ignoring letter case.
         /// </summary>
         protected HashSet<string> ExcludedParameters { get; private set; } = new HashSet<string>(
             StringComparer.OrdinalIgnoreCase)
@@ -132,6 +141,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             Engines.FiftyOne.Constants.EVIDENCE_SEQUENCE,
             Engines.FiftyOne.Constants.EVIDENCE_SESSIONID,
             EVIDENCE_HUMAN_CONFIDENCE,
+            EVIDENCE_HUMAN_CONFIDENCE_PAGE,
         };
 
         /// <summary>

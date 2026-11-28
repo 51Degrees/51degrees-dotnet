@@ -24,20 +24,22 @@ because the Pipeline does.
    request alone. The server asks for it rather than reading it from the
    page, because a level sent by a browser can be forged.
 2. **Active.** As the server serves the page, it asks its Pipeline for a
-   page id, with `IssueHumanConfidencePage` on the Cloud Request Engine,
-   and the Pipeline keeps a new transaction for that page. The page loads
-   the 51Degrees client script from the server's Pipeline, at
-   `/51Degrees.core.js?humanconfidencepage=<page id>`, so the script's
-   address is the page's own and every call the script makes carries the
-   page id. The Pipeline adds the page's transaction to each of those
-   calls to the cloud. The script runs the browser tests, which take a
-   few seconds, and sends the answers back through the Pipeline to the
-   cloud. When the script completes, `HumanConfidenceSource` is `Active`
-   and `HumanConfidence` holds a sealed value. The browser can't read it
-   or change it.
+   new page, with `IssueHumanConfidencePage` on the Cloud Request Engine,
+   and the Pipeline keeps a new transaction for that page. The page it
+   gives has an `Id` and a `ScriptUrl(endpoint, resourceKey)`, the address
+   of the cloud's own 51Degrees client script with the page's transaction
+   added as `?transaction=`. The server writes that address and the page
+   id into the page, and offers no way to read the transaction itself.
+   The page loads the client script from the cloud, so the page sends the
+   transaction to the cloud itself. The script runs the browser tests,
+   which take a few seconds, and sends the answers to the cloud. When the
+   script completes, `HumanConfidenceSource` is `Active` and
+   `HumanConfidence` holds a sealed value bound to the page's transaction.
+   The browser can't read it or change it.
 3. **Redeemed.** The page sends the sealed value back to the server as
    `humanconfidence`, with its page id as `humanconfidencepage`. The
-   Pipeline redeems it with that page's transaction and the account's
+   Pipeline redeems it with the transaction it kept for that page, which
+   it then forgets, and the account's
    License Key, through the same call to the cloud that asks for
    everything else, and the server reads `HumanConfidence` as the level. A
    sealed value redeems once, within ten seconds of the tests, and only
@@ -64,7 +66,9 @@ Pipeline redeems it.
 - **Leave the Resource Key's domain list empty,** or include `localhost`
   and the server's own address. The server calls the cloud with the same
   key, and a call from a server has no `Origin` header, so a key limited to
-  domains is refused.
+  domains is refused. The Resource Key is also in the client script's
+  address in the page, as it is on any page that loads the cloud's client
+  script.
 - **A License Key** of the same account. The Pipeline uses it to redeem.
   It never goes in the page. Without one nothing is redeemed, and the
   third row shows `Medium`.
@@ -130,13 +134,13 @@ the client script's change handlers.
 
 The browser tests run in the visitor's browser. A page that sets a
 Content Security Policy has to allow these, or it runs no tests and stays
-`Passive`. The cloud's host is the one in `_51DEGREES_CLOUD_ENDPOINT`, and
-this page also loads its client script from, and sends its answers to,
-this server.
+`Passive`. The cloud's host is the one in `_51DEGREES_CLOUD_ENDPOINT`. The
+page loads its client script from the cloud, and also sends the sealed
+value to this server.
 
 | Directive | Must allow |
 | --- | --- |
-| `script-src` | The cloud's host, this server, and `'unsafe-eval'` |
+| `script-src` | The cloud's host, and `'unsafe-eval'` |
 | `connect-src` | The cloud's host, and this server |
 | `worker-src` | `blob:` |
 
@@ -146,8 +150,8 @@ The Pipeline keeps the transaction it gives each page in the memory of
 the server that gave it, for ten minutes, and keeps at most 10,000 pages,
 the oldest giving way. `SetHumanConfidencePageLifetimeSeconds` and
 `SetHumanConfidencePageCapacity` on the Cloud Request Engine's builder
-change both. A page's later requests, and the one that sends the sealed
-value back, have to reach the same server, so behind a load balancer use
+change both. The request that sends the sealed value back has to reach
+the server that served the page, so behind a load balancer use
 sticky sessions. A sealed value sent to another server isn't redeemed,
 and gives `Medium`.
 
@@ -158,9 +162,9 @@ requests made only to fill the store can't push real pages out.
 ## What a run costs
 
 Every call to the cloud is one use against the subscription behind the
-keys. A page load makes several, all from the server's Pipeline: the
-passive call, one for the client script and each request it makes, and
-the call that redeems. The Pipeline's check of the key at start-up is one
+keys. A page load makes several: the passive call from the server's
+Pipeline, the client script and each request it makes from the browser,
+and the call that redeems, from the server's Pipeline. The Pipeline's check of the key at start-up is one
 more, made once.
 
 ## Tests

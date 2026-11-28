@@ -50,6 +50,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         private HumanConfidenceTransactions NewStore() =>
             new HumanConfidenceTransactions(() => Interlocked.Read(ref _now), Second);
 
+        /// <summary>
+        /// The transaction a page's client script address carries.
+        /// </summary>
+        private static string TransactionOf(FlowElements.HumanConfidencePage page)
+        {
+            var url = page.ScriptUrl("https://cloud.example.test/api/v4/", "key");
+            return url.Substring(url.IndexOf("?transaction=", StringComparison.Ordinal) +
+                "?transaction=".Length);
+        }
+
         [TestMethod]
         public void Defaults_MatchTheOtherLanguages()
         {
@@ -71,16 +81,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             var first = store.Issue();
             var second = store.Issue();
 
-            Assert.AreNotEqual(first, second);
-            Assert.IsTrue(HumanConfidenceTransactions.IsPageId(first));
-            var transaction = store.Find(first);
+            Assert.AreNotEqual(first.Id, second.Id);
+            Assert.IsTrue(HumanConfidenceTransactions.IsPageId(first.Id));
+            var transaction = TransactionOf(first);
             Assert.AreEqual(32, transaction.Length);
-            Assert.AreNotEqual(first, transaction,
+            Assert.AreNotEqual(first.Id, transaction,
                 "The page id is not the transaction.");
-            Assert.AreNotEqual(transaction, store.Find(second));
-            Assert.AreEqual(transaction, store.Find(first),
-                "Every call from the page carries the same transaction.");
+            Assert.AreNotEqual(transaction, TransactionOf(second));
             Assert.AreEqual(2, store.Count);
+            Assert.IsTrue(store.TryTake(first.Id, out var kept));
+            Assert.AreEqual(transaction, kept,
+                "The store keeps the transaction the page's address carries.");
         }
 
         /// <summary>
@@ -97,9 +108,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         {
             using var store = NewStore();
 
+            store.Issue();
+
             Assert.IsFalse(HumanConfidenceTransactions.IsPageId(id));
-            Assert.IsNull(store.Find(id));
             Assert.IsFalse(store.TryTake(id, out _));
+            Assert.AreEqual(1, store.Count);
         }
 
         [TestMethod]
@@ -107,13 +120,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         {
             using var store = NewStore();
             var page = store.Issue();
-            var kept = store.Find(page);
 
-            Assert.IsTrue(store.TryTake(page, out var taken));
-            Assert.AreEqual(kept, taken);
-            Assert.IsFalse(store.TryTake(page, out var again));
+            Assert.IsTrue(store.TryTake(page.Id, out var taken));
+            Assert.AreEqual(TransactionOf(page), taken);
+            Assert.IsFalse(store.TryTake(page.Id, out var again));
             Assert.IsNull(again);
-            Assert.IsNull(store.Find(page));
             Assert.AreEqual(0, store.Count);
         }
 
@@ -122,13 +133,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         {
             using var store = NewStore();
             var page = store.Issue();
+            var other = store.Issue();
 
             _now += Lifetime - Second;
-            Assert.IsNotNull(store.Find(page));
+            Assert.IsTrue(store.TryTake(other.Id, out _));
+            Assert.AreEqual(1, store.Count);
             _now += Second;
 
-            Assert.IsNull(store.Find(page));
-            Assert.IsFalse(store.TryTake(page, out _));
+            Assert.IsFalse(store.TryTake(page.Id, out _));
             Assert.AreEqual(0, store.Count);
         }
 
@@ -152,7 +164,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.AreEqual(2, store.Count);
             Assert.AreEqual(2, store.OrderCount);
-            Assert.IsTrue(store.TryTake(later, out _));
+            Assert.IsTrue(store.TryTake(later.Id, out _));
         }
 
         /// <summary>
@@ -166,7 +178,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             using var store = NewStore();
             var pages = Enumerable.Range(
                 0, HumanConfidenceTransactions.CAPACITY + 10)
-                .Select(_ => store.Issue())
+                .Select(_ => store.Issue().Id)
                 .ToList();
 
             Assert.AreEqual(HumanConfidenceTransactions.CAPACITY, store.Count);
@@ -190,7 +202,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             for (var i = 0; i < 3 * HumanConfidenceTransactions.CAPACITY; i++)
             {
-                Assert.IsTrue(store.TryTake(store.Issue(), out _));
+                Assert.IsTrue(store.TryTake(store.Issue().Id, out _));
             }
 
             Assert.AreEqual(0, store.Count);
@@ -198,13 +210,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// Issue, Find and TryTake from many threads at once, with the
+        /// Issue and TryTake from many threads at once, with the
         /// clock moving, never give a live page's transaction away twice,
         /// never lose a live page, and leave the order and the index the
         /// same size.
         /// </summary>
         [TestMethod]
-        public void Concurrent_IssueFindAndTake_StayConsistent()
+        public void Concurrent_IssueAndTake_StayConsistent()
         {
             using var store = NewStore();
             var taken = new ConcurrentBag<string>();
@@ -215,13 +227,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 i =>
                 {
                     var page = store.Issue();
-                    if (store.Find(page) == null)
+                    if (i % 2 == 0)
                     {
-                        Interlocked.Increment(ref lost);
-                    }
-                    if (i % 2 == 0 && store.TryTake(page, out var transaction))
-                    {
-                        taken.Add(transaction);
+                        if (store.TryTake(page.Id, out var transaction))
+                        {
+                            taken.Add(transaction);
+                        }
+                        else
+                        {
+                            Interlocked.Increment(ref lost);
+                        }
                     }
                     if (i % 500 == 0)
                     {
