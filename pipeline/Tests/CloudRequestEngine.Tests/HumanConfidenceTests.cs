@@ -1652,5 +1652,46 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.AreEqual(value, Derived(data).HumanConfidence.Value);
         }
+
+        /// <summary>
+        /// A request with no sealed result is sent unchanged, so a
+        /// transaction or challenge the caller issued reaches the cloud
+        /// service on an ordinary call.
+        /// </summary>
+        [TestMethod]
+        public void NoSealedResult_TransactionFromTheRequestSent()
+        {
+            var pipeline = NewPipeline();
+
+            using var data = Process(pipeline,
+                ("query.transaction", "issuedbythecaller"),
+                ("query.challenge", "challengebythecaller"));
+
+            var call = _handler.DataCalls().Single();
+            Assert.AreEqual("issuedbythecaller", call["transaction"]);
+            Assert.AreEqual("challengebythecaller", call["challenge"]);
+            Assert.IsFalse(call.ContainsKey("humanconfidence"));
+        }
+
+        /// <summary>
+        /// A request with a value named humanconfidence under a key other
+        /// than query.humanconfidence sends neither that value nor a
+        /// transaction or challenge from the request.
+        /// </summary>
+        [TestMethod]
+        public void StrayHumanConfidence_NoTransactionFromTheRequestSent()
+        {
+            var pipeline = NewPipeline();
+
+            using var data = Process(pipeline,
+                ("header.humanconfidence", SealedResult),
+                ("query.transaction", "issuedbythecaller"),
+                ("query.challenge", "challengebythecaller"));
+
+            var call = _handler.DataCalls().Single();
+            Assert.IsFalse(call.ContainsKey("humanconfidence"));
+            Assert.IsFalse(call.ContainsKey("transaction"));
+            Assert.IsFalse(call.ContainsKey("challenge"));
+        }
     }
 }

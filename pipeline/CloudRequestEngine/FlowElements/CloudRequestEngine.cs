@@ -1174,13 +1174,29 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             var evidence = data.GetEvidence().AsDictionary();
 
+            // A transaction or challenge from the request is left out only
+            // where the request carries a sealed result, or a value named
+            // humanconfidence under another key. Any other request sends
+            // them unchanged, as the cloud reads a transaction the caller
+            // issued on an ordinary call.
+            // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#redeeming-through-the-json-call
+            var dropTransactions =
+                SealedResultFlowCache.SealedResult(data) != null ||
+                evidence.Keys.Any(k =>
+                    NameOf(k).Equals(
+                        HumanConfidenceCall.SEALED_RESULT_FIELD,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    k.Equals(
+                        Constants.EVIDENCE_HUMAN_CONFIDENCE,
+                        StringComparison.OrdinalIgnoreCase) == false);
+
             // Add the other evidence lowest precedence first, being other
             // prefixes in reverse alphabetical order of the prefix in lower
             // case, then of the whole key, then location,
             // fiftyone and server, leaving out the web request a web
             // integration adds for usage sharing, which is an object rather
             // than a value to send.
-            AddQueryData(queryData, evidence, evidence
+            AddQueryData(queryData, evidence, dropTransactions, evidence
                 .Where(e =>
                     KeyHasPrefix(e, Core.Constants.EVIDENCE_QUERY_PREFIX) == false &&
                     KeyHasPrefix(e, Core.Constants.EVIDENCE_HTTPHEADER_PREFIX) == false &&
@@ -1193,13 +1209,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 .ThenByDescending(e => e.Key.ToLowerInvariant(),
                     StringComparer.Ordinal));
             // Add cookie evidence.
-            AddQueryData(queryData, evidence, evidence
+            AddQueryData(queryData, evidence, dropTransactions, evidence
                 .Where(e => KeyHasPrefix(e, Core.Constants.EVIDENCE_COOKIE_PREFIX)));
             // Add header evidence.
-            AddQueryData(queryData, evidence, evidence
+            AddQueryData(queryData, evidence, dropTransactions, evidence
                 .Where(e => KeyHasPrefix(e, Core.Constants.EVIDENCE_HTTPHEADER_PREFIX)));
             // Add query evidence.
-            AddQueryData(queryData, evidence, evidence
+            AddQueryData(queryData, evidence, dropTransactions, evidence
                 .Where(e => KeyHasPrefix(e, Core.Constants.EVIDENCE_QUERY_PREFIX)));
 
             // The sealed result and the transaction come from the engine
@@ -1296,13 +1312,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// configuration, being the Resource Key and License Key, or one the
         /// cloud also reads as a key or a property list, or one of the Human
         /// Confidence fields that only the engine sends, being the sealed
-        /// result, the transaction and the transaction's older name
-        /// challenge, or the page id, which stays on this server. Letter
-        /// case is ignored.
+        /// result, and, where <paramref name="dropTransactions"/> is true,
+        /// the transaction and the transaction's older name challenge, or
+        /// the page id, which stays on this server. Letter case is ignored.
         /// </summary>
         /// <param name="name">The field name, without any prefix.</param>
+        /// <param name="dropTransactions">
+        /// True where the request carries a sealed result, or a value
+        /// named humanconfidence under another key.
+        /// </param>
         /// <returns>True if Evidence must not supply the field.</returns>
-        private static bool IsReservedField(string name)
+        private static bool IsReservedField(string name, bool dropTransactions)
         {
             return name.Equals("resource",
                     StringComparison.OrdinalIgnoreCase) ||
@@ -1314,10 +1334,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     StringComparison.OrdinalIgnoreCase) ||
                 name.Equals(HumanConfidenceCall.SEALED_RESULT_FIELD,
                     StringComparison.OrdinalIgnoreCase) ||
-                name.Equals(HumanConfidenceCall.TRANSACTION_FIELD,
-                    StringComparison.OrdinalIgnoreCase) ||
-                name.Equals(HumanConfidenceCall.CHALLENGE_FIELD,
-                    StringComparison.OrdinalIgnoreCase) ||
+                (dropTransactions && (
+                    name.Equals(HumanConfidenceCall.TRANSACTION_FIELD,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals(HumanConfidenceCall.CHALLENGE_FIELD,
+                        StringComparison.OrdinalIgnoreCase))) ||
                 name.Equals(HumanConfidenceCall.PAGE_FIELD,
                     StringComparison.OrdinalIgnoreCase);
         }
@@ -1332,12 +1353,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// All evidence in the flow data. This is used to report which 
         /// evidence keys are conflicting.
         /// </param>
+        /// <param name="dropTransactions">
+        /// True where a transaction or challenge from the request is left
+        /// out.
+        /// </param>
         /// <param name="evidence">
         /// Evidence to add to the query Data.
         /// </param>
         private void AddQueryData(
             Dictionary<string, string> queryData,
             IReadOnlyDictionary<string, object> allEvidence,
+            bool dropTransactions,
             IEnumerable<KeyValuePair<string, object>> evidence)
         {
             foreach (var item in evidence)
@@ -1354,7 +1380,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     : item.Key;
 
                 // Evidence never supplies the request's own fields.
-                if (IsReservedField(suffix))
+                if (IsReservedField(suffix, dropTransactions))
                 {
                     continue;
                 }
