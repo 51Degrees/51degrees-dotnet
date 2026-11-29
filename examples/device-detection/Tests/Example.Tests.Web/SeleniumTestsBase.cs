@@ -71,12 +71,10 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         /// How long the Chrome and Edge drivers wait for the browser to
         /// answer one command. Selenium's default is 60 seconds, and the
         /// hosted Windows runners stall the browser for about that long.
-        /// In November 2026 a new tab there took 58 seconds to answer, a
-        /// navigation to about:blank took 37 seconds before the command
-        /// after it went unanswered, and tests that passed took up to 66
-        /// seconds beyond their own waits. Each stall that reached 60
-        /// seconds inside one command failed the test in
-        /// <see cref="TestServerInitialize"/> before it began. Three
+        /// There a new tab has taken 58 seconds to answer, and tests that
+        /// passed have taken up to 66 seconds beyond their own waits. A
+        /// stall longer than the timeout fails the test in
+        /// <see cref="TestServerInitialize"/> before it begins. Three
         /// minutes is nearly three times the longest stall measured.
         /// </summary>
         protected static readonly TimeSpan COMMAND_TIMEOUT =
