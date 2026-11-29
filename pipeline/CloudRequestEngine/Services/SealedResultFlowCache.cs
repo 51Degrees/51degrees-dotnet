@@ -87,8 +87,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// <summary>
         /// True where the request's Evidence holds a sealed Human
         /// Confidence result, being a value under
-        /// <see cref="Constants.EVIDENCE_HUMAN_CONFIDENCE"/> that is not
-        /// empty.
+        /// <see cref="Constants.EVIDENCE_HUMAN_CONFIDENCE"/> that
+        /// <see cref="IsSealedResult"/> accepts.
         /// </summary>
         /// <param name="data">The Flow Data of the request.</param>
         /// <returns>True if the request carries a sealed result.</returns>
@@ -109,9 +109,23 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                     out object value))
             {
                 var text = value?.ToString();
-                return string.IsNullOrEmpty(text) ? null : text;
+                return IsSealedResult(text) ? text : null;
             }
             return null;
         }
+
+        /// <summary>
+        /// True where a value is a sealed Human Confidence result, being a
+        /// value that is neither empty nor only white space, the test the
+        /// cloud service uses. Every decision on whether a request carries
+        /// a sealed result uses this test, so a value it refuses is handled
+        /// exactly as a request with no sealed result: it is not sent, it
+        /// takes no page's transaction, and the two Properties come from
+        /// the cloud service's answer.
+        /// </summary>
+        /// <param name="value">The value of the Evidence.</param>
+        /// <returns>True if the value is a sealed result.</returns>
+        internal static bool IsSealedResult(string value) =>
+            string.IsNullOrWhiteSpace(value) == false;
     }
 }

@@ -1176,19 +1176,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             // A transaction or challenge from the request is left out only
             // where the request carries a sealed result, or a value named
-            // humanconfidence under another key. Any other request sends
-            // them unchanged, as the cloud reads a transaction the caller
-            // issued on an ordinary call.
+            // humanconfidence under another key, each tested by
+            // SealedResultFlowCache.IsSealedResult. Any other request,
+            // including one whose humanconfidence is empty or only white
+            // space, sends them unchanged, as the cloud reads a transaction
+            // the caller issued on an ordinary call.
             // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#redeeming-through-the-json-call
-            var dropTransactions =
-                SealedResultFlowCache.SealedResult(data) != null ||
-                evidence.Keys.Any(k =>
-                    NameOf(k).Equals(
-                        HumanConfidenceCall.SEALED_RESULT_FIELD,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    k.Equals(
-                        Constants.EVIDENCE_HUMAN_CONFIDENCE,
-                        StringComparison.OrdinalIgnoreCase) == false);
+            var dropTransactions = HumanConfidenceCall.IsForOneRequest(data);
 
             // Add the other evidence lowest precedence first, being other
             // prefixes in reverse alphabetical order of the prefix in lower

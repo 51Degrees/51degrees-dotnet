@@ -31,8 +31,8 @@ using System.Collections.Generic;
 namespace FiftyOne.Pipeline.DerivedProperty.Tests;
 
 /// <summary>
-/// A request with a sealed Human Confidence result, being a non-empty
-/// query.humanconfidence, gives HumanConfidence Medium and
+/// A request with a sealed Human Confidence result, being a
+/// query.humanconfidence that is neither empty nor only white space, gives HumanConfidence Medium and
 /// HumanConfidenceSource Active from an element that writes
 /// HumanConfidence, and never the High or Low its script works out.
 /// Every other request is unchanged.
@@ -115,14 +115,17 @@ public class SealedHumanConfidenceTests
     }
 
     /// <summary>
-    /// With no sealed result, an empty query.humanconfidence, or a value
-    /// named humanconfidence under another key, the script's value stands
-    /// and no HumanConfidenceSource is written.
+    /// With no sealed result, a query.humanconfidence that is empty or
+    /// only white space, or a value named humanconfidence under another
+    /// key, the script's value stands and no HumanConfidenceSource is
+    /// written.
     /// </summary>
     [TestMethod]
     [DataRow(true, null, null, "High")]
     [DataRow(false, null, null, "Low")]
     [DataRow(true, "query.humanconfidence", "", "High")]
+    [DataRow(true, "query.humanconfidence", " ", "High")]
+    [DataRow(false, "query.humanconfidence", "\t ", "Low")]
     [DataRow(true, "header.humanconfidence", Sealed, "High")]
     public void NoSealedResult_TheScriptsValueStands(
         bool verified,

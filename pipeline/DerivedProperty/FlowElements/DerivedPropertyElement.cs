@@ -201,11 +201,12 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
 
         /// <summary>
         /// True where the request's Evidence holds a query.humanconfidence
-        /// that is not empty.
+        /// that is neither empty nor only white space, the test the cloud
+        /// service and the Cloud Request Engine use.
         /// </summary>
         private static bool CarriesSealedResult(IFlowData data) =>
             data.TryGetEvidence(SealedResultEvidence, out object value) &&
-            string.IsNullOrEmpty(value?.ToString()) == false;
+            string.IsNullOrWhiteSpace(value?.ToString()) == false;
 
         /// <inheritdoc/>
         protected override void ManagedResourcesCleanup()

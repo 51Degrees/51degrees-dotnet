@@ -119,7 +119,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// True where the response to the request is for that request
         /// alone, so it is neither stored in nor served from a results
         /// cache: the request carries a value named humanconfidence under
-        /// any prefix or none. Only query.humanconfidence is a sealed
+        /// any prefix or none that
+        /// <see cref="SealedResultFlowCache.IsSealedResult"/> accepts. Only
+        /// query.humanconfidence is a sealed
         /// result that is redeemed, and none of the others is sent, but a
         /// request that carries one is still kept out of the cache.
         /// </summary>
@@ -128,7 +130,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
             data.GetEvidence().AsDictionary().Any(e =>
                 NameOf(e.Key).Equals(
                     SEALED_RESULT_FIELD, StringComparison.OrdinalIgnoreCase) &&
-                string.IsNullOrEmpty(e.Value?.ToString()) == false);
+                SealedResultFlowCache.IsSealedResult(e.Value?.ToString()));
 
         /// <summary>
         /// The name of an Evidence key after its prefix, or the whole key

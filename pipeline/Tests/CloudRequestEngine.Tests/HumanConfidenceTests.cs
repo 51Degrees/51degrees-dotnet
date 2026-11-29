@@ -1693,5 +1693,157 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             Assert.IsFalse(call.ContainsKey("transaction"));
             Assert.IsFalse(call.ContainsKey("challenge"));
         }
+
+        /// <summary>
+        /// A query.humanconfidence that is only white space is not a
+        /// sealed result, as the cloud service tests it. It is not sent,
+        /// it takes no transaction, so a sealed result the page sends
+        /// later still redeems with the page's transaction, and the two
+        /// Properties are the cloud service's answer, as on a request with
+        /// no sealed result. A sealed result is sent with the page's
+        /// transaction, redeems, and uses the transaction up.
+        /// </summary>
+        [TestMethod]
+        [DataRow(" ", false, DisplayName = "One space")]
+        [DataRow("\t ", false, DisplayName = "A tab and a space")]
+        [DataRow(SealedResult, true, DisplayName = "A sealed result")]
+        public void WhiteSpaceSealedResult_HandledAsNoSealedResult(
+            string value,
+            bool redeems)
+        {
+            var pipeline = NewPipeline();
+            var transaction = CallFromPage(pipeline);
+            // The stand-in redeems only a call that carries a sealed result.
+            _handler.Answer = () => Json(
+                _handler.DataCalls().Last().ContainsKey("humanconfidence")
+                    ? RedeemAnswer("\"High\"")
+                    : PassiveAnswer);
+
+            using (var data = Process(pipeline,
+                ("query.humanconfidence", value),
+                ("query.humanconfidencepage", _pageIds[Page])))
+            {
+                Assert.AreEqual(redeems ? "High" : "Low",
+                    Derived(data).HumanConfidence.Value);
+                Assert.AreEqual(redeems ? "Active" : "Passive",
+                    Derived(data).HumanConfidenceSource.Value);
+                Assert.AreEqual(0, data.Errors?.Count ?? 0);
+            }
+
+            var call = _handler.DataCalls().Last();
+            Assert.AreEqual(redeems, call.ContainsKey("humanconfidence"),
+                "Only a sealed result is sent.");
+            Assert.AreEqual(redeems, call.ContainsKey("transaction"),
+                "Only a call that redeems carries the page's transaction.");
+            if (redeems)
+            {
+                Assert.AreEqual(SealedResult, call["humanconfidence"]);
+                Assert.AreEqual(transaction, call["transaction"]);
+            }
+
+            _handler.Answer = () => Json(RedeemAnswer("\"Low\""));
+            using var later = Redeem(pipeline);
+            if (redeems)
+            {
+                AssertNotRedeemed(later);
+                AssertNoRedeemingCall();
+            }
+            else
+            {
+                Assert.AreEqual("Low", Derived(later).HumanConfidence.Value);
+                Assert.AreEqual("Active",
+                    Derived(later).HumanConfidenceSource.Value);
+                Assert.AreEqual(transaction,
+                    _handler.DataCalls().Last()["transaction"],
+                    "The page's transaction was kept for its sealed result.");
+            }
+        }
+
+        /// <summary>
+        /// A request whose query.humanconfidence is only white space sends
+        /// the transaction and challenge the caller issued, and is stored
+        /// in and served from the results cache, as a request with no
+        /// sealed result is. A request that carries a sealed result does
+        /// neither.
+        /// </summary>
+        [TestMethod]
+        [DataRow(" ", false, DisplayName = "One space")]
+        [DataRow("\t ", false, DisplayName = "A tab and a space")]
+        [DataRow(SealedResult, true, DisplayName = "A sealed result")]
+        public void WhiteSpaceSealedResult_TransactionFromTheRequestSentAndCached(
+            string value,
+            bool isSealed)
+        {
+            var pipeline = NewPipeline(NewEngineBuilder()
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true));
+            var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
+
+            foreach (var cacheHit in new[] { false, isSealed == false })
+            {
+                using var data = Process(pipeline,
+                    ("query.humanconfidence", value),
+                    ("query.transaction", "issuedbythecaller"),
+                    ("query.challenge", "challengebythecaller"));
+                Assert.AreEqual(cacheHit, data.GetFromElement(engine).CacheHit);
+            }
+
+            var calls = _handler.DataCalls();
+            Assert.HasCount(isSealed ? 2 : 1, calls);
+            foreach (var call in calls)
+            {
+                Assert.IsFalse(call.ContainsKey("humanconfidence"));
+                Assert.AreEqual(isSealed == false, call.ContainsKey("transaction"));
+                Assert.AreEqual(isSealed == false, call.ContainsKey("challenge"));
+            }
+            if (isSealed == false)
+            {
+                Assert.AreEqual("issuedbythecaller", calls[0]["transaction"]);
+                Assert.AreEqual("challengebythecaller", calls[0]["challenge"]);
+            }
+        }
+
+        /// <summary>
+        /// In a Pipeline with no Cloud Request Engine, a query.humanconfidence
+        /// that is only white space gives neither Property a value, and a
+        /// read of either gives the reason, as a request with no sealed
+        /// result does. A sealed result gives Medium and Active.
+        /// </summary>
+        [TestMethod]
+        [DataRow(" ", false, DisplayName = "One space")]
+        [DataRow("\t ", false, DisplayName = "A tab and a space")]
+        [DataRow(SealedResult, true, DisplayName = "A sealed result")]
+        public void NoCloudRequestEngine_WhiteSpaceSealedResult_NoValueAndTheReason(
+            string value,
+            bool isSealed)
+        {
+            using var pipeline = new PipelineBuilder(_loggers)
+                .AddFlowElement(new DerivedCloudEngineBuilder(_loggers).Build())
+                .Build();
+
+            using (var data = Process(pipeline,
+                ("query.humanconfidence", value)))
+            {
+                if (isSealed)
+                {
+                    AssertNotRedeemed(data);
+                }
+                else
+                {
+                    var derived = Derived(data);
+                    foreach (var property in new[] {
+                        derived.HumanConfidence, derived.HumanConfidenceSource })
+                    {
+                        Assert.IsFalse(property.HasValue);
+                        Assert.AreEqual(
+                            DerivedCloudEngine.NO_REQUEST_ENGINE_MESSAGE,
+                            property.NoValueMessage);
+                    }
+                }
+                Assert.AreEqual(0, data.Errors?.Count ?? 0);
+            }
+
+            Assert.IsEmpty(_handler.Requests);
+        }
     }
 }
