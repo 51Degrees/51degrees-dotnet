@@ -121,14 +121,41 @@ namespace FiftyOne.Pipeline.Core.Data
         }
 
         /// <summary>
+        /// Check if this filter could include any key under the specified
+        /// prefix, being when the aggregated inclusion list has such a key
+        /// or one of the filters added to it could include one.
+        /// </summary>
+        /// <param name="prefix">
+        /// The prefix, without the separator that follows it.
+        /// </param>
+        /// <returns>
+        /// True if a key under the prefix could be included.
+        /// </returns>
+        public override bool IncludesAnyWithPrefix(string prefix)
+        {
+            if (IncludeIsOverridden || InclusionListHasPrefix(prefix))
+            {
+                return true;
+            }
+            foreach (var filter in _filters)
+            {
+                if (filter.IncludesAnyWithPrefix(prefix))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Get the order of precedence of the specified key
         /// </summary>
         /// <param name="key">
         /// The key to check
         /// </param>
         /// <returns>
-        /// The order, where lower values indicate a higher order of 
-        /// precedence. 
+        /// The order, where lower values indicate a higher order of
+        /// precedence.
         /// Null if the key is not included by the filter.
         /// </returns>
         public override int? Order(string key)

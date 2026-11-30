@@ -407,5 +407,15 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         {
             return 100;
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Which keys are shared depends on the settings and on the keys
+        /// the Pipeline uses, so any prefix could be.
+        /// </remarks>
+        public virtual bool IncludesAnyWithPrefix(string prefix)
+        {
+            return true;
+        }
     }
 }

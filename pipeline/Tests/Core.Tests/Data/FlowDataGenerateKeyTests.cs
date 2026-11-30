@@ -51,6 +51,8 @@ public class FlowDataGenerateKeyTests
 
         public bool Include(string key) => key != "query.excluded";
 
+        public bool IncludesAnyWithPrefix(string prefix) => true;
+
         public int? Order(string key) =>
             _orders.TryGetValue(key, out var order) ? order : null;
     }
