@@ -473,6 +473,14 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const bool DEFAULT_ALLOW_INLINE_DIRECTORY = false;
 
         /// <summary>
+        /// Whether keys are fetched for 'Signature-Agent' members of type
+        /// 'jwks_uri' and 'cimd' by default. Agents that sign today use the
+        /// 'directory' type, whose address is always the well known path
+        /// of an origin.
+        /// </summary>
+        public const bool DEFAULT_ALLOW_JWKS_URI_AND_CIMD = true;
+
+        /// <summary>
         /// The default for whether evidence under the 'query' prefix is
         /// trusted to describe the request that was signed. This is off,
         /// because a web integration turns query string parameters into

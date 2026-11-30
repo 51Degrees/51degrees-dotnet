@@ -165,7 +165,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 _httpClient,
                 logger,
                 configuration.Clock,
-                configuration.MaxResponseBytes);
+                configuration.MaxResponseBytes,
+                configuration.AllowJwksUriAndCimd,
+                configuration.AllowedHosts);
             _cache = new DirectoryCache(
                 _fetcher,
                 configuration.Clock,
@@ -726,6 +728,21 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Constants.STATUS_UNVERIFIED,
                     Constants.REASON_COMPONENT_UNAVAILABLE,
                     Messages.NoValueDetailNotSent);
+            }
+
+            // The operator can turn off the member types whose address the
+            // sender chooses in full, and can list the hosts keys may be
+            // fetched from. A refused address is neither fetched nor held
+            // in the cache.
+            if (agent.InlineDirectory == null &&
+                (_fetcher.MayFetchType(agent.Type) == false ||
+                _fetcher.IsAllowedHost(agent.KeyUrl) == false))
+            {
+                return Fail(
+                    outcome,
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE,
+                    Messages.NoValueDetailFetchRefused);
             }
 
             var lookup = _cache.Lookup(

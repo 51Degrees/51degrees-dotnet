@@ -49,6 +49,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private readonly Func<DateTimeOffset> _clock;
         private readonly string _userAgent;
         private readonly int _maxResponseBytes;
+        private readonly bool _allowJwksUriAndCimd;
+        private readonly HashSet<string> _allowedHosts;
 
         /// <summary>
         /// Construct a fetcher.
@@ -63,16 +65,30 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="maxResponseBytes">
         /// The number of bytes read from a response before it is abandoned.
         /// </param>
+        /// <param name="allowJwksUriAndCimd">
+        /// True when keys are fetched for members of type 'jwks_uri' and
+        /// 'cimd'.
+        /// </param>
+        /// <param name="allowedHosts">
+        /// The hosts addresses may be fetched from, or null or empty for any
+        /// host that passes the address checks.
+        /// </param>
         public DirectoryFetcher(
             HttpClient httpClient,
             ILogger logger,
             Func<DateTimeOffset> clock,
-            int maxResponseBytes)
+            int maxResponseBytes,
+            bool allowJwksUriAndCimd = true,
+            IEnumerable<string> allowedHosts = null)
         {
             _httpClient = httpClient;
             _logger = logger;
             _clock = clock;
             _maxResponseBytes = maxResponseBytes;
+            _allowJwksUriAndCimd = allowJwksUriAndCimd;
+            _allowedHosts = new HashSet<string>(
+                allowedHosts ?? Array.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase);
             var version = typeof(DirectoryFetcher)
                 .GetTypeInfo().Assembly.GetName().Version;
             _userAgent = string.Format(
@@ -109,7 +125,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         {
             try
             {
-                if (IsSafeUrl(url) == false)
+                if (MayFetchType(type) == false)
+                {
+                    return Failed(url, "the member type may not be fetched");
+                }
+                if (MayFetch(url) == false)
                 {
                     return Failed(url, "the address may not be fetched");
                 }
@@ -171,6 +191,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         {
             try
             {
+                if (MayFetch(url) == false)
+                {
+                    LogCardFailure(url, "the address may not be fetched");
+                    return null;
+                }
                 using (var response = await SendAsync(
                     url, Constants.JSON_MEDIA_TYPE, token)
                     .ConfigureAwait(false))
@@ -235,7 +260,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         {
             try
             {
-                if (IsSafeUrl(url) == false)
+                if (MayFetch(url) == false)
                 {
                     LogRegistryFailure(url, "the address may not be fetched");
                     return new List<string>();
@@ -333,7 +358,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             // so the address it names is checked in the same way as the
             // header's own, rather than trusted because it arrived in a
             // document rather than in a header.
-            if (IsSafeUrl(card.JwksUri) == false)
+            if (MayFetch(card.JwksUri) == false)
             {
                 return Failed(
                     url, "the agent card names an address that may not " +
@@ -544,8 +569,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// trying to make a server fetch its own internal services. It
         /// cannot refuse a name that resolves to such an address, because
         /// the name is resolved later when the connection is made. Where
-        /// the element faces the public internet, point it at an outbound
-        /// proxy that enforces an allow list as well.
+        /// the element faces the public internet, list the hosts that may
+        /// be fetched from with the builder's SetAllowedHosts, or point it
+        /// at an outbound proxy that enforces an allow list, as well.
         /// </remarks>
         /// <param name="url">The URL.</param>
         /// <returns>True when the URL may be fetched.</returns>
@@ -571,6 +597,52 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return IsPrivateAddress(address) == false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Whether a URL passes <see cref="IsSafeUrl(string)"/> and is on a
+        /// host the operator allows.
+        /// </summary>
+        /// <param name="url">The URL.</param>
+        /// <returns>True when the URL may be fetched.</returns>
+        internal bool MayFetch(string url)
+        {
+            return IsSafeUrl(url) && IsAllowedHost(url);
+        }
+
+        /// <summary>
+        /// Whether a URL is on a host the operator allows, which is any host
+        /// when no hosts are listed. Hosts are compared exactly, ignoring
+        /// case.
+        /// </summary>
+        /// <param name="url">The URL.</param>
+        /// <returns>True when the host is allowed.</returns>
+        internal bool IsAllowedHost(string url)
+        {
+            if (_allowedHosts.Count == 0)
+            {
+                return true;
+            }
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                _allowedHosts.Contains(uri.Host.Trim('[', ']'));
+        }
+
+        /// <summary>
+        /// Whether keys may be fetched for a 'Signature-Agent' member of the
+        /// given type. The 'jwks_uri' and 'cimd' types name an address the
+        /// sender chooses in full, path and query included, so the operator
+        /// can turn them off and leave only the 'directory' type, whose
+        /// address is always the well known path of an origin.
+        /// </summary>
+        /// <param name="type">The member type.</param>
+        /// <returns>True when keys may be fetched for the type.</returns>
+        internal bool MayFetchType(string type)
+        {
+            return _allowJwksUriAndCimd ||
+                string.Equals(
+                    type,
+                    Constants.AGENT_TYPE_DIRECTORY,
+                    StringComparison.Ordinal);
         }
 
         /// <summary>

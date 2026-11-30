@@ -147,6 +147,22 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Constants.DEFAULT_ALLOW_INLINE_DIRECTORY;
 
         /// <summary>
+        /// True when keys are fetched for 'Signature-Agent' members of type
+        /// 'jwks_uri' and 'cimd'. With this off, only the well known
+        /// directory address of an origin is fetched for an agent.
+        /// </summary>
+        public bool AllowJwksUriAndCimd { get; set; } =
+            Constants.DEFAULT_ALLOW_JWKS_URI_AND_CIMD;
+
+        /// <summary>
+        /// The hosts that addresses may be fetched from. Empty, the default,
+        /// allows any host that passes the address checks. Host names are
+        /// compared ignoring case.
+        /// </summary>
+        public ISet<string> AllowedHosts { get; } =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// The number of bytes read from a fetched document before the
         /// fetch is abandoned.
         /// </summary>
@@ -244,6 +260,38 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 CheckRegistry(registry, name + "." + nameof(Registries));
             }
+            foreach (var host in AllowedHosts)
+            {
+                CheckHost(host, name + "." + nameof(AllowedHosts));
+            }
+        }
+
+        /// <summary>
+        /// Refuses an allowed host that is not a host name or an IP address
+        /// on its own, such as one written with a scheme, a port or a path,
+        /// which would never match the host of an address.
+        /// </summary>
+        /// <param name="host">The host.</param>
+        /// <param name="name">The parameter name to report.</param>
+        /// <returns>The host.</returns>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the host is not a host name or an IP address.
+        /// </exception>
+        internal static string CheckHost(string host, string name)
+        {
+            var kind = Uri.CheckHostName(host);
+            if (kind != UriHostNameType.Dns &&
+                kind != UriHostNameType.IPv4 &&
+                kind != UriHostNameType.IPv6)
+            {
+                throw new ArgumentException(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.ExceptionAllowedHostNotValid,
+                        host),
+                    name);
+            }
+            return host;
         }
     }
 }
