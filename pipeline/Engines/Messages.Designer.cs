@@ -196,6 +196,15 @@ namespace FiftyOne.Pipeline.Engines {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Update on startup failed for {0} with status {1}. The engine uses its local data.
+        /// </summary>
+        internal static string MessageAutoUpdateOnStartupUsesLocalData {
+            get {
+                return ResourceManager.GetString("MessageAutoUpdateOnStartupUsesLocalData", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Attempting to refresh engine with new data.
         /// </summary>
         internal static string MessageAutoUpdateRefreshEngine {

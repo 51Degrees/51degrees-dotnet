@@ -2322,6 +2322,156 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// An update on start-up that fails, with a data file at the
+        /// configured location. The data file is registered without an
+        /// exception, so the engine builds from the local file, the
+        /// failure is logged as a warning, and the scheduled updates are
+        /// still set up when automatic updates are on.
+        /// </summary>
+        [TestMethod]
+        [DataRow(System.Net.HttpStatusCode.Forbidden,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN, true)]
+        [DataRow(System.Net.HttpStatusCode.TooManyRequests,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_429_TOO_MANY_ATTEMPTS, true)]
+        [DataRow(System.Net.HttpStatusCode.InternalServerError,
+            AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, false)]
+        public void DataUpdateService_Register_UpdateOnStartup_Fails_UsesLocalFile(
+            System.Net.HttpStatusCode statusCode,
+            AutoUpdateStatus expectedStatus,
+            bool autoUpdateEnabled)
+        {
+            ConfigureRealFileSystem();
+            ConfigureHttpStatusCode(statusCode);
+            _ignoreWranings = 1;
+            var reports = new List<DataUpdateCompleteArgs>();
+            _dataUpdate.CheckForUpdateComplete += (sender, e) => reports.Add(e);
+
+            var dataFile = Path.GetTempFileName();
+            File.WriteAllText(dataFile, "TEST");
+            try
+            {
+                var file = StartupFile(dataFile, autoUpdateEnabled);
+
+                _dataUpdate.RegisterDataFile(file);
+
+                DumpLoggerLogs();
+                _httpHandler.Verify(
+                    h => h.Send(It.IsAny<HttpRequestMessage>()), Times.Once());
+                Assert.HasCount(1, reports,
+                    "The check on start-up was not reported once.");
+                Assert.AreEqual(expectedStatus, reports[0].Status);
+                var warning = _logger.ExtendedEntries.Single(
+                    e => e.LogLevel == LogLevel.Warning);
+                Assert.AreEqual(
+                    $"Update on startup failed for {file.Identifier} with " +
+                    $"status {expectedStatus}. The engine uses its local data",
+                    warning.Message);
+                Assert.IsInstanceOfType<DataUpdateException>(warning.Exception);
+                _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
+                    file, It.IsAny<TimeSpan>()),
+                    autoUpdateEnabled ? Times.Once() : Times.Never());
+                Assert.AreEqual("TEST", File.ReadAllText(dataFile),
+                    "The local data file was changed.");
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
+        }
+
+        /// <summary>
+        /// An update on start-up that cannot reach the update server, with
+        /// data in memory. The engine starts from the data it was given,
+        /// and the failure is logged as a warning.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_UpdateOnStartup_Unreachable_UsesDataInMemory()
+        {
+            ConfigureNoFileSystem();
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Throws(new HttpRequestException("No connection."));
+            _ignoreWranings = 1;
+            var data = new MemoryStream(Encoding.UTF8.GetBytes("TEST"));
+            var file = new AspectEngineDataFile()
+            {
+                Identifier = "memory",
+                Configuration = new DataFileConfiguration()
+                {
+                    Identifier = "memory",
+                    AutomaticUpdatesEnabled = false,
+                    DataUpdateUrl = @"http://www.test.com",
+                    FileSystemWatcherEnabled = false,
+                    VerifyModifiedSince = false,
+                    UpdateOnStartup = true,
+                    MemoryOnly = true,
+                    DataStream = data,
+                },
+            };
+
+            _dataUpdate.RegisterDataFile(file);
+
+            DumpLoggerLogs();
+            Assert.AreSame(data, file.Configuration.DataStream);
+            var warning = _logger.ExtendedEntries.Single(
+                e => e.LogLevel == LogLevel.Warning);
+            Assert.AreEqual(
+                "Update on startup failed for memory with status " +
+                "AUTO_UPDATE_HTTPS_ERR. The engine uses its local data",
+                warning.Message);
+        }
+
+        /// <summary>
+        /// An update on start-up that fails with no data file at the
+        /// configured location still fails, because there is nothing for
+        /// the engine to start from.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_UpdateOnStartup_Fails_NoLocalFile_Throws()
+        {
+            ConfigureRealFileSystem();
+            ConfigureHttpStatusCode(System.Net.HttpStatusCode.Forbidden);
+            var dataFile = Path.Combine(
+                Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".dat");
+            var file = StartupFile(dataFile, true);
+
+            var ex = Assert.ThrowsExactly<DataUpdateException>(
+                () => _dataUpdate.RegisterDataFile(file));
+
+            Assert.AreEqual(
+                AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN, ex.Status);
+            Assert.IsFalse(File.Exists(dataFile));
+            _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
+                It.IsAny<object>(), It.IsAny<TimeSpan>()), Times.Never());
+        }
+
+        /// <summary>
+        /// A data file at the path given whose update on start-up is on and
+        /// whose engine has not been built yet, as the engine builders
+        /// register it.
+        /// </summary>
+        private static AspectEngineDataFile StartupFile(
+            string path, bool autoUpdateEnabled)
+        {
+            return new AspectEngineDataFile()
+            {
+                Identifier = "startup",
+                TempDataDirPath = Path.GetTempPath(),
+                Configuration = new DataFileConfiguration()
+                {
+                    Identifier = "startup",
+                    AutomaticUpdatesEnabled = autoUpdateEnabled,
+                    DataUpdateUrl = @"http://www.test.com",
+                    DataFilePath = path,
+                    VerifyMd5 = true,
+                    DecompressContent = true,
+                    FileSystemWatcherEnabled = false,
+                    VerifyModifiedSince = false,
+                    UpdateOnStartup = true,
+                },
+            };
+        }
+
+        /// <summary>
         /// Check that unregistering a data file works without exception.
         /// </summary>
         [TestMethod]

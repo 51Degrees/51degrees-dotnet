@@ -279,22 +279,14 @@ namespace FiftyOne.Pipeline.Engines.Services
 					dataFile.TimerClosed == false)
                 {
                     LogInfoMessage(Messages.MessageAutoUpdateOnStartup, dataFile);
-                    var result = CheckForUpdate(dataFile, true);
-					LogDebugMessage(() => $"{nameof(CheckForUpdate)} resulted in {result}", dataFile);
+					var result = UpdateOnStartup(dataFile);
+					LogDebugMessage(() => $"{nameof(UpdateOnStartup)} resulted in {result}", dataFile);
 					if (result == AutoUpdateStatus.AUTO_UPDATE_SUCCESS)
 					{
-						// If the update was successful then the timer 
-						// and watcher will already have been set up if 
+						// If the update was successful then the timer
+						// and watcher will already have been set up if
 						// needed.
 						setTimer = false;
-					}
-					else if (result != AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED)
-					{
-						var msg = string.Format(CultureInfo.InvariantCulture,
-							Messages.ExceptionAutoUpdateOnStartupFailed,
-							dataFile.Identifier,
-							Enum.GetName(typeof(AutoUpdateStatus), result));
-						throw new DataUpdateException(msg, result);
 					}
 				}
 				if(setTimer)
@@ -869,6 +861,75 @@ namespace FiftyOne.Pipeline.Engines.Services
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// Runs the check for an update on start-up. When the check fails
+		/// and the data file has local data, the failure is logged as a
+		/// warning and the engine uses the local data. With no local data,
+		/// the failure is passed to the caller.
+		/// </summary>
+		/// <remarks>
+		/// The completion callbacks run after the check, so an exception a
+		/// callback raises always passes to the caller.
+		/// </remarks>
+		private AutoUpdateStatus UpdateOnStartup(AspectEngineDataFile dataFile)
+		{
+			var reports = new List<DataUpdateCompleteArgs>();
+			AutoUpdateStatus result;
+			Exception failure = null;
+			try
+			{
+				try
+				{
+					result = CheckForUpdate(dataFile, true, reports.Add);
+				}
+				catch (Exception ex) when (HasLocalData(dataFile))
+				{
+					failure = ex;
+					result = reports.Count > 0 ?
+						reports[reports.Count - 1].Status :
+						AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
+				}
+				if (failure != null ||
+					(result != AutoUpdateStatus.AUTO_UPDATE_SUCCESS &&
+					result != AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED))
+				{
+					var status = Enum.GetName(typeof(AutoUpdateStatus), result);
+					if (failure == null && HasLocalData(dataFile) == false)
+					{
+						throw new DataUpdateException(string.Format(
+							CultureInfo.InvariantCulture,
+							Messages.ExceptionAutoUpdateOnStartupFailed,
+							dataFile.Identifier,
+							status), result);
+					}
+					_logger.LogWarning(failure, string.Format(
+						CultureInfo.InvariantCulture,
+						Messages.MessageAutoUpdateOnStartupUsesLocalData,
+						dataFile.Identifier,
+						status));
+				}
+			}
+			finally
+			{
+				foreach (var report in reports)
+				{
+					OnUpdateComplete(report);
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// True when the engine has data to start from without an update,
+		/// being a file at the configured location or data in memory.
+		/// </summary>
+		private bool HasLocalData(AspectEngineDataFile dataFile)
+		{
+			return dataFile.Configuration.DataStream != null ||
+				(string.IsNullOrEmpty(dataFile.DataFilePath) == false &&
+				_fileSystem.File.Exists(dataFile.DataFilePath));
 		}
 
 		/// <summary>
