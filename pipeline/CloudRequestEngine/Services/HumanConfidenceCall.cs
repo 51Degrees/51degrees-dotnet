@@ -86,17 +86,19 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         internal const string PAGE_FIELD = "humanconfidencepage";
 
         private static readonly HumanConfidenceCall None =
-            new HumanConfidenceCall(null, null, Array.Empty<string>());
+            new HumanConfidenceCall(null, null, null, Array.Empty<string>());
 
         private readonly IReadOnlyList<string> _hidden;
 
         private HumanConfidenceCall(
             string sealedResult,
             string transaction,
+            string notSentReason,
             IEnumerable<string> hidden)
         {
             SealedResult = sealedResult;
             Transaction = transaction;
+            NotSentReason = notSentReason;
             _hidden = hidden
                 .Where(h => string.IsNullOrEmpty(h) == false)
                 .Distinct()
@@ -114,6 +116,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// carries none.
         /// </summary>
         public string Transaction { get; }
+
+        /// <summary>
+        /// Why the call does not carry the sealed result the request
+        /// arrived with, or null where it carries it or the request
+        /// arrived with none.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
+        /// </summary>
+        public string NotSentReason { get; }
 
         /// <summary>
         /// True where the response to the request is for that request
@@ -166,17 +176,26 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                 // Taken whether or not the call succeeds, so a transaction
                 // redeems at most once. Without one kept for the page,
                 // nothing is redeemed.
-                if (hasLicenseKey &&
-                    transactions.TryTake(pageId, out var transaction))
+                if (hasLicenseKey == false)
+                {
+                    return new HumanConfidenceCall(
+                        null,
+                        null,
+                        FlowElements.DerivedCloudEngine.NOT_REDEEMED_NO_LICENSE_KEY,
+                        new[] { sealedResult, licenseKey, pageId });
+                }
+                if (transactions.TryTake(pageId, out var transaction))
                 {
                     return new HumanConfidenceCall(
                         sealedResult,
                         transaction,
+                        null,
                         new[] { sealedResult, transaction, licenseKey, pageId });
                 }
                 return new HumanConfidenceCall(
                     null,
                     null,
+                    FlowElements.DerivedCloudEngine.NOT_REDEEMED_NO_TRANSACTION,
                     new[] { sealedResult, licenseKey, pageId });
             }
             return None;

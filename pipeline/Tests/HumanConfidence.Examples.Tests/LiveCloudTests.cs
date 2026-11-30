@@ -33,9 +33,10 @@ namespace FiftyOne.HumanConfidence.Examples.Tests;
 /// <summary>
 /// The calls the example's server makes to the live cloud, with keys from
 /// the environment. One test checks that the Bespoke key carries
-/// HumanConfidence. The passive call and the call with a key outside
-/// Bespoke need HumanConfidenceSource and a passive level, which the
-/// production cloud does not serve yet, so those tests are in the
+/// HumanConfidence. The call with a Resource Key alone gets a sealed
+/// result, and the call with a key outside Bespoke needs
+/// HumanConfidenceSource, which the production cloud does not serve
+/// yet, so those tests are in the
 /// <see cref="StagingCategory"/> category and call the staging cloud. A
 /// test without a name it needs skips and names it rather than pass
 /// without calling the cloud, and the key is never printed.
@@ -199,7 +200,7 @@ public class LiveCloudTests
     [TestMethod]
     [TestCategory(StagingCategory)]
     [Timeout(60_000)]
-    public async Task ThePassiveCallAnswersASourceAndALevel()
+    public async Task AResourceKeyCallGetsASealedResult()
     {
         var endpoint = StagingEndpoint();
         var key = RequireStagingKey(StagingKeyName);
@@ -211,18 +212,23 @@ public class LiveCloudTests
             document.RootElement.TryGetProperty("derived", out var derived),
             "The answer has no derived object: " + Redact(body, key));
         Assert.IsTrue(
-            derived.TryGetProperty("humanconfidencesource", out var source),
-            "The answer has no humanconfidencesource: " +
-            Redact(derived.GetRawText(), key));
-        Assert.AreEqual("Passive", source.GetString(),
-            "A request with no browser tests is passive.");
-        Assert.IsTrue(
             derived.TryGetProperty("humanconfidence", out var level),
             "The answer has no humanconfidence: " +
             Redact(derived.GetRawText(), key));
-        CollectionAssert.Contains(Levels, level.GetString(),
-            "A passive level is one of the three plain levels.");
-        TestContext.WriteLine($"Passive level {level.GetString()}.");
+        Assert.AreEqual(JsonValueKind.String, level.ValueKind,
+            "A call with a Resource Key alone gets a sealed result, but the " +
+            "answer has " + Redact(level.GetRawText(), key) + ".");
+        var value = level.GetString();
+        // A sealed result is a value that is not empty or only white
+        // space, and it is never one of the plain levels, whatever the
+        // source.
+        Assert.IsFalse(string.IsNullOrWhiteSpace(value),
+            "A call with a Resource Key alone gets a sealed result, which " +
+            "is not empty.");
+        CollectionAssert.DoesNotContain(Levels, value,
+            "A call with a Resource Key alone gets a sealed result, not a " +
+            "plain level.");
+        TestContext.WriteLine("The answer holds a sealed result.");
     }
 
     [TestMethod]

@@ -8,7 +8,7 @@ browser.
 
 | Example | Description |
 | --- | --- |
-| `HumanConfidenceWeb` | A demo web server that serves `page.html` and runs the 51Degrees Pipeline, which asks the cloud and redeems the sealed active level. The server only reads the two Properties. ASP.NET Core minimal API, with the `FiftyOne.Pipeline.Web` and `FiftyOne.Pipeline.CloudRequestEngine` packages. |
+| `HumanConfidenceWeb` | A demo web server that serves `page.html` and runs the 51Degrees Pipeline, which asks the cloud and redeems the sealed level. The server only reads the two Properties. ASP.NET Core minimal API, with the `FiftyOne.Pipeline.Web` and `FiftyOne.Pipeline.CloudRequestEngine` packages. |
 
 ## The flow
 
@@ -33,24 +33,62 @@ because the Pipeline does.
    The page loads the client script from the cloud, so the page sends the
    transaction to the cloud itself. The script runs the browser tests,
    which take a few seconds, and sends the answers to the cloud. When the
-   script completes, `HumanConfidenceSource` is `Active` and
-   `HumanConfidence` holds a sealed value bound to the page's transaction.
-   The browser can't read it or change it.
-3. **Redeemed.** The page sends the sealed value back to the server as
-   `humanconfidence`, with its page id as `humanconfidencepage`. The
-   Pipeline redeems it with the transaction it kept for that page, which
-   it then forgets, and the account's
+   script completes, `HumanConfidence` holds a sealed value bound to the
+   page's transaction, whether the tests ran or not, because a result
+   that comes through the browser is always sealed. The browser can't
+   read it or change it.
+3. **Redeemed.** The page always sends the sealed value back to the
+   server as `humanconfidence`, with its page id as
+   `humanconfidencepage`, and never looks at `HumanConfidenceSource` to
+   decide. The Pipeline redeems it with the transaction it kept for that
+   page, which it then forgets, and the account's
    License Key, through the same call to the cloud that asks for
-   everything else, and the server reads `HumanConfidence` as the level. A
-   sealed value redeems once, within ten seconds of the tests, and only
-   for the page it was made for. Whenever it isn't redeemed, as for a page
-   id the Pipeline doesn't know or one already used, `HumanConfidence` is
-   `Medium`. The page then offers to send the same value again, which
-   gives `Medium`.
+   everything else, and the server reads `HumanConfidence` as the level
+   and `HumanConfidenceSource` as `Passive` or `Active`, as the sealed
+   value carries it. A sealed value redeems once, within ten seconds of
+   the tests, and only for the page it was made for. Whenever it isn't
+   redeemed, as for a page id the Pipeline doesn't know or one already
+   used, `HumanConfidence` is `Medium` and `HumanConfidenceSource` has no
+   value, with a message that says why. The page then offers to send the
+   same value again, which gives `Medium` and the reason.
 
 This is the same two-step pattern as the 51Did creator context check in
 `../Did`: the browser carries a result it can't read, and your server's
-Pipeline redeems it.
+Pipeline redeems it. A server without a Pipeline can redeem the sealed
+value with `HumanConfidenceClient` in the `FiftyOne.Did` package, which
+gives the Redemption outcome as well.
+
+## The page code you write
+
+The page code carries the sealed value and the page id. Nothing does this
+for you. The server writes the client script's address and the page id
+into the page, and the page sends both back once the client script
+completes, every time, whatever the source:
+
+```javascript
+// SCRIPT_URL and PAGE are written into the page by the server, from the
+// page that IssueHumanConfidencePage() gave it.
+var script = document.createElement("script");
+script.src = SCRIPT_URL;
+script.onload = function () {
+  fod.complete(function (data) {
+    var sealed = data && data.derived && data.derived.humanconfidence;
+    if (!sealed) {
+      return;
+    }
+    var body = new URLSearchParams();
+    body.set("humanconfidence", sealed);
+    body.set("humanconfidencepage", PAGE);
+    fetch("humanconfidence", { method: "POST", body: body });
+  });
+};
+document.head.appendChild(script);
+```
+
+The server's Pipeline adds `humanconfidence` and `humanconfidencepage`
+to the Evidence as `query.humanconfidence` and
+`query.humanconfidencepage`, redeems the sealed value, and gives the two
+Properties.
 
 ## What you need
 
@@ -71,7 +109,7 @@ Pipeline redeems it.
   script.
 - **A License Key** of the same account. The Pipeline uses it to redeem.
   It never goes in the page. Without one nothing is redeemed, and the
-  third row shows `Medium`.
+  third row shows the reason and `Medium`.
 
 ## Environment variables
 
@@ -109,14 +147,17 @@ cloud service, also set `_51DEGREES_CLOUD_ENDPOINT` to its API base before
 In a current browser:
 
 1. The first row shows `Passive` and a level, `Medium` at most.
-2. After a few seconds, the second row shows `Active` and a sealed value.
-3. The third row shows `Active` and the level the Pipeline redeemed.
-4. **Send the same sealed value again** shows `Medium`, because a sealed
-   value redeems once.
+2. After a few seconds, the second row shows a sealed value.
+3. The third row shows the source the sealed value carries, `Active`
+   where the browser ran the tests and `Passive` where it couldn't, and
+   the level the Pipeline redeemed.
+4. **Send the same sealed value again** shows `Medium` and the reason,
+   because a sealed value redeems once.
 
-If the second row stays `Passive`, the browser tests didn't run. The cloud
-you're using may not have the tests yet, or the Resource Key may not
-include `HumanConfidenceSource`.
+If the third row shows `Passive`, the browser tests didn't run. The cloud
+you're using may not have the tests yet, or the page's policy may block
+them. If it shows a reason and `Medium`, the sealed value wasn't
+redeemed, and the reason says why.
 
 If the page says the Resource Key doesn't carry Human Confidence, the
 cloud lists no such property for the key. The page links to contact us,
@@ -133,8 +174,8 @@ the client script's change handlers.
 ## What a page's policy must allow
 
 The browser tests run in the visitor's browser. A page that sets a
-Content Security Policy has to allow these, or it runs no tests and stays
-`Passive`. The cloud's host is the one in `_51DEGREES_CLOUD_ENDPOINT`. The
+Content Security Policy has to allow these, or it runs no tests and its
+sealed value carries `Passive`. The cloud's host is the one in `_51DEGREES_CLOUD_ENDPOINT`. The
 page loads its client script from the cloud, and also sends the sealed
 value to this server.
 
@@ -153,7 +194,7 @@ the oldest giving way. `SetHumanConfidencePageLifetimeSeconds` and
 change both. The request that sends the sealed value back has to reach
 the server that served the page, so behind a load balancer use
 sticky sessions. A sealed value sent to another server isn't redeemed,
-and gives `Medium`.
+and gives `Medium` and no source.
 
 Every view of the page takes one of those places. On a busy site, or one
 open to anyone, limit how often a client can ask for the page, so that

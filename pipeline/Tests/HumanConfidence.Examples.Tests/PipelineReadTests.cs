@@ -303,8 +303,11 @@ public class PipelineReadTests
         var again = Read(pipeline,
             ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId));
 
-        Assert.AreEqual("Active", again.Source);
+        Assert.IsNull(again.Source, "A package never chooses a source.");
         Assert.AreEqual("Medium", again.HumanConfidence);
+        Assert.AreEqual(
+            "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.",
+            again.Reason);
         Assert.IsFalse(_cloud.DataCalls().Last().ContainsKey("humanconfidence"),
             "The page's transaction was used by the first, so nothing is " +
             "sent to redeem.");
@@ -321,8 +324,11 @@ public class PipelineReadTests
         var answer = Read(pipeline,
             ("query.humanconfidence", Sealed), ("query.humanconfidencepage", pageId));
 
-        Assert.AreEqual("Active", answer.Source);
+        Assert.IsNull(answer.Source, "A package never chooses a source.");
         Assert.AreEqual("Medium", answer.HumanConfidence);
+        Assert.AreEqual(
+            "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.",
+            answer.Reason);
         Assert.IsFalse(_cloud.DataCalls().Last().ContainsKey("humanconfidence"));
     }
 

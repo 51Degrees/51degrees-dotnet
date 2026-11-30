@@ -48,15 +48,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
     /// there other than High, Medium, Low or Unknown gives HumanConfidence
     /// no value, with the reason. On a request
     /// that carries one, the <see cref="CloudRequestEngine"/> redeems it
-    /// through its own call, HumanConfidenceSource is <c>Active</c>, and
-    /// HumanConfidence is the redeemed Value, or <c>Medium</c> where
-    /// nothing was redeemed. A consumer only reads the two Properties.
+    /// through its own call, and the two Properties are the Value and the
+    /// source, <c>Passive</c> or <c>Active</c>, that the response gives.
+    /// Where nothing was redeemed, HumanConfidence is <c>Medium</c> and
+    /// HumanConfidenceSource has no value, with a message that says why.
+    /// A consumer only reads the two Properties.
     /// </para>
     /// <para>
     /// In a Pipeline with no Cloud Request Engine nothing is redeemed, so
-    /// this engine gives the two Properties as <c>Medium</c> and
-    /// <c>Active</c> on a request that carries a sealed result, and no
-    /// value, with the reason, on any other request.
+    /// this engine gives HumanConfidence <c>Medium</c> and
+    /// HumanConfidenceSource no value, with the reason, on a request that
+    /// carries a sealed result, and neither Property a value, with the
+    /// reason, on any other request.
     /// </para>
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md">Specification</see>
     /// </summary>
@@ -71,6 +74,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             "High",
             "Medium",
             "Low",
+        };
+
+        /// <summary>
+        /// The sources a redeemed sealed result can carry.
+        /// </summary>
+        private static readonly string[] SOURCE_VALUES =
+        {
+            "Passive",
+            "Active",
         };
 
         /// <summary>
@@ -101,6 +113,42 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             "and HumanConfidenceSource have a value only on a request that " +
             "carries a sealed result. Add a CloudRequestEngine before the " +
             "DerivedCloudEngine for other requests.";
+
+        // Why HumanConfidenceSource has no value on a request that carries
+        // a sealed result the package did not redeem, one message for each
+        // case, worded exactly as the specification's table gives it in
+        // every language. Where more than one case is true, the message is
+        // for the first of them in the table's order. Where the response
+        // gives the source as null, the remote server's reason is used
+        // instead.
+        // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
+
+        internal const string NOT_REDEEMED_NOTHING_REDEEMS =
+            "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
+
+        internal const string NOT_REDEEMED_NO_LICENSE_KEY =
+            "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.";
+
+        internal const string NOT_REDEEMED_NO_TRANSACTION =
+            "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.";
+
+        internal const string NOT_REDEEMED_NO_REQUEST =
+            "No value: the Cloud Request Engine made no request, because it is in a recovery period. Try again later.";
+
+        internal const string NOT_REDEEMED_REQUEST_FAILED =
+            "No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.";
+
+        internal const string NOT_REDEEMED_NOT_COVERED =
+            "No value: the License Key does not cover HumanConfidence. Use a License Key valid for Human Confidence.";
+
+        internal const string NOT_REDEEMED_NO_DERIVED =
+            "No value: the remote server returned no HumanConfidence. Check that the cloud endpoint supports Human Confidence.";
+
+        internal const string NOT_REDEEMED_NOT_A_VALUE =
+            "No value: the remote server returned a HumanConfidence this package does not know. Update the package.";
+
+        internal const string NOT_REDEEMED_NOT_A_SOURCE =
+            "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package.";
 
         /// <summary>
         /// Constructor.
@@ -206,14 +254,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 base.ProcessEngine(data, aspectData);
                 return;
             }
+            var (value, source) = Redemption(data);
             aspectData.PopulateFrom(new Dictionary<string, object>
             {
-                [Constants.HUMAN_CONFIDENCE] = new AspectPropertyValue<string>(
-                    RedeemedValue(data) ??
-                        Constants.HUMAN_CONFIDENCE_NOT_REDEEMED),
-                [Constants.HUMAN_CONFIDENCE_SOURCE] =
-                    new AspectPropertyValue<string>(
-                        Constants.HUMAN_CONFIDENCE_SOURCE_ACTIVE),
+                [Constants.HUMAN_CONFIDENCE] =
+                    new AspectPropertyValue<string>(value),
+                [Constants.HUMAN_CONFIDENCE_SOURCE] = source,
             });
         }
 
@@ -303,21 +349,44 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// The Value the <see cref="CloudRequestEngine"/> redeemed for the
-        /// request, or null where it redeemed none: where the Pipeline has
-        /// no Cloud Request Engine, where the call carried no sealed
-        /// result, where the request failed, and where the response holds
-        /// no Value that a sealed result redeems to.
+        /// HumanConfidence and HumanConfidenceSource for a request that
+        /// carries a sealed result. Where the <see cref="CloudRequestEngine"/>
+        /// redeemed it, they are the Value and the source in the response.
+        /// Where it did not, HumanConfidence is <c>Medium</c> and
+        /// HumanConfidenceSource has no value, with the remote server's
+        /// null reason where the response gives the source as null, and
+        /// otherwise the message for the case that applied.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
         /// </summary>
-        private string RedeemedValue(IFlowData data)
+        private (string Value, AspectPropertyValue<string> Source) Redemption(
+            IFlowData data)
         {
-            if (HasNoRequestEngine() ||
-                TryGetResponse(data, out var requestData, out var json) == false ||
-                requestData.SealedResultSent == false ||
-                string.IsNullOrEmpty(json))
+            if (HasNoRequestEngine())
             {
-                return null;
+                return NotRedeemed(NOT_REDEEMED_NOTHING_REDEEMS);
+            }
+            if (TryRead(
+                () => data.GetFromElement(RequestEngine.GetInstance()),
+                out var requestData,
+                out var failure) == false ||
+                requestData == null)
+            {
+                return NotRedeemed(FailureReason(data, failure));
+            }
+            // Waits for a lazy loaded result, so the request has been
+            // worked out before the reason it was not sent is read.
+            var hasResponse = TryRead(
+                () => requestData.JsonResponse,
+                out var json,
+                out failure);
+            if (requestData.SealedResultSent == false)
+            {
+                return NotRedeemed(requestData.SealedResultNotSentReason ??
+                    FailureReason(data, failure));
+            }
+            if (hasResponse == false || string.IsNullOrEmpty(json))
+            {
+                return NotRedeemed(FailureReason(data, failure));
             }
             JObject response;
             try
@@ -326,64 +395,174 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
             catch (JsonReaderException)
             {
-                return null;
+                return NotRedeemed(NOT_REDEEMED_REQUEST_FAILED);
             }
-            var value = Derived(response)?.GetValue(
+            var derived = Derived(response);
+            if (derived == null)
+            {
+                return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
+            }
+            var source = derived.GetValue(
+                Constants.HUMAN_CONFIDENCE_SOURCE,
+                StringComparison.OrdinalIgnoreCase);
+            if (source?.Type == JTokenType.Null)
+            {
+                // The remote server's reason names the redemption's
+                // status, and is given unchanged. Without one, the cases
+                // below are taken in order.
+                var reason = derived.GetValue(
+                    Constants.HUMAN_CONFIDENCE_SOURCE + "nullreason",
+                    StringComparison.OrdinalIgnoreCase);
+                if (reason?.Type == JTokenType.String &&
+                    string.IsNullOrEmpty(reason.Value<string>()) == false)
+                {
+                    return NotRedeemed(reason.Value<string>());
+                }
+            }
+            var value = derived.GetValue(
                 Constants.HUMAN_CONFIDENCE,
                 StringComparison.OrdinalIgnoreCase);
-            var text = value?.Type == JTokenType.String
-                ? value.Value<string>()
-                : null;
-            return REDEEMED_VALUES.Contains(text, StringComparer.Ordinal)
-                ? text
-                : null;
+            if (value == null)
+            {
+                return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
+            }
+            var text = Text(value);
+            if (REDEEMED_VALUES.Contains(text, StringComparer.Ordinal) == false)
+            {
+                return NotRedeemed(NOT_REDEEMED_NOT_A_VALUE);
+            }
+            var sourceText = Text(source);
+            if (SOURCE_VALUES.Contains(sourceText, StringComparer.Ordinal) == false)
+            {
+                return NotRedeemed(NOT_REDEEMED_NOT_A_SOURCE);
+            }
+            return (text, new AspectPropertyValue<string>(sourceText));
         }
 
         /// <summary>
-        /// The Cloud Request Engine's data and response for the request.
-        /// False where there is none to read. A failed request is already
+        /// HumanConfidence <c>Medium</c>, and HumanConfidenceSource with no
+        /// value and the message given.
+        /// </summary>
+        private static (string, AspectPropertyValue<string>) NotRedeemed(
+            string message) =>
+            (Constants.HUMAN_CONFIDENCE_NOT_REDEEMED,
+                new AspectPropertyValue<string> { NoValueMessage = message });
+
+        /// <summary>
+        /// The text of a JSON string, or null for any other token.
+        /// </summary>
+        private static string Text(JToken token) =>
+            token?.Type == JTokenType.String ? token.Value<string>() : null;
+
+        /// <summary>
+        /// Which case applied where the Cloud Request Engine gave no
+        /// response to read, from the failure met reading it and the
+        /// Cloud Request Engine's errors in the Flow Data: nothing redeems
+        /// where no request was made and nothing failed, no request in a
+        /// recovery period, an errors list that names HumanConfidence in a
+        /// response with a success status, or a failed request.
+        /// </summary>
+        private static string FailureReason(IFlowData data, Exception failure)
+        {
+            var exceptions = new List<Exception>();
+            if (failure != null)
+            {
+                exceptions.Add(failure);
+            }
+            exceptions.AddRange((data.Errors ?? new List<IFlowError>())
+                .Where(e => e.FlowElement is ICloudRequestEngine &&
+                    e.ExceptionData != null)
+                .Select(e => e.ExceptionData));
+            var all = exceptions.SelectMany(Flatten).ToList();
+            if (all.Count == 0)
+            {
+                return NOT_REDEEMED_NOTHING_REDEEMS;
+            }
+            if (all.Any(e => e is CloudRequestEngineTemporarilyUnavailableException))
+            {
+                return NOT_REDEEMED_NO_REQUEST;
+            }
+            if (all.OfType<CloudRequestException>().Any(e =>
+                e.HttpStatusCode >= 200 && e.HttpStatusCode <= 299 &&
+                e.Message.IndexOf(
+                    Constants.HUMAN_CONFIDENCE,
+                    StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return NOT_REDEEMED_NOT_COVERED;
+            }
+            return NOT_REDEEMED_REQUEST_FAILED;
+        }
+
+        /// <summary>
+        /// An exception and every exception inside it.
+        /// </summary>
+        private static IEnumerable<Exception> Flatten(Exception exception)
+        {
+            var pending = new Stack<Exception>();
+            pending.Push(exception);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                yield return current;
+                if (current is AggregateException aggregate)
+                {
+                    foreach (var inner in aggregate.InnerExceptions)
+                    {
+                        pending.Push(inner);
+                    }
+                }
+                else if (current.InnerException != null)
+                {
+                    pending.Push(current.InnerException);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reads a value from the Cloud Request Engine's data. False, with
+        /// the failure, where the read failed. A failed request is already
         /// recorded as the Cloud Request Engine's error, so nothing is
         /// recorded or thrown here.
         /// </summary>
-        private bool TryGetResponse(
-            IFlowData data,
-            out CloudRequestData requestData,
-            out string json)
+        private static bool TryRead<T>(
+            Func<T> read,
+            out T value,
+            out Exception failure)
         {
-            requestData = null;
-            json = null;
+            value = default;
+            failure = null;
             try
             {
-                requestData = data.GetFromElement(RequestEngine.GetInstance());
-                json = requestData?.JsonResponse;
+                value = read();
+                return true;
             }
-            catch (PipelineException)
+            catch (PipelineException ex)
             {
                 // No Cloud Request Engine, or a failure met while waiting
                 // for its lazy loaded result.
-                return false;
+                failure = ex;
             }
-            catch (KeyNotFoundException)
+            catch (KeyNotFoundException ex)
             {
-                return false;
+                failure = ex;
             }
-            catch (PropertyMissingException)
+            catch (PropertyMissingException ex)
             {
-                return false;
+                failure = ex;
             }
-            catch (AggregateException)
+            catch (AggregateException ex)
             {
-                return false;
+                failure = ex;
             }
-            catch (TimeoutException)
+            catch (TimeoutException ex)
             {
-                return false;
+                failure = ex;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException ex)
             {
-                return false;
+                failure = ex;
             }
-            return requestData != null;
+            return false;
         }
 
         /// <summary>

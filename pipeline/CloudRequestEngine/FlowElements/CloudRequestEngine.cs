@@ -77,12 +77,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             Core.Constants.EVIDENCE_SEPERATOR.ToCharArray();
 
         /// <summary>
-        /// The fully qualified name of HumanConfidence, as Requested
-        /// Properties name it.
+        /// The fully qualified names of HumanConfidence and
+        /// HumanConfidenceSource, as Requested Properties name them.
         /// </summary>
-        private const string HUMAN_CONFIDENCE_PROPERTY =
+        private static readonly string[] HUMAN_CONFIDENCE_PROPERTIES =
+        {
             Constants.DERIVED_ELEMENT_DATA_KEY + "." +
-            Constants.HUMAN_CONFIDENCE;
+                Constants.HUMAN_CONFIDENCE,
+            Constants.DERIVED_ELEMENT_DATA_KEY + "." +
+                Constants.HUMAN_CONFIDENCE_SOURCE,
+        };
+
+        /// <summary>
+        /// The message for an answer that is a redirect, naming the
+        /// endpoint and the status code.
+        /// </summary>
+        internal const string REDIRECT_MESSAGE =
+            "The cloud service at '{0}' answered {1}, a redirect, which " +
+            "the Cloud Request Engine does not follow.";
 
         private HttpClient _httpClient;
 
@@ -203,7 +215,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <see cref="CloudRequestData"/> instances.
         /// </param>
         /// <param name="httpClient">
-        /// The HttpClient instance to use when making requests
+        /// The HttpClient instance to use when making requests. The engine
+        /// never follows a redirect, and an answer from 300 to 399 is a
+        /// failure. Give a client whose handler does not follow redirects,
+        /// as <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
+        /// does, because one that follows them has done so before the
+        /// engine sees the answer.
         /// </param>
         /// <param name="licenseKey">
         /// The license key to use when making requests.
@@ -286,7 +303,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <see cref="CloudRequestData"/> instances.
         /// </param>
         /// <param name="httpClient">
-        /// The HttpClient instance to use when making requests
+        /// The HttpClient instance to use when making requests. The engine
+        /// never follows a redirect, and an answer from 300 to 399 is a
+        /// failure. Give a client whose handler does not follow redirects,
+        /// as <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
+        /// does, because one that follows them has done so before the
+        /// engine sees the answer.
         /// </param>
         /// <param name="endpointsAndKeys">
         /// Raw string properties that describe
@@ -738,6 +760,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 _endpointsAndKeys.LicenseKey,
                 _transactions);
             aspectData.SealedResultSent = call.SealedResult != null;
+            aspectData.SealedResultNotSentReason = call.NotSentReason;
 
             using (var content = GetContent(data, call))
             using (var requestMessage =
@@ -1152,21 +1175,25 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 queryData.Add("license", _endpointsAndKeys.LicenseKey);
             }
 
-            // A call that redeems names HumanConfidence even where the
-            // configured list does not, or where none is configured, and
-            // only the configured list is compared with the answer.
+            // A call that redeems names HumanConfidence and
+            // HumanConfidenceSource even where the configured list does
+            // not, or where none is configured, and only the configured
+            // list is compared with the answer.
             // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#redeeming-through-the-json-call
-            IEnumerable<string> names = HasRequestedProperties
+            var values = (HasRequestedProperties
                 ? _endpointsAndKeys.RequestedProperties
-                : Enumerable.Empty<string>();
-            if (call.SealedResult != null &&
-                names.Contains(
-                    HUMAN_CONFIDENCE_PROPERTY,
-                    StringComparer.OrdinalIgnoreCase) == false)
+                : Enumerable.Empty<string>()).ToList();
+            if (call.SealedResult != null)
             {
-                names = names.Concat(new[] { HUMAN_CONFIDENCE_PROPERTY });
+                foreach (var name in HUMAN_CONFIDENCE_PROPERTIES)
+                {
+                    if (values.Contains(
+                        name, StringComparer.OrdinalIgnoreCase) == false)
+                    {
+                        values.Add(name);
+                    }
+                }
             }
-            var values = names.ToList();
             if (values.Count > 0)
             {
                 queryData.Add("values", string.Join(",", values));
@@ -1570,7 +1597,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// Send a request and handle any exception if one is thrown.
+        /// Send a request and handle any exception if one is thrown. A
+        /// redirect is never followed: an answer from 300 to 399 is a
+        /// failure whose message names the endpoint, without its query
+        /// string, and the status code, and holds nothing else from the
+        /// request or the answer.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#http-requests">Specification</see>
         /// </summary>
         /// <param name="request">
         /// The request to send
@@ -1578,14 +1610,19 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <returns>
         /// The response
         /// </returns>
+        /// <exception cref="CloudRequestException">
+        /// Thrown where the request does not complete, or the answer is a
+        /// redirect.
+        /// </exception>
         private HttpResponseMessage SendRequestAsync(
             HttpRequestMessage request)
         {
+            HttpResponseMessage response;
             try
             {
                 var task = Task.Run(() => _httpClient.SendAsync(request));
                 task.Wait();
-                return task.Result;
+                response = task.Result;
             }
             catch (AggregateException httpException)
             {
@@ -1593,6 +1630,19 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     Messages.ExceptionCloudResponseFailure,
                     httpException);
             }
+            var status = (int)response.StatusCode;
+            if (status >= 300 && status <= 399)
+            {
+                response.Dispose();
+                throw new CloudRequestException(
+                    string.Format(CultureInfo.InvariantCulture,
+                        REDIRECT_MESSAGE,
+                        request.RequestUri.GetLeftPart(UriPartial.Path),
+                        status),
+                    status,
+                    new Dictionary<string, string>());
+            }
+            return response;
         }
     }
 }

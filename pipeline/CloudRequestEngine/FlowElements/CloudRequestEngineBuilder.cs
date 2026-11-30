@@ -87,7 +87,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Factory used to create loggers for the engine
         /// </param>
         /// <param name="httpClient">
-        /// HttpClient instance used to make http requests
+        /// HttpClient instance used to make http requests. The engine never
+        /// follows a redirect, and an answer from 300 to 399 is a failure.
+        /// Give a client whose handler does not follow redirects, as
+        /// <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
+        /// does, because one that follows them has done so before the
+        /// engine sees the answer.
         /// </param>
         public CloudRequestEngineBuilder(
             ILoggerFactory loggerFactory,

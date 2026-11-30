@@ -42,9 +42,9 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
     /// key, so it is a plain flow element rather than an aspect engine.
     ///
     /// An element that writes HumanConfidence gives it as Medium, with
-    /// HumanConfidenceSource Active, on a request with a sealed Human
-    /// Confidence result in query.humanconfidence, because it cannot
-    /// redeem one.
+    /// HumanConfidenceSource no value and a message that says why, on a
+    /// request with a sealed Human Confidence result in
+    /// query.humanconfidence, because it cannot redeem one.
     /// </summary>
     public class DerivedPropertyElement :
         FlowElementBase<IDerivedPropertyData, IElementPropertyMetaData>,
@@ -64,6 +64,17 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
 
         private const string HumanConfidence = "HumanConfidence";
         private const string HumanConfidenceSource = "HumanConfidenceSource";
+
+        /// <summary>
+        /// Why HumanConfidenceSource has no value on a request with a
+        /// sealed result, because nothing in the Pipeline redeems it where
+        /// this element writes HumanConfidence, whether or not the Pipeline
+        /// has a Cloud Request Engine, worded exactly as the
+        /// specification's table gives it.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
+        /// </summary>
+        internal const string NotRedeemedMessage =
+            "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
 
         private readonly CompiledScript[] _compiled;
         private readonly DerivedScript[] _scripts;
@@ -188,14 +199,18 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
             }
 
             // A request with a sealed Human Confidence result gives Medium
-            // and Active, because this element cannot redeem it.
+            // and HumanConfidenceSource no value, because this element
+            // cannot redeem it.
             // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
             if (_writesHumanConfidence && CarriesSealedResult(data))
             {
                 derived[HumanConfidence] =
                     new AspectPropertyValue<string>("Medium");
                 derived[HumanConfidenceSource] =
-                    new AspectPropertyValue<string>("Active");
+                    new AspectPropertyValue<string>
+                    {
+                        NoValueMessage = NotRedeemedMessage,
+                    };
             }
         }
 

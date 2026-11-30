@@ -144,20 +144,19 @@
       || "no value", levelClass(answer.humanConfidence));
   }).catch(function (error) { show("passive-level", String(error), FAIL); });
   // Step 3. The page sends the sealed value back, and shows the two
-  // Properties the server read.
+  // Properties the server read. Where the server's Pipeline didn't redeem
+  // it, there is no source, and the reason is shown in its place.
   function showRedeemed(answer) {
-    if (answer.humanConfidence) {
-      show("redeem-detail", answer.source, NONE);
-      show("redeem-level", answer.humanConfidence,
-        levelClass(answer.humanConfidence));
-    } else {
-      show("redeem-detail", answer.reason || "no value", FAIL);
-      show("redeem-level", "no level", NONE);
-    }
+    show("redeem-detail", answer.source || answer.reason || "no value",
+      answer.source ? NONE : FAIL);
+    show("redeem-level", answer.humanConfidence || "no level",
+      levelClass(answer.humanConfidence));
   }
   // Step 2. The cloud's client script runs the browser tests, sends the
   // answers to the cloud, and calls back through its complete function
-  // with the final result.
+  // with the final result. Through the browser, HumanConfidence is always
+  // a sealed value, so the page always sends it to the server with its
+  // page id, and never looks at the source to decide.
   var script = document.createElement("script");
   script.async = true;
   script.src = SCRIPT_URL;
@@ -171,21 +170,17 @@
     }
     window.fod.complete(function (data) {
       var derived = (data && data.derived) || {};
-      var source = derived.humanconfidencesource;
       var value = derived.humanconfidence;
-      if (source !== "Active") {
-        show("active-source", (source || "not returned") + " after "
-          + seconds(), NONE);
-        show("active-value", value || "not returned", levelClass(value));
-        show("redeem-detail", "nothing to redeem", NONE);
+      show("active-source", "sealed, complete after " + seconds(), NONE);
+      if (!value) {
+        show("active-value", "not returned", NONE);
+        show("redeem-detail", "nothing to send", NONE);
         show("redeem-level", "", NONE);
-        document.getElementById("note").textContent = "The browser tests "
-          + "didn't run, so the result stays passive. The cloud may not "
-          + "have this page's tests yet, or the Resource Key may not "
-          + "include HumanConfidenceSource.";
+        document.getElementById("note").textContent = "The client script "
+          + "gave no HumanConfidence, so there is nothing to send to the "
+          + "server. The Resource Key may not include HumanConfidence.";
         return;
       }
-      show("active-source", "Active after " + seconds(), PASS);
       show("active-value", "sealed value, " + String(value).length
         + " characters, unreadable here", NONE);
       properties(value).then(function (answer) {
@@ -196,7 +191,8 @@
         again.onclick = function () {
           properties(value).then(function (second) {
             document.getElementById("again-result").textContent =
-              " Sent again: " + (second.humanConfidence || second.reason);
+              " Sent again: " + (second.humanConfidence || "no level")
+              + (second.reason ? ". " + second.reason : "");
           });
         };
       }).catch(function (error) {

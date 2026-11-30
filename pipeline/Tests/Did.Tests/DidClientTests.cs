@@ -186,15 +186,44 @@ namespace FiftyOne.Did.Tests
         }
 
         [TestMethod]
-        public void HasLicenceKey_ReflectsConstructor()
+        public void HasLicenseKey_ReflectsConstructor()
         {
             using var with = NewClient();
             using var without = NewClient(null);
             using var empty = NewClient(string.Empty);
 
+            Assert.IsTrue(with.HasLicenseKey);
+            Assert.IsFalse(without.HasLicenseKey);
+            Assert.IsFalse(empty.HasLicenseKey);
+        }
+
+        /// <summary>
+        /// The constructor takes the License Key by the parameter name
+        /// licenseKey.
+        /// </summary>
+        [TestMethod]
+        public void LicenseKey_ByName()
+        {
+            using var client = new DidClient(
+                Resource, licenseKey: Licence, endpoint: Endpoint,
+                httpClient: _handler.Client, timeProvider: _time);
+
+            Assert.IsTrue(client.HasLicenseKey);
+        }
+
+        /// <summary>
+        /// The obsolete HasLicenceKey still gives what HasLicenseKey gives.
+        /// </summary>
+        [TestMethod]
+        public void HasLicenceKey_ObsoleteAlias_StillWorks()
+        {
+            using var with = NewClient();
+            using var without = NewClient(null);
+
+#pragma warning disable CS0618 // The obsolete name is what is tested.
             Assert.IsTrue(with.HasLicenceKey);
             Assert.IsFalse(without.HasLicenceKey);
-            Assert.IsFalse(empty.HasLicenceKey);
+#pragma warning restore CS0618
         }
 
         // ----------------------------------------------------------------
@@ -1707,6 +1736,318 @@ namespace FiftyOne.Did.Tests
             Assert.AreEqual(ContextOutcome.Unreadable, RedeemResult.ParseContext(null));
             Assert.AreEqual(SignatureOutcome.Unknown, RedeemResult.ParseSignature(null));
             Assert.AreEqual(SignatureOutcome.Unknown, RedeemResult.ParseSignature("maybe"));
+        }
+
+        /// <summary>
+        /// The Redemption outcome, the same type the Human Confidence
+        /// client gives, is read from status, or from context where the
+        /// answer holds no status. A word not known is Unreadable, and a
+        /// 503 is Unconfirmed whatever its body holds.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/did-specification/package-surface.md#the-redemption-outcome">Specification</see>
+        /// </summary>
+        [TestMethod]
+        [DataRow(200, "{\"status\":\"success\",\"context\":\"mismatch\"}", RedemptionOutcome.Success)]
+        [DataRow(200, "{\"status\":\"expired\",\"context\":\"expired\"}", RedemptionOutcome.Expired)]
+        [DataRow(200, "{\"status\":\"replayed\",\"context\":\"replayed\"}", RedemptionOutcome.Replayed)]
+        [DataRow(200, "{\"status\":\"unreadable\",\"context\":\"unreadable\"}", RedemptionOutcome.Unreadable)]
+        [DataRow(200, "{\"status\":\"maybe\",\"context\":\"verified\"}", RedemptionOutcome.Unreadable)]
+        [DataRow(200, "{\"context\":\"verified\"}", RedemptionOutcome.Success)]
+        [DataRow(200, "{\"context\":\"invaliddate\"}", RedemptionOutcome.Success)]
+        [DataRow(200, "{\"context\":\"expired\"}", RedemptionOutcome.Expired)]
+        [DataRow(200, "{\"context\":\"notcheckable\"}", RedemptionOutcome.Unreadable)]
+        [DataRow(200, "{}", RedemptionOutcome.Unreadable)]
+        [DataRow(200, "not json", RedemptionOutcome.Unreadable)]
+        [DataRow(503, "{\"status\":\"success\",\"context\":\"verified\"}", RedemptionOutcome.Unconfirmed)]
+        [DataRow(503, "", RedemptionOutcome.Unconfirmed)]
+        public void Redeem_Redemption_FromStatusOrContext(
+            int statusCode,
+            string body,
+            RedemptionOutcome expected)
+        {
+            var result = RedeemResult.FromResponse(statusCode, body);
+
+            Assert.AreEqual(expected, result.Redemption);
+        }
+
+        [TestMethod]
+        public void ParseRedemption_EachWordInAnyCase_AndUnknownIsUnreadable()
+        {
+            Assert.AreEqual(RedemptionOutcome.Success, RedeemResult.ParseRedemption("Success"));
+            Assert.AreEqual(RedemptionOutcome.Expired, RedeemResult.ParseRedemption("expired"));
+            Assert.AreEqual(RedemptionOutcome.Replayed, RedeemResult.ParseRedemption("REPLAYED"));
+            Assert.AreEqual(RedemptionOutcome.Unreadable, RedeemResult.ParseRedemption("unreadable"));
+            Assert.AreEqual(RedemptionOutcome.Unconfirmed, RedeemResult.ParseRedemption("unconfirmed"));
+            Assert.AreEqual(RedemptionOutcome.Unreadable, RedeemResult.ParseRedemption("verified"));
+            Assert.AreEqual(RedemptionOutcome.Unreadable, RedeemResult.ParseRedemption(null));
+        }
+
+        // ----------------------------------------------------------------
+        // No licence key, sealed result or transaction in an error
+        // ----------------------------------------------------------------
+
+        private const string LongLicence = "LkQ7zX2wP9vR4jT6mN8bY3cH5gF1dS0aEu";
+
+        // Holds characters that are escaped in a URL and in JSON.
+        private const string LongSealed = "Sv+Kq3/Wz8Jx1=Rn5Hb7Mc0Tf4Gy6Pd2Lk9Ue+Qa/";
+
+        private const string LongTransaction = "Tx8Gm3Vb6Nq1Zr4Wk7Yp2Hs5Jc0Fd9Xe";
+
+        private static readonly int[] ErrorStatuses = { 400, 401, 404, 500 };
+
+        private DidClient LongLicenceClient() =>
+            new DidClient(Resource, LongLicence, Endpoint, _handler.Client, _time);
+
+        /// <summary>
+        /// A body that repeats the licence key, the sealed result and the
+        /// transaction in its errors list, as they are, URL encoded with
+        /// upper and lower case escapes, and JSON escaped, and again as
+        /// members of the body.
+        /// </summary>
+        private static string EchoingBody()
+        {
+            var names = new[] { "license", "result", "challenge" };
+            var values = new[] { LongLicence, LongSealed, LongTransaction };
+            var errors = new List<string>();
+            var members = new List<string>();
+            for (var i = 0; i < values.Length; i++)
+            {
+                var encoded = Uri.EscapeDataString(values[i]);
+                foreach (var form in new[]
+                {
+                    values[i],
+                    encoded,
+                    System.Text.RegularExpressions.Regex.Replace(encoded, "%[0-9A-F]{2}", m => m.Value.ToLowerInvariant()),
+                    values[i].Replace("+", "\\u002B"),
+                })
+                {
+                    errors.Add("\"Not valid: " + form + ".\"");
+                }
+                members.Add("\"" + names[i] + "\":\"" + values[i] + "\"");
+            }
+            return "{\"errors\":[" + string.Join(",", errors) + "],"
+                + string.Join(",", members) + "}";
+        }
+
+        /// <summary>
+        /// Fails where the error, or any error inside it, holds 4
+        /// characters in a row of any of the values, in its message or in
+        /// its text with the stack trace.
+        /// </summary>
+        private static void AssertHoldsNoPart(
+            int status,
+            Exception error,
+            params string[] values)
+        {
+            for (var e = error; e is not null; e = e.InnerException)
+            {
+                foreach (var text in new[] { e.ToString(), e.Message })
+                {
+                    foreach (var value in values)
+                    {
+                        for (var i = 0; i + 4 <= value.Length; i++)
+                        {
+                            Assert.DoesNotContain(
+                                value.Substring(i, 4),
+                                text,
+                                $"HTTP {status}: {text}");
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// A redeem answered 400, 401, 404 and 500 by a cloud that repeats
+        /// the licence key, the sealed result and the transaction gives an
+        /// error with no 4 characters in a row of any of them. So do a 400
+        /// with no errors list and a body that is not JSON, which are
+        /// reported with the body.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
+        /// </summary>
+        [TestMethod]
+        public async Task Redeem_Errors_HoldNoPartOfTheKeySealedResultOrTransaction()
+        {
+            using var client = LongLicenceClient();
+            var fodId = SignedAt(T0.AddDays(1));
+            foreach (var status in ErrorStatuses)
+            {
+                _handler.Enqueue((HttpStatusCode)status, EchoingBody());
+
+                var error = await Assert.ThrowsAsync<Exception>(
+                    () => client.RedeemAsync(fodId, LongSealed, LongTransaction));
+
+                AssertHoldsNoPart(
+                    status, error, LongLicence, LongSealed, LongTransaction);
+            }
+            _handler.Enqueue(HttpStatusCode.BadRequest,
+                "{\"detail\":\"" + LongLicence + " " + LongSealed + " "
+                + LongTransaction + "\"}");
+            AssertHoldsNoPart(400,
+                await Assert.ThrowsExactlyAsync<ArgumentException>(
+                    () => client.RedeemAsync(fodId, LongSealed, LongTransaction)),
+                LongLicence, LongSealed, LongTransaction);
+            _handler.Enqueue(HttpStatusCode.InternalServerError,
+                "Refused " + LongLicence + " " + Uri.EscapeDataString(LongSealed)
+                + " " + LongTransaction, "text/plain");
+            AssertHoldsNoPart(500,
+                await Assert.ThrowsExactlyAsync<HttpRequestException>(
+                    () => client.RedeemAsync(fodId, LongSealed, LongTransaction)),
+                LongLicence, LongSealed, LongTransaction);
+        }
+
+        /// <summary>
+        /// The values are hidden before the message is cut short, so a
+        /// long body cut through the middle of a value leaves no part of
+        /// it.
+        /// </summary>
+        [TestMethod]
+        public async Task Redeem_LongBody_HiddenBeforeItIsCutShort()
+        {
+            using var client = LongLicenceClient();
+            var fodId = SignedAt(T0.AddDays(1));
+            var body = new string('x', 490) + LongLicence + " " + LongSealed
+                + " " + LongTransaction;
+            _handler.Enqueue(HttpStatusCode.InternalServerError, body, "text/plain");
+
+            var error = await Assert.ThrowsExactlyAsync<HttpRequestException>(
+                () => client.RedeemAsync(fodId, LongSealed, LongTransaction));
+
+            AssertHoldsNoPart(
+                500, error, LongLicence, LongSealed, LongTransaction);
+            StringAssert.Contains(error.Message, "[hidden]");
+        }
+
+        /// <summary>
+        /// A verify sends no sealed result or transaction, so its errors
+        /// are checked for the licence key: answered 400, 401, 404 and 500
+        /// by a cloud that repeats it, an error holds no 4 characters in a
+        /// row of it.
+        /// </summary>
+        [TestMethod]
+        public async Task Verify_Errors_HoldNoPartOfTheKey()
+        {
+            using var client = LongLicenceClient();
+            var fodId = SignedAt(T0.AddDays(1));
+            foreach (var status in ErrorStatuses)
+            {
+                _handler.Enqueue((HttpStatusCode)status, EchoingBody());
+
+                var error = await Assert.ThrowsAsync<Exception>(
+                    () => client.VerifyAsync(fodId));
+
+                AssertHoldsNoPart(status, error, LongLicence);
+            }
+        }
+
+        /// <summary>
+        /// The key list, and the detailed verify that fetches it, answered
+        /// 400, 401, 404 and 500, or 200 with a body that is not a key
+        /// list, by a cloud that repeats the licence key, give an error
+        /// with no 4 characters in a row of it.
+        /// </summary>
+        [TestMethod]
+        public async Task KeyList_Errors_HoldNoPartOfTheKey()
+        {
+            foreach (var status in ErrorStatuses.Append(200))
+            {
+                _handler.Enqueue((HttpStatusCode)status, EchoingBody());
+                using (var client = LongLicenceClient())
+                {
+                    AssertHoldsNoPart(status,
+                        await Assert.ThrowsAsync<Exception>(
+                            () => client.PublicKeysAsync()),
+                        LongLicence);
+                }
+
+                _handler.Enqueue((HttpStatusCode)status, EchoingBody());
+                using (var client = LongLicenceClient())
+                {
+                    AssertHoldsNoPart(status,
+                        await Assert.ThrowsAsync<Exception>(
+                            () => client.VerifySignatureDetailedAsync(
+                                SignedAt(T0.AddDays(1)))),
+                        LongLicence);
+                }
+            }
+            _handler.Enqueue(HttpStatusCode.OK,
+                "[{\"startsAt\":\"" + LongLicence + "\",\"publicKey\":\"pem\"}]");
+            using (var client = LongLicenceClient())
+            {
+                AssertHoldsNoPart(200,
+                    await Assert.ThrowsExactlyAsync<FormatException>(
+                        () => client.PublicKeysAsync()),
+                    LongLicence);
+            }
+        }
+
+        // ----------------------------------------------------------------
+        // Redirects
+        // ----------------------------------------------------------------
+
+        /// <summary>
+        /// Every call the client makes treats a redirect as a failure that
+        /// names the endpoint and the status, holds no key, sealed result or
+        /// transaction, and is not followed.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/did-specification/package-surface.md#calls-to-the-remote-server">Specification</see>
+        /// </summary>
+        [TestMethod]
+        [DataRow("id/key", HttpStatusCode.Found)]
+        [DataRow("id/key", HttpStatusCode.TemporaryRedirect)]
+        [DataRow("id/verify", HttpStatusCode.Found)]
+        [DataRow("id/verify", HttpStatusCode.TemporaryRedirect)]
+        [DataRow("id/redeem", HttpStatusCode.Found)]
+        [DataRow("id/redeem", HttpStatusCode.TemporaryRedirect)]
+        public async Task Redirect_EveryCall_IsAFailure(
+            string endpoint,
+            HttpStatusCode status)
+        {
+            _handler.Enqueue(status, "{\"to\":\"" + Licence + "\"}");
+            using var client = NewClient();
+            var fodId = SignedAt(T0.AddDays(1));
+
+            var error = await Assert.ThrowsExactlyAsync<HttpRequestException>(
+                () => endpoint switch
+                {
+                    "id/key" => client.PublicKeysAsync(),
+                    "id/verify" => client.VerifyAsync(fodId),
+                    _ => (Task)client.RedeemAsync(fodId, "SEALEDresult", "TXNvalue"),
+                });
+
+            StringAssert.Contains(error.Message, endpoint);
+            StringAssert.Contains(error.Message, ((int)status).ToString());
+            Assert.AreEqual(status, error.StatusCode);
+            foreach (var secret in new[] { Licence, Resource, "SEALEDresult", "TXNvalue" })
+            {
+                Assert.DoesNotContain(secret, error.ToString());
+            }
+            Assert.HasCount(1, _handler.Requests);
+        }
+
+        /// <summary>
+        /// The client's own transport does not follow a redirect. A
+        /// stand-in answers 302 or 307 with a Location on a second
+        /// stand-in's port, and nothing reaches the second port.
+        /// </summary>
+        [TestMethod]
+        [DataRow(302)]
+        [DataRow(307)]
+        public async Task Redirect_OwnTransport_NothingReachesTheLocation(int status)
+        {
+            using var target = new LoopbackServer(200, "", "[]");
+            using var redirecting = new LoopbackServer(
+                status, $"Location: {target.Endpoint}id/key/{Resource}\r\n");
+            using var client = new DidClient(
+                Resource, Licence, redirecting.Endpoint);
+
+            var error = await Assert.ThrowsExactlyAsync<HttpRequestException>(
+                () => client.PublicKeysAsync());
+
+            Assert.AreEqual(1, redirecting.Requests);
+            Assert.AreEqual(0, target.Requests, "The redirect is not followed.");
+            StringAssert.Contains(error.Message, "id/key");
+            StringAssert.Contains(error.Message, status.ToString());
+            Assert.DoesNotContain(Resource, error.ToString());
+            Assert.DoesNotContain(Licence, error.ToString());
         }
 
         /// <summary>

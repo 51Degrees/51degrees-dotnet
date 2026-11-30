@@ -56,6 +56,38 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         private const string OtherPage = "6fa459ea-ee8a-3ca4-894e-db77e160355e";
         private const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64)";
 
+        // The messages for a sealed result that is not redeemed, written
+        // out character for character as the specification's table gives
+        // them, so the tests check the package's wording against it.
+        // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
+
+        private const string NothingRedeemsMessage =
+            "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
+
+        private const string NoLicenseKeyMessage =
+            "No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.";
+
+        private const string NoTransactionMessage =
+            "No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.";
+
+        private const string NoRequestMessage =
+            "No value: the Cloud Request Engine made no request, because it is in a recovery period. Try again later.";
+
+        private const string RequestFailedMessage =
+            "No value: the request to the remote server failed or timed out. Check the connection to the remote server and try again.";
+
+        private const string NotCoveredMessage =
+            "No value: the License Key does not cover HumanConfidence. Use a License Key valid for Human Confidence.";
+
+        private const string NoHumanConfidenceMessage =
+            "No value: the remote server returned no HumanConfidence. Check that the cloud endpoint supports Human Confidence.";
+
+        private const string NotAValueMessage =
+            "No value: the remote server returned a HumanConfidence this package does not know. Update the package.";
+
+        private const string NotASourceMessage =
+            "No value: the remote server returned a HumanConfidenceSource this package does not know. Update the package.";
+
         /// <summary>
         /// The answer to a call that asks the cloud service for Human
         /// Confidence, before the browser tests.
@@ -214,10 +246,29 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                     StringComparer.OrdinalIgnoreCase);
         }
 
-        private static string RedeemAnswer(string value) =>
+        /// <summary>
+        /// The stand-in's answer to a call whose sealed result redeemed,
+        /// giving the Value and the source the sealed result carries.
+        /// </summary>
+        private static string RedeemAnswer(
+            string value,
+            string source = "Active") =>
             "{\"device\":{\"ismobile\":false},\"derived\":{" +
             "\"humanconfidence\":" + value + "," +
-            "\"humanconfidencesource\":\"Active\"}}";
+            "\"humanconfidencesource\":\"" + source + "\"}}";
+
+        /// <summary>
+        /// The stand-in's answer to a call whose sealed result did not
+        /// redeem: HumanConfidence Medium, and HumanConfidenceSource null
+        /// with the null reason the remote server gives for the
+        /// redemption's status.
+        /// </summary>
+        private static string NotRedeemedAnswer(string reason) =>
+            "{\"device\":{\"ismobile\":false},\"derived\":{" +
+            "\"humanconfidence\":\"Medium\"," +
+            "\"humanconfidencesource\":null," +
+            "\"humanconfidencesourcenullreason\":" +
+            "\"" + reason + "\"}}";
 
         private CloudRequestEngineBuilder NewEngineBuilder(
             string licenseKey = LicenseKey)
@@ -387,14 +438,23 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             data.Get<IDerivedCloudData>();
 
         /// <summary>
-        /// Both Properties are Medium and Active, and no error comes from
-        /// the Derived Cloud Engine.
+        /// HumanConfidence is Medium, HumanConfidenceSource has no value
+        /// and gives the message, the derived Element Data holds the two
+        /// Properties and nothing else, and no error comes from the
+        /// Derived Cloud Engine.
         /// </summary>
-        private static void AssertNotRedeemed(IFlowData data)
+        private static void AssertNotRedeemed(IFlowData data, string message)
         {
             var derived = Derived(data);
             Assert.AreEqual("Medium", derived.HumanConfidence.Value);
-            Assert.AreEqual("Active", derived.HumanConfidenceSource.Value);
+            Assert.IsFalse(derived.HumanConfidenceSource.HasValue,
+                "HumanConfidenceSource has no value where nothing redeemed.");
+            Assert.AreEqual(message, derived.HumanConfidenceSource.NoValueMessage);
+            CollectionAssert.AreEquivalent(
+                new[] { "humanconfidence", "humanconfidencesource" },
+                derived.AsDictionary().Keys
+                    .Select(k => k.ToLowerInvariant()).ToList(),
+                "No status Property is added.");
             Assert.IsFalse(
                 data.Errors?.Any(e => e.FlowElement is DerivedCloudEngine) ?? false,
                 "A read of the two Properties adds no error of its own.");
@@ -402,26 +462,31 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// A sealed result that redeems gives the Value in the response as
-        /// HumanConfidence, with HumanConfidenceSource Active. The call is
-        /// the engine's one call to the json endpoint, holding the sealed
-        /// result exactly as it arrived, the transaction kept for the page
-        /// and the License Key from the configuration.
+        /// HumanConfidence, with HumanConfidenceSource Passive or Active as
+        /// the response gives it. The call is the engine's one call to the
+        /// json endpoint, holding the sealed result exactly as it arrived,
+        /// the transaction kept for the page and the License Key from the
+        /// configuration.
         /// </summary>
         [TestMethod]
-        [DataRow("High")]
-        [DataRow("Medium")]
-        [DataRow("Low")]
-        public void Redeemed_GivesTheValueAndActive(string value)
+        [DataRow("High", "Active")]
+        [DataRow("Medium", "Active")]
+        [DataRow("Low", "Active")]
+        [DataRow("High", "Passive")]
+        [DataRow("Medium", "Passive")]
+        [DataRow("Low", "Passive")]
+        public void Redeemed_GivesTheValueAndTheSource(string value, string source)
         {
             var pipeline = NewPipeline();
             var transaction = CallFromPage(pipeline);
             var callsBefore = _handler.Requests.Count;
-            _handler.Answer = () => Json(RedeemAnswer("\"" + value + "\""));
+            _handler.Answer = () =>
+                Json(RedeemAnswer("\"" + value + "\"", source));
 
             using (var data = Redeem(pipeline))
             {
                 Assert.AreEqual(value, Derived(data).HumanConfidence.Value);
-                Assert.AreEqual("Active",
+                Assert.AreEqual(source,
                     Derived(data).HumanConfidenceSource.Value);
                 Assert.AreEqual(0, data.Errors?.Count ?? 0);
             }
@@ -442,8 +507,41 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
+        /// Where the remote server did not redeem the sealed result, the
+        /// response gives HumanConfidence Medium and HumanConfidenceSource
+        /// null, with the null reason the remote server gives for the
+        /// status. The null reason reaches HumanConfidenceSource unchanged,
+        /// HumanConfidence is Medium, and no status Property is added.
+        /// </summary>
+        [TestMethod]
+        [DataRow("expired",
+            "No value: the sealed result expired. Redeem it within 10 seconds of it being made.")]
+        [DataRow("replayed",
+            "No value: the sealed result was replayed. Each one redeems once, so get a new one from the page.")]
+        [DataRow("unreadable",
+            "No value: the sealed result was unreadable. Send it exactly as the page received it, with its transaction.")]
+        [DataRow("unconfirmed",
+            "No value: the redemption was unconfirmed. Try again.")]
+        public void NotRedeemed_SourceNull_TheServersReasonUnchanged(
+            string status,
+            string reason)
+        {
+            var pipeline = NewPipeline();
+            CallFromPage(pipeline);
+            _handler.Answer = () => Json(NotRedeemedAnswer(reason));
+
+            using var data = Redeem(pipeline);
+
+            AssertNotRedeemed(data, reason);
+            Assert.AreEqual(SealedResult,
+                _handler.DataCalls().Last()["humanconfidence"],
+                "The sealed result was sent to be redeemed.");
+        }
+
+        /// <summary>
         /// In a Pipeline with no Cloud Request Engine, a request that
-        /// carries a sealed result gives Medium and Active, with no error
+        /// carries a sealed result gives HumanConfidence Medium and
+        /// HumanConfidenceSource no value with the reason, with no error
         /// and no request. The Pipeline is built, not refused.
         /// </summary>
         [TestMethod]
@@ -457,7 +555,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 ("query.humanconfidence", SealedResult),
                 ("query.humanconfidencepage", "0123456789abcdef0123456789abcdef")))
             {
-                AssertNotRedeemed(data);
+                AssertNotRedeemed(data,
+                    NothingRedeemsMessage);
                 Assert.AreEqual(0, data.Errors?.Count ?? 0);
             }
 
@@ -497,6 +596,22 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             Assert.IsEmpty(_handler.Requests);
         }
         /// <summary>
+        /// Where more than one case applies, the message is for the first
+        /// of them in the specification's order: with no License Key and
+        /// no transaction kept for the page, it is the License Key's.
+        /// </summary>
+        [TestMethod]
+        public void NotRedeemed_NoLicenseKeyAndNoTransaction_FirstCaseWins()
+        {
+            var pipeline = NewPipeline(NewEngineBuilder(licenseKey: null));
+            _handler.Answer = () => Json(RedeemAnswer("\"High\""));
+
+            using var data = Redeem(pipeline, OtherPage);
+
+            AssertNotRedeemed(data, NoLicenseKeyMessage);
+        }
+
+        /// <summary>
         /// Redemption needs the License Key, so an engine without one
         /// redeems nothing, even for a page it issued with a transaction
         /// kept, and even where the Evidence offers a License Key. Its
@@ -514,7 +629,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 ("header.licence", "EVIDENCELICENSE5678"),
                 ("query.licensekeys", "EVIDENCELICENSE9012"));
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, NoLicenseKeyMessage);
             foreach (var call in _handler.DataCalls())
             {
                 Assert.IsFalse(call.ContainsKey("license"),
@@ -561,7 +676,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 ("query.humanconfidence", SealedResult),
                 ("query.humanconfidencepage", "0123456789abcdef0123456789abcdef"));
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, NoTransactionMessage);
             AssertNoRedeemingCall();
         }
 
@@ -582,7 +697,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 ("query.session-id", Page),
                 ("query.transaction", transaction));
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, NoTransactionMessage);
             AssertNoRedeemingCall();
         }
 
@@ -603,7 +718,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             using var second = Redeem(pipeline);
 
-            AssertNotRedeemed(second);
+            AssertNotRedeemed(second, NoTransactionMessage);
             AssertNoRedeemingCall();
         }
 
@@ -661,7 +776,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             using var data = Redeem(pipeline);
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, NoRequestMessage);
             Assert.HasCount(calls, _handler.DataCalls(),
                 "No request is made in a recovery period.");
             Assert.AreEqual(1, data.Errors.Count(e =>
@@ -702,7 +817,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             using var data = Redeem(pipeline);
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, RequestFailedMessage);
             Assert.AreEqual(1, data.Errors.Count(e =>
                 e.FlowElement is FlowElements.CloudRequestEngine));
         }
@@ -710,7 +825,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// <summary>
         /// With exceptions not suppressed, the engine's failure is thrown
         /// from Process as on any other request, and the two Properties
-        /// still read Medium and Active afterwards.
+        /// still read Medium and no source, with the message, afterwards.
         /// </summary>
         [TestMethod]
         public void NotRedeemed_RequestFailed_ExceptionsNotSuppressed()
@@ -725,14 +840,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.ThrowsExactly<AggregateException>(() => data.Process());
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, RequestFailedMessage);
         }
 
         /// <summary>
         /// With lazy loading, a failure met after processing has finished
         /// would reach the reader from the read. For the two Properties on
         /// a request that carries a sealed result, the read gives Medium
-        /// and Active.
+        /// and HumanConfidenceSource no value, with the message.
         /// </summary>
         [TestMethod]
         public void NotRedeemed_RequestFailed_LazyLoading()
@@ -748,15 +863,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             var derived = Derived(data);
             Assert.AreEqual("Medium", derived.HumanConfidence.Value);
-            Assert.AreEqual("Active", derived.HumanConfidenceSource.Value);
+            Assert.IsFalse(derived.HumanConfidenceSource.HasValue);
+            Assert.AreEqual(RequestFailedMessage,
+                derived.HumanConfidenceSource.NoValueMessage);
         }
 
         /// <summary>
         /// A response whose errors list says HumanConfidence is not
         /// covered by the credential redeems nothing. The engine treats a
-        /// response with any errors list as a failed request, so this case
-        /// takes the same path as every other failure, and the engine
-        /// records the error once.
+        /// response with any errors list as a failed request, and records
+        /// the error once. HumanConfidenceSource's message says which case
+        /// applied.
         /// </summary>
         [TestMethod]
         public void NotRedeemed_ErrorsSayNotCovered()
@@ -769,7 +886,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             using var data = Redeem(pipeline);
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, NotCoveredMessage);
             var error = data.Errors.Single(e =>
                 e.FlowElement is FlowElements.CloudRequestEngine);
             StringAssert.Contains(error.ExceptionData.Message,
@@ -777,28 +894,67 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// A response with no derived member, or no Value a sealed result
-        /// redeems to, redeems nothing.
+        /// A response with no derived member, no Value a sealed result
+        /// redeems to, or no source a sealed result carries, redeems
+        /// nothing, and HumanConfidenceSource's message says which case
+        /// applied.
         /// </summary>
         [TestMethod]
         [DataRow("{\"device\":{\"ismobile\":false}}",
+            NoHumanConfidenceMessage,
             DisplayName = "No derived member")]
         [DataRow("{\"derived\":{\"humanconfidencesource\":\"Active\"}}",
+            NoHumanConfidenceMessage,
             DisplayName = "No humanconfidence")]
-        [DataRow("{\"derived\":{\"humanconfidence\":null," +
-            "\"humanconfidencenullreason\":\"Not in the key\"}}",
-            DisplayName = "Null")]
-        [DataRow("{\"derived\":{\"humanconfidence\":\"Unknown\"}}",
-            DisplayName = "Unknown")]
-        [DataRow("{\"derived\":{\"humanconfidence\":\"high\"}}",
-            DisplayName = "Wrong case")]
-        [DataRow("{\"derived\":{\"humanconfidence\":\"SEALEDagain\"}}",
-            DisplayName = "Another sealed result")]
-        [DataRow("{\"derived\":{\"humanconfidence\":3}}",
-            DisplayName = "A number")]
         [DataRow("{\"derived\":\"High\"}",
+            NoHumanConfidenceMessage,
             DisplayName = "Derived not an object")]
-        public void NotRedeemed_ResponseHoldsNoValue(string answer)
+        [DataRow("{\"derived\":{\"humanconfidence\":null," +
+            "\"humanconfidencenullreason\":\"Not in the key\"," +
+            "\"humanconfidencesource\":\"Active\"}}",
+            NotAValueMessage,
+            DisplayName = "Null")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"Unknown\"," +
+            "\"humanconfidencesource\":\"Active\"}}",
+            NotAValueMessage,
+            DisplayName = "Unknown")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"high\"," +
+            "\"humanconfidencesource\":\"Passive\"}}",
+            NotAValueMessage,
+            DisplayName = "Wrong case")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"SEALEDagain\"," +
+            "\"humanconfidencesource\":\"Active\"}}",
+            NotAValueMessage,
+            DisplayName = "Another sealed result")]
+        [DataRow("{\"derived\":{\"humanconfidence\":3," +
+            "\"humanconfidencesource\":\"Active\"}}",
+            NotAValueMessage,
+            DisplayName = "A number")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"High\"}}",
+            NotASourceMessage,
+            DisplayName = "No source")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"High\"," +
+            "\"humanconfidencesource\":\"active\"}}",
+            NotASourceMessage,
+            DisplayName = "Source in the wrong case")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"High\"," +
+            "\"humanconfidencesource\":\"Unknown\"}}",
+            NotASourceMessage,
+            DisplayName = "Another source")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"Low\"," +
+            "\"humanconfidencesource\":null}}",
+            NotASourceMessage,
+            DisplayName = "Null source with no reason")]
+        [DataRow("{\"derived\":{\"humanconfidencesource\":null}}",
+            NoHumanConfidenceMessage,
+            DisplayName = "Null source with no reason, no humanconfidence")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"Unknown\"," +
+            "\"humanconfidencesource\":\"Other\"}}",
+            NotAValueMessage,
+            DisplayName = "Neither a value nor a source")]
+        public void NotRedeemed_ResponseHoldsNoValue(
+            string answer,
+            string message)
         {
             var pipeline = NewPipeline();
             CallFromPage(pipeline);
@@ -806,7 +962,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             using var data = Redeem(pipeline);
 
-            AssertNotRedeemed(data);
+            AssertNotRedeemed(data, message);
         }
 
         /// <summary>
@@ -1021,7 +1177,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 ("query.humanconfidence", SealedResult),
                 ("query.humanconfidencepage", first.Id)))
             {
-                AssertNotRedeemed(data);
+                AssertNotRedeemed(data, NoTransactionMessage);
             }
             AssertNoRedeemingCall();
             Assert.AreEqual(Constants.HUMAN_CONFIDENCE_PAGE_CAPACITY_DEFAULT,
@@ -1082,7 +1238,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                     ("query.humanconfidence", SealedResult),
                     ("query.humanconfidencepage", id)))
                 {
-                    AssertNotRedeemed(data);
+                    AssertNotRedeemed(data, NoTransactionMessage);
                 }
                 AssertNoRedeemingCall();
             }
@@ -1227,7 +1383,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             using var data = Redeem(pipeline);
 
-            Assert.AreEqual("device.ismobile,derived.HumanConfidence",
+            Assert.AreEqual("device.ismobile,derived.HumanConfidence," +
+                "derived.HumanConfidenceSource",
                 _handler.DataCalls().Last()["values"]);
             Assert.IsFalse(_loggers.Logger.Entries.Any(e =>
                 e.Contains("derived.HumanConfidence",
@@ -1236,9 +1393,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// A call that redeems names HumanConfidence where no Requested
-        /// Properties are configured, so it sends values with that name
-        /// alone. A call that redeems nothing sends no values, and nothing
+        /// A call that redeems names HumanConfidence and
+        /// HumanConfidenceSource where no Requested Properties are
+        /// configured, so it sends values with those names alone. A call that redeems nothing sends no values, and nothing
         /// is reported as not returned. A License Key alone with no
         /// Requested Properties is still refused when the engine is built.
         /// </summary>
@@ -1255,7 +1412,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 Assert.AreEqual("High", Derived(data).HumanConfidence.Value);
             }
 
-            Assert.AreEqual("derived.HumanConfidence",
+            Assert.AreEqual(
+                "derived.HumanConfidence,derived.HumanConfidenceSource",
                 _handler.DataCalls().Last()["values"]);
             Assert.IsFalse(_loggers.Logger.Entries.Any(e =>
                 e.Contains("derived.HumanConfidence",
@@ -1745,7 +1903,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             using var later = Redeem(pipeline);
             if (redeems)
             {
-                AssertNotRedeemed(later);
+                AssertNotRedeemed(later, NoTransactionMessage);
                 AssertNoRedeemingCall();
             }
             else
@@ -1807,7 +1965,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// In a Pipeline with no Cloud Request Engine, a query.humanconfidence
         /// that is only white space gives neither Property a value, and a
         /// read of either gives the reason, as a request with no sealed
-        /// result does. A sealed result gives Medium and Active.
+        /// result does. A sealed result gives Medium and no source.
         /// </summary>
         [TestMethod]
         [DataRow(" ", false, DisplayName = "One space")]
@@ -1826,7 +1984,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             {
                 if (isSealed)
                 {
-                    AssertNotRedeemed(data);
+                    AssertNotRedeemed(data, NothingRedeemsMessage);
                 }
                 else
                 {

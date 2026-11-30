@@ -108,16 +108,23 @@ namespace FiftyOne.Did.Tests
 
         /// <summary>
         /// Creates a 51Did through the cloud json endpoint and parses it,
-        /// failing the test when the key returns none.
+        /// failing the test when the key returns none. Null where the key
+        /// requests HumanConfidence, so the first call held the 51Did back,
+        /// which <see cref="BrowserTestsHold.HeldBack"/> has checked.
         /// </summary>
-        private static async Task<FodId> CreateAsync(DidClient client) =>
-            FodId.FromBase64(await CreateEncodedAsync(client));
+        private static async Task<FodId?> CreateAsync(DidClient client)
+        {
+            var encoded = await CreateEncodedAsync(client);
+            return encoded is null ? null : FodId.FromBase64(encoded);
+        }
 
         /// <summary>
         /// The 51Did exactly as the cloud json endpoint returned it, failing
-        /// the test when the key returns none.
+        /// the test when the key returns none. Null where the key requests
+        /// HumanConfidence, so the first call held the 51Did back, which
+        /// <see cref="BrowserTestsHold.HeldBack"/> has checked.
         /// </summary>
-        private static async Task<string> CreateEncodedAsync(DidClient client)
+        private static async Task<string?> CreateEncodedAsync(DidClient client)
         {
             var url =
                 $"{client.Endpoint}json?resource={Uri.EscapeDataString(client.ResourceKey)}" +
@@ -129,6 +136,10 @@ namespace FiftyOne.Did.Tests
             Assert.IsTrue(response.IsSuccessStatusCode,
                 $"Cloud creation request failed " +
                 $"({(int)response.StatusCode} {response.StatusCode}): {body}");
+            if (BrowserTestsHold.HeldBack(body, "Cloud creation request"))
+            {
+                return null;
+            }
             using var document = JsonDocument.Parse(body);
             JsonElement? fodid =
                 document.RootElement.TryGetProperty("fodid", out var element)
@@ -201,6 +212,12 @@ namespace FiftyOne.Did.Tests
         {
             using var client = Client();
             var fodId = await CreateAsync(client);
+            if (fodId is null)
+            {
+                // The key requests HumanConfidence, and the first call held the
+                // 51Did back, which is all a server's first call can show.
+                return;
+            }
 
             var key = await client.PublicKeyForAsync(fodId);
             Assert.IsNotNull(key,
@@ -223,6 +240,12 @@ namespace FiftyOne.Did.Tests
         {
             using var client = Client();
             var fodId = await CreateAsync(client);
+            if (fodId is null)
+            {
+                // The key requests HumanConfidence, and the first call held the
+                // 51Did back, which is all a server's first call can show.
+                return;
+            }
 
             RedeemResult result;
             try
@@ -248,6 +271,12 @@ namespace FiftyOne.Did.Tests
         {
             using var client = Client();
             var encoded = await CreateEncodedAsync(client);
+            if (encoded is null)
+            {
+                // The key requests HumanConfidence, and the first call held the
+                // 51Did back, which is all a server's first call can show.
+                return;
+            }
 
             var challenge = Guid.NewGuid().ToString("N");
             var sealedResult = await SealAsync(client, encoded, challenge);

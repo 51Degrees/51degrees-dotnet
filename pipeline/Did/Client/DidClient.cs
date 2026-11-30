@@ -42,7 +42,7 @@ namespace FiftyOne.Did.Client
     /// fetch and cache the signing public keys, verify a signature offline
     /// against the key in force when the identifier was created, verify a
     /// signature through the cloud, and redeem a sealed creator context
-    /// result with the account's licence key.
+    /// result with the account's License Key.
     /// <para>
     /// Creating a 51Did is not part of this client. Creation is the cloud
     /// <c>json</c> endpoint through the cloud request engine and pipeline,
@@ -50,12 +50,15 @@ namespace FiftyOne.Did.Client
     /// the browser's own connection. The <c>verify-context</c> and
     /// <c>verify-full</c> endpoints are browser calls for the same reason,
     /// so they are not here either. This client is the server side, which
-    /// holds the licence key the browser never sees.
+    /// holds the License Key the browser never sees.
     /// </para>
     /// <para>
     /// Credentials never travel in a URL. The resource key is part of the
-    /// route, as the endpoints accept, and the licence key travels only in
+    /// route, as the endpoints accept, and the License Key travels only in
     /// a POST form body, because a query string is written to access logs.
+    /// No error the client raises holds the License Key, or on a redeem the
+    /// sealed result or the challenge: each is hidden whole, in each form
+    /// the cloud may repeat it in, before the message is cut short.
     /// </para>
     /// <para>
     /// The key list is kept, and each later answer is merged into it
@@ -128,7 +131,7 @@ namespace FiftyOne.Did.Client
         private readonly bool _ownsHttp;
         private readonly TimeProvider _time;
         private readonly SemaphoreSlim _keyLock = new SemaphoreSlim(1, 1);
-        private readonly string? _licenceKey;
+        private readonly string? _licenseKey;
         private IReadOnlyList<DidPublicKey>? _keys;
         // When the whole list was last fetched, which sets its age.
         private DateTimeOffset _keysFetchedAt;
@@ -142,9 +145,9 @@ namespace FiftyOne.Did.Client
         /// <param name="resourceKey">
         /// The resource key, which is public by nature.
         /// </param>
-        /// <param name="licenceKey">
-        /// A licence key of the same account, server side only. Needed to
-        /// redeem where the account holds licence keys, and sent only in
+        /// <param name="licenseKey">
+        /// A License Key of the same account, server side only. Needed to
+        /// redeem where the account holds License Keys, and sent only in
         /// the redeem form body.
         /// </param>
         /// <param name="endpoint">
@@ -157,7 +160,10 @@ namespace FiftyOne.Did.Client
         /// </param>
         /// <param name="httpClient">
         /// The transport to use, so a test can inject one. When null the
-        /// client creates and owns one.
+        /// client creates and owns one whose handler does not follow a
+        /// redirect. A transport given here should not follow redirects
+        /// either: one that does has followed a redirect before this client
+        /// sees the answer.
         /// </param>
         /// <param name="timeProvider">
         /// The clock the key cache ages against, so a test can inject one.
@@ -169,7 +175,7 @@ namespace FiftyOne.Did.Client
         /// </exception>
         public DidClient(
             string resourceKey,
-            string? licenceKey = null,
+            string? licenseKey = null,
             string? endpoint = null,
             HttpClient? httpClient = null,
             TimeProvider? timeProvider = null)
@@ -180,9 +186,9 @@ namespace FiftyOne.Did.Client
                     "A resource key is required.", nameof(resourceKey));
             }
             ResourceKey = resourceKey;
-            _licenceKey = string.IsNullOrEmpty(licenceKey) ? null : licenceKey;
+            _licenseKey = string.IsNullOrEmpty(licenseKey) ? null : licenseKey;
             Endpoint = NormaliseEndpoint(endpoint ?? EndpointFromEnvironment());
-            _http = httpClient ?? new HttpClient();
+            _http = httpClient ?? CloudCall.CreateHttpClient();
             _ownsHttp = httpClient is null;
             _time = timeProvider ?? TimeProvider.System;
         }
@@ -196,9 +202,18 @@ namespace FiftyOne.Did.Client
         public string Endpoint { get; }
 
         /// <summary>
-        /// Whether a licence key was given. The key itself is not exposed.
+        /// Whether a License Key was given. The key itself is not exposed.
         /// </summary>
-        public bool HasLicenceKey => _licenceKey is not null;
+        public bool HasLicenseKey => _licenseKey is not null;
+
+        /// <summary>
+        /// Whether a License Key was given. The key itself is not exposed.
+        /// </summary>
+        /// <remarks>
+        /// Obsolete: use <see cref="HasLicenseKey"/>, which this gives.
+        /// </remarks>
+        [Obsolete("Use HasLicenseKey.")]
+        public bool HasLicenceKey => HasLicenseKey;
 
         /// <summary>
         /// The signing public keys held, fetched on first use and then
@@ -368,7 +383,7 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// Verifies the identifier's signature through the cloud's verify
-        /// endpoint, which needs no licence key and counts as one use.
+        /// endpoint, which needs no License Key and counts as one use.
         /// </summary>
         /// <param name="fodId">The identifier.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
@@ -392,7 +407,7 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// Verifies a 51Did string's signature through the cloud's verify
-        /// endpoint, which needs no licence key and counts as one use.
+        /// endpoint, which needs no License Key and counts as one use.
         /// Either base64 alphabet is accepted. The identifier is sent as
         /// <c>51did</c> and again as <c>owid</c>, the name the endpoint
         /// first went live under, so a service of either age answers.
@@ -431,7 +446,7 @@ namespace FiftyOne.Did.Client
                 HttpMethod.Get,
                 "id/verify/" + Uri.EscapeDataString(ResourceKey)
                 + "?51did=" + encoded + "&owid=" + encoded);
-            var (status, body) = await SendAsync(request, cancellationToken)
+            var (status, body) = await SendAsync(request, "id/verify", cancellationToken)
                 .ConfigureAwait(false);
             if (status == HttpStatusCode.OK || status == HttpStatusCode.BadRequest)
             {
@@ -444,16 +459,17 @@ namespace FiftyOne.Did.Client
                     var errors = ReadErrors(body);
                     if (errors is not null)
                     {
-                        throw new ArgumentException(errors, "fodId");
+                        throw new ArgumentException(
+                            CloudCall.ForMessage(errors, Hidden()), "fodId");
                     }
                 }
             }
-            throw Unexpected("verify", status, body);
+            throw CloudCall.Unexpected("51Did verify", status, body, Hidden());
         }
 
         /// <summary>
         /// Redeems a sealed creator context result against the identifier
-        /// it was made for, sending the licence key where one was given.
+        /// it was made for, sending the License Key where one was given.
         /// Counts as one use, the second of the two a browser-based context
         /// check costs.
         /// </summary>
@@ -547,29 +563,23 @@ namespace FiftyOne.Did.Client
                 new KeyValuePair<string, string>("result", result ?? string.Empty),
                 new KeyValuePair<string, string>("challenge", challenge ?? string.Empty),
             };
-            if (_licenceKey is not null)
+            if (_licenseKey is not null)
             {
-                form.Add(new KeyValuePair<string, string>("license", _licenceKey));
+                form.Add(new KeyValuePair<string, string>("license", _licenseKey));
             }
             var request = NewRequest(HttpMethod.Post, "id/redeem");
             request.Content = new FormUrlEncodedContent(form);
-            var (status, body) = await SendAsync(request, cancellationToken)
+            var (status, body) = await SendAsync(request, "id/redeem", cancellationToken)
                 .ConfigureAwait(false);
-            switch (status)
-            {
-                case HttpStatusCode.OK:
-                case HttpStatusCode.ServiceUnavailable:
-                    return RedeemResult.FromResponse((int)status, body);
-                case HttpStatusCode.BadRequest:
-                    throw new ArgumentException(
-                        ReadErrors(body) ?? body, "fodId");
-                case HttpStatusCode.NotFound:
-                    throw new NotSupportedException(
-                        $"The service at {Endpoint} does not support the "
-                        + "51Did creator context.");
-                default:
-                    throw Unexpected("redeem", status, body);
-            }
+            CloudCall.CheckRedeemAnswer(
+                status,
+                body,
+                "51Did redeem",
+                $"The service at {Endpoint} does not support the "
+                    + "51Did creator context.",
+                "fodId",
+                Hidden(result, challenge));
+            return RedeemResult.FromResponse((int)status, body);
         }
 
         /// <summary>
@@ -658,6 +668,16 @@ namespace FiftyOne.Did.Client
         /// Thrown when the body is not JSON.
         /// </exception>
         public static IReadOnlyList<DidPublicKey> ParseKeys(string json)
+            => ParseKeys(json, Array.Empty<string?>());
+
+        /// <summary>
+        /// Reads the key endpoint's answer as <see cref="ParseKeys(string)"/>
+        /// does, with the values given hidden in any error message before
+        /// it is cut short.
+        /// </summary>
+        internal static IReadOnlyList<DidPublicKey> ParseKeys(
+            string json,
+            IEnumerable<string?> hidden)
         {
             using (var document = JsonDocument.Parse(json ?? string.Empty))
             {
@@ -665,7 +685,7 @@ namespace FiftyOne.Did.Client
                 {
                     throw new FormatException(
                         "The 51Did key endpoint did not answer with a JSON "
-                        + "array: " + Truncate(json));
+                        + "array: " + CloudCall.ForMessage(json, hidden));
                 }
                 var keys = new List<DidPublicKey>();
                 foreach (var element in document.RootElement.EnumerateArray())
@@ -677,16 +697,30 @@ namespace FiftyOne.Did.Client
                     {
                         throw new FormatException(
                             "A 51Did key entry lacks its start or public "
-                            + "key: " + Truncate(element.GetRawText()));
+                            + "key: " + CloudCall.ForMessage(
+                                element.GetRawText(), hidden));
                     }
-                    var starts = ParseUtc(start);
-                    var end = ReadString(element, "endsAt");
-                    var ends = end is null ? (DateTime?)null : ParseUtc(end);
+                    DateTime starts;
+                    DateTime? ends;
+                    try
+                    {
+                        starts = ParseUtc(start);
+                        var end = ReadString(element, "endsAt");
+                        ends = end is null ? (DateTime?)null : ParseUtc(end);
+                    }
+                    catch (FormatException)
+                    {
+                        throw new FormatException(
+                            "A 51Did key entry holds a time that cannot be read: "
+                            + CloudCall.ForMessage(
+                                element.GetRawText(), hidden));
+                    }
                     if (ends <= starts)
                     {
                         throw new FormatException(
                             "A 51Did key entry does not end after it starts: "
-                            + Truncate(element.GetRawText()));
+                            + CloudCall.ForMessage(
+                                element.GetRawText(), hidden));
                     }
                     keys.Add(new DidPublicKey(starts, pem, ends));
                 }
@@ -801,13 +835,13 @@ namespace FiftyOne.Did.Client
                     from.ToString("o", CultureInfo.InvariantCulture));
             }
             var request = NewRequest(HttpMethod.Get, path);
-            var (status, body) = await SendAsync(request, cancellationToken)
+            var (status, body) = await SendAsync(request, "id/key", cancellationToken)
                 .ConfigureAwait(false);
             if (status != HttpStatusCode.OK)
             {
-                throw Unexpected("key", status, body);
+                throw CloudCall.Unexpected("51Did key", status, body, Hidden());
             }
-            _keys = Merge(_keys, ParseKeys(body));
+            _keys = Merge(_keys, ParseKeys(body, Hidden()));
             if (since is null)
             {
                 _keysFetchedAt = _time.GetUtcNow();
@@ -880,35 +914,31 @@ namespace FiftyOne.Did.Client
         }
 
         private HttpRequestMessage NewRequest(HttpMethod method, string path)
-        {
-            var request = new HttpRequestMessage(method, new Uri(Endpoint + path));
-            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-            return request;
-        }
+            => CloudCall.NewRequest(Endpoint, method, path);
 
-        private async Task<(HttpStatusCode Status, string Body)> SendAsync(
+        /// <summary>
+        /// Sends the request, which never follows a redirect: an answer
+        /// from 300 to 399 is an error that names the endpoint and the
+        /// status code.
+        /// </summary>
+        private Task<(HttpStatusCode Status, string Body)> SendAsync(
             HttpRequestMessage request,
-            CancellationToken cancellationToken)
-        {
-            using (request)
-            using (var response = await _http
-                .SendAsync(request, cancellationToken).ConfigureAwait(false))
-            {
-                var body = await response.Content
-                    .ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                return (response.StatusCode, body);
-            }
-        }
-
-        private static HttpRequestException Unexpected(
             string endpoint,
-            HttpStatusCode status,
-            string body)
-            => new HttpRequestException(
-                $"The 51Did {endpoint} endpoint answered {(int)status} "
-                + $"({status}): {Truncate(body)}",
-                null,
-                status);
+            CancellationToken cancellationToken)
+            => CloudCall.SendAsync(
+                _http, request, endpoint, Endpoint, cancellationToken);
+
+        /// <summary>
+        /// The values a call's errors hide: the License Key on every call,
+        /// and on a redeem the sealed result and the challenge it sent.
+        /// </summary>
+        private string?[] Hidden(params string?[] sent)
+        {
+            var values = new string?[sent.Length + 1];
+            values[0] = _licenseKey;
+            sent.CopyTo(values, 1);
+            return values;
+        }
 
         private static int BaseLength(FodId fodId)
             => FodId.HeaderLength + (fodId.Type == IdType.Random
@@ -970,11 +1000,11 @@ namespace FiftyOne.Did.Client
 
         // The API base the environment gives, or null when the variable is
         // unset.
-        private static string? EndpointFromEnvironment() =>
+        internal static string? EndpointFromEnvironment() =>
             Environment.GetEnvironmentVariable(
                 CloudEndpointEnvironmentVariable);
 
-        private static string NormaliseEndpoint(string? endpoint)
+        internal static string NormaliseEndpoint(string? endpoint)
         {
             var value = string.IsNullOrWhiteSpace(endpoint)
                 ? DefaultEndpoint
@@ -1023,7 +1053,7 @@ namespace FiftyOne.Did.Client
         /// The cloud's <c>errors</c> array joined into one message, or null
         /// when the body carries none.
         /// </summary>
-        private static string? ReadErrors(string body)
+        internal static string? ReadErrors(string body)
         {
             try
             {
@@ -1058,7 +1088,7 @@ namespace FiftyOne.Did.Client
                 ? value.GetString()
                 : null;
 
-        private static string Truncate(string? value)
+        internal static string Truncate(string? value)
         {
             const int Limit = 500;
             if (value is null)

@@ -33,7 +33,7 @@ namespace FiftyOne.Pipeline.DerivedProperty.Tests;
 /// <summary>
 /// A request with a sealed Human Confidence result, being a
 /// query.humanconfidence that is neither empty nor only white space, gives HumanConfidence Medium and
-/// HumanConfidenceSource Active from an element that writes
+/// HumanConfidenceSource no value from an element that writes
 /// HumanConfidence, and never the High or Low its script works out.
 /// Every other request is unchanged.
 /// </summary>
@@ -96,21 +96,54 @@ public class SealedHumanConfidenceTests
     }
 
     /// <summary>
-    /// A sealed result gives Medium and Active, whether the script would
-    /// give High or Low, and the evidence key's letter case does not
-    /// matter.
+    /// A sealed result gives HumanConfidence Medium, whether the script
+    /// would give High or Low, and HumanConfidenceSource no value with the
+    /// message that says why, and the evidence key's letter case does not
+    /// matter. The element never gives a source of its own.
     /// </summary>
     [TestMethod]
     [DataRow(true, "query.humanconfidence")]
     [DataRow(false, "query.humanconfidence")]
     [DataRow(true, "query.HumanConfidence")]
-    public void SealedResult_GivesMediumAndActive(bool verified, string key)
+    public void SealedResult_GivesMediumAndNoSource(bool verified, string key)
     {
         using var data = Process(
             "HumanConfidence", HumanConfidenceScript, verified, (key, Sealed));
 
         Assert.AreEqual("Medium", Value(data, "HumanConfidence"));
-        Assert.AreEqual("Active", Value(data, "HumanConfidenceSource"));
+        var source = (IAspectPropertyValue)data.Get("derived")[
+            "HumanConfidenceSource"];
+        Assert.IsFalse(source.HasValue);
+        Assert.AreEqual(
+            "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.",
+            source.NoValueMessage);
+        Assert.IsEmpty(data.Errors ?? new List<IFlowError>());
+    }
+
+    /// <summary>
+    /// In a Pipeline with a Cloud Request Engine, where this element
+    /// writes HumanConfidence and so nothing redeems the sealed result,
+    /// HumanConfidenceSource's message says nothing in the Pipeline
+    /// redeems it, the same as with no Cloud Request Engine. An element
+    /// with the Cloud Request Engine's Element Data key stands in for it.
+    /// </summary>
+    [TestMethod]
+    public void SealedResult_WithCloudRequestEngine_NothingRedeemsMessage()
+    {
+        using var data = Process(
+            "HumanConfidence",
+            HumanConfidenceScript,
+            true,
+            withRequestEngine: true,
+            ("query.humanconfidence", Sealed));
+
+        Assert.AreEqual("Medium", Value(data, "HumanConfidence"));
+        var source = (IAspectPropertyValue)data.Get("derived")[
+            "HumanConfidenceSource"];
+        Assert.IsFalse(source.HasValue);
+        Assert.AreEqual(
+            "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.",
+            source.NoValueMessage);
         Assert.IsEmpty(data.Errors ?? new List<IFlowError>());
     }
 
@@ -164,12 +197,29 @@ public class SealedHumanConfidenceTests
         string name,
         string script,
         bool verified,
+        params (string Key, object Value)[] evidence) =>
+        Process(name, script, verified, false, evidence);
+
+    private IFlowData Process(
+        string name,
+        string script,
+        bool verified,
+        bool withRequestEngine,
         params (string Key, object Value)[] evidence)
     {
         var element = new DerivedPropertyElementBuilder(_loggerFactory)
             .AddScript(name, script)
             .Build();
-        var pipeline = new PipelineBuilder(_loggerFactory)
+        var builder = new PipelineBuilder(_loggerFactory);
+        if (withRequestEngine)
+        {
+            builder.AddFlowElement(new StubSourceElement(
+                _loggerFactory.CreateLogger<
+                    FlowElementBase<StubSourceData, ElementPropertyMetaData>>(),
+                "cloud-response",
+                new Dictionary<string, object> { { "JsonResponse", "{}" } }));
+        }
+        var pipeline = builder
             .AddFlowElement(new StubSourceElement(
                 _loggerFactory.CreateLogger<
                     FlowElementBase<StubSourceData, ElementPropertyMetaData>>(),

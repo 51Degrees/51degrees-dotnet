@@ -218,12 +218,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine
             "humanconfidence";
 
         /// <summary>
-        /// HumanConfidenceSource where the browser ran the browser tests,
-        /// which is the source of every sealed result.
-        /// </summary>
-        public const string HUMAN_CONFIDENCE_SOURCE_ACTIVE = "Active";
-
-        /// <summary>
         /// HumanConfidence whenever a sealed result was not redeemed.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
         /// </summary>

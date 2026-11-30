@@ -316,17 +316,20 @@ else
 `FiftyOne.Did.Client.DidClient` is the supported way to check a 51Did
 from server code. Create one for the process and reuse it, because it
 caches the signing public keys. The resource key is the page's key and
-is public by nature. The licence key is server side only and is needed
-to redeem where the account holds licence keys. The endpoint defaults
+is public by nature. The License Key is server side only and is needed
+to redeem where the account holds License Keys. The endpoint defaults
 to `https://cloud.51degrees.com/api/v4/`, or to the `_51DEGREES_CLOUD_ENDPOINT`
 environment variable when that is set, which is the same variable the
-cloud request engine honours, and a trailing slash is optional.
+cloud request engine honours, and a trailing slash is optional. No
+error the client raises holds the License Key, or on a redeem the sealed
+result or the challenge, as they are or in any encoded form the cloud
+repeats them in.
 
 ```csharp
 using FiftyOne.Did.Client;
 using FiftyOne.Did.Model;
 
-using var client = new DidClient(resourceKey, licenceKey);
+using var client = new DidClient(resourceKey, licenseKey);
 ```
 
 The four steps, in the order a server takes them.
@@ -369,7 +372,7 @@ The four steps, in the order a server takes them.
    ```
 
 3. **Verify the signature through the cloud.** The same answer from the
-   cloud's verify endpoint, which needs no licence key and counts as one
+   cloud's verify endpoint, which needs no License Key and counts as one
    use. The string overload parses the value locally first, so a value
    that is not a 51Did raises `ArgumentException` naming the parse
    status before any call is made and costs nothing. A value the cloud
@@ -382,7 +385,7 @@ The four steps, in the order a server takes them.
 4. **Redeem a sealed creator context result.** The page's call to
    `verify-full` (or `verify-context`) returns the verdict only inside
    an encrypted `result` the page cannot read or forge. The page hands
-   that to your server, which redeems it with the licence key and reads
+   that to your server, which redeems it with the License Key and reads
    the true verdict. The `challenge` is the single-use value your server
    gave the page for that verification, or null where none was.
 
@@ -452,6 +455,54 @@ against the cloud. Use `DidClient` instead. The `Verify(ECDsa)`,
 `VerifyAsync(ECDsa)` and `SignatureStatus` overloads, which take a key
 you already hold, still work, and `Verify(ECDsa)` is the check
 `DidClient` makes underneath with the key it picked.
+
+## Redeeming a sealed Human Confidence result
+
+A page that uses the 51Degrees client script gets Human Confidence as a
+sealed result, and hands it to its server with the page id, as it hands
+a sealed creator context result. A server that uses a Pipeline needs
+nothing more: the Pipeline redeems the sealed result itself and gives
+`HumanConfidence` and `HumanConfidenceSource`. A server that does not
+use a Pipeline redeems it with `HumanConfidenceClient`, beside
+`DidClient` in this package, which makes one POST to the cloud's
+`hc/redeem` endpoint with the sealed result, the transaction the server
+gave the page, and the License Key, all in the form body.
+
+```csharp
+using var humanConfidence = new HumanConfidenceClient(licenseKey);
+HumanConfidenceRedeemResult redeemed =
+    await humanConfidence.RedeemSealedResultAsync(sealedResult, transaction);
+if (redeemed.Redemption == RedemptionOutcome.Success)
+{
+    // redeemed.HumanConfidence is High, Medium or Low, and
+    // redeemed.HumanConfidenceSource is Passive or Active.
+}
+else
+{
+    // Not redeemed: HumanConfidence is Medium, HumanConfidenceSource is
+    // null, and Redemption says why (Expired, Replayed, Unreadable or
+    // Unconfirmed).
+}
+```
+
+`HumanConfidenceClient` shares `DidClient`'s transport, error handling
+and `RedemptionOutcome`, so `Redemption` takes the same values as
+`RedeemResult.Redemption` from a 51Did redemption. A 503 is
+`Unconfirmed` whatever its body holds, and an answer the client cannot
+read is `Unreadable`. Any other status, and a request that does not
+complete, raise an error and report no outcome, as `DidClient` does. The
+client makes one request for each sealed result and never repeats it,
+because a sealed result redeems once. No error holds the License Key,
+the sealed result or the transaction.
+
+Neither `DidClient` nor `HumanConfidenceClient` follows a redirect, on
+any call. Made without an `HttpClient`, each uses one whose handler does
+not follow redirects, and an answer from 300 to 399 is an error that
+names the endpoint and the status and shows no key. An `HttpClient` you
+give either should not follow redirects either, as in
+`new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })`,
+because one that does has followed the redirect before the client sees
+the answer.
 
 ## Breaking change in 4.5.110
 

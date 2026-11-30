@@ -73,6 +73,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         internal bool SealedResultSent { get; set; }
 
         /// <summary>
+        /// Why the request did not carry the sealed result it arrived
+        /// with, or null where it carried it or arrived with none. Set
+        /// with <see cref="SealedResultSent"/>, and likewise never an
+        /// Element Data value.
+        /// </summary>
+        internal string SealedResultNotSentReason { get; set; }
+
+        /// <summary>
         /// Constructor
         /// </summary>
         /// <param name="logger">

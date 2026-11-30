@@ -43,6 +43,14 @@ namespace FiftyOne.Did.Client
         public const string VerifiedAtFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
         /// <summary>
+        /// The HTTP status the cloud answers with when it could not confirm
+        /// first use of the sealed result. It gives
+        /// <see cref="RedemptionOutcome.Unconfirmed"/> whatever the body
+        /// says.
+        /// </summary>
+        private const int UnconfirmedStatusCode = 503;
+
+        /// <summary>
         /// Creates a result from its parts. Callers normally get one from
         /// <see cref="FromResponse"/> rather than building one.
         /// </summary>
@@ -72,7 +80,62 @@ namespace FiftyOne.Did.Client
             SecondsSinceVerified = secondsSinceVerified;
             StatusCode = statusCode;
             Raw = raw ?? string.Empty;
+            Redemption = RedemptionFromContext(contextValue);
         }
+
+        /// <summary>
+        /// Creates a result from its parts, with the Redemption outcome
+        /// read from <c>status</c>. Callers normally get one from
+        /// <see cref="FromResponse"/> rather than building one.
+        /// </summary>
+        /// <param name="redemption">What happened to the sealed result.</param>
+        /// <param name="statusValue">The raw <c>status</c> string, or null.</param>
+        /// <param name="context">The mapped context verdict.</param>
+        /// <param name="contextValue">The raw <c>context</c> string.</param>
+        /// <param name="signature">The mapped signature outcome.</param>
+        /// <param name="factors">The per-factor outcomes, or null.</param>
+        /// <param name="verifiedAt">When the result was sealed, or null.</param>
+        /// <param name="secondsSinceVerified">The result's age, or null.</param>
+        /// <param name="statusCode">The HTTP status.</param>
+        /// <param name="raw">The response body.</param>
+        public RedeemResult(
+            RedemptionOutcome redemption,
+            string? statusValue,
+            ContextOutcome context,
+            string? contextValue,
+            SignatureOutcome signature,
+            IReadOnlyDictionary<string, FactorOutcome>? factors,
+            DateTime? verifiedAt,
+            int? secondsSinceVerified,
+            int statusCode,
+            string raw)
+            : this(context, contextValue, signature, factors, verifiedAt,
+                secondsSinceVerified, statusCode, raw)
+        {
+            Redemption = redemption;
+            StatusValue = statusValue;
+        }
+
+        /// <summary>
+        /// What happened to the sealed result at redemption, mapped from
+        /// the <c>status</c> string, the same <see cref="RedemptionOutcome"/>
+        /// that <see cref="HumanConfidenceRedeemResult.Redemption"/> gives.
+        /// Where the answer holds no <c>status</c>, as from a service that
+        /// predates it, it is taken from <c>context</c>: a verdict the
+        /// check reached is <see cref="RedemptionOutcome.Success"/>, one of
+        /// the four reasons is that reason, and anything else is
+        /// <see cref="RedemptionOutcome.Unreadable"/>. An HTTP 503 is
+        /// <see cref="RedemptionOutcome.Unconfirmed"/> whatever the body
+        /// says.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/did-specification/package-surface.md#the-redemption-outcome">Specification</see>
+        /// </summary>
+        public RedemptionOutcome Redemption { get; }
+
+        /// <summary>
+        /// The <c>status</c> string exactly as the cloud sent it, or null
+        /// when the body carried none.
+        /// </summary>
+        public string? StatusValue { get; }
 
         /// <summary>
         /// The creator context verdict, mapped from the <c>context</c>
@@ -166,7 +229,14 @@ namespace FiftyOne.Did.Client
                 {
                     seconds = parsedAge;
                 }
+                var statusValue = ReadString(root, "status");
                 return new RedeemResult(
+                    statusCode == UnconfirmedStatusCode
+                        ? RedemptionOutcome.Unconfirmed
+                        : statusValue is null
+                            ? RedemptionFromContext(contextValue)
+                            : ParseRedemption(statusValue),
+                    statusValue,
                     ParseContext(contextValue),
                     contextValue,
                     ParseSignature(ReadString(root, "signature")),
@@ -242,8 +312,57 @@ namespace FiftyOne.Did.Client
             }
         }
 
+        /// <summary>
+        /// Maps a <c>status</c> string to its Redemption outcome, in any
+        /// case. Anything not recognised, including null, is
+        /// <see cref="RedemptionOutcome.Unreadable"/>, so an unexpected
+        /// answer never reads as a success. Both redeem endpoints use the
+        /// same words.
+        /// </summary>
+        /// <param name="value">The <c>status</c> string.</param>
+        /// <returns>The outcome.</returns>
+        public static RedemptionOutcome ParseRedemption(string? value)
+        {
+            switch (value?.ToLowerInvariant())
+            {
+                case "success": return RedemptionOutcome.Success;
+                case "expired": return RedemptionOutcome.Expired;
+                case "replayed": return RedemptionOutcome.Replayed;
+                case "unconfirmed": return RedemptionOutcome.Unconfirmed;
+                default: return RedemptionOutcome.Unreadable;
+            }
+        }
+
+        /// <summary>
+        /// The Redemption outcome of an answer that holds no <c>status</c>,
+        /// from its <c>context</c>: a verdict the check reached is
+        /// <see cref="RedemptionOutcome.Success"/>, one of the four reasons
+        /// is that reason, and anything else, a missing one included, is
+        /// <see cref="RedemptionOutcome.Unreadable"/>.
+        /// </summary>
+        private static RedemptionOutcome RedemptionFromContext(string? value)
+        {
+            switch (value?.ToLowerInvariant())
+            {
+                case "verified":
+                case "mismatch":
+                case "nocontext":
+                case "misconfigured":
+                case "invaliddate":
+                    return RedemptionOutcome.Success;
+                case "expired": return RedemptionOutcome.Expired;
+                case "replayed": return RedemptionOutcome.Replayed;
+                case "unconfirmed": return RedemptionOutcome.Unconfirmed;
+                default: return RedemptionOutcome.Unreadable;
+            }
+        }
+
         private static RedeemResult Unreadable(int statusCode, string body)
             => new RedeemResult(
+                statusCode == UnconfirmedStatusCode
+                    ? RedemptionOutcome.Unconfirmed
+                    : RedemptionOutcome.Unreadable,
+                null,
                 ContextOutcome.Unreadable, null, SignatureOutcome.Unknown,
                 null, null, null, statusCode, body);
 

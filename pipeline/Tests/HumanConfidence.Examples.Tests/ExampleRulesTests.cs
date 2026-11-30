@@ -281,6 +281,34 @@ public class ExampleRulesTests
             "The page loads the cloud's client script, not the Pipeline's.");
     }
 
+    /// <summary>
+    /// Through the browser HumanConfidence is always sealed, so the page,
+    /// and the page code the README gives, always send it back with the
+    /// page id, and never read HumanConfidenceSource to decide.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#when-humanconfidence-arrives-sealed">Specification</see>
+    /// </summary>
+    [TestMethod]
+    public void ThePageAlwaysSendsTheSealedValueBack_AndNeverReadsTheSource()
+    {
+        var page = Text(Page);
+        var readMe = Text(ReadMe);
+        var start = readMe.IndexOf("```javascript", StringComparison.Ordinal);
+        Assert.IsTrue(start >= 0,
+            $"{ReadMe} should give the page code a consumer writes.");
+        var end = readMe.IndexOf("```", start + 3, StringComparison.Ordinal);
+        var pageCode = readMe.Substring(start, end - start);
+        foreach (var (name, code) in new[] { (Page, page), (ReadMe, pageCode) })
+        {
+            Assert.DoesNotContain(".humanconfidencesource",
+                code.ToLowerInvariant(),
+                $"{name} should not read HumanConfidenceSource.");
+            StringAssert.Contains(code, "body.set(\"humanconfidence\", ",
+                $"{name} should send the sealed value back.");
+            StringAssert.Contains(code, "body.set(\"humanconfidencepage\", PAGE)",
+                $"{name} should send the page id beside it.");
+        }
+    }
+
     [TestMethod]
     public void NothingSaysHowTheLevelIsWorkedOut()
     {

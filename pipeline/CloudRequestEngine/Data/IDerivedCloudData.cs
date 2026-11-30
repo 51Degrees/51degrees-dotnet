@@ -43,8 +43,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// How <see cref="HumanConfidence"/> was worked out for the
         /// request: <c>Active</c> where the browser also ran the 51Degrees
         /// browser tests, and <c>Passive</c> where the request alone was
-        /// used. Always <c>Active</c> where the request carried a sealed
-        /// result.
+        /// used. Where the request carried a sealed result, this is the
+        /// source the redeemed result carries, or no value, with a message
+        /// that says why, where it was not redeemed.
         /// </summary>
         IAspectPropertyValue<string> HumanConfidenceSource { get; }
     }

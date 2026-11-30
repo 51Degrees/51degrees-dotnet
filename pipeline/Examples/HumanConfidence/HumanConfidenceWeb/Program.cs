@@ -37,16 +37,18 @@
 //    from the address the Pipeline gives, which carries the page's
 //    transaction, so the page sends the transaction to the cloud itself.
 //    The script runs the browser tests and sends the answers to the
-//    cloud. HumanConfidenceSource is then Active and HumanConfidence
-//    holds a sealed value, bound to the transaction, that the browser
-//    can't read or change.
-// 3. Redeemed. The page sends the sealed value back to this server as
-//    humanconfidence, with its page id as humanconfidencepage. The
-//    Pipeline redeems it with the transaction it kept for that page and
-//    the License Key, which only this server holds, and HumanConfidence
-//    is the level. This server doesn't redeem anything itself. A sealed
-//    value redeems once, within ten seconds, and the level is Medium
-//    whenever it isn't redeemed.
+//    cloud. HumanConfidence then holds a sealed value, bound to the
+//    transaction, that the browser can't read or change, whether the
+//    tests ran or not.
+// 3. Redeemed. The page always sends the sealed value back to this
+//    server as humanconfidence, with its page id as humanconfidencepage.
+//    The Pipeline redeems it with the transaction it kept for that page
+//    and the License Key, which only this server holds, and
+//    HumanConfidence is the level and HumanConfidenceSource the source,
+//    Passive or Active, that the sealed value carries. This server
+//    doesn't redeem anything itself. A sealed value redeems once, within
+//    ten seconds. Whenever it isn't redeemed, the level is Medium and
+//    HumanConfidenceSource has no value, with the reason.
 //
 // Environment variables:
 //   _51DEGREES_RESOURCE_KEY    the Resource Key, required. It has to carry
