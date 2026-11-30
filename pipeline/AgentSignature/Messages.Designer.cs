@@ -223,6 +223,24 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The settings do not allow keys to be fetched from the agent's address, so the signature was not checked.
+        /// </summary>
+        internal static string NoValueDetailFetchRefused {
+            get {
+                return ResourceManager.GetString("NoValueDetailFetchRefused", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The allowed host '{0}' is not a host name or an IP address. Give the host alone, such as 'example.com', with no scheme, port or path.
+        /// </summary>
+        internal static string ExceptionAllowedHostNotValid {
+            get {
+                return ResourceManager.GetString("ExceptionAllowedHostNotValid", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The registry address '{0}' may not be fetched, because it is not HTTPS, carries user information or is written as a private address.
         /// </summary>
         internal static string ExceptionRegistryNotFetchable {

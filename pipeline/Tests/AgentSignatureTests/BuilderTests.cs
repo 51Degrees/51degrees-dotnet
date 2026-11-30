@@ -111,9 +111,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetRegistry(FirstRegistry)
                     .SetRegistry(SecondRegistry)
                     .SetAllowLegacySignatureAgent(false)
-                    .SetAllowInlineDirectory(true);
+                    .SetAllowInlineDirectory(true)
+                    .SetAllowJwksUriAndCimd(false)
+                    .SetAllowedHosts(new[] { "first.example.com" })
+                    .SetAllowedHosts(new[] { "second.example.com" });
 
                 var settings = builder.Settings;
+                Assert.IsFalse(
+                    settings.AllowJwksUriAndCimd,
+                    "Expected 'jwks_uri' and 'cimd' to be turned off, " +
+                    "because the builder was told to turn them off.");
+                CollectionAssert.AreEquivalent(
+                    new[] { "first.example.com", "second.example.com" },
+                    settings.AllowedHosts.ToArray(),
+                    "Expected both hosts, because SetAllowedHosts was " +
+                    "called twice.");
                 Assert.AreSame(
                     httpClient,
                     settings.HttpClient,
@@ -780,6 +792,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     settings.CacheSize,
                     "Expected the cache size the configuration file asks " +
                     "for, written as text and read as a whole number.");
+                Assert.IsFalse(
+                    settings.AllowJwksUriAndCimd,
+                    "Expected 'jwks_uri' and 'cimd' to be turned off, as " +
+                    "the configuration file asks.");
+                CollectionAssert.AreEquivalent(
+                    new[] { "signature-agent.test", "example.com" },
+                    settings.AllowedHosts.ToArray(),
+                    "Expected the hosts the configuration file lists, " +
+                    "written as one value separated by commas.");
 
                 using (var data = pipeline.CreateFlowData())
                 {

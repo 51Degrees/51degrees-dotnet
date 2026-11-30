@@ -26,6 +26,7 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http;
 
@@ -333,6 +334,73 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             bool allow)
         {
             Configuration.AllowInlineDirectory = allow;
+            return this;
+        }
+
+        /// <summary>
+        /// Set whether keys are fetched for 'Signature-Agent' members of type
+        /// 'jwks_uri' and 'cimd'. This is on by default. Turn it off so that
+        /// only the well known directory address of an origin is fetched,
+        /// which is the 'directory' type that agents signing today use.
+        /// </summary>
+        /// <remarks>
+        /// A 'jwks_uri' or 'cimd' member names any HTTPS address, path and
+        /// query included, chosen by whoever sent the request. A host name
+        /// that resolves to an internal address passes the address checks,
+        /// because the name is resolved only when the connection is made.
+        /// A request of either type that is refused reads Unverified with
+        /// the DirectoryUnavailable reason, and nothing is fetched.
+        /// </remarks>
+        /// <param name="allow">True to fetch keys for both types.</param>
+        /// <returns>This builder.</returns>
+        [DefaultValue(Constants.DEFAULT_ALLOW_JWKS_URI_AND_CIMD)]
+        public AgentSignatureElementBuilder SetAllowJwksUriAndCimd(
+            bool allow)
+        {
+            Configuration.AllowJwksUriAndCimd = allow;
+            return this;
+        }
+
+        /// <summary>
+        /// Add hosts that addresses may be fetched from, such as
+        /// 'example.com'. Call this more than once to add more hosts. With
+        /// no hosts added, the default, any host that passes the address
+        /// checks may be fetched from.
+        /// </summary>
+        /// <remarks>
+        /// Once a host is added, every address the element fetches must be
+        /// on a host in the list, being each key directory, agent card and
+        /// the 'jwks_uri' a card names, each registry and the cards it
+        /// lists, and the reachability check address. So add the hosts of
+        /// any registry and of the reachability check too. A host matches
+        /// only exactly, ignoring case, so 'example.com' does not allow
+        /// 'keys.example.com'. A request whose agent's address is on
+        /// another host reads Unverified with the DirectoryUnavailable
+        /// reason, and nothing is fetched. A configuration file gives the
+        /// hosts as one value, separated by commas.
+        /// </remarks>
+        /// <param name="hosts">The host names or IP addresses.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when the list is null.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when an entry is not a host name or IP address on its
+        /// own, for example because it has a scheme, a port or a path.
+        /// </exception>
+        public AgentSignatureElementBuilder SetAllowedHosts(
+            IList<string> hosts)
+        {
+            if (hosts == null)
+            {
+                throw new ArgumentNullException(nameof(hosts));
+            }
+            foreach (var host in hosts)
+            {
+                Configuration.AllowedHosts.Add(
+                    AgentSignatureConfiguration.CheckHost(
+                        host, nameof(hosts)));
+            }
             return this;
         }
 

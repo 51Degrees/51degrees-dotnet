@@ -474,7 +474,206 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         #endregion
 
+        #region Fetches the operator has turned off
+
+        /// <summary>
+        /// A request naming its keys by a 'jwks_uri' member, or by an agent
+        /// card in a 'cimd' member, verifies with the default settings. With
+        /// those two types turned off, the same request reads Unverified with
+        /// the DirectoryUnavailable reason and nothing at all is fetched.
+        /// </summary>
+        /// <param name="type">The 'Signature-Agent' member type.</param>
+        [DataTestMethod]
+        [DataRow(Constants.AGENT_TYPE_JWKS_URI)]
+        [DataRow(Constants.AGENT_TYPE_CIMD)]
+        public void JwksUriAndCimdTurnedOffAreNeverFetched(string type)
+        {
+            using (var harness = ElementHarness.Create())
+            {
+                var result = ProcessTypedRequest(
+                    ServeKeysFor(harness, type), type);
+
+                Assert.AreEqual(
+                    Constants.STATUS_VERIFIED,
+                    result.AgentSignature.Value,
+                    "Expected Verified with the default settings, so the " +
+                    "test below fails on the setting rather than on the " +
+                    "request. " + Describe(result));
+            }
+
+            using (var harness = ElementHarness.Create(
+                builder => builder.SetAllowJwksUriAndCimd(false)))
+            {
+                var result = ProcessTypedRequest(
+                    ServeKeysFor(harness, type), type);
+
+                AssertDirectoryUnavailable(
+                    result, "a '" + type + "' member with the type turned off");
+                Assert.AreEqual(
+                    0,
+                    harness.Handler.CallCount,
+                    "Expected nothing to be fetched, and the element asked " +
+                    "for " + string.Join(", ", harness.Handler.RequestedUrls) +
+                    ".");
+            }
+        }
+
+        /// <summary>
+        /// Turning off 'jwks_uri' and 'cimd' leaves the 'directory' type, so
+        /// a request naming an origin still verifies.
+        /// </summary>
+        [TestMethod]
+        public void DirectoryIsFetchedWithJwksUriAndCimdTurnedOff()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey(
+                builder => builder.SetAllowJwksUriAndCimd(false)))
+            {
+                var result = harness.ProcessSigned(
+                    RequestSigner.Sign(new SigningOptions()));
+
+                Assert.AreEqual(
+                    Constants.STATUS_VERIFIED,
+                    result.AgentSignature.Value,
+                    "Expected Verified, because the agent names an origin. " +
+                    Describe(result));
+            }
+        }
+
+        /// <summary>
+        /// With hosts listed, a key directory is fetched only from a host on
+        /// the list. A host matches exactly, ignoring case, so a parent
+        /// domain does not allow the hosts below it. A request whose agent
+        /// is on any other host reads Unverified with the
+        /// DirectoryUnavailable reason and nothing is fetched.
+        /// </summary>
+        /// <param name="host">The host listed.</param>
+        /// <param name="allowed">Whether the agent's host is allowed.</param>
+        [DataTestMethod]
+        [DataRow("signature-agent.test", true)]
+        [DataRow("SIGNATURE-AGENT.TEST", true)]
+        [DataRow("test", false)]
+        [DataRow("keys.example.com", false)]
+        public void DirectoryIsFetchedOnlyFromAnAllowedHost(
+            string host,
+            bool allowed)
+        {
+            using (var harness = ElementHarness.CreateWithTestKey(
+                builder => builder.SetAllowedHosts(new[] { host })))
+            {
+                var result = harness.ProcessSigned(
+                    RequestSigner.Sign(new SigningOptions()));
+
+                if (allowed)
+                {
+                    Assert.AreEqual(
+                        Constants.STATUS_VERIFIED,
+                        result.AgentSignature.Value,
+                        "Expected Verified, because '" + host + "' allows " +
+                        "the agent's host. " + Describe(result));
+                }
+                else
+                {
+                    AssertDirectoryUnavailable(
+                        result, "an agent on a host other than '" + host +
+                        "'");
+                    Assert.AreEqual(
+                        0,
+                        harness.Handler.CallCount,
+                        "Expected nothing to be fetched, and the element " +
+                        "asked for " + string.Join(
+                            ", ", harness.Handler.RequestedUrls) + ".");
+                }
+            }
+        }
+
+        /// <summary>
+        /// The allowed hosts apply to the address an agent card names for
+        /// its keys as well as to the card, so a card on an allowed host
+        /// that names keys on another host is fetched and the keys are not.
+        /// </summary>
+        [TestMethod]
+        public void AgentCardNamingKeysOnAHostThatIsNotAllowedIsNotFollowed()
+        {
+            const string keysUrl = "https://keys.example.net/keys.json";
+            using (var harness = ElementHarness.Create(
+                builder => builder.SetAllowedHosts(new[] { "example.com" })))
+            {
+                harness.Handler.Add(
+                    CardUrl,
+                    "{\"client_id\":\"" + CardUrl + "\"," +
+                    "\"client_name\":\"Example Bot\"," +
+                    "\"jwks_uri\":\"" + keysUrl + "\"}",
+                    Constants.JSON_MEDIA_TYPE);
+                harness.Handler.Add(
+                    keysUrl, DirectoryBody(), Constants.JSON_MEDIA_TYPE);
+                var result = ProcessCimdRequest(harness);
+
+                AssertDirectoryUnavailable(
+                    result, "a card naming keys on a host not allowed");
+                Assert.AreEqual(
+                    CardUrl,
+                    harness.Handler.RequestedUrls.Single(),
+                    "Expected the card itself to be the only thing " +
+                    "fetched, and the element asked for " +
+                    string.Join(", ", harness.Handler.RequestedUrls) + ".");
+            }
+        }
+
+        #endregion
+
         #region Helpers
+
+        /// <summary>
+        /// The address the keys are served from for a 'jwks_uri' member.
+        /// </summary>
+        private const string JwksUrl = "https://keys.example.com/agent.json";
+
+        /// <summary>
+        /// Serve the public part of the Ed25519 test key where a member of
+        /// the given type leads, being the keys themselves for 'jwks_uri'
+        /// and an agent card carrying them for 'cimd'.
+        /// </summary>
+        /// <param name="harness">The harness to serve from.</param>
+        /// <param name="type">The 'Signature-Agent' member type.</param>
+        /// <returns>The harness.</returns>
+        private static ElementHarness ServeKeysFor(
+            ElementHarness harness,
+            string type)
+        {
+            if (type == Constants.AGENT_TYPE_CIMD)
+            {
+                harness.Handler.Add(
+                    CardUrl,
+                    "{\"client_id\":\"" + CardUrl + "\"," +
+                    "\"client_name\":\"Example Bot\"," +
+                    "\"jwks\":" + DirectoryBody() + "}",
+                    Constants.JSON_MEDIA_TYPE);
+            }
+            else
+            {
+                harness.Handler.Add(
+                    JwksUrl, DirectoryBody(), Constants.JSON_MEDIA_TYPE);
+            }
+            return harness;
+        }
+
+        /// <summary>
+        /// Sign a request whose 'Signature-Agent' member has the given type
+        /// and leads to where <see cref="ServeKeysFor"/> serves the keys,
+        /// and run it through the element.
+        /// </summary>
+        /// <param name="harness">The harness to run it through.</param>
+        /// <param name="type">The 'Signature-Agent' member type.</param>
+        /// <returns>What the element made of the request.</returns>
+        private static IAgentSignatureData ProcessTypedRequest(
+            ElementHarness harness,
+            string type)
+        {
+            return ProcessTypedRequest(
+                harness,
+                type == Constants.AGENT_TYPE_CIMD ? CardUrl : JwksUrl,
+                type);
+        }
 
         /// <summary>
         /// The key directory that serves the public part of the Ed25519 test
@@ -497,8 +696,24 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private static IAgentSignatureData ProcessCimdRequest(
             ElementHarness harness)
         {
-            var member = "\"" + CardUrl + "\";type=" +
-                Constants.AGENT_TYPE_CIMD;
+            return ProcessTypedRequest(
+                harness, CardUrl, Constants.AGENT_TYPE_CIMD);
+        }
+
+        /// <summary>
+        /// Sign a request whose 'Signature-Agent' member names the given
+        /// address with the given type and run it through the element.
+        /// </summary>
+        /// <param name="harness">The harness to run it through.</param>
+        /// <param name="url">The address the member names.</param>
+        /// <param name="type">The 'Signature-Agent' member type.</param>
+        /// <returns>What the element made of the request.</returns>
+        private static IAgentSignatureData ProcessTypedRequest(
+            ElementHarness harness,
+            string url,
+            string type)
+        {
+            var member = "\"" + url + "\";type=" + type;
             // The signer helper writes the plain form of the header, so the
             // member with a type is built here instead and added as a
             // covered component of its own.

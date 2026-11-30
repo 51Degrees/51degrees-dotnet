@@ -191,6 +191,128 @@ public class ConfigurationCheckTests
         Assert.AreEqual(0, cards.Count);
     }
 
+    /// <summary>
+    /// An allowed host must be a host name or an IP address on its own,
+    /// because one written with a scheme, a port or a path would never
+    /// match the host of an address. The builder and the element both
+    /// refuse one.
+    /// </summary>
+    [DataTestMethod]
+    [DataRow("https://keys.example.com")]
+    [DataRow("keys.example.com:443")]
+    [DataRow("keys.example.com/keys")]
+    [DataRow("keys example.com")]
+    [DataRow("")]
+    public void AllowedHostNotAHost_Refused(string host)
+    {
+        var builder = new AgentSignatureElementBuilder(
+            NullLoggerFactory.Instance);
+        Assert.ThrowsExactly<ArgumentException>(
+            () => { builder.SetAllowedHosts(new[] { host }); },
+            $"The builder accepted the host '{host}'.");
+
+        var configuration = new AgentSignatureConfiguration();
+        configuration.AllowedHosts.Add(host);
+        Assert.ThrowsExactly<ArgumentException>(
+            () => CreateElement(configuration).Dispose(),
+            $"The element was built with the host '{host}'.");
+    }
+
+    /// <summary>
+    /// Host names, IPv4 and IPv6 addresses are accepted as allowed hosts.
+    /// </summary>
+    [DataTestMethod]
+    [DataRow("keys.example.com")]
+    [DataRow("93.184.216.34")]
+    [DataRow("2606:2800:220:1:248:1893:25c8:1946")]
+    public void AllowedHostThatIsAHost_Accepted(string host)
+    {
+        var builder = new AgentSignatureElementBuilder(
+            NullLoggerFactory.Instance);
+        builder.SetAllowedHosts(new[] { host });
+        using var element = builder.Build();
+    }
+
+    /// <summary>
+    /// With hosts listed, the fetcher makes no request to any other host,
+    /// whether for a key directory, an agent card or a registry, and
+    /// still fetches from a host on the list.
+    /// </summary>
+    [TestMethod]
+    public async Task Fetcher_HostNotAllowed_NotRequested()
+    {
+        var handler = new CountingHandler();
+        using var client = new HttpClient(handler);
+        var fetcher = new DirectoryFetcher(
+            client,
+            NullLogger.Instance,
+            () => DateTimeOffset.UtcNow,
+            Constants.DEFAULT_MAX_RESPONSE_BYTES,
+            true,
+            new[] { "allowed.example.com" });
+
+        var directory = await fetcher.FetchAsync(
+            "https://other.example.com" + Constants.DIRECTORY_PATH,
+            Constants.AGENT_TYPE_DIRECTORY,
+            CancellationToken.None);
+        var card = await fetcher.FetchCardAsync(
+            "https://other.example.com/bot", CancellationToken.None);
+        var cards = await fetcher.FetchRegistryAsync(
+            "https://other.example.com/agents.txt", CancellationToken.None);
+
+        Assert.AreEqual(0, handler.Requests,
+            "A host that is not allowed was requested.");
+        Assert.IsFalse(directory.Success);
+        Assert.IsNull(card);
+        Assert.AreEqual(0, cards.Count);
+
+        await fetcher.FetchAsync(
+            "https://ALLOWED.example.com" + Constants.DIRECTORY_PATH,
+            Constants.AGENT_TYPE_DIRECTORY,
+            CancellationToken.None);
+        Assert.AreEqual(1, handler.Requests,
+            "The allowed host was not requested.");
+    }
+
+    /// <summary>
+    /// With 'jwks_uri' and 'cimd' turned off, the fetcher makes no request
+    /// for a member of either type, and still fetches a directory.
+    /// </summary>
+    [TestMethod]
+    public async Task Fetcher_JwksUriAndCimdTurnedOff_NotRequested()
+    {
+        var handler = new CountingHandler();
+        using var client = new HttpClient(handler);
+        var fetcher = new DirectoryFetcher(
+            client,
+            NullLogger.Instance,
+            () => DateTimeOffset.UtcNow,
+            Constants.DEFAULT_MAX_RESPONSE_BYTES,
+            false,
+            null);
+
+        var jwks = await fetcher.FetchAsync(
+            "https://keys.example.com/keys.json",
+            Constants.AGENT_TYPE_JWKS_URI,
+            CancellationToken.None);
+        var card = await fetcher.FetchAsync(
+            "https://keys.example.com/bot",
+            Constants.AGENT_TYPE_CIMD,
+            CancellationToken.None);
+
+        Assert.AreEqual(0, handler.Requests,
+            "A 'jwks_uri' or 'cimd' address was requested.");
+        Assert.IsFalse(jwks.Success);
+        Assert.IsFalse(card.Success);
+
+        await fetcher.FetchAsync(
+            "https://keys.example.com" + Constants.DIRECTORY_PATH,
+            Constants.AGENT_TYPE_DIRECTORY,
+            CancellationToken.None);
+        Assert.AreEqual(1, handler.Requests,
+            "The directory was not requested.");
+    }
+
     private static void AssertRefused(string name, TimeSpan period)
     {
         var configuration = new AgentSignatureConfiguration();

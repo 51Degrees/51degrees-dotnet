@@ -112,6 +112,12 @@
   <data name="NoValueDetailInlineDirectory" xml:space="preserve">
     <value>The agent sent its key with the request rather than publishing it, which this element does not accept.</value>
   </data>
+  <data name="NoValueDetailFetchRefused" xml:space="preserve">
+    <value>The settings do not allow keys to be fetched from the agent's address, so the signature was not checked.</value>
+  </data>
+  <data name="ExceptionAllowedHostNotValid" xml:space="preserve">
+    <value>The allowed host '{0}' is not a host name or an IP address. Give the host alone, such as 'example.com', with no scheme, port or path.</value>
+  </data>
   <data name="ExceptionRegistryNotFetchable" xml:space="preserve">
     <value>The registry address '{0}' may not be fetched, because it is not HTTPS, carries user information or is written as a private address.</value>
   </data>
