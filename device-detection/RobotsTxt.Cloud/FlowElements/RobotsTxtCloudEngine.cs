@@ -28,6 +28,7 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -92,33 +93,26 @@ public class RobotsTxtCloudEngine : CloudAspectEngineBase<RobotsTxtDataCloud>
     /// The <see cref="RobotsTxtDataCloud"/> instance to populate with
     /// values.
     /// </param>
-    /// <param name="json">
-    /// The JSON data from the <see cref="CloudRequestEngine"/>
-    /// response.
+    /// <param name="response">
+    /// The response from the <see cref="CloudRequestEngine"/>.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown if a required parameter is null
     /// </exception>
     protected override void ProcessCloudEngine(
-        IFlowData data, 
+        IFlowData data,
         RobotsTxtDataCloud aspectData,
-        string json)
+        IReadOnlyDictionary<string, JToken> response)
     {
         ArgumentNullException.ThrowIfNull(aspectData);
 
-        var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
         // A response with no section for this engine leaves its data
         // without values.
-        if (dictionary.TryGetValue("robotstxt", out var section) == false ||
-            section == null)
+        var propertyValues = ReadSection(response, "robotstxt", JSON_CONVERTERS);
+        if (propertyValues == null)
         {
             return;
         }
-        var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(section.ToString(),
-            new JsonSerializerSettings()
-            {
-                Converters = JSON_CONVERTERS,
-            });
 
         var device = CreateAPVDictionary(
             propertyValues, PropertiesForResponse.ToList());

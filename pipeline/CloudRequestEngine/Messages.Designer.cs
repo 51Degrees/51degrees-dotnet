@@ -160,7 +160,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This method should be overridden in the class derived from CloudAspectEngineBase class. The implementation should use the &apos;json&apos; parameter to populate the &apos;aspectData&apos; accordingly. This method will be called by the CloudAspectEngine.ProcessEngine() method after it has successfully retrieved the JsonResponse from the CloudRequestEngine..
+        ///   Looks up a localized string similar to ProcessCloudEngine(IFlowData, T, IReadOnlyDictionary&lt;string, JToken&gt;) should be overridden in the class derived from CloudAspectEngineBase class. The implementation should use the &apos;response&apos; parameter to populate the &apos;aspectData&apos; accordingly. This method will be called by the CloudAspectEngine.ProcessEngine() method after it has successfully retrieved the response from the CloudRequestEngine..
         /// </summary>
         internal static string ProcessCloudEngineNotImplemented {
             get {

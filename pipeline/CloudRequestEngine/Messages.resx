@@ -157,6 +157,6 @@
     <value>No data in response from cloud service at '{0}'</value>
   </data>
   <data name="ProcessCloudEngineNotImplemented" xml:space="preserve">
-    <value>This method should be overridden in the class derived from CloudAspectEngineBase class. The implementation should use the 'json' parameter to populate the 'aspectData' accordingly. This method will be called by the CloudAspectEngine.ProcessEngine() method after it has successfully retrieved the JsonResponse from the CloudRequestEngine.</value>
+    <value>ProcessCloudEngine(IFlowData, T, IReadOnlyDictionary&lt;string, JToken&gt;) should be overridden in the class derived from CloudAspectEngineBase class. The implementation should use the 'response' parameter to populate the 'aspectData' accordingly. This method will be called by the CloudAspectEngine.ProcessEngine() method after it has successfully retrieved the response from the CloudRequestEngine.</value>
   </data>
 </root>

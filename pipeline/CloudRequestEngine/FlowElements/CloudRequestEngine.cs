@@ -690,6 +690,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
 
             string jsonResult = string.Empty;
+            JObject parsed = null;
             ThrowIfStillRecovering();
 
             using (var content = GetContent(data))
@@ -705,7 +706,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 requestMessage.Content = content;
                 jsonResult = AmendSendAndProcess(
                     requestMessage,
-                    checkForErrorMessages: true);
+                    checkForErrorMessages: true,
+                    out parsed);
             }
 
             if (HasRequestedProperties)
@@ -713,7 +715,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 ReportPropertiesNotCovered(jsonResult);
             }
 
-            aspectData.JsonResponse = jsonResult;
+            // The parse made to check the response for errors is kept, so
+            // the cloud engines that read the response do not parse it
+            // again.
+            aspectData.SetResponse(jsonResult, parsed);
         }
 
         /// <summary>
@@ -795,7 +800,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         private string AmendSendAndProcess(
             HttpRequestMessage request,
-            bool checkForErrorMessages)
+            bool checkForErrorMessages,
+            out JObject parsed)
         {
             try
             {
@@ -806,7 +812,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         return ProcessResponse(
                             AddCommonHeadersAndSend(
                                 request),
-                            checkForErrorMessages);
+                            checkForErrorMessages,
+                            out parsed);
                     }
                     catch (Exception ex)
                     when (!(ex is CloudRequestEngineTemporarilyUnavailableException))
@@ -880,14 +887,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Set to false if the response will never contain error message
         /// text.
         /// </param>
+        /// <param name="parsed">
+        /// The response parsed to check it for errors, or null where it was
+        /// not checked.
+        /// </param>
         /// <exception cref="CloudRequestException">
         /// Thrown if there is an error from the cloud service or
         /// there is no data in the response.
         /// </exception>
         private string ProcessResponse(
             HttpResponseMessage response, 
-            bool checkForErrorMessages = true)
+            bool checkForErrorMessages,
+            out JObject parsed)
         {
+            parsed = null;
             var jsonResult = response.Content.ReadAsStringAsync().Result;
             var hasData = string.IsNullOrEmpty(jsonResult) == false;
             List<string> messages = new List<string>();
@@ -910,9 +923,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 catch (JsonReaderException ex)
                 {
                     throw new CloudRequestException(
-                        "Failed to parse server's response as JSON", 
+                        "Failed to parse server's response as JSON",
                         (int)response.StatusCode, GetHeaders(), ex);
                 }
+                parsed = jObj;
                 var hasErrors = jObj.ContainsKey("errors");
                 hasData = hasErrors ?
                     jObj.Values().Count() > 1 :
@@ -1296,7 +1310,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 {
                     jsonResult = AmendSendAndProcess(
                         requestMessage,
-                        checkForErrorMessages: true);
+                        checkForErrorMessages: true,
+                        out _);
                 }
                 catch (Exception ex)
                 {
@@ -1341,7 +1356,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     // as it is a flat JSON array.
                     jsonResult = AmendSendAndProcess(
                         requestMessage,
-                        checkForErrorMessages: false);
+                        checkForErrorMessages: false,
+                        out _);
                 }
                 catch (Exception ex)
                 {

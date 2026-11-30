@@ -28,6 +28,8 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -541,7 +543,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 // empty.
                 if (ProductMissing() == false)
                 {
-                    ProcessCloudEngine(data, aspectData, json);
+                    ProcessCloudEngine(
+                        data, aspectData, requestData.ParsedResponse);
                 }
             }
             else
@@ -578,7 +581,48 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// A virtual method to be implemented by the derived class which
-        /// uses the JsonResponse from the CloudRequestEngine to populate the 
+        /// uses the response from the CloudRequestEngine to populate the
+        /// <code>T</code> instance accordingly.
+        /// </summary>
+        /// <remarks>
+        /// The response is parsed once and the same tokens are given to
+        /// every cloud engine, so they must not be changed. Use
+        /// <see cref="ReadSection"/> to read this engine's part of it.
+        /// The default calls the obsolete overload that takes the JSON
+        /// text, so a derived class that overrides only that one still
+        /// works.
+        /// </remarks>
+        /// <param name="data">
+        /// The <see cref="IFlowData"/> instance.
+        /// </param>
+        /// <param name="aspectData">
+        /// The <code>TData</code> instance to populate with values.
+        /// </param>
+        /// <param name="response">
+        /// The response from the <see cref="CloudRequestEngine"/>, keyed by
+        /// its top level members, as
+        /// <see cref="CloudRequestData.ParsedResponse"/> gives it.
+        /// </param>
+        protected virtual void ProcessCloudEngine(
+            IFlowData data,
+            T aspectData,
+            IReadOnlyDictionary<string, JToken> response)
+        {
+            if (data == null)
+            {
+                throw new ArgumentNullException(nameof(data));
+            }
+#pragma warning disable CS0618 // Calls the overload this one replaces.
+            ProcessCloudEngine(
+                data,
+                aspectData,
+                data.GetFromElement(RequestEngine.GetInstance()).JsonResponse);
+#pragma warning restore CS0618
+        }
+
+        /// <summary>
+        /// A virtual method to be implemented by the derived class which
+        /// uses the JsonResponse from the CloudRequestEngine to populate the
         /// <code>T</code> instance accordingly.
         /// </summary>
         /// <param name="data">
@@ -590,9 +634,74 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <param name="json">
         /// The JSON response from the <see cref="CloudRequestEngine"/>
         /// </param>
+        [Obsolete("Override ProcessCloudEngine(IFlowData, T, " +
+            "IReadOnlyDictionary<string, JToken>) instead, which is given " +
+            "the response parsed once for every cloud engine. This " +
+            "overload will be removed in the next release.")]
         protected virtual void ProcessCloudEngine(IFlowData data, T aspectData, string json)
         {
             throw new NotImplementedException(Messages.ProcessCloudEngineNotImplemented);
+        }
+
+        /// <summary>
+        /// Read one section of the cloud response, such as 'device', as
+        /// the values <see cref="CreateAPVDictionary"/> takes, without
+        /// parsing the response again.
+        /// </summary>
+        /// <param name="response">
+        /// The response, as given to
+        /// <see cref="ProcessCloudEngine(IFlowData, T, IReadOnlyDictionary{string, JToken})"/>.
+        /// </param>
+        /// <param name="name">The name of the section.</param>
+        /// <param name="converters">
+        /// The converters to read the values with, such as
+        /// <see cref="CloudJsonConverter"/>.
+        /// </param>
+        /// <returns>
+        /// The values, or null where the response has no such section or
+        /// the section is null.
+        /// </returns>
+        protected static Dictionary<string, object> ReadSection(
+            IReadOnlyDictionary<string, JToken> response,
+            string name,
+            params JsonConverter[] converters)
+        {
+            if (response == null)
+            {
+                throw new ArgumentNullException(nameof(response));
+            }
+            if (response.TryGetValue(name, out var section) == false)
+            {
+                return null;
+            }
+            return ReadValues(section, converters);
+        }
+
+        /// <summary>
+        /// Read an object in the cloud response as the values
+        /// <see cref="CreateAPVDictionary"/> takes.
+        /// </summary>
+        /// <param name="token">The object.</param>
+        /// <param name="converters">
+        /// The converters to read the values with.
+        /// </param>
+        /// <returns>The values, or null where the token is null.</returns>
+        protected static Dictionary<string, object> ReadValues(
+            JToken token,
+            params JsonConverter[] converters)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+            {
+                return null;
+            }
+            // Created as JsonConvert creates one, so that values are read
+            // as they were when each engine parsed the text itself.
+            var serializer = JsonSerializer.CreateDefault(
+                new JsonSerializerSettings()
+                {
+                    Converters = converters,
+                });
+            return token.ToObject<Dictionary<string, object>>(serializer);
         }
 
         /// <summary>
