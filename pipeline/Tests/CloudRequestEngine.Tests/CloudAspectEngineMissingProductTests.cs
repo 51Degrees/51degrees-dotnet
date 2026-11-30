@@ -113,10 +113,12 @@ public class CloudAspectEngineMissingProductTests
             => new RecordingData(pipeline, (IAspectEngine)engine);
 
         protected override void ProcessCloudEngine(
-            IFlowData data, RecordingData aspectData, string json)
+            IFlowData data,
+            RecordingData aspectData,
+            IReadOnlyDictionary<string, JToken> response)
         {
             ResponsesRead++;
-            var values = JObject.Parse(json)[Product]
+            var values = response[Product]
                 .ToObject<Dictionary<string, object>>();
             aspectData.PopulateFrom(
                 CreateAPVDictionary(values, Properties.ToList()));

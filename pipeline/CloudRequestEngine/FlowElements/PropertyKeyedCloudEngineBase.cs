@@ -81,28 +81,32 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// Retrieve the raw JSON response from the 
-        /// <see cref="CloudRequestEngine"/> in this pipeline, extract 
-        /// the data for this specific engine and populate the 
-        /// <code>TData</code> instance accordingly.
+        /// Take the response from the <see cref="CloudRequestEngine"/> in
+        /// this pipeline, extract the data for this specific engine and
+        /// populate the <code>TData</code> instance accordingly.
         /// </summary>
         /// <param name="data">
-        /// The <see cref="IFlowData"/> to get the raw JSON data from.
+        /// The <see cref="IFlowData"/> being processed.
         /// </param>
         /// <param name="aspectData">
         /// The <code>TData</code> instance to populate with values.
         /// </param>
-        /// <param name="json">
-        /// The JsonResponse populated by the CloudRequestEngine.
+        /// <param name="response">
+        /// The response populated by the CloudRequestEngine.
         /// </param>
-        protected override void ProcessCloudEngine(IFlowData data, TData aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            TData aspectData,
+            IReadOnlyDictionary<string, JToken> response)
         {
-            // Extract data from json to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+            if (response == null)
+            {
+                throw new ArgumentNullException(nameof(response));
+            }
             // A response with no section for this engine leaves its data
             // without values.
-            if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
-                section == null)
+            if (response.TryGetValue(ElementDataKey, out var section) == false ||
+                section.Type == JTokenType.Null)
             {
                 return;
             }
@@ -111,13 +115,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // Access the 'Profiles' property
             foreach(var entry in propertyKeyed["profiles"])
             {
-                // Iterate through the devices, parsing each one and
+                // Iterate through the devices, reading each one and
                 // adding it to the result.
-                var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(entry.ToString(),
-                    new JsonSerializerSettings()
-                    {
-                        Converters = JSON_CONVERTERS,
-                    });
+                var propertyValues = ReadValues(entry, JSON_CONVERTERS);
                 var device = CreateProfileData();
                 // Get the meta-data for properties on device instances,
                 // which is empty while the property list cannot be read.

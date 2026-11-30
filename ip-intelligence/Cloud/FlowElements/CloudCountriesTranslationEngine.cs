@@ -32,6 +32,7 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -108,28 +109,24 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// <param name="aspectData">
         /// The <see cref="CloudCountriesTranslationData"/> instance to populate.
         /// </param>
-        /// <param name="json">
-        /// The JSON response from the <see cref="CloudRequestEngine"/>.
+        /// <param name="response">
+        /// The response from the <see cref="CloudRequestEngine"/>.
         /// </param>
         protected override void ProcessCloudEngine(
-            IFlowData data, CloudCountriesTranslationData aspectData, string json)
+            IFlowData data,
+            CloudCountriesTranslationData aspectData,
+            IReadOnlyDictionary<string, JToken> response)
         {
             if (aspectData == null) { throw new ArgumentNullException(nameof(aspectData)); }
 
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
             // A response with no section for this engine leaves its data
             // without values.
-            if (dictionary.TryGetValue(Constants.CountryNamesTranslatedKey, out var section) == false ||
-                section == null)
+            var propertyValues = ReadSection(
+                response, Constants.CountryNamesTranslatedKey, JSON_CONVERTERS);
+            if (propertyValues == null)
             {
                 return;
             }
-            var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(
-                section.ToString(),
-                new JsonSerializerSettings()
-                {
-                    Converters = JSON_CONVERTERS,
-                });
 
             var properties = PropertiesForResponse.ToList();
             // With no meta-data yet every value would be logged as having
