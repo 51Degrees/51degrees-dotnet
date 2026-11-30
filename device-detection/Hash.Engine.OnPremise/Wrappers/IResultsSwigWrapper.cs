@@ -42,6 +42,14 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Wrappers
         IValueSwigWrapper<int> getValueAsInteger(string propertyName);
         IValueSwigWrapper<double> getValueAsDouble(string propertyName);
 
+        // The same reads by required property index, being the position of
+        // the property's name in the names the engine was built with.
+        IValueSwigWrapper<VectorStringSwig> getValues(int requiredPropertyIndex);
+        IValueSwigWrapper<string> getValueAsString(int requiredPropertyIndex);
+        IValueSwigWrapper<bool> getValueAsBool(int requiredPropertyIndex);
+        IValueSwigWrapper<int> getValueAsInteger(int requiredPropertyIndex);
+        IValueSwigWrapper<double> getValueAsDouble(int requiredPropertyIndex);
+
         // Flattened "by value" fast paths (issue #524, fix #4): return the value
         // and its has-value flag in a single P/Invoke with no Value<T> wrapper
         // object. Return false when there is no value (or, for strings, when the

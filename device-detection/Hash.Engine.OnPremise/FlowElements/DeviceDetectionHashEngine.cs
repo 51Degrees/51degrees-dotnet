@@ -74,7 +74,51 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                     StringComparer.Ordinal);
 
         /// <summary>
-        /// Properties for the engine. Set in <see cref="InitEngineMetaData"/> 
+        /// The required property index of each property name the engine was
+        /// built with, so that a read through a native value object goes to
+        /// the getter that takes the index. An engine built with no names
+        /// has the names of its first data file. Empty until the native
+        /// engine is created.
+        /// </summary>
+        /// <remarks>
+        /// The index is the place of the name in the native engine's required
+        /// properties, which are fixed when the native engine is created, so
+        /// it names the same property after any refresh. The table is made
+        /// once, when the native engine is created, and never again.
+        /// </remarks>
+        internal IReadOnlyDictionary<string, int> PropertyIndexes
+        {
+            get;
+            set;
+        } = new Dictionary<string, int>();
+
+        /// <summary>
+        /// Maps each name the native engine was built with to its required
+        /// property index. A name given more than once takes its first index,
+        /// as the native code does.
+        /// </summary>
+        private static IReadOnlyDictionary<string, int> GetPropertyIndexes(
+            IEngineSwigWrapper engine)
+        {
+            var indexes = new Dictionary<string, int>(
+                StringComparer.OrdinalIgnoreCase);
+            using (var names = engine.getRequiredProperties())
+            {
+                // An engine that gives no names has no indexes, so every
+                // read goes by name.
+                for (var i = 0; i < (names?.Count ?? 0); i++)
+                {
+                    if (indexes.ContainsKey(names[i]) == false)
+                    {
+                        indexes.Add(names[i], i);
+                    }
+                }
+            }
+            return indexes;
+        }
+
+        /// <summary>
+        /// Properties for the engine. Set in <see cref="InitEngineMetaData"/>
         /// after refresh.
         /// </summary>
         private IList<IFiftyOneAspectPropertyMetaData> _properties;
@@ -334,6 +378,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
             if (_engine == null)
             {
                 _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                // The names and their indexes are fixed at build, so the
+                // table is made here and a refresh keeps it.
+                PropertyIndexes = GetPropertyIndexes(_engine);
             }
             else
             {
@@ -364,6 +411,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
             if (_engine == null)
             {
                 _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                // The names and their indexes are fixed at build, so the
+                // table is made here and a refresh keeps it.
+                PropertyIndexes = GetPropertyIndexes(_engine);
             }
             else
             {
