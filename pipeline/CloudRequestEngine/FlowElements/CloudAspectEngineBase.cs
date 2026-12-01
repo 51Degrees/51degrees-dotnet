@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
@@ -316,6 +317,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             RequestEngine = new RequestEngineAccessor(() => Pipelines, this);
         }
         
+        /// <summary>
+        /// Refused, because this engine uses no Evidence, so a cache would
+        /// have no key to tell one request from another. The cache goes on
+        /// the <see cref="CloudRequestEngine"/> instead, which caches the
+        /// cloud service's responses.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</see>
+        /// </summary>
+        /// <param name="cache">
+        /// The cache, which is not used.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// Always thrown.
+        /// </exception>
+        public override void SetCache(IFlowCache cache)
+        {
+            throw new NotSupportedException(string.Format(
+                CultureInfo.InvariantCulture,
+                Messages.ExceptionCloudEngineCache,
+                GetType().Name));
+        }
+
         /// <summary>
         /// Cleanup any unmanaged resources.
         /// </summary>
