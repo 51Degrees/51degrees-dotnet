@@ -1046,23 +1046,25 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private const string HumanConfidenceMember = "humanconfidence";
 
         /// <summary>
-        /// The HumanConfidence values that are not sealed. Any other text in
-        /// the HumanConfidence member is a sealed result.
+        /// The published HumanConfidence values, which are not sealed. Any
+        /// other text in the HumanConfidence member is a sealed result.
         /// </summary>
         private static readonly string[] UnsealedHumanConfidence =
         {
             "High",
             "Medium",
             "Low",
+            "Unknown",
         };
 
         /// <summary>
         /// True when the response carries something made for one visitor,
         /// being a top-level fodid member, which holds a 51Did, the browser
         /// tests' script, or a sealed Human Confidence result. A sealed
-        /// result is HumanConfidence text other than High, Medium or Low,
-        /// whatever HumanConfidenceSource says, because a sealed result can
-        /// be Passive or Active. Member names ignore letter case.
+        /// result is HumanConfidence text other than High, Medium, Low or
+        /// Unknown, whatever HumanConfidenceSource says, because a sealed
+        /// result can be Passive or Active. Member names and values ignore
+        /// letter case.
         /// </summary>
         /// <param name="json">The response, or null.</param>
         /// <returns>True if the response must not be cached.</returns>
@@ -1118,7 +1120,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             string.IsNullOrWhiteSpace(value.Value<string>()) == false;
 
         /// <summary>
-        /// True for HumanConfidence text other than High, Medium or Low.
+        /// True for HumanConfidence text other than High, Medium, Low or
+        /// Unknown.
         /// </summary>
         private static bool IsSealed(JToken value) =>
             IsText(value) &&
