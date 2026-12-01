@@ -1883,9 +1883,9 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         /// A response made for one visitor is never stored in the cache or
         /// served from it. That covers the browser tests' script and a
         /// sealed Human Confidence result, which is HumanConfidence text
-        /// other than High, Medium, Low or Unknown whatever
-        /// HumanConfidenceSource says, as a sealed result can be Passive or
-        /// Active. Two requests
+        /// other than High, Medium or Low whatever HumanConfidenceSource
+        /// says, as a sealed result can be Passive or Active. Unknown is not
+        /// a HumanConfidence value, so it counts as sealed. Two requests
         /// with the same Evidence each go to the cloud service.
         /// </summary>
         [TestMethod]
@@ -1901,6 +1901,11 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             DisplayName = "Sealed Active result")]
         [DataRow("'Derived':{{'HumanConfidence':'sealed-{0}'}}",
             DisplayName = "Sealed result with no source")]
+        [DataRow("'derived':{{'humanconfidence':'Unknown'," +
+            "'humanconfidencesource':'Passive'}},'marker':'{0}'",
+            DisplayName = "Unknown, which is not a value")]
+        [DataRow("'derived':{{'humanconfidence':'UNKNOWN'}},'marker':'{0}'",
+            DisplayName = "Unknown, other letter case")]
         public void Cache_ResponseMadeForOneVisitor_NeverStoredOrServed(
             string part)
         {
@@ -1936,10 +1941,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
         /// <summary>
         /// A response that carries nothing made for one visitor is cached.
-        /// That covers an unsealed HumanConfidence value, being High,
-        /// Medium, Low or Unknown, whether HumanConfidenceSource is Active
-        /// or Passive, a null or blank HumanConfidence, an empty browser
-        /// tests' script, and a fodid member that is not at the top level.
+        /// That covers an unsealed HumanConfidence value, being High, Medium
+        /// or Low, whether HumanConfidenceSource is Active or Passive, a
+        /// null or blank HumanConfidence, an empty browser tests' script,
+        /// and a fodid member that is not at the top level.
         /// </summary>
         [TestMethod]
         [DataRow("{'device':{'ismobile':true}}")]
@@ -1952,11 +1957,6 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             DisplayName = "Unsealed Passive value")]
         [DataRow("{'derived':{'humanconfidence':'Medium'}}",
             DisplayName = "Unsealed value with no source")]
-        [DataRow("{'derived':{'humanconfidence':'Unknown'," +
-            "'humanconfidencesource':'Passive'}}",
-            DisplayName = "Unknown value")]
-        [DataRow("{'derived':{'humanconfidence':'UNKNOWN'}}",
-            DisplayName = "Unknown value, other letter case")]
         [DataRow("{'derived':{'humanconfidence':null," +
             "'humanconfidencesource':null}}",
             DisplayName = "Null value")]
