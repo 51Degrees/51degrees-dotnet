@@ -279,6 +279,27 @@ Describe 'the package requirements build' {
             '\$extra\s*=\s*@\(&\s*"\$PSScriptRoot/cmake-warning-args\.ps1"\)')
         $code | Should -MatchExactly 'build-project\.ps1\s[^\n]*-ExtraArgs\s+\$extra\b'
     }
+
+    It 'configures with the googletest provider' {
+        $code = (Get-Code 'ci/build-package-requirements.ps1') -join "`n"
+        $code | Should -MatchExactly '"\$PSScriptRoot/googletest-provider\.cmake"'
+        $code | Should -MatchExactly '\$extra\s*\+=\s*"-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=\$provider"'
+    }
+
+    # The provider turns deprecation errors off for googletest alone, only on
+    # a CMake that does not read CMAKE_POLICY_VERSION_MINIMUM, and turns them
+    # back on straight after.
+    It 'relaxes deprecation errors for googletest alone' {
+        $code = (Get-Code 'ci/googletest-provider.cmake') -join "`n"
+        $block = '(?s)if \("\$\{name\}" STREQUAL "googletest" AND CMAKE_VERSION VERSION_LESS 4\.0\)\s*' +
+            'if \(CMAKE_ERROR_DEPRECATED\)\s*' +
+            'set\(CMAKE_ERROR_DEPRECATED FALSE CACHE INTERNAL ""\)\s*' +
+            'FetchContent_MakeAvailable\(googletest\)\s*' +
+            'set\(CMAKE_ERROR_DEPRECATED TRUE CACHE INTERNAL ""\)\s*' +
+            'endif\(\)\s*endif\(\)'
+        $code | Should -MatchExactly $block
+        ([regex]::Replace($code, $block, '')) | Should -Not -MatchExactly 'CMAKE_(ERROR|WARN)_DEPRECATED'
+    }
 }
 
 Describe 'ci/cmake-warning-args.ps1' {
