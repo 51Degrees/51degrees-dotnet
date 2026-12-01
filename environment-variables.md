@@ -52,6 +52,7 @@ in `ci/packages.json`.
 | --- | --- | --- |
 | `_51DEGREES_REFERENCES` | `Project` to build against the projects of the other folders, `Package` to build against the published packages | `Package` |
 | `_51DEGREES_BUILT_ON_CI` | `true` when CI builds, so that an on-premise engine package packs the native library of every platform | `false` |
+| `_51DEGREES_WARNINGS_AS_ERRORS` | `true`, in any case, to make warnings errors: each project's `TreatWarningsAsErrors`, every C and C++ compiler and linker warning of the on-premise engines, and CMake's own warnings. Each CI script that builds sets it. Set it as an environment variable, as the native build reads it from there. | Warnings are shown and do not stop the build |
 
 ## CMake options
 
@@ -83,6 +84,7 @@ reach only the workflow that names them.
 | `CODE_SIGNING_KEY_VAULT_CERTIFICATE_NAME` | The name of the code signing certificate in the key vault | `ci/build-package.ps1` |
 | `CLOUD_STAGING_ENDPOINT` | The address of the staging cloud service, ending `/api/v4/`. An organization variable. It has no default. | `.github/workflows/cloud-human-confidence.yml`, and the Human Confidence tests in the `CloudStaging` category |
 | `RESOURCE_KEY_BESPOKE_STAGING` | A resource key that carries every property and that the staging cloud resolves. An organization secret. | `.github/workflows/cloud-human-confidence.yml`, and the Human Confidence tests in the `CloudStaging` category |
+| `LIVE_CLOUD_TESTS` | `false` on a build entry that leaves out the live cloud tests. `ci/setup-environment.ps1` sets it from `LiveCloudTests` in `ci/options.json`, and removes the resource keys there too. | The tests that run the cloud web examples, which skip when it is `false` |
 
 ## Names other tools define
 
@@ -100,6 +102,7 @@ These are read or set under the name the tool gives them.
 | `PATH` | The operating system |
 | `ProgramFiles` | Windows |
 | `PSModulePath` | PowerShell |
+| `RUNNER_TEMP` | GitHub Actions |
 | `SE_BROWSER_VERSION` | Selenium |
 | `SE_SKIP_DRIVER_IN_PATH` | Selenium |
 | `windir` | Windows |
