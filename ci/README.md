@@ -64,6 +64,21 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | `run-performance-tests.ps1` | The console examples, and the web overhead with the User-Agents `evidence-user-agents.ps1` writes from the YAML evidence | Same |
 | `publish-package.ps1` | | Pushes, tags each package in one push, opens the versions pull request |
 
+[`.github/workflows/examples-published.yml`](../.github/workflows/examples-published.yml)
+tests the examples against the packages a customer installs today. It runs
+nightly, by hand, from another workflow through `workflow_call`, and on a pull
+request that changes it or its two scripts.
+`build-examples-against-published.ps1` asks nuget.org for the newest listed
+version of every package in `packages.json`, changes the references of the
+pipeline and location examples and their tests from the package projects to
+those packages in its own checkout, and builds every example and example test
+in Package mode at those versions. It fails on any warning, when a FiftyOne
+package the restores resolved is not at the listed version, and when a
+package project was built. `test-examples-against-published.ps1` fails when a
+key or free data file the tests read is missing, runs the example tests as
+`run-integration-tests.ps1` does on the free data files, and lists every test
+that did not pass in the job summary.
+
 `select-options.ps1` chooses the entries a pull request runs. The standard set
 is `Ubuntu_x64_Release`, with the Selenium contract, and `Windows_x64_Release`,
 the only build of the .NET Framework projects. Both leave out the IP
