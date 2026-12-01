@@ -48,7 +48,10 @@ numbers follow it.
 | `run-performance-tests.ps1` | The console examples and the web overhead | Same |
 | `publish-package.ps1` | | Pushes, tags each family, opens the versions pull request |
 
-The secrets are the ones the separate repositories used: `ACCESS_TOKEN`,
-`NUGET_API_KEY`, the `CODE_SIGNING_KEY_VAULT_*` set, `STRONG_NAME_KEY_BASE64`,
-`DEVICE_DETECTION_KEY`, `DEVICE_DETECTION_URL`, `IPI_DATA_FILE_URL`,
-`_51DEGREES_RESOURCE_KEY_BESPOKE` and the `ACCEPTCH_*_KEY` set.
+The workflows pass the secrets to the shared workflows with `secrets: inherit`,
+and each job exports every `_51DEGREES_` secret and organization variable
+under its own name. The signing secrets, `STRONG_NAME_KEY_BASE64` and the
+`CODE_SIGNING_KEY_VAULT_*` set, reach only the job that builds the packages,
+and `NUGET_API_KEY` only the job that publishes. The data files and the data
+update example use the data license, `_51DEGREES_LICENSE_KEY`, and the cloud
+tests and the Selenium contract use `_51DEGREES_RESOURCE_KEY_BESPOKE`.

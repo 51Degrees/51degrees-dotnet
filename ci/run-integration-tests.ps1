@@ -4,8 +4,7 @@ param (
     [string]$Configuration = "Release",
     [string]$Arch = "x64",
     [string]$BuildMethod = "dotnet",
-    [string]$Version,
-    [string]$TestResourceKey
+    [string]$Version
 )
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
@@ -50,8 +49,11 @@ if ($IsLinux -and $Arch -eq 'arm64') {
     Write-Host "::warning title=Selenium skipped::No selenium-manager build for linux-arm64. The contract runs on x64 and macOS."
     return
 }
-if (-not $TestResourceKey) {
-    Write-Host "::warning title=No Resource Key::No resource key, so the Selenium contract is not run."
+# The contract needs every property, so it runs with the key that carries
+# them all.
+$resourceKey = $env:_51DEGREES_RESOURCE_KEY_BESPOKE
+if (-not $resourceKey) {
+    Write-Host "::warning title=No Resource Key::_51DEGREES_RESOURCE_KEY_BESPOKE is not set, so the Selenium contract is not run."
     return
 }
 if (-not (Test-Path selenium-api-tests)) {
@@ -83,7 +85,7 @@ function Invoke-ContractTests {
         $example = dotnet run --no-build --project $Project @BuildArgs --no-launch-profile 2>&1 &
         curl -sS -o $(if ($IsWindows) { 'NUL' } else { '/dev/null' }) --retry 60 --retry-delay 2 --retry-connrefused "http://localhost:$Port"
         $env:CLOUD_ROOT_URL = "https://cloud.51degrees.com/"
-        $env:PAID_RESOURCE_KEY = $TestResourceKey
+        $env:PAID_RESOURCE_KEY = $resourceKey
         $env:EXAMPLE_URL = "http://localhost:$Port"
         $env:EXAMPLE_LANG = 'dotnet'
         dotnet test selenium-api-tests -c Release --filter TestCategory=Contract

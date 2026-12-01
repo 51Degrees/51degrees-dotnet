@@ -18,12 +18,16 @@ $summary = New-Item -ItemType Directory -Force "$RepoPath/test-results/performan
 # nuget.org instead.
 $references = $Version ? (Get-VersionProperties -Versions (Get-FamilyVersions -RepoName $RepoName)) : @("-p:FiftyOneReferences=Project")
 $runConfiguration = $Configuration.Contains("Release") ? "Release" : "Debug"
+# BuiltOnCI signs the assemblies with 51Degrees.snk, which only the job that
+# builds the packages has. Without it they are public signed, as a checkout
+# builds them.
+$builtOnCI = (Test-Path "$RepoPath/51Degrees.snk") ? "true" : "false"
 # The console examples are built one project at a time. They reach some
 # projects through references with different settings, so those projects
 # are built more than once, and with OutDir set every build of a project
 # writes to the same output folder. Built in parallel, two builds can try to
 # write the same file at once and the build fails.
-$console = @("-p:OutDir=output", "-p:BuiltOnCI=true", "-m:1")
+$console = @("-p:OutDir=output", "-p:BuiltOnCI=$builtOnCI", "-m:1")
 
 # The device detection console example, with the TAC file and the evidence
 # records. Its result is the one the shared performance comparison reads.

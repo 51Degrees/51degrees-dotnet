@@ -24,8 +24,7 @@ jobs:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
-    secrets:
-      token: ${{ secrets.ACCESS_TOKEN }}
+    secrets: inherit
 
   SubmoduleUpdate:
     name: Nightly Submodule Update
@@ -34,8 +33,7 @@ jobs:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
-    secrets:
-      token: ${{ secrets.ACCESS_TOKEN }}
+    secrets: inherit
 
   PullRequests:
     if: ${{ !cancelled() }}
@@ -47,17 +45,7 @@ jobs:
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
       cache-assets: true
-    secrets:
-      token: ${{ secrets.ACCESS_TOKEN }}
-      StrongNameKeyBase64: ${{ secrets.STRONG_NAME_KEY_BASE64 }}
-      DeviceDetection: ${{ secrets.DEVICE_DETECTION_KEY }}
-      DeviceDetectionUrl: ${{ secrets.DEVICE_DETECTION_URL }}
-      IpIntelligenceUrl: ${{ secrets.IPI_DATA_FILE_URL }}
-      TestResourceKey: ${{ secrets._51DEGREES_RESOURCE_KEY_BESPOKE }}
-      AcceptCHBrowserKey: ${{ secrets.ACCEPTCH_BROWSER_KEY }}
-      AcceptCHHardwareKey: ${{ secrets.ACCEPTCH_HARDWARE_KEY }}
-      AcceptCHPlatformKey: ${{ secrets.ACCEPTCH_PLATFORM_KEY }}
-      AcceptCHNoneKey: ${{ secrets.ACCEPTCH_NONE_KEY }}
+    secrets: inherit
 
   Publish:
     if: ${{ !cancelled() }}
@@ -70,20 +58,4 @@ jobs:
       dryrun: ${{ inputs.dryrun || false }}
       build-platform: windows-latest
       cache-assets: true
-    secrets:
-      token: ${{ secrets.ACCESS_TOKEN }}
-      StrongNameKeyBase64: ${{ secrets.STRONG_NAME_KEY_BASE64 }}
-      DeviceDetection: ${{ secrets.DEVICE_DETECTION_KEY }}
-      DeviceDetectionUrl: ${{ secrets.DEVICE_DETECTION_URL }}
-      IpIntelligenceUrl: ${{ secrets.IPI_DATA_FILE_URL }}
-      TestResourceKey: ${{ secrets._51DEGREES_RESOURCE_KEY_BESPOKE }}
-      AcceptCHBrowserKey: ${{ secrets.ACCEPTCH_BROWSER_KEY }}
-      AcceptCHHardwareKey: ${{ secrets.ACCEPTCH_HARDWARE_KEY }}
-      AcceptCHPlatformKey: ${{ secrets.ACCEPTCH_PLATFORM_KEY }}
-      AcceptCHNoneKey: ${{ secrets.ACCEPTCH_NONE_KEY }}
-      ApiKey: ${{ secrets.NUGET_API_KEY }}
-      CodeSigningKeyVaultUrl: ${{ secrets.CODE_SIGNING_KEY_VAULT_URL }}
-      CodeSigningKeyVaultClientId: ${{ secrets.CODE_SIGNING_KEY_VAULT_CLIENT_ID }}
-      CodeSigningKeyVaultTenantId: ${{ secrets.CODE_SIGNING_KEY_VAULT_TENANT_ID }}
-      CodeSigningKeyVaultClientSecret: ${{ secrets.CODE_SIGNING_KEY_VAULT_CLIENT_SECRET }}
-      CodeSigningKeyVaultCertificateName: ${{ secrets.CODE_SIGNING_KEY_VAULT_CERTIFICATE_NAME }}
+    secrets: inherit
