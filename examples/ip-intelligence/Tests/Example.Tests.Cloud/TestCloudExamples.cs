@@ -217,7 +217,7 @@ namespace FiftyOne.IpIntelligence.Example.Tests.Cloud
         /// custom endpoint through the same environment variables the example
         /// reads. Standard input is closed so examples that pause for a key
         /// press (guarded by <see cref="Console.IsInputRedirected"/>) do not
-        /// block the test. Each run's time is written to the test output, and
+        /// block the test. Each run's time is written to the build log, and
         /// an example still running at the limit is stopped and what it wrote
         /// is shown in the failure.
         /// </summary>
@@ -279,7 +279,7 @@ namespace FiftyOne.IpIntelligence.Example.Tests.Cloud
             // Block until the async output handlers have flushed everything.
             process.WaitForExit();
             Console.WriteLine(
-                $"{name} ran in {timer.ElapsedMilliseconds} ms.");
+                $"Build log: {name} ran in {timer.ElapsedMilliseconds} ms.");
 
             var result = Text(output);
             var errorOutput = Text(error);
