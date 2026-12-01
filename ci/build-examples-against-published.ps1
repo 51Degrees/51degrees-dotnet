@@ -89,12 +89,25 @@ if ($testProjects.Count -eq 0) {
     throw "No example test projects were found outside examples/."
 }
 
-# Each project the test projects reach, with its references to the package
-# projects changed to the published packages. Any other project they reach
-# must be an example or a test.
+# The examples of the folders those test projects are in, as some tests run
+# an example from its build output rather than referencing it. The .NET
+# Framework examples, which are not SDK-style projects, build only with
+# msbuild on Windows, and no test here runs them.
+$exampleProjects = @($testProjects |
+    ForEach-Object { (Get-RelativePath $_.FullName).Split('/')[0] } |
+    Sort-Object -Unique |
+    ForEach-Object { Join-Path $Root $_ 'Examples' } |
+    Where-Object { Test-Path -LiteralPath $_ } |
+    ForEach-Object { Get-ChildItem $_ -Recurse -File -Filter '*.csproj' } |
+    Where-Object { ([xml](Get-Content -Raw -LiteralPath $_.FullName)).Project.Sdk } |
+    Sort-Object FullName)
+
+# Each project the test projects and examples reach, with its references to
+# the package projects changed to the published packages. Any other project
+# they reach must be an example or a test.
 $seen = @{}
 $queue = [Collections.Generic.Queue[string]]::new()
-$testProjects | ForEach-Object { $queue.Enqueue($_.FullName) }
+@($testProjects) + @($exampleProjects) | ForEach-Object { $queue.Enqueue($_.FullName) }
 while ($queue.Count -gt 0) {
     $path = $queue.Dequeue()
     if ($seen.ContainsKey($path)) { continue }
@@ -138,7 +151,7 @@ $builds = @(
         $platform = $examples.Platform ? @("-p:Platform=$Arch") : @()
         @{ Path = Join-Path $Root $examples.Path; Arguments = $platform }
     }
-    foreach ($project in $testProjects) {
+    foreach ($project in @($exampleProjects) + @($testProjects)) {
         @{ Path = $project.FullName; Arguments = @() }
     }
 )

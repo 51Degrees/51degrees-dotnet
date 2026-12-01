@@ -93,13 +93,18 @@ $reports = @(Get-ChildItem -Path $results -Filter '*.trx' -File -ErrorAction Sil
 $summary = [Text.StringBuilder]::new()
 [void]$summary.AppendLine('## Example tests against the published packages')
 [void]$summary.AppendLine()
-[void]$summary.AppendLine('| Results file | Passed | Failed | Skipped |')
+[void]$summary.AppendLine('| Test assembly | Passed | Failed | Skipped |')
 [void]$summary.AppendLine('| --- | ---: | ---: | ---: |')
 $notPassed = [Collections.Generic.List[string]]::new()
 $failed = $lanesFailed
 $totals = @{ Passed = 0; Failed = 0; Skipped = 0 }
 foreach ($report in $reports) {
     $run = ([xml](Get-Content -Raw -LiteralPath $report.FullName)).TestRun
+    # The assembly the results are from, with the target framework the
+    # results file is named after.
+    $codeBase = @($run.TestDefinitions.UnitTest)[0].TestMethod.codeBase
+    $framework = [regex]::Match($report.Name, 'net[0-9.]+(?=(\[\d+\])?\.trx$)').Value
+    $label = "$([IO.Path]::GetFileNameWithoutExtension($codeBase)) $framework".Trim()
     $counters = $run.ResultSummary.Counters
     $passed = [int]$counters.passed
     $failedCount = [int]$counters.failed + [int]$counters.error + [int]$counters.timeout + [int]$counters.aborted
@@ -107,9 +112,9 @@ foreach ($report in $reports) {
     $totals.Passed += $passed
     $totals.Failed += $failedCount
     $totals.Skipped += $skipped
-    [void]$summary.AppendLine("| $($report.Name) | $passed | $failedCount | $skipped |")
+    [void]$summary.AppendLine("| $label | $passed | $failedCount | $skipped |")
     if ($passed -eq 0) {
-        Write-Host "::error::No test passed in $($report.Name)."
+        Write-Host "::error::No test passed in $label."
         $failed = $true
     }
     foreach ($result in @($run.Results.UnitTestResult)) {
@@ -117,7 +122,7 @@ foreach ($report in $reports) {
         $message = "$($result.Output.ErrorInfo.Message)".Trim()
         if (-not $message) { $message = "$($result.Output.StdOut)".Trim() }
         $message = ($message -split "`r?`n" | Select-Object -First 1)
-        $notPassed.Add("- $($result.outcome): $($result.testName) ($($report.Name)): $message")
+        $notPassed.Add("- $($result.outcome): $($result.testName) ($label): $message")
     }
 }
 if ($reports.Count -eq 0) {
