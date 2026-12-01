@@ -29,24 +29,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 {
     /// <summary>
     /// The engine's results cache, which neither serves nor stores the
-    /// answer to a request the cache key can't tell apart from another.
+    /// answer to a request carrying a session id, a sequence, a JA4 or
+    /// HTTP/2 settings, because the cloud's answer to such a request is
+    /// made for one visitor.
     /// <para>
-    /// The cache key is made from the evidence keys the engine accepts, but
-    /// the engine sends every evidence value it is given. A page iteration
-    /// carries the session id and the sequence, and a server may supply the
-    /// visitor's JA4 and HTTP/2 settings, none of which the cloud lists.
-    /// Two iterations of one page that differ only in those would share a
-    /// key, and the later one, which may carry the browser test answers the
-    /// cloud waits for before it makes a 51Did, would be answered from the
-    /// cache and never reach the cloud. Such a request always goes to the
-    /// cloud, and every other request is cached.
+    /// A page iteration carries the session id and the sequence, and the
+    /// iteration carrying the browser test answers has to reach the cloud,
+    /// which waits for them before it makes a 51Did. A server supplies the
+    /// visitor's JA4 and HTTP/2 settings. Such a request always goes to the
+    /// cloud, whether or not the cloud lists the key, and every other
+    /// request may be cached. <c>CloudRequestEngine.CanCache</c> leaves
+    /// out a response made for one visitor.
     /// </para>
     /// </summary>
     internal sealed class PageIterationAwareCache : IFlowCache
     {
         /// <summary>
-        /// Evidence names that make a request one the cache must leave
-        /// alone, under any prefix. Letter case is ignored.
+        /// Evidence names, under any prefix, that mark a request as made
+        /// for one visitor. Letter case is ignored.
         /// </summary>
         private static readonly string[] UncachedNames =
         {
@@ -100,8 +100,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         public void Dispose() => _inner.Dispose();
 
         /// <summary>
-        /// True when the request carries a value the cache key leaves out
-        /// and the cloud reads.
+        /// True when the request carries a session id, a sequence, a JA4 or
+        /// HTTP/2 settings, under any prefix.
         /// </summary>
         /// <param name="data">The request.</param>
         /// <returns>True if the cache must leave the request alone.</returns>

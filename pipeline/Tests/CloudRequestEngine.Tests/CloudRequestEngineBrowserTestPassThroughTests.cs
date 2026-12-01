@@ -69,8 +69,9 @@ public class CloudRequestEngineBrowserTestPassThroughTests
 
     /// <summary>
     /// Answers the endpoints the engine calls, keeping the form of every
-    /// json request. The evidence keys are the kind the cloud lists, which
-    /// name no browser test answer, session id or sequence.
+    /// json request. The evidence keys are a part of the list the cloud
+    /// service gives, which names the JA4 and HTTP/2 keys and no browser
+    /// test answer, session id or sequence.
     /// </summary>
     private sealed class Cloud : HttpMessageHandler
     {
@@ -87,7 +88,10 @@ public class CloudRequestEngineBrowserTestPassThroughTests
             {
                 body = "['query.user-agent', 'header.user-agent', " +
                     "'query.51D_ScreenPixelsWidth', " +
-                    "'cookie.51D_ScreenPixelsWidth', 'query.client-ip']";
+                    "'cookie.51D_ScreenPixelsWidth', 'query.client-ip', " +
+                    "'header.client-ip', 'server.client-ip', " +
+                    "'query.ja4', 'header.ja4', 'server.ja4', " +
+                    "'query.h2', 'header.h2', 'server.h2']";
             }
             else if (path.EndsWith("accessibleproperties"))
             {
@@ -211,8 +215,8 @@ public class CloudRequestEngineBrowserTestPassThroughTests
     /// the cloud lists. The browser test answers arrive under names no list
     /// can hold, as a posted field or a cookie, so the engine accepts every
     /// <c>query.51D_</c> and <c>cookie.51D_</c> key, as the cloud does. It
-    /// still refuses the values a server supplies, so a browser can never
-    /// choose its own JA4 or HTTP/2 settings through the page's request.
+    /// still accepts every key the cloud lists, such as the JA4 and HTTP/2
+    /// keys, and refuses any other key.
     /// </summary>
     [TestMethod]
     public void CloudRequestEngine_EvidenceKeyFilter_AcceptsBrowserTestAnswers()
@@ -234,10 +238,11 @@ public class CloudRequestEngineBrowserTestPassThroughTests
             "The prefix alone is no answer.");
         Assert.IsFalse(filter.Include("header.51D_k7Qz2"),
             "Answers arrive as posted fields or cookies only.");
-        Assert.IsFalse(filter.Include("query.ja4"));
-        Assert.IsFalse(filter.Include("query.h2"));
+        Assert.IsTrue(filter.Include("query.ja4"));
+        Assert.IsTrue(filter.Include("server.h2"));
         Assert.IsFalse(filter.Include("query.unlisted"));
     }
+
     /// <summary>
     /// A web integration asks the flow data's filter, which is the
     /// pipeline's, so the answers are accepted there too.
@@ -256,7 +261,46 @@ public class CloudRequestEngineBrowserTestPassThroughTests
 
         Assert.IsTrue(data.EvidenceKeyFilter.Include("query." + AnswerName));
         Assert.IsTrue(data.EvidenceKeyFilter.Include("cookie." + CookieAnswerName));
-        Assert.IsFalse(data.EvidenceKeyFilter.Include("query.ja4"));
+        Assert.IsFalse(data.EvidenceKeyFilter.Include("query.unlisted"));
+    }
+
+    /// <summary>
+    /// A request carrying a session id, a sequence, a JA4 or HTTP/2
+    /// settings is made for one visitor, under any prefix and whether or
+    /// not the cloud lists the key, so two such requests with the same
+    /// evidence each go to the cloud.
+    /// </summary>
+    [TestMethod]
+    [DataRow("query.session-id", SessionId)]
+    [DataRow("query.sequence", "1")]
+    [DataRow("query.ja4", Ja4)]
+    [DataRow("header.ja4", Ja4)]
+    [DataRow("server.ja4", Ja4)]
+    [DataRow("query.h2", H2)]
+    [DataRow("SERVER.H2", H2)]
+    public void CloudRequestEngine_Cache_RequestMadeForOneVisitor_NeverCached(
+        string key,
+        string value)
+    {
+        var loggerFactory = new LoggerFactory();
+        var cloud = new Cloud();
+        using var http = new HttpClient(cloud);
+        var engine = Engine(loggerFactory, http, true);
+        using (var pipeline = new PipelineBuilder(loggerFactory)
+            .AddFlowElement(engine)
+            .Build())
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("header.user-agent", "Mozilla/5.0");
+                data.AddEvidence(key, value);
+                data.Process();
+            }
+        }
+        Assert.AreEqual(2, cloud.JsonBodies.Count,
+            $"A request carrying '{key}' must not be answered from the " +
+            "cache.");
     }
 
     /// <summary>

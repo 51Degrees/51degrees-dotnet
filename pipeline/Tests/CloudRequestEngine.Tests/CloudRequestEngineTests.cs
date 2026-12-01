@@ -1880,13 +1880,90 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
-        /// A response without a top-level fodid member is cached as before,
-        /// including one with a fodid member further down.
+        /// A response made for one visitor is never stored in the cache or
+        /// served from it. That covers the browser tests' script and a
+        /// sealed Human Confidence result, which is HumanConfidence text
+        /// other than High, Medium or Low whatever HumanConfidenceSource
+        /// says, as a sealed result can be Passive or Active. Two requests
+        /// with the same Evidence each go to the cloud service.
+        /// </summary>
+        [TestMethod]
+        [DataRow("'browserderived':{{'browsertestsjavascript':'run {0}'}}",
+            DisplayName = "Browser tests' script")]
+        [DataRow("'BrowserDerived':{{'BrowserTestsJavaScript':'run {0}'}}",
+            DisplayName = "Browser tests' script, other letter case")]
+        [DataRow("'derived':{{'humanconfidence':'sealed-{0}'," +
+            "'humanconfidencesource':'Passive'}}",
+            DisplayName = "Sealed Passive result")]
+        [DataRow("'derived':{{'humanconfidence':'sealed-{0}'," +
+            "'humanconfidencesource':'Active'}}",
+            DisplayName = "Sealed Active result")]
+        [DataRow("'Derived':{{'HumanConfidence':'sealed-{0}'}}",
+            DisplayName = "Sealed result with no source")]
+        public void Cache_ResponseMadeForOneVisitor_NeverStoredOrServed(
+            string part)
+        {
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            foreach (var marker in new[] { "first", "second" })
+            {
+                _jsonResponse = "{'device':{'ismobile':true}," +
+                    string.Format(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        part,
+                        marker) +
+                    "}";
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                data.Process();
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit,
+                    "A response made for one visitor must not be served " +
+                    "from the cache.");
+                StringAssert.Contains(
+                    data.GetFromElement(engine).JsonResponse, marker);
+            }
+
+            VerifyJsonRequests(Times.Exactly(2));
+        }
+
+        /// <summary>
+        /// A response that carries nothing made for one visitor is cached.
+        /// That covers an unsealed HumanConfidence value, being High, Medium
+        /// or Low, whether HumanConfidenceSource is Active or Passive, a
+        /// null or blank HumanConfidence, an empty browser tests' script,
+        /// and a fodid member that is not at the top level.
         /// </summary>
         [TestMethod]
         [DataRow("{'device':{'ismobile':true}}")]
         [DataRow("{'device':{'fodid':'nested'}}")]
-        public void Cache_ResponseWithoutTopLevelFodid_StillCached(string response)
+        [DataRow("{'derived':{'humanconfidence':'High'," +
+            "'humanconfidencesource':'Active'}}",
+            DisplayName = "Unsealed Active value")]
+        [DataRow("{'derived':{'humanconfidence':'low'," +
+            "'humanconfidencesource':'Passive'}}",
+            DisplayName = "Unsealed Passive value")]
+        [DataRow("{'derived':{'humanconfidence':'Medium'}}",
+            DisplayName = "Unsealed value with no source")]
+        [DataRow("{'derived':{'humanconfidence':null," +
+            "'humanconfidencesource':null}}",
+            DisplayName = "Null value")]
+        [DataRow("{'derived':{'humanconfidence':''," +
+            "'humanconfidencesource':'Active'}}",
+            DisplayName = "Blank value")]
+        [DataRow("{'derived':{'humanconfidence':'   '}}",
+            DisplayName = "White space value")]
+        [DataRow("{'browserderived':{'browsertestsjavascript':null}}",
+            DisplayName = "No browser tests' script")]
+        [DataRow("{'browserderived':{'browsertestsjavascript':''}}",
+            DisplayName = "Empty browser tests' script")]
+        public void Cache_ResponseForAnyVisitor_Cached(string response)
         {
             ConfigureMockedClient(r => true);
             var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
