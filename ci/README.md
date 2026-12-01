@@ -53,5 +53,7 @@ and each job exports every `_51DEGREES_` secret and organization variable
 under its own name. The signing secrets, `STRONG_NAME_KEY_BASE64` and the
 `CODE_SIGNING_KEY_VAULT_*` set, reach only the job that builds the packages,
 and `NUGET_API_KEY` only the job that publishes. The data files and the data
-update example use the data license, `_51DEGREES_LICENSE_KEY`, and the cloud
-tests and the Selenium contract use `_51DEGREES_RESOURCE_KEY_BESPOKE`.
+update example use the data license, `LICENSE_KEY_V4TAC_IPIV4ENTERPRISE`,
+which common-ci gives the steps that need it as `_51DEGREES_LICENSE_KEY`, and
+the cloud tests and the Selenium contract use
+`_51DEGREES_RESOURCE_KEY_BESPOKE`.
