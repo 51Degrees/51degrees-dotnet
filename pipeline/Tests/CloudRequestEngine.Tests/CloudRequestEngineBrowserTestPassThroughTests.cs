@@ -260,9 +260,9 @@ public class CloudRequestEngineBrowserTestPassThroughTests
     }
 
     /// <summary>
-    /// The results cache is still keyed on the keys the cloud lists, so a
-    /// request that is not a page iteration and differs only in a stored
-    /// value the cloud doesn't list is answered from the cache, as before.
+    /// The results cache is keyed on the keys the cloud lists, so a request
+    /// that is not a page iteration and differs only in a stored value the
+    /// cloud doesn't list is answered from the cache.
     /// </summary>
     [TestMethod]
     public void CloudRequestEngine_Cache_KeyedOnListedKeysOnly()

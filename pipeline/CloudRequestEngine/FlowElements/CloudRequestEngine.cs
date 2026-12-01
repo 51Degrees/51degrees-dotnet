@@ -1003,8 +1003,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// The results cache is keyed on the evidence keys the cloud service
-        /// listed, as it always has been, and not on the page script's other
-        /// stored values that <see cref="EvidenceKeyFilter"/> also accepts.
+        /// listed, and not on the page script's other stored values that
+        /// <see cref="EvidenceKeyFilter"/> also accepts.
         /// A request carrying the browser test answers is a page iteration,
         /// which the cache leaves alone.
         /// </summary>

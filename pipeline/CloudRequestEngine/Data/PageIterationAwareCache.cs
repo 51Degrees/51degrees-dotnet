@@ -39,7 +39,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// key, and the later one, which may carry the browser test answers the
     /// cloud waits for before it makes a 51Did, would be answered from the
     /// cache and never reach the cloud. Such a request always goes to the
-    /// cloud, and every other request is cached as before.
+    /// cloud, and every other request is cached.
     /// </para>
     /// </summary>
     internal sealed class PageIterationAwareCache : IFlowCache

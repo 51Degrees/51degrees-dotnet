@@ -39,11 +39,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// integration then copies them from the request into evidence.
     /// </para>
     /// <para>
-    /// <see cref="EvidenceKeyFilterWhitelist.Whitelist"/> stays the list the
-    /// cloud gave, so the discovery results are unchanged, and the results
-    /// cache is keyed on <see cref="Listed"/>, so a stored value the cloud
-    /// doesn't list for the key, such as a location the key has no access
-    /// to, shares a cache entry as before.
+    /// <see cref="EvidenceKeyFilterWhitelist.Whitelist"/> holds only the keys
+    /// the cloud listed, so the discovery results hold those keys alone. The
+    /// results cache is keyed on <see cref="Listed"/>, so requests that
+    /// differ only in a stored value the cloud doesn't list for the key,
+    /// such as a location the key has no access to, share a cache entry.
     /// </para>
     /// </summary>
     internal sealed class CloudEvidenceKeyFilter : EvidenceKeyFilterWhitelist
