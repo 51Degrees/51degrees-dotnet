@@ -30,6 +30,7 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
@@ -43,9 +44,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests;
 
 /// <summary>
 /// A cloud aspect engine takes its results from the Cloud Request Engine,
-/// so the cache goes on the Cloud Request Engine. A cache on the cloud
-/// aspect engine is refused, a cache size given to its builder is ignored
-/// with a warning, and each request gets the result made for its own
+/// so the cache goes on the Cloud Request Engine. A cache or cache size
+/// given to the cloud aspect engine or its builder is ignored with a
+/// warning, and each request gets the result made for its own
 /// Evidence. See the configuration options of the cloud aspect engine
 /// specification.
 /// </summary>
@@ -187,33 +188,49 @@ public class CloudAspectEngineCacheTests
         }
     }
 
+    /// <summary>
+    /// A cache given to a cloud engine builder is ignored with a warning,
+    /// and the engine built gives each request its own result.
+    /// </summary>
     [TestMethod]
-    public void SetCache_OnCloudEngineBuilder_IsRefused()
+    public void SetCache_OnCloudEngineBuilder_IsIgnoredWithAWarning()
     {
-        var builder = new EchoEngineBuilder(new TestLoggerFactory());
+        var loggerFactory = new TestLoggerFactory();
+        using var cloud = new EchoCloud();
+        using var httpClient = new HttpClient(cloud);
+        var builder = new EchoEngineBuilder(loggerFactory);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => builder.SetCache(new CacheConfiguration()));
+        Assert.AreSame(builder, builder.SetCache(new CacheConfiguration()));
 
-        Assert.Contains(
-            nameof(CloudRequestEngineBuilder),
-            exception.Message,
-            "The error says where the cache goes.");
+        AssertOneCacheWarning(loggerFactory, nameof(EchoEngineBuilder));
+        using var pipeline = BuildPipeline(
+            loggerFactory, httpClient, builder.Build());
+        Assert.AreEqual(FirstUserAgent, Process(pipeline, FirstUserAgent));
+        Assert.AreEqual(SecondUserAgent, Process(pipeline, SecondUserAgent));
     }
 
+    /// <summary>
+    /// A cache given to a cloud engine is ignored with one warning however
+    /// often it is given, the engine never reads from or stores in it, and
+    /// each request gets its own result.
+    /// </summary>
     [TestMethod]
-    public void SetCache_OnCloudEngine_IsRefused()
+    public void SetCache_OnCloudEngine_IsIgnoredWithOneWarning()
     {
-        var engine = new EchoEngineBuilder(new TestLoggerFactory()).Build();
-        using var cache = new DefaultFlowCache(new CacheConfiguration());
+        var loggerFactory = new TestLoggerFactory();
+        using var cloud = new EchoCloud();
+        using var httpClient = new HttpClient(cloud);
+        var engine = new EchoEngineBuilder(loggerFactory).Build();
+        var cache = new Mock<IFlowCache>(MockBehavior.Strict);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => engine.SetCache(cache));
+        engine.SetCache(cache.Object);
+        engine.SetCache(cache.Object);
 
-        Assert.Contains(
-            nameof(CloudRequestEngineBuilder),
-            exception.Message,
-            "The error says where the cache goes.");
+        AssertOneCacheWarning(loggerFactory, nameof(EchoEngine));
+        using var pipeline = BuildPipeline(loggerFactory, httpClient, engine);
+        Assert.AreEqual(FirstUserAgent, Process(pipeline, FirstUserAgent));
+        Assert.AreEqual(SecondUserAgent, Process(pipeline, SecondUserAgent));
+        cache.VerifyNoOtherCalls();
     }
 
     [TestMethod]
@@ -225,14 +242,7 @@ public class CloudAspectEngineCacheTests
             .SetCacheSize(CacheSize)
             .Build();
 
-        var warnings = loggerFactory.Loggers
-            .SelectMany(l => l.WarningEntries)
-            .ToList();
-        Assert.HasCount(1, warnings);
-        Assert.Contains(nameof(EchoEngineBuilder), warnings[0],
-            "The warning names the builder.");
-        Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0],
-            "The warning says where the cache goes.");
+        AssertOneCacheWarning(loggerFactory, nameof(EchoEngineBuilder));
     }
 
     /// <summary>
@@ -261,7 +271,8 @@ public class CloudAspectEngineCacheTests
         using var pipeline = BuildPipeline(
             loggerFactory,
             httpClient,
-            new EchoEngineBuilder(loggerFactory).SetCacheSize(CacheSize));
+            new EchoEngineBuilder(loggerFactory).SetCacheSize(CacheSize)
+                .Build());
 
         Assert.AreEqual(FirstUserAgent, Process(pipeline, FirstUserAgent));
         Assert.AreEqual(SecondUserAgent, Process(pipeline, SecondUserAgent));
@@ -281,7 +292,7 @@ public class CloudAspectEngineCacheTests
         using var pipeline = BuildPipeline(
             loggerFactory,
             httpClient,
-            new EchoEngineBuilder(loggerFactory));
+            new EchoEngineBuilder(loggerFactory).Build());
 
         Assert.AreEqual(FirstUserAgent, Process(pipeline, FirstUserAgent));
         Assert.AreEqual(SecondUserAgent, Process(pipeline, SecondUserAgent));
@@ -293,7 +304,7 @@ public class CloudAspectEngineCacheTests
     private static IPipeline BuildPipeline(
         ILoggerFactory loggerFactory,
         HttpClient httpClient,
-        EchoEngineBuilder engineBuilder)
+        EchoEngine engine)
     {
         var requestEngine = new CloudRequestEngineBuilder(
                 loggerFactory, httpClient)
@@ -302,8 +313,26 @@ public class CloudAspectEngineCacheTests
             .Build();
         return new PipelineBuilder(loggerFactory)
             .AddFlowElement(requestEngine)
-            .AddFlowElement(engineBuilder.Build())
+            .AddFlowElement(engine)
             .Build();
+    }
+
+    /// <summary>
+    /// Exactly one warning was logged, naming the class the cache was given
+    /// to and saying where the cache goes.
+    /// </summary>
+    private static void AssertOneCacheWarning(
+        TestLoggerFactory loggerFactory,
+        string className)
+    {
+        var warnings = loggerFactory.Loggers
+            .SelectMany(l => l.WarningEntries)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(className, warnings[0],
+            "The warning names the class the cache was given to.");
+        Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0],
+            "The warning says where the cache goes.");
     }
 
     private static string Process(IPipeline pipeline, string userAgent)

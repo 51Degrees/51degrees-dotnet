@@ -32,8 +32,8 @@ namespace FiftyOne.IpIntelligence.CloudTests;
 
 /// <summary>
 /// The IP Intelligence cloud engines take their results from the Cloud
-/// Request Engine, so their builders refuse a cache and ignore a cache
-/// size with a warning that says to put it on the Cloud Request Engine.
+/// Request Engine, so their builders ignore a cache and a cache size with
+/// a warning that says to put it on the Cloud Request Engine.
 /// </summary>
 [TestClass]
 public class CloudEngineCacheTests
@@ -41,15 +41,19 @@ public class CloudEngineCacheTests
     private const int CacheSize = 1000;
 
     [TestMethod]
-    public void SetCache_IpiCloudEngineBuilder_IsRefused()
+    public void SetCache_IpiCloudEngineBuilder_IsIgnoredWithAWarning()
     {
-        var builder = new IpiCloudEngineBuilder(
-            new TestLoggerFactory());
+        var loggerFactory = new TestLoggerFactory();
+        var builder = new IpiCloudEngineBuilder(loggerFactory);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => builder.SetCache(new CacheConfiguration()));
+        Assert.AreSame(builder, builder.SetCache(new CacheConfiguration()));
 
-        Assert.Contains(nameof(CloudRequestEngineBuilder), exception.Message);
+        var warnings = loggerFactory.Loggers
+            .SelectMany(l => l.WarningEntries)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(nameof(IpiCloudEngineBuilder), warnings[0]);
+        Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0]);
     }
 
     [TestMethod]
@@ -69,15 +73,19 @@ public class CloudEngineCacheTests
     }
 
     [TestMethod]
-    public void SetCache_CloudCountriesTranslationEngineBuilder_IsRefused()
+    public void SetCache_CloudCountriesTranslationEngineBuilder_IsIgnoredWithAWarning()
     {
-        var builder = new CloudCountriesTranslationEngineBuilder(
-            new TestLoggerFactory());
+        var loggerFactory = new TestLoggerFactory();
+        var builder = new CloudCountriesTranslationEngineBuilder(loggerFactory);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => builder.SetCache(new CacheConfiguration()));
+        Assert.AreSame(builder, builder.SetCache(new CacheConfiguration()));
 
-        Assert.Contains(nameof(CloudRequestEngineBuilder), exception.Message);
+        var warnings = loggerFactory.Loggers
+            .SelectMany(l => l.WarningEntries)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(nameof(CloudCountriesTranslationEngineBuilder), warnings[0]);
+        Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0]);
     }
 
     [TestMethod]

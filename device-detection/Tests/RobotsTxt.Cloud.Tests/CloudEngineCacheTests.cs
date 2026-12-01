@@ -32,8 +32,8 @@ namespace FiftyOne.DeviceDetection.RobotsTxt.Cloud.Tests;
 
 /// <summary>
 /// The robots.txt cloud engine takes its results from the Cloud Request
-/// Engine, so its builder refuses a cache and ignores a cache size with a
-/// warning that says to put it on the Cloud Request Engine.
+/// Engine, so its builder ignores a cache and a cache size with a warning
+/// that says to put it on the Cloud Request Engine.
 /// </summary>
 [TestClass]
 public class CloudEngineCacheTests
@@ -41,15 +41,19 @@ public class CloudEngineCacheTests
     private const int CacheSize = 1000;
 
     [TestMethod]
-    public void SetCache_RobotsTxtCloudEngineBuilder_IsRefused()
+    public void SetCache_RobotsTxtCloudEngineBuilder_IsIgnoredWithAWarning()
     {
-        var builder = new RobotsTxtCloudEngineBuilder(
-            new TestLoggerFactory());
+        var loggerFactory = new TestLoggerFactory();
+        var builder = new RobotsTxtCloudEngineBuilder(loggerFactory);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => builder.SetCache(new CacheConfiguration()));
+        Assert.AreSame(builder, builder.SetCache(new CacheConfiguration()));
 
-        Assert.Contains(nameof(CloudRequestEngineBuilder), exception.Message);
+        var warnings = loggerFactory.Loggers
+            .SelectMany(l => l.WarningEntries)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(nameof(RobotsTxtCloudEngineBuilder), warnings[0]);
+        Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0]);
     }
 
     [TestMethod]

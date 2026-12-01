@@ -70,15 +70,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; cannot have a results cache, because a cloud engine takes its results from the Cloud Request Engine.
-        /// </summary>
-        internal static string ExceptionCloudEngineCache {
-            get {
-                return ResourceManager.GetString("ExceptionCloudEngineCache", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Error returned from 51Degrees cloud service: {0}.
         /// </summary>
         internal static string ExceptionCloudError {
@@ -174,6 +165,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine {
         internal static string ProcessCloudEngineNotImplemented {
             get {
                 return ResourceManager.GetString("ProcessCloudEngineNotImplemented", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; ignores the cache it was given, because a cloud engine takes its results from the Cloud Request Engine.
+        /// </summary>
+        internal static string WarningCloudEngineCacheIgnored {
+            get {
+                return ResourceManager.GetString("WarningCloudEngineCacheIgnored", resourceCulture);
             }
         }
         

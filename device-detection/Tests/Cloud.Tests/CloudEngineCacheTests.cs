@@ -43,7 +43,7 @@ namespace FiftyOne.DeviceDetection.Cloud.Tests;
 /// <summary>
 /// The device detection cloud engines take their results from the Cloud
 /// Request Engine, so the cache goes on the Cloud Request Engine. Their
-/// builders refuse a cache and ignore a cache size with a warning, and the
+/// builders ignore a cache and a cache size with a warning, and the
 /// sample configuration gives the cache size to the Cloud Request Engine.
 /// </summary>
 [TestClass]
@@ -117,27 +117,35 @@ public class CloudEngineCacheTests
     }
 
     [TestMethod]
-    public void SetCache_DeviceDetectionCloudEngineBuilder_IsRefused()
+    public void SetCache_DeviceDetectionCloudEngineBuilder_IsIgnoredWithAWarning()
     {
-        var builder = new DeviceDetectionCloudEngineBuilder(
-            new TestLoggerFactory());
+        var loggerFactory = new TestLoggerFactory();
+        var builder = new DeviceDetectionCloudEngineBuilder(loggerFactory);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => builder.SetCache(new CacheConfiguration()));
+        Assert.AreSame(builder, builder.SetCache(new CacheConfiguration()));
 
-        Assert.Contains(nameof(CloudRequestEngineBuilder), exception.Message);
+        var warnings = loggerFactory.Loggers
+            .SelectMany(l => l.WarningEntries)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(nameof(DeviceDetectionCloudEngineBuilder), warnings[0]);
+        Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0]);
     }
 
     [TestMethod]
-    public void SetCache_HardwareProfileCloudEngineBuilder_IsRefused()
+    public void SetCache_HardwareProfileCloudEngineBuilder_IsIgnoredWithAWarning()
     {
-        var builder = new HardwareProfileCloudEngineBuilder(
-            new TestLoggerFactory());
+        var loggerFactory = new TestLoggerFactory();
+        var builder = new HardwareProfileCloudEngineBuilder(loggerFactory);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => builder.SetCache(new CacheConfiguration()));
+        Assert.AreSame(builder, builder.SetCache(new CacheConfiguration()));
 
-        Assert.Contains(nameof(CloudRequestEngineBuilder), exception.Message);
+        var warnings = loggerFactory.Loggers
+            .SelectMany(l => l.WarningEntries)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(nameof(HardwareProfileCloudEngineBuilder), warnings[0]);
+        Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0]);
     }
 
     [TestMethod]

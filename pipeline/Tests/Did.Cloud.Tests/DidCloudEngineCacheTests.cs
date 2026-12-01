@@ -25,40 +25,37 @@ using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System;
+using Moq;
 
 namespace FiftyOne.Did.Cloud.Tests;
 
 /// <summary>
 /// The 51Did cloud engine takes its results from the Cloud Request
-/// Engine, so it refuses a cache of its own.
+/// Engine, so it ignores a cache given to it or to its builder.
 /// </summary>
 [TestClass]
 public class DidCloudEngineCacheTests
 {
-    private const string CacheGoesOn = "CloudRequestEngineBuilder";
-
     [TestMethod]
-    public void SetCache_DidCloudEngineBuilder_IsRefused()
+    public void SetCache_DidCloudEngineBuilder_IsIgnored()
     {
         var builder = new DidCloudEngineBuilder(NullLoggerFactory.Instance);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => builder.SetCache(new CacheConfiguration()));
-
-        Assert.Contains(CacheGoesOn, exception.Message);
+        Assert.AreSame(builder, builder.SetCache(new CacheConfiguration()));
     }
 
+    /// <summary>
+    /// The engine accepts the cache and never reads from or stores in it.
+    /// </summary>
     [TestMethod]
-    public void SetCache_DidCloudEngine_IsRefused()
+    public void SetCache_DidCloudEngine_IsIgnored()
     {
         var engine = new DidCloudEngineBuilder(NullLoggerFactory.Instance)
             .Build();
-        using var cache = new DefaultFlowCache(new CacheConfiguration());
+        var cache = new Mock<IFlowCache>(MockBehavior.Strict);
 
-        var exception = Assert.ThrowsExactly<NotSupportedException>(
-            () => engine.SetCache(cache));
+        engine.SetCache(cache.Object);
 
-        Assert.Contains(CacheGoesOn, exception.Message);
+        cache.VerifyNoOtherCalls();
     }
 }

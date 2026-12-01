@@ -151,6 +151,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private volatile bool _productMissing;
 
         /// <summary>
+        /// 1 once the warning that a given cache is ignored has been logged.
+        /// </summary>
+        private int _cacheIgnoredLogged;
+
+        /// <summary>
         /// The name-keyed dictionary <see cref="CreateAPVDictionary"/> last
         /// built, with the meta-data it was built from. Callers pass the
         /// same meta-data for every request, often as a new copy of
@@ -318,24 +323,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
         
         /// <summary>
-        /// Refused, because this engine uses no Evidence, so a cache would
-        /// have no key to tell one request from another. The cache goes on
-        /// the <see cref="CloudRequestEngine"/> instead, which caches the
-        /// cloud service's responses.
+        /// Ignored with a warning, logged once for the engine, because this
+        /// engine uses no Evidence, so a cache would have no key to tell one
+        /// request from another. The engine never reads from or stores in
+        /// the cache. The cache goes on the <see cref="CloudRequestEngine"/>
+        /// instead, which caches the cloud service's responses.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</see>
         /// </summary>
         /// <param name="cache">
         /// The cache, which is not used.
         /// </param>
-        /// <exception cref="NotSupportedException">
-        /// Always thrown.
-        /// </exception>
         public override void SetCache(IFlowCache cache)
         {
-            throw new NotSupportedException(string.Format(
-                CultureInfo.InvariantCulture,
-                Messages.ExceptionCloudEngineCache,
-                GetType().Name));
+            if (Interlocked.Exchange(ref _cacheIgnoredLogged, 1) == 0)
+            {
+                Logger.LogWarning(
+                    Messages.WarningCloudEngineCacheIgnored,
+                    GetType().Name);
+            }
         }
 
         /// <summary>

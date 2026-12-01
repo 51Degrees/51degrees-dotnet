@@ -26,7 +26,6 @@ using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
-using System.Globalization;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
@@ -54,7 +53,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// Constructor for a builder with no logger, which ignores a cache
-        /// size without saying so.
+        /// without saying so.
         /// </summary>
         protected CloudAspectEngineBuilderBase() : this(null)
         {
@@ -64,8 +63,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Constructor
         /// </summary>
         /// <param name="loggerFactory">
-        /// The factory for the logger that warns when a cache size is
-        /// ignored, or null for no warning.
+        /// The factory for the logger that warns when a cache is ignored, or
+        /// null for no warning.
         /// </param>
         protected CloudAspectEngineBuilderBase(ILoggerFactory loggerFactory)
         {
@@ -74,25 +73,25 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// Refused, because a cloud engine takes its results from the
-        /// <see cref="CloudRequestEngine"/>. Use
+        /// Ignored with a warning, because a cloud engine takes its results
+        /// from the <see cref="CloudRequestEngine"/>, so the engine built
+        /// has no cache. Use
         /// <see cref="AspectEngineBuilderBase{TBuilder, TEngine}.SetCache(CacheConfiguration)"/>
         /// on the <see cref="CloudRequestEngineBuilder"/> instead.
         /// </summary>
         /// <param name="cacheConfig">
         /// The cache configuration, which is not used.
         /// </param>
-        /// <returns>Never returns.</returns>
-        /// <exception cref="NotSupportedException">
-        /// Always thrown.
-        /// </exception>
+        /// <returns>
+        /// This engine builder instance.
+        /// </returns>
         [CodeConfigOnly]
         public override TBuilder SetCache(CacheConfiguration cacheConfig)
         {
-            throw new NotSupportedException(string.Format(
-                CultureInfo.InvariantCulture,
-                Messages.ExceptionCloudEngineCache,
-                GetType().Name));
+            _logger.LogWarning(
+                Messages.WarningCloudEngineCacheIgnored,
+                GetType().Name);
+            return this as TBuilder;
         }
 
         /// <summary>
