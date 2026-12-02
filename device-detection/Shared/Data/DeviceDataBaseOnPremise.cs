@@ -466,7 +466,9 @@ namespace FiftyOne.DeviceDetection.Shared.Data
         /// Get or set the value of a property. A value set here, as an
         /// element that replaces one of the engine's values sets one, is
         /// answered ahead of the results by every accessor, the stored
-        /// string included.
+        /// string included. The copy this data's own AsDictionary writes
+        /// through this setter is not counted as set here, so the stored
+        /// string still answers for it.
         /// </summary>
         /// <param name="key">
         /// The name of the property.
