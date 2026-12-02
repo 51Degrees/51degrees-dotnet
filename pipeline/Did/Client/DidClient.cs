@@ -160,7 +160,9 @@ namespace FiftyOne.Did.Client
         /// </param>
         /// <param name="httpClient">
         /// The transport to use, so a test can inject one. When null the
-        /// client creates and owns one.
+        /// client creates and owns one, which does not follow redirects, as
+        /// the specification asks of every call to the remote server. A
+        /// transport given here should not follow redirects either.
         /// </param>
         /// <param name="timeProvider">
         /// The clock the key cache ages against, so a test can inject one.
@@ -185,7 +187,7 @@ namespace FiftyOne.Did.Client
             ResourceKey = resourceKey;
             _licenceKey = string.IsNullOrEmpty(licenceKey) ? null : licenceKey;
             Endpoint = NormaliseEndpoint(endpoint ?? EndpointFromEnvironment());
-            _http = httpClient ?? new HttpClient();
+            _http = httpClient ?? new HttpClient(NewHandler());
             _ownsHttp = httpClient is null;
             _time = timeProvider ?? TimeProvider.System;
         }
@@ -1100,6 +1102,13 @@ namespace FiftyOne.Did.Client
             request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
             return request;
         }
+
+        /// <summary>
+        /// The handler of the transport the client creates. A redirect
+        /// answer is not followed, so it reaches the caller as a failure.
+        /// </summary>
+        private static HttpMessageHandler NewHandler()
+            => new HttpClientHandler { AllowAutoRedirect = false };
 
         private async Task<(HttpStatusCode Status, string Body)> SendAsync(
             HttpRequestMessage request,
