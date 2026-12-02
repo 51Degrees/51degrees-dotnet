@@ -72,6 +72,13 @@ reaches the packages. Use `Constants.CLOUD_ENDPOINT_ENV_VAR` and
 
 These changes can break code or scripts that name the old ones:
 
+- The packages no longer read the `FOD_CLOUD_API_URL` environment variable,
+  which the last release read for the cloud address when
+  `_51DEGREES_CLOUD_ENDPOINT` was unset or empty. Set
+  `_51DEGREES_CLOUD_ENDPOINT` instead. The value of a constant is copied into
+  the code that uses it when that code is compiled, so code compiled against
+  the last release still sets `FOD_CLOUD_API_URL` through either constant
+  until it is compiled again.
 - The examples read each setting under one name only. The resource key is
   `_51DEGREES_RESOURCE_KEY`, and the Device Detection examples no longer take
   the key from another variable whose name starts with it. The evidence file
@@ -85,3 +92,44 @@ These changes can break code or scripts that name the old ones:
   `_51DEGREES_<package>_VERSION`, such as `_51DEGREES_PIPELINE_CORE_VERSION`
   in place of `FiftyOnePipelineCoreVersion`. A `Directory.Build.local.props`
   that sets the old name needs the new one.
+
+### Code written for the last release
+
+Code written for the last release keeps compiling and starting. Where this
+release would otherwise throw, it goes on and logs one warning.
+
+- Data updates with License Keys that hold several products ask for the
+  product of the loaded data file when the Distributor lists it. When no
+  product is known, as for an update on start-up, or the product is not
+  listed or is refused, they ask for the first product listed, as the last
+  release got, and log a warning naming it. The warning is logged once for
+  each data file, and again only when another product is taken. Name the
+  product with `FiftyOneUrlFormatter` or a `Product` in the data update URL
+  to choose another.
+- A Pipeline whose usage sharing element is not the last Flow Element, or is
+  in a parallel group, is built with one warning. The builders that add usage
+  sharing add it last.
+- The Agent Signature Element ignores, with one warning, a registry address
+  that is not HTTPS, carries user information or is written as a private
+  address. The warning leaves out the address's user information and query.
+  No agent card properties come from such a registry.
+- An Agent Signature Element built from a configuration that holds a negative
+  period uses the default for it, and one that holds a period longer than a
+  year uses a year, each with one warning. The builder's setters still refuse
+  such a period, as they did.
+- `AddFiftyOne` turns on Razor runtime compilation for the app's views, as the
+  last release did, so an app whose own views rely on it keeps working. That
+  loads the Razor compiler when the app starts and puts the compilation
+  reference assemblies in the app's publish output. The FiftyOneJS view is
+  compiled into the package and is not compiled when the app runs.
+  `FiftyOne.Pipeline.Web` depends on
+  `Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation` and
+  `Microsoft.Extensions.FileProviders.Embedded` at the versions the last
+  release gave.
+- The file system watcher runs while automatic updates are enabled, as in the
+  last release, unless `SetDataFileSystemWatcher` is called. Once it is
+  called, the watcher runs on that setting alone, with or without a License
+  Key, so an app running the Lite file can turn it on to refresh from a new
+  file it puts in place. A watcher that cannot be created is logged as one
+  warning and the engine goes on without it.
+- `UseLazyLoading(int)` reads the number as seconds, as the last release did.
