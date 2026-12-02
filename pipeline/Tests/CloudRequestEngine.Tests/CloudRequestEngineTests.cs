@@ -2650,6 +2650,49 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
+        /// A 429 from either discovery endpoint means the cloud service is
+        /// limiting the rate of requests for now (RFC 6585 section 4), so
+        /// Build returns the engine rather than throwing, and first use
+        /// retries discovery once the limit has passed.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        [DataRow(true, true)]
+        public void Build_RateLimitedDiscovery_ReturnsEngine_AndRetriesOnFirstUse(
+            bool propertiesLimited, bool evidenceKeysLimited)
+        {
+            if (propertiesLimited)
+            {
+                _accessiblePropertiesResponseStatus =
+                    HttpStatusCode.TooManyRequests;
+            }
+            if (evidenceKeysLimited)
+            {
+                _evidenceKeysResponseStatus = HttpStatusCode.TooManyRequests;
+            }
+
+            ConfigureMockedClient(r => true);
+
+            var engine = new CloudRequestEngineBuilder(
+                _loggerFactory,
+                _httpClient)
+                .SetResourceKey("resource_key")
+                .Build();
+
+            Assert.IsNotNull(engine);
+            Assert.IsFalse(engine.IsDisposed);
+            VerifyDiscoveryRequests(Times.Exactly(1));
+
+            // The rate limit passes.
+            _accessiblePropertiesResponseStatus = HttpStatusCode.OK;
+            _evidenceKeysResponseStatus = HttpStatusCode.OK;
+
+            Assert.IsTrue(engine.PublicProperties.Count > 0);
+            Assert.IsNotNull(engine.EvidenceKeyFilter);
+        }
+
+        /// <summary>
         /// Verify that Build does not throw when the cloud service is
         /// unreachable at the network level (for example a DNS failure or
         /// connection refused - the scenario from issue #44), so that a
