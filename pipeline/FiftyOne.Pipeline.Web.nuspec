@@ -16,15 +16,24 @@
 		<projectUrl>https://51degrees.com/build-your-own?utm_source=nuget&amp;utm_medium=package&amp;utm_campaign=51degrees-dotnet&amp;utm_content=fiftyone.pipeline.web&amp;utm_term=projecturl</projectUrl>
 		<readme>docs\README.md</readme>
 		<dependencies>
+			<!-- The package compiles its view into its assembly and uses
+			     neither Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation nor
+			     Microsoft.Extensions.FileProviders.Embedded. Both stay as
+			     dependencies so that an app that uses them through this
+			     package still builds. -->
 			<group targetFramework="net8.0">
 				<dependency id="FiftyOne.Pipeline.Engines.FiftyOne" version="$_51DEGREES_PIPELINE_ENGINES_FIFTYONE_VERSION$" />
 				<dependency id="FiftyOne.Pipeline.Web.Shared" version="$_51DEGREES_PIPELINE_WEB_SHARED_VERSION$" />
 				<dependency id="FiftyOne.Pipeline.JavaScriptBuilder" version="$_51DEGREES_PIPELINE_JAVASCRIPT_BUILDER_VERSION$" />
+				<dependency id="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" version="6.0.15" />
+				<dependency id="Microsoft.Extensions.FileProviders.Embedded" version="6.0.15" />
 			</group>
 			<group targetFramework="net10.0">
 				<dependency id="FiftyOne.Pipeline.Engines.FiftyOne" version="$_51DEGREES_PIPELINE_ENGINES_FIFTYONE_VERSION$" />
 				<dependency id="FiftyOne.Pipeline.Web.Shared" version="$_51DEGREES_PIPELINE_WEB_SHARED_VERSION$" />
 				<dependency id="FiftyOne.Pipeline.JavaScriptBuilder" version="$_51DEGREES_PIPELINE_JAVASCRIPT_BUILDER_VERSION$" />
+				<dependency id="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" version="10.0.14" />
+				<dependency id="Microsoft.Extensions.FileProviders.Embedded" version="10.0.14" />
 			</group>
 			<group targetFramework="net462">
 				<dependency id="FiftyOne.Pipeline.Engines.FiftyOne" version="$_51DEGREES_PIPELINE_ENGINES_FIFTYONE_VERSION$" />

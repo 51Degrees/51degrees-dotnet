@@ -194,6 +194,16 @@ namespace FiftyOne.Pipeline.Engines.Data
         // new data was kept loads again.
         internal int DataKept => Volatile.Read(ref _dataKept);
         internal void CountDataKept() => Interlocked.Increment(ref _dataKept);
+        private string _productTakenWarned;
+        // True the first time the service takes this product for the file
+        // in place of the product of its data, and again only after it has
+        // taken another, so the warning is logged once and not on every
+        // check.
+        internal bool FirstTakingOfProduct(string product) =>
+            string.Equals(
+                Interlocked.Exchange(ref _productTakenWarned, product),
+                product,
+                StringComparison.Ordinal) == false;
         internal DateTime LastUpdateFileModifiedTime { get; set; }
 
         /// <summary>
@@ -231,7 +241,9 @@ namespace FiftyOne.Pipeline.Engines.Data
         /// The name the data update service gives the product of the data
         /// this file holds, or null if it is not known. The data update
         /// service asks for this product when the license keys hold
-        /// several products and the request named none.
+        /// several products and the request named none. When it is not
+        /// known or not offered, the service takes the first product
+        /// listed and logs a warning.
         /// By default, no product name is known.
         /// </summary>
         public virtual string DataUpdateProduct => null;

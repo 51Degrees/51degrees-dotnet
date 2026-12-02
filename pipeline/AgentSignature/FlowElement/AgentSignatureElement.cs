@@ -56,6 +56,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         private readonly IEvidenceKeyFilter _evidenceKeyFilter;
         private readonly IList<IElementPropertyMetaData> _properties;
         private readonly AgentSignatureConfiguration _configuration;
+        // The registries the element reads, leaving out any address it does
+        // not fetch.
+        private readonly IReadOnlyList<string> _registries;
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHttpClient;
         private readonly DirectoryCache _cache;
@@ -111,10 +114,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// Thrown when a period in the configuration is negative or longer
         /// than a year.
         /// </exception>
-        /// <exception cref="ArgumentException">
-        /// Thrown when a registry address in the configuration is not HTTPS,
-        /// carries user information or is written as a private address.
-        /// </exception>
+        /// <remarks>
+        /// A registry address that is not HTTPS, carries user information
+        /// or is written as a private address is ignored, with one warning
+        /// for each such address.
+        /// </remarks>
         public AgentSignatureElement(
             ILogger<AgentSignatureElement> logger,
             Func<IPipeline,
@@ -129,6 +133,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
             configuration.Check(nameof(configuration));
             _configuration = configuration;
+            _registries = configuration.RegistriesToRead(Logger);
 
             _evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
                 configuration.TrustForwardedEvidence);
@@ -925,7 +930,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             string keyUrl,
             CancellationToken stopToken)
         {
-            if (_configuration.Registries.Count == 0 || keyUrl == null)
+            if (_registries.Count == 0 || keyUrl == null)
             {
                 return null;
             }
@@ -977,7 +982,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     // in a long registry would still be asked for with a
                     // token that has already fired, throwing and being
                     // logged once each for no result.
-                    foreach (var registry in _configuration.Registries)
+                    foreach (var registry in _registries)
                     {
                         if (source.Token.IsCancellationRequested)
                         {
@@ -1016,7 +1021,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Logger.LogWarning(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
-                    string.Join(", ", _configuration.Registries),
+                    string.Join(", ", _registries),
                     exception.Message));
             }
             return result;

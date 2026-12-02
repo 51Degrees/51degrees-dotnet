@@ -23,8 +23,10 @@
 using FiftyOne.Pipeline.AgentSignature.Data;
 using FiftyOne.Pipeline.AgentSignature.FlowElement;
 using FiftyOne.Pipeline.AgentSignature.Keys;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,8 +40,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests;
 /// <summary>
 /// The element checks its periods and its registry addresses however it is
 /// built, so a configuration handed straight to the element's public
-/// constructor is refused at start-up as the builder's setters refuse it,
-/// and a registry address is checked before it is fetched.
+/// constructor is refused at start-up as the builder's setters refuse it.
+/// A registry address the element does not fetch is ignored with one
+/// warning, and is checked again before it is fetched.
 /// </summary>
 [TestClass]
 public class ConfigurationCheckTests
@@ -76,6 +79,34 @@ public class ConfigurationCheckTests
                 Content = new StringContent(
                     "https://card.example.com/card.json\n"),
             });
+        }
+    }
+
+    /// <summary>
+    /// Keeps the warnings written to the log so a test can read them.
+    /// </summary>
+    private sealed class WarningLogger : ILogger<AgentSignatureElement>
+    {
+        public List<string> Warnings { get; } = new List<string>();
+
+        public IDisposable BeginScope<TState>(TState state) => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception exception,
+            Func<TState, Exception, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                lock (Warnings)
+                {
+                    Warnings.Add(formatter(state, exception));
+                }
+            }
         }
     }
 
@@ -126,8 +157,10 @@ public class ConfigurationCheckTests
     }
 
     /// <summary>
-    /// The element refuses a configured registry address that is not
-    /// HTTPS, carries user information or is a private address.
+    /// The element is built with a configured registry address that is not
+    /// HTTPS, carries user information or is a private address. It logs
+    /// one warning naming the address, and none for an HTTPS registry
+    /// given beside it.
     /// </summary>
     [DataTestMethod]
     [DataRow("http://registry.example.com/agents.txt")]
@@ -135,33 +168,51 @@ public class ConfigurationCheckTests
     [DataRow("https://user:secret@registry.example.com/agents.txt")]
     [DataRow("https://10.0.0.1/agents.txt")]
     [DataRow("not an address")]
-    public void Element_UnsafeRegistry_Refused(string url)
+    public void Element_UnsafeRegistry_IgnoredWithOneWarning(string url)
     {
         var configuration = new AgentSignatureConfiguration();
         configuration.Registries.Add(url);
+        configuration.Registries.Add(GoodRegistry);
+        var logger = new WarningLogger();
 
-        var failure = Assert.ThrowsExactly<ArgumentException>(
-            () => CreateElement(configuration).Dispose(),
-            $"The element was built with the registry '{url}'.");
+        using (CreateElement(configuration, logger))
+        {
+        }
 
-        StringAssert.Contains(failure.Message, url);
+        var warnings = logger.Warnings
+            .Where(w => w.Contains("registry"))
+            .ToList();
+        Assert.AreEqual(1, warnings.Count,
+            "One warning should name the registry that is ignored.");
+        StringAssert.Contains(warnings[0], url);
+        Assert.IsFalse(warnings[0].Contains(GoodRegistry),
+            "The HTTPS registry should not be named.");
     }
 
     /// <summary>
-    /// The builder refuses the same registry addresses when they are set.
+    /// The builder takes the same registry addresses, and the element it
+    /// builds ignores them with one warning each.
     /// </summary>
     [DataTestMethod]
     [DataRow("http://registry.example.com/agents.txt")]
     [DataRow("https://user@registry.example.com/agents.txt")]
     [DataRow("https://10.0.0.1/agents.txt")]
-    public void Builder_UnsafeRegistry_Refused(string url)
+    public void Builder_UnsafeRegistry_BuiltWithOneWarning(string url)
     {
-        var builder = new AgentSignatureElementBuilder(
-            NullLoggerFactory.Instance);
+        var loggerFactory = new Mock<ILoggerFactory>();
+        var logger = new WarningLogger();
+        loggerFactory
+            .Setup(f => f.CreateLogger(It.IsAny<string>()))
+            .Returns(logger);
 
-        Assert.ThrowsExactly<ArgumentException>(
-            () => { builder.SetRegistry(url); },
-            $"The builder accepted the registry '{url}'.");
+        using (new AgentSignatureElementBuilder(loggerFactory.Object)
+            .SetRegistry(url)
+            .Build())
+        {
+        }
+
+        Assert.AreEqual(1, logger.Warnings.Count(w => w.Contains(url)),
+            $"One warning should name the registry '{url}'.");
     }
 
     /// <summary>
@@ -214,10 +265,11 @@ public class ConfigurationCheckTests
     }
 
     private static AgentSignatureElement CreateElement(
-        AgentSignatureConfiguration configuration)
+        AgentSignatureConfiguration configuration,
+        ILogger<AgentSignatureElement> logger = null)
     {
         return new AgentSignatureElement(
-            NullLogger<AgentSignatureElement>.Instance,
+            logger ?? NullLogger<AgentSignatureElement>.Instance,
             (pipeline, element) => new AgentSignatureData(
                 NullLogger<AgentSignatureData>.Instance, pipeline),
             configuration);

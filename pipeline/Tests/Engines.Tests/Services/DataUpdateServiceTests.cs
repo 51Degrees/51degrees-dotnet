@@ -442,6 +442,42 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// A file system watcher that cannot be created, here because the
+        /// folder of the data file is not there, does not stop the data
+        /// file being registered with automatic updates off. The engine
+        /// goes on with its data, and one warning names the file.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_WatcherNotCreated_Warns()
+        {
+            // The one warning is the one expected.
+            _ignoreWranings = 1;
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            var missing = Path.Combine(
+                Path.GetTempPath(),
+                Guid.NewGuid().ToString("N"),
+                "data.hash");
+            var file = new AspectEngineDataFile()
+            {
+                Engine = engine.Object,
+                Configuration = new DataFileConfiguration()
+                {
+                    FileSystemWatcherEnabled = true,
+                    DataFilePath = missing,
+                    AutomaticUpdatesEnabled = false,
+                },
+            };
+
+            _dataUpdate.RegisterDataFile(file);
+
+            Assert.IsNull(file.FileWatcher);
+            Assert.AreEqual(
+                1,
+                _logger.WarningEntries.Count(w => w.Contains(missing)),
+                "One warning should name the data file not watched.");
+        }
+
+        /// <summary>
         /// Check that the FileSystemWatcher works as expected.
         /// This is not great as we need to make use of the file system. 
         /// However, in this instance, the inclusion is justified by the 

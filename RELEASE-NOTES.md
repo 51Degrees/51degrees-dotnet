@@ -63,13 +63,15 @@ Both products:
 Every environment variable that the packages, examples and tests read, and
 every build option, has a name that starts `_51DEGREES_`, and
 [environment-variables.md](environment-variables.md) lists them all.
+`Constants.FOD_CLOUD_API_URL` in `FiftyOne.Pipeline.CloudRequestEngine` and
+`DidClient.EndpointEnvironmentVariable` in `FiftyOne.Did` are obsolete. Each
+now holds `_51DEGREES_CLOUD_ENDPOINT`, the variable both packages read the
+cloud address from, so code that sets the variable through them still
+reaches the packages. Use `Constants.CLOUD_ENDPOINT_ENV_VAR` and
+`DidClient.CloudEndpointEnvironmentVariable` in new code.
+
 These changes can break code or scripts that name the old ones:
 
-- `FiftyOne.Pipeline.CloudRequestEngine` no longer has
-  `Constants.FOD_CLOUD_API_URL`, and `FiftyOne.Did` no longer has
-  `DidClient.EndpointEnvironmentVariable`. Both held a variable name that
-  neither package reads. The cloud address is read from
-  `_51DEGREES_CLOUD_ENDPOINT`, as before.
 - The examples read each setting under one name only. The resource key is
   `_51DEGREES_RESOURCE_KEY`, and the Device Detection examples no longer take
   the key from another variable whose name starts with it. The evidence file

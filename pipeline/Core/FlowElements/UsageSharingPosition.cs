@@ -20,30 +20,46 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using FiftyOne.Pipeline.Core.Exceptions;
+using Microsoft.Extensions.Logging;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace FiftyOne.Pipeline.Core.FlowElements
 {
     /// <summary>
-    /// Refuses a Pipeline whose usage sharing element is not its last Flow
-    /// Element or is in a parallel group.
+    /// Warns of a Pipeline whose usage sharing element is not its last Flow
+    /// Element or is in a parallel group. Such a Pipeline is still built,
+    /// so that code that builds one keeps working, and the element shares
+    /// only the evidence present when it runs.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/a90ba516a3bfadc58dd7a51535d83af6bdaed291/pipeline-specification/pipeline-elements/usage-sharing-element.md#position-in-the-pipeline">Specification</see>
     /// </summary>
     internal static class UsageSharingPosition
     {
         /// <summary>
-        /// Throws if an <see cref="IUsageSharingElement"/> is anywhere but
-        /// last in the elements, or is in a parallel group.
+        /// Logs one warning if an <see cref="IUsageSharingElement"/> is
+        /// anywhere but last in the elements, or is in a parallel group.
         /// </summary>
         /// <param name="elements">
         /// The elements of the Pipeline, in the order they run.
         /// </param>
-        /// <exception cref="PipelineConfigurationException">
-        /// Thrown if a usage sharing element is anywhere else.
-        /// </exception>
-        internal static void Check(IReadOnlyList<IFlowElement> elements)
+        /// <param name="logger">
+        /// The logger to write the warning to.
+        /// </param>
+        internal static void Check(
+            IReadOnlyList<IFlowElement> elements,
+            ILogger logger)
+        {
+            if (IsElsewhere(elements))
+            {
+                logger.LogWarning(Messages.MessageUsageSharingNotLast);
+            }
+        }
+
+        /// <summary>
+        /// True if a usage sharing element is anywhere but last, or is in
+        /// a parallel group.
+        /// </summary>
+        private static bool IsElsewhere(IReadOnlyList<IFlowElement> elements)
         {
             for (var i = 0; i < elements.Count; i++)
             {
@@ -53,10 +69,10 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                     (element is ParallelElements group &&
                         HasUsageSharing(group)))
                 {
-                    throw new PipelineConfigurationException(
-                        Messages.ExceptionUsageSharingNotLast);
+                    return true;
                 }
             }
+            return false;
         }
 
         private static bool HasUsageSharing(ParallelElements group) =>

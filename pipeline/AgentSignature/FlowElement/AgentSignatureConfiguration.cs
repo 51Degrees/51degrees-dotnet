@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Keys;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -200,34 +201,38 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// Refuses a registry address the element may not fetch, being one
-        /// that is not HTTPS, carries user information or is written as a
-        /// private address, which no address the element fetches may be.
+        /// The registry addresses the element reads, being every one that
+        /// is HTTPS, carries no user information and is not written as a
+        /// private address, as every address the element fetches must be.
+        /// Any other is ignored with one warning, so that an element given
+        /// one is still built and works as it does with no registry.
         /// </summary>
-        /// <param name="url">The registry address.</param>
-        /// <param name="name">The parameter name to report.</param>
-        /// <returns>The address.</returns>
-        /// <exception cref="ArgumentException">
-        /// Thrown when the address may not be fetched.
-        /// </exception>
-        internal static string CheckRegistry(string url, string name)
+        /// <param name="logger">The logger to warn through.</param>
+        /// <returns>The addresses to read, in the order given.</returns>
+        internal IReadOnlyList<string> RegistriesToRead(ILogger logger)
         {
-            if (DirectoryFetcher.IsSafeUrl(url) == false)
+            var result = new List<string>();
+            foreach (var registry in Registries)
             {
-                throw new ArgumentException(
-                    string.Format(
+                if (DirectoryFetcher.IsSafeUrl(registry))
+                {
+                    result.Add(registry);
+                }
+                else
+                {
+                    logger.LogWarning(string.Format(
                         CultureInfo.InvariantCulture,
-                        Messages.ExceptionRegistryNotFetchable,
-                        url),
-                    name);
+                        Messages.LogRegistryIgnored,
+                        registry));
+                }
             }
-            return url;
+            return result;
         }
 
         /// <summary>
-        /// Checks every period and every registry address, so that a
-        /// configuration given straight to the element is held to the same
-        /// rules as one made through the builder's setters.
+        /// Checks every period, so that a configuration given straight to
+        /// the element is held to the same rules as one made through the
+        /// builder's setters.
         /// </summary>
         /// <param name="name">The parameter name to report.</param>
         internal void Check(string name)
@@ -240,10 +245,6 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             CheckPeriod(FetchTimeout, name + "." + nameof(FetchTimeout));
             CheckPeriod(ClockSkew, name + "." + nameof(ClockSkew));
             CheckPeriod(MaxLifetime, name + "." + nameof(MaxLifetime));
-            foreach (var registry in Registries)
-            {
-                CheckRegistry(registry, name + "." + nameof(Registries));
-            }
         }
     }
 }

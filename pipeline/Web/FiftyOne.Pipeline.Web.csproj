@@ -24,7 +24,9 @@
 
   <ItemGroup>
     <!-- The nuspec file in the parent directory lists the dependencies too,
-         so keep it in step with any change here. -->
+         so keep it in step with any change here. It also lists two packages
+         this project does not use, for apps that use them through the
+         package. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>

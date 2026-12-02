@@ -89,8 +89,14 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// Enable lazy loading of results.
         /// </summary>
+        /// <remarks>
+        /// The number is read as seconds. The parameter keeps its name so
+        /// that a call that names it still compiles. Use
+        /// <see cref="UseLazyLoading(TimeSpan)"/> to give the timeout in any
+        /// other unit.
+        /// </remarks>
         /// <param name="timeoutMilliseconds">
-        /// The timeout in milliseconds to use when attempting to access
+        /// The timeout in seconds to use when attempting to access
         /// lazy-loaded values. Default is 5 seconds.
         /// </param>
         /// <returns>
@@ -99,7 +105,7 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         public TBuilder UseLazyLoading(int timeoutMilliseconds)
         {
             LazyLoading = true;
-            LazyLoadingTimeout = TimeSpan.FromMilliseconds(timeoutMilliseconds);
+            LazyLoadingTimeout = TimeSpan.FromSeconds(timeoutMilliseconds);
             return this as TBuilder;
         }
 
