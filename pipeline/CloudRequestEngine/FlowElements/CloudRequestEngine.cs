@@ -992,10 +992,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// to a request carrying a session id, a sequence, a JA4 or HTTP/2
         /// settings, because that answer is made for one visitor, or a
         /// <c>51D_</c> query or cookie value the cloud service does not
-        /// list, whose name no later request carries. A Pipeline
-        /// with the sequence element, which the web integration adds by
-        /// default, gives every request a session id and a sequence, so
-        /// there every request goes to the cloud service. See
+        /// list, whose name changes each time the page script is served. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request a session id and a
+        /// sequence, so there every request goes to the cloud service. See
         /// <see cref="PageIterationAwareCache"/>.
         /// </summary>
         /// <param name="cache">The cache.</param>

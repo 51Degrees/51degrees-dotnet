@@ -25,7 +25,9 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace FiftyOne.Pipeline.Core.Tests.Data;
@@ -57,8 +59,8 @@ public class FlowDataGenerateKeyTests
 
     /// <summary>
     /// The key holds each included key's name in lower case and its value,
-    /// ordered by the filter's order and then by key, as a LINQ query over
-    /// the evidence gives.
+    /// ordered by the filter's order and then by the lower case name
+    /// compared ordinally, as a LINQ query over the evidence gives.
     /// </summary>
     [TestMethod]
     public void FlowData_GenerateKey_OrdersByFilterOrderThenKey()
@@ -91,7 +93,7 @@ public class FlowDataGenerateKeyTests
         var expected = new DataKey(data.GetEvidence().AsDictionary()
             .Where(e => filter.Include(e.Key))
             .OrderBy(e => filter.Order(e.Key))
-                .ThenBy(e => e.Key)
+                .ThenBy(e => e.Key.ToLowerInvariant(), StringComparer.Ordinal)
             .SelectMany(e => new object[] { e.Key.ToLowerInvariant(), e.Value })
             .ToList());
 
@@ -161,5 +163,56 @@ public class FlowDataGenerateKeyTests
         Assert.AreNotEqual(
             value.GenerateKey(filter),
             otherValue.GenerateKey(filter));
+    }
+
+    /// <summary>
+    /// Header names in other letter case, as HTTP/1.1 and HTTP/2 give them,
+    /// give the same key when several keys share an order.
+    /// </summary>
+    [TestMethod]
+    public void FlowData_GenerateKey_SameKeyForHeaderNamesInOtherCase()
+    {
+        var filter = new Filter(new Dictionary<string, int?>()
+        {
+            { "header.User-Agent", 0 },
+            { "header.user-agent", 0 },
+            { "header.sec-ch-ua", 0 },
+        });
+        using var http1 = Data(
+            ("header.User-Agent", "UA"),
+            ("header.sec-ch-ua", "CH"));
+        using var http2 = Data(
+            ("header.sec-ch-ua", "CH"),
+            ("header.user-agent", "UA"));
+        Assert.AreEqual(http1.GenerateKey(filter), http2.GenerateKey(filter));
+    }
+
+    /// <summary>
+    /// The current culture does not change the key. Czech sorts "ch" after
+    /// "h", which puts these two names in the other order under a culture
+    /// aware comparison.
+    /// </summary>
+    [TestMethod]
+    public void FlowData_GenerateKey_SameKeyInEveryCulture()
+    {
+        var filter = new Filter(new Dictionary<string, int?>());
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("en-US");
+            using var english = Data(
+                ("header.sec-ch-ua", "CH"),
+                ("header.sec-fetch-dest", "document"));
+            var englishKey = english.GenerateKey(filter);
+            CultureInfo.CurrentCulture = new CultureInfo("cs-CZ");
+            using var czech = Data(
+                ("header.sec-ch-ua", "CH"),
+                ("header.sec-fetch-dest", "document"));
+            Assert.AreEqual(englishKey, czech.GenerateKey(filter));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 }

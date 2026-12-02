@@ -48,9 +48,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// key holds the name and value of every key the engine's filter
     /// accepts, which takes in every <c>51D_</c> query and cookie value. A
     /// snippet such as the browser tests picks a new name after the prefix
-    /// each time it is served, so no later request carries the same
-    /// unlisted name, and the cache leaves a request carrying one alone
-    /// rather than store an answer nothing will ask for again.
+    /// each time it is served, so an answer stored for an unlisted name is
+    /// seldom asked for again, and the cache leaves a request carrying one
+    /// alone rather than fill with such answers.
     /// </para>
     /// </summary>
     internal sealed class PageIterationAwareCache : IFlowCache
