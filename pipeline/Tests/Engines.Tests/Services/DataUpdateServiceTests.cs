@@ -2380,6 +2380,65 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// An update on start-up whose download fails its integrity check,
+        /// with a data file at the configured location. The download is
+        /// refused before it is copied, so the local data file is left as
+        /// it was and the engine builds from it.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_UpdateOnStartup_IntegrityCheckFails_UsesLocalFile()
+        {
+            ConfigureRealFileSystem();
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Returns(() =>
+                {
+                    var response = new HttpResponseMessage(
+                        System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StreamContent(
+                            File.OpenRead(@"Resources/file.gz")),
+                    };
+                    // Not the MD5 of the file, so the check fails.
+                    response.Content.Headers.Add(
+                        "Content-MD5", "08527dcbdd437e7fa6c084423d06dba0");
+                    return response;
+                });
+            _ignoreErrors = 1;
+            _ignoreWranings = 1;
+            var reports = new List<DataUpdateCompleteArgs>();
+            _dataUpdate.CheckForUpdateComplete += (sender, e) => reports.Add(e);
+
+            var dataFile = Path.GetTempFileName();
+            File.WriteAllText(dataFile, "TEST");
+            try
+            {
+                var file = StartupFile(dataFile, false);
+
+                _dataUpdate.RegisterDataFile(file);
+
+                DumpLoggerLogs();
+                Assert.HasCount(1, reports,
+                    "The check on start-up was not reported once.");
+                Assert.AreEqual(
+                    AutoUpdateStatus.AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED,
+                    reports[0].Status);
+                var warning = _logger.ExtendedEntries.Single(
+                    e => e.LogLevel == LogLevel.Warning);
+                Assert.AreEqual(
+                    $"Update on startup failed for {file.Identifier} with " +
+                    "status AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED. The " +
+                    "engine uses its local data",
+                    warning.Message);
+                Assert.AreEqual("TEST", File.ReadAllText(dataFile),
+                    "The local data file was changed.");
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
+        }
+
+        /// <summary>
         /// An update on start-up that cannot reach the update server, with
         /// data in memory. The engine starts from the data it was given,
         /// and the failure is logged as a warning.
@@ -2423,13 +2482,21 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         /// <summary>
         /// An update on start-up that fails with no data file at the
         /// configured location still fails, because there is nothing for
-        /// the engine to start from.
+        /// the engine to start from. That includes a 429, which a later
+        /// check could succeed after, because an on-premise engine cannot
+        /// be built with no data.
         /// </summary>
         [TestMethod]
-        public void DataUpdateService_Register_UpdateOnStartup_Fails_NoLocalFile_Throws()
+        [DataRow(System.Net.HttpStatusCode.Forbidden,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN)]
+        [DataRow(System.Net.HttpStatusCode.TooManyRequests,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_429_TOO_MANY_ATTEMPTS)]
+        public void DataUpdateService_Register_UpdateOnStartup_Fails_NoLocalFile_Throws(
+            System.Net.HttpStatusCode statusCode,
+            AutoUpdateStatus expectedStatus)
         {
             ConfigureRealFileSystem();
-            ConfigureHttpStatusCode(System.Net.HttpStatusCode.Forbidden);
+            ConfigureHttpStatusCode(statusCode);
             var dataFile = Path.Combine(
                 Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".dat");
             var file = StartupFile(dataFile, true);
@@ -2437,8 +2504,7 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
             var ex = Assert.ThrowsExactly<DataUpdateException>(
                 () => _dataUpdate.RegisterDataFile(file));
 
-            Assert.AreEqual(
-                AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN, ex.Status);
+            Assert.AreEqual(expectedStatus, ex.Status);
             Assert.IsFalse(File.Exists(dataFile));
             _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
                 It.IsAny<object>(), It.IsAny<TimeSpan>()), Times.Never());
