@@ -68,6 +68,19 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             TimeSpan.FromSeconds(20);
 
         /// <summary>
+        /// How long the Chrome and Edge drivers wait for the browser to
+        /// answer one command. Selenium's default is 60 seconds, and the
+        /// hosted Windows runners stall the browser for about that long.
+        /// There a new tab has taken 58 seconds to answer, and tests that
+        /// passed have taken up to 66 seconds beyond their own waits. A
+        /// stall longer than the timeout fails the test in
+        /// <see cref="TestServerInitialize"/> before it begins. Three
+        /// minutes is nearly three times the longest stall measured.
+        /// </summary>
+        protected static readonly TimeSpan COMMAND_TIMEOUT =
+            TimeSpan.FromMinutes(3);
+
+        /// <summary>
         /// The driver being used for the active test. See 
         /// <see cref="InitializeChromeDriver"/>,
         /// <see cref="InitializeEdgeDriver"/>,
@@ -178,7 +191,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         /// cookie again, and the cookies are deleted before any tab
         /// closes, so the command never meets a tab that is closing.
         /// </summary>
-        private static void ResetBrowserState()
+        protected static void ResetBrowserState()
         {
             if (Driver == null)
             {
@@ -499,7 +512,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             {
                 var service = ChromeDriverService.CreateDefaultService();
                 LogDriver(service);
-                Driver = new ChromeDriver(service, chromeOptions);
+                Driver = new ChromeDriver(
+                    service, chromeOptions, COMMAND_TIMEOUT);
             }
             catch (WebDriverException exception)
             {
@@ -537,7 +551,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             {
                 var service = EdgeDriverService.CreateDefaultService();
                 LogDriver(service);
-                Driver = new EdgeDriver(service, edgeOptions);
+                Driver = new EdgeDriver(
+                    service, edgeOptions, COMMAND_TIMEOUT);
             }
             catch (WebDriverException exception)
             {

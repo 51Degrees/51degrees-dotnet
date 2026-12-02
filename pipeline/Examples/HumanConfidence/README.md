@@ -116,8 +116,9 @@ Resource Key, reads these files for the rules every Human Confidence web
 example keeps, and, with a key in `_51DEGREES_RESOURCE_KEY_BESPOKE`, asks the
 live cloud whether the key carries `HumanConfidence`.
 
-The tests of the passive level, and of a key outside the Bespoke product
-getting a null source with a reason, need a cloud that serves
+The tests of the passive call, which gets `HumanConfidenceSource` set to
+`Passive` and a sealed `HumanConfidence`, and of a key outside the Bespoke
+product getting a null source with a reason, need a cloud that serves
 `HumanConfidenceSource`, which the production cloud does not yet. They call
 the staging cloud in `CLOUD_STAGING_ENDPOINT` with the key in
 `RESOURCE_KEY_BESPOKE_STAGING` and `_51DEGREES_RESOURCE_KEY_BASIC`. Only CI

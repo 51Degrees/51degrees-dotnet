@@ -163,6 +163,11 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// Enable caching of results.
         /// Uses a default cache size of 1000.
+        /// For a cloud Pipeline the cache is the Cloud Request Engine's, which
+        /// never answers a request carrying a session id or a sequence. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request both, so there every request
+        /// goes to the cloud service.
         /// </summary>
         /// <returns>
         /// This builder instance.
@@ -175,6 +180,11 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
 
         /// <summary>
         /// Enable caching of results.
+        /// For a cloud Pipeline the cache is the Cloud Request Engine's, which
+        /// never answers a request carrying a session id or a sequence. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request both, so there every request
+        /// goes to the cloud service.
         /// </summary>
         /// <param name="size">
         /// The maximum number of results to hold in the device 
