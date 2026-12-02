@@ -1544,12 +1544,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// True where a request started on the calling thread is answered
-        /// without waiting behind other queued work, being .NET 5 or later
-        /// on Windows. Elsewhere the end of the request waits behind work
-        /// already queued to the thread pool, and HttpClient's timeout,
-        /// which runs from the start of the request, could expire while it
-        /// waits, so the request starts on a thread-pool thread.
+        /// True on .NET 5 or later on Windows, where starting the request on
+        /// the calling thread lets a burst of requests on a busy thread pool
+        /// finish sooner. Elsewhere the request starts on a thread-pool
+        /// thread. On Linux and macOS the end of a request waits behind
+        /// work already queued to the thread pool whichever thread starts
+        /// it, so starting it sooner would only start HttpClient's timeout
+        /// sooner. On .NET Framework, HttpClientHandler starts the request
+        /// on the thread pool itself.
         /// </summary>
         private static readonly bool StartOnCallingThread =
             Environment.Version.Major >= 5 &&

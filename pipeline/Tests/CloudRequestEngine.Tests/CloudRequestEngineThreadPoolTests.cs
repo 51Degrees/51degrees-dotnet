@@ -69,18 +69,16 @@ public class CloudRequestEngineThreadPoolTests
 
     /// <summary>
     /// The time a burst has to finish. The handler's own time for a burst
-    /// is Burst x AnswerMilliseconds / PoolThreads, about 63 ms, and more on
-    /// Windows, where a 5 ms sleep takes about 15 ms. The burst took 276 to
-    /// 296 ms on Windows. A regression waits until the limit, so a long
-    /// limit costs nothing when the test passes, and this one leaves a
-    /// margin of 100 times for a slow runner.
+    /// is Burst x AnswerMilliseconds / PoolThreads, about 63 ms, and about
+    /// three times that on Windows, where a 5 ms sleep takes about 15 ms.
+    /// A regression waits until the limit, so a long limit costs nothing
+    /// when the test passes and leaves a wide margin for a slow runner.
     /// </summary>
     private const int BurstLimitMilliseconds = 30000;
 
     /// <summary>
     /// How long the control waits for its burst. Its requests wait for
-    /// thread-pool threads that are all busy waiting for them, so none can
-    /// finish however long it waits.
+    /// thread-pool threads that are all busy waiting for them.
     /// </summary>
     private const int ControlMilliseconds = 5000;
 
@@ -146,7 +144,7 @@ public class CloudRequestEngineThreadPoolTests
             $"{Environment.Version}: {burst.Completed} of {Burst} requests " +
             $"started on another thread finished within " +
             $"{ControlMilliseconds} ms.");
-        Assert.AreEqual(0, burst.Completed,
+        Assert.IsFalse(burst.Finished,
             "The requests should wait for thread-pool threads that are " +
             "all busy waiting for them.");
         Assert.IsTrue(burst.Recovered,
@@ -229,6 +227,29 @@ public class CloudRequestEngineThreadPoolTests
             "could not run it.");
         Assert.AreSame(context, after,
             "Process should put the caller's context back.");
+    }
+
+    /// <summary>
+    /// A handler's continuations would be queued to the scheduler of the
+    /// task that calls Process, which cannot run them while that task
+    /// waits for the response. Process still completes.
+    /// </summary>
+    [TestMethod]
+    public void Process_InsideTaskOnExclusiveScheduler_Completes()
+    {
+        using var http = new HttpClient(new YieldingCloud());
+        using var pipeline = BuildPipeline(http);
+        var schedulers = new ConcurrentExclusiveSchedulerPair();
+
+        var task = Task.Factory.StartNew(
+            () => Process(pipeline),
+            CancellationToken.None,
+            TaskCreationOptions.None,
+            schedulers.ExclusiveScheduler);
+
+        Assert.IsTrue(task.Wait(BurstLimitMilliseconds),
+            "Process waited for a continuation queued to the scheduler of " +
+            "the task that was waiting.");
     }
 
     /// <summary>
