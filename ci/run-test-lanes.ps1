@@ -207,7 +207,8 @@ while ($true) {
             # The memory lane's last output is printed first, so the log
             # shows it finished before the ports lane started.
             if ($memoryJob) { Receive-Lane $memoryJob }
-            Write-Host "Starting the ports lane at $(Get-UtcTime) UTC, after the memory lane"
+            $after = $memoryJob ? 'after the memory lane' : 'with no memory lane to wait for'
+            Write-Host "Starting the ports lane at $(Get-UtcTime) UTC, $after"
             $jobs += Start-Lane 'ports'
         }
         continue
