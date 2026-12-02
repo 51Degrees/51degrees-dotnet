@@ -2,9 +2,10 @@ name: Cloud Human Confidence Tests
 
 # Runs the Human Confidence tests that need the staging cloud, which are
 # those in the CloudStaging category of
-# pipeline/Tests/HumanConfidence.Examples.Tests. They check what the
-# production cloud does not serve yet, HumanConfidenceSource and a passive
-# level, so they call the staging cloud in CLOUD_STAGING_ENDPOINT with the
+# pipeline/Tests/HumanConfidence.Examples.Tests. They check
+# HumanConfidenceSource, which the production cloud does not serve yet, and
+# that the Bespoke key's passive call gets a sealed HumanConfidence, so they
+# call the staging cloud in CLOUD_STAGING_ENDPOINT with the
 # Bespoke key in RESOURCE_KEY_BESPOKE_STAGING and the Basic key in
 # _51DEGREES_RESOURCE_KEY_BASIC. CLOUD_STAGING_ENDPOINT is an organization
 # variable and RESOURCE_KEY_BESPOKE_STAGING an organization secret, and only
