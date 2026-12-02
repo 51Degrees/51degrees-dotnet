@@ -172,6 +172,29 @@ Describe 'packages.json' {
             }
         }
     }
+
+    It 'has FiftyOne.Pipeline.Web bring in the Razor packages apps may use through it' {
+        # An app that uses these packages through FiftyOne.Pipeline.Web
+        # stops building if the package no longer depends on them.
+        $expected = @{
+            'net10.0' = '10.0.14'
+        }
+        $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
+        $xml = Get-ProjectXml $web.Nuspec
+        foreach ($framework in $expected.Keys) {
+            $group = @(Get-Items $xml 'group' |
+                Where-Object { $_.targetFramework -eq $framework })
+            $group.Count | Should -Be 1 -Because $framework
+            $ids = @{}
+            foreach ($dependency in $group[0].SelectNodes("*[local-name()='dependency']")) {
+                $ids[$dependency.id] = $dependency.version
+            }
+            foreach ($id in 'Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation',
+                    'Microsoft.Extensions.FileProviders.Embedded') {
+                $ids[$id] | Should -Be $expected[$framework] -Because "$id for $framework"
+            }
+        }
+    }
 }
 
 Describe 'A release planned per package' {

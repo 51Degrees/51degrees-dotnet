@@ -182,11 +182,14 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             builder.SetPerformanceProfile(profile);
             builder.SetTempDirPath(Directory.CreateDirectory(
                 Path.Combine(_directory, "temp")).FullName);
-            // The watcher runs on its own setting, with automatic updates off
-            // and no licence key.
             builder.SetDataFileSystemWatcher(true);
             builder.SetDataUpdateOnStartup(false);
-            builder.SetAutoUpdate(false);
+            // Automatic updates must be on for the watcher. The polling timer
+            // is left for a day so the test never downloads anything.
+            builder.SetAutoUpdate(true);
+            builder.SetDataUpdateLicenseKey("not-used");
+            builder.SetUpdatePollingInterval(TimeSpan.FromDays(1));
+            builder.SetUpdateRandomisationMax(TimeSpan.Zero);
 
             var engine = builder.Build(_master, true);
             // Disposing the pipeline also disposes the engine.

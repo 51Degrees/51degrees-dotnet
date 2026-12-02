@@ -52,7 +52,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
     /// <summary>
     /// Abstract base class for ShareUsage elements. A Pipeline holds one as
     /// its last Flow Element, outside any parallel group, and a builder
-    /// refuses it anywhere else.
+    /// warns of it anywhere else.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md">Specification</see>
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", 

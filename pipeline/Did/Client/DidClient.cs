@@ -94,6 +94,15 @@ namespace FiftyOne.Did.Client
             "_51DEGREES_CLOUD_ENDPOINT";
 
         /// <summary>
+        /// The environment variable read for the API base. The same name as
+        /// <see cref="CloudEndpointEnvironmentVariable"/>, so code that sets
+        /// the variable through this constant sets the one the client reads.
+        /// </summary>
+        [Obsolete("Use CloudEndpointEnvironmentVariable.")]
+        public const string EndpointEnvironmentVariable =
+            CloudEndpointEnvironmentVariable;
+
+        /// <summary>
         /// How old the whole key list may be before a lookup fetches all of
         /// it again. A key may be replaced before its scheduled end, and the
         /// client picks up the replacement on the first signature that fails

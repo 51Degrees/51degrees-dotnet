@@ -400,9 +400,10 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
 
         /// <summary>
         /// Check that enabling the FileSystemWatcher will create a watcher
-        /// and assign it to the configuration object as expected, whether
-        /// automatic updates are enabled or not. The watcher runs on its
-        /// own setting, because watching a file downloads nothing.
+        /// and assign it to the configuration object as expected, but only
+        /// when automatic updates are enabled. AutomaticUpdatesEnabled is the
+        /// master switch for all automatic update activity, so with it disabled
+        /// no watcher is created even if FileSystemWatcherEnabled is true.
         /// </summary>
         [TestMethod]
         [DataRow(true)]
@@ -430,15 +431,107 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
                 _dataUpdate.RegisterDataFile(file);
 
                 // Assert
-                Assert.IsNotNull(file.FileWatcher,
-                    "A file system watcher should be created when it is " +
-                    "enabled, whatever automatic updates are set to.");
+                if (autoUpdateEnabled)
+                {
+                    Assert.IsNotNull(file.FileWatcher,
+                        "A file system watcher should be created when automatic " +
+                        "updates are enabled.");
+                }
+                else
+                {
+                    Assert.IsNull(file.FileWatcher,
+                        "No file system watcher should be created when automatic " +
+                        "updates are disabled, as AutoUpdate is the master switch.");
+                }
             }
             finally
             {
                 // Make sure we tidy up the temp file.
                 if (File.Exists(tempData)) { File.Delete(tempData); }
             }
+        }
+
+        /// <summary>
+        /// A file system watcher set through the builder, or left at its
+        /// default, is created only while automatic updates are enabled,
+        /// because automatic updates are the master switch for all
+        /// automatic update activity.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true, null, true)]
+        [DataRow(false, null, false)]
+        [DataRow(false, true, false)]
+        [DataRow(true, true, true)]
+        [DataRow(true, false, false)]
+        public void DataUpdateService_Register_WatcherOnlyWithAutomaticUpdates(
+            bool autoUpdate, bool? watcher, bool created)
+        {
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            string tempData = Path.GetTempFileName();
+            try
+            {
+                var builder = new DataFileConfigurationBuilder()
+                    .SetAutoUpdate(autoUpdate);
+                if (watcher.HasValue)
+                {
+                    builder.SetDataFileSystemWatcher(watcher.Value);
+                }
+                var file = new AspectEngineDataFile()
+                {
+                    Engine = engine.Object,
+                    Configuration = builder.Build(tempData, false),
+                };
+
+                _dataUpdate.RegisterDataFile(file);
+
+                Assert.AreEqual(
+                    created,
+                    file.FileWatcher != null,
+                    $"With automatic updates {autoUpdate} and the watcher " +
+                    $"set to '{watcher}', a watcher should " +
+                    (created ? "" : "not ") + "be created.");
+                file.Dispose();
+            }
+            finally
+            {
+                if (File.Exists(tempData)) { File.Delete(tempData); }
+            }
+        }
+
+        /// <summary>
+        /// A file system watcher that cannot be created, here because the
+        /// folder of the data file is not there, does not stop the data
+        /// file being registered. The engine goes on with its data, and one
+        /// warning names the file.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_WatcherNotCreated_Warns()
+        {
+            // The one warning is the one expected.
+            _ignoreWranings = 1;
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            var missing = Path.Combine(
+                Path.GetTempPath(),
+                Guid.NewGuid().ToString("N"),
+                "data.hash");
+            var file = new AspectEngineDataFile()
+            {
+                Engine = engine.Object,
+                Configuration = new DataFileConfiguration()
+                {
+                    FileSystemWatcherEnabled = true,
+                    DataFilePath = missing,
+                    AutomaticUpdatesEnabled = true,
+                },
+            };
+
+            _dataUpdate.RegisterDataFile(file);
+
+            Assert.IsNull(file.FileWatcher);
+            Assert.AreEqual(
+                1,
+                _logger.WarningEntries.Count(w => w.Contains(missing)),
+                "One warning should name the data file not watched.");
         }
 
         /// <summary>

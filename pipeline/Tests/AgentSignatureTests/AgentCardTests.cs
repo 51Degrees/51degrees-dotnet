@@ -387,6 +387,48 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A registry at an address the element does not fetch is ignored
+        /// and never requested, while an HTTPS registry given beside it is
+        /// read and its card is applied.
+        /// </summary>
+        [TestMethod]
+        public void RegistryNotFetchable_IsNeverRequested()
+        {
+            const string ignored = "http://registry.example.com/agents.txt";
+            using (var harness = ElementHarness.Create(
+                builder => builder
+                    .SetRegistry(ignored)
+                    .SetRegistry(RegistryUrl)
+                    .SetWaitBudget(TimeSpan.FromSeconds(5))))
+            {
+                harness.Handler.Add(ignored, CardUrl + "\n", "text/plain");
+                harness.Handler.Add(
+                    RegistryUrl, CardUrl + "\n", "text/plain");
+                harness.Handler.Add(
+                    CardUrl,
+                    FixtureCard("jwks-uri-card").CardJson,
+                    Constants.JSON_MEDIA_TYPE);
+                harness.Handler.AddDirectory(
+                    CardKeyUrl,
+                    RequestSigner.PublicPart(Fixtures.Ed25519Key()));
+
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        SignatureAgent = CardOrigin,
+                        SignatureAgentLabel = AgentLabel,
+                    }));
+
+                AssertVerified(result);
+                AssertValue(
+                    CardUrl, result.AgentSignatureCardUrl, "card URL", result);
+                Assert.IsFalse(
+                    harness.Handler.RequestedUrls.Contains(ignored),
+                    "The registry that is not fetched was requested.");
+            }
+        }
+
+        /// <summary>
         /// A registry read whose start blocks the thread that made it does
         /// not hold up another request, because the read is not started
         /// inside a lock. The other request ends just after its wait
