@@ -433,6 +433,9 @@ public class CloudRequestEngineThreadPoolTests
         {
             Assert.IsTrue(ThreadPool.SetMinThreads(PoolThreads, minIo));
             Assert.IsTrue(ThreadPool.SetMaxThreads(PoolThreads, maxIo));
+            // Set before the first send is queued, so that the events are
+            // kept for any send queued before queuing failed part way.
+            queued = true;
             for (var i = 0; i < Burst; i++)
             {
                 ThreadPool.UnsafeQueueUserWorkItem(_ =>
@@ -454,7 +457,6 @@ public class CloudRequestEngineThreadPoolTests
                     }
                 }, null);
             }
-            queued = true;
             allQueued.Set();
             var timer = Stopwatch.StartNew();
             result.Finished = done.Wait(milliseconds);
