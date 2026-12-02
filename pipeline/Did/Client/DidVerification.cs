@@ -150,13 +150,16 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// The Value in an answer. Null when the answer has no
-        /// <c>humanConfidence</c> or it is JSON null. A field that is there
-        /// but is not a word this client knows, including one that is not a
-        /// string, is <see cref="HumanConfidenceValue.Absent"/>.
+        /// <c>humanConfidence</c>, it is JSON null, or the answer holds a
+        /// <c>humanConfidenceNullReason</c>, which the specification says
+        /// gives no Value. A field that is there but is not a word this
+        /// client knows, including one that is not a string, is
+        /// <see cref="HumanConfidenceValue.Absent"/>.
         /// </summary>
         internal static HumanConfidenceValue? ReadValue(JsonElement root)
         {
-            if (root.TryGetProperty(Value, out var element) == false
+            if (ReadString(root, NullReason) is not null
+                || root.TryGetProperty(Value, out var element) == false
                 || element.ValueKind == JsonValueKind.Null)
             {
                 return null;

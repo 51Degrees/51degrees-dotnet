@@ -703,9 +703,7 @@ namespace FiftyOne.Did.Tests
             var redeemed = RedeemResult.FromResponse(503, body);
 
             Assert.AreEqual(RedemptionOutcome.Unconfirmed, redeemed.Outcome);
-#pragma warning disable CS0618
             Assert.AreEqual(ContextOutcome.Unconfirmed, redeemed.Context);
-#pragma warning restore CS0618
             Assert.AreEqual(503, redeemed.StatusCode);
             Assert.AreEqual(body, redeemed.Raw);
         }
@@ -728,9 +726,7 @@ namespace FiftyOne.Did.Tests
             var redeemed = RedeemResult.FromResponse(503, body);
 
             Assert.AreEqual(RedemptionOutcome.Unconfirmed, redeemed.Outcome);
-#pragma warning disable CS0618
             Assert.AreEqual(ContextOutcome.Unconfirmed, redeemed.Context);
-#pragma warning restore CS0618
             Assert.IsNull(redeemed.ContextValue);
             Assert.IsNull(redeemed.StatusValue);
             Assert.AreEqual(SignatureOutcome.Unknown, redeemed.Signature);
@@ -753,9 +749,7 @@ namespace FiftyOne.Did.Tests
             var redeemed = await client.RedeemSealedResultAsync(Signed(), "sealed");
 
             Assert.AreEqual(RedemptionOutcome.Unconfirmed, redeemed.Outcome);
-#pragma warning disable CS0618
             Assert.AreEqual(ContextOutcome.Unconfirmed, redeemed.Context);
-#pragma warning restore CS0618
             Assert.AreEqual(SignatureOutcome.Unknown, redeemed.Signature);
             Assert.IsNull(redeemed.HumanConfidence);
             Assert.AreEqual(503, redeemed.StatusCode);
@@ -835,6 +829,38 @@ namespace FiftyOne.Did.Tests
             Assert.AreEqual(
                 _handler.Requests[1].Uri.AbsoluteUri,
                 _handler.Requests[0].Uri.AbsoluteUri);
+        }
+
+        /// <summary>
+        /// An answer that holds a null reason gives no Value, even where it
+        /// also holds <c>humanConfidence</c>, as the specification says.
+        /// </summary>
+        [TestMethod]
+        public async Task VerifyDetailed_ANullReason_GivesNoValue()
+        {
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"valid\":true,\"humanConfidence\":\"High\","
+                + "\"humanConfidenceNullReason\":\"" + NullReason + "\"}");
+            using var client = NewClient();
+
+            var verification = await client.VerifyDetailedAsync(Signed());
+
+            Assert.IsTrue(verification.Valid);
+            Assert.IsNull(verification.HumanConfidence);
+            Assert.AreEqual(NullReason, verification.HumanConfidenceNullReason);
+        }
+
+        [TestMethod]
+        public void Redeem_ANullReason_GivesNoValue()
+        {
+            var redeemed = RedeemResult.FromResponse(200,
+                "{\"status\":\"success\",\"signature\":\"verified\","
+                + "\"context\":\"verified\",\"humanConfidence\":\"High\","
+                + "\"humanConfidenceNullReason\":\"" + NullReason + "\"}");
+
+            Assert.AreEqual(RedemptionOutcome.Success, redeemed.Outcome);
+            Assert.IsNull(redeemed.HumanConfidence);
+            Assert.AreEqual(NullReason, redeemed.HumanConfidenceNullReason);
         }
 
         /// <summary>
