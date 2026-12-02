@@ -162,6 +162,9 @@
   <data name="MessageAutoUpdateOnStartup" xml:space="preserve">
     <value>Updating on startup</value>
   </data>
+  <data name="MessageAutoUpdateOnStartupUsesLocalData" xml:space="preserve">
+    <value>Update on startup failed for {0} with status {1}. The engine uses its local data</value>
+  </data>
   <data name="MessageAutoUpdateRefreshEngine" xml:space="preserve">
     <value>Attempting to refresh engine with new data</value>
   </data>

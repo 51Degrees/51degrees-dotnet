@@ -28,13 +28,20 @@ $ErrorActionPreference = "Stop"
 #              in profiles that hold it in memory, and could not allocate
 #              their collections on a 16 GB runner with other tests alongside.
 #
-# Then three lanes alongside each other:
+# Then two lanes alongside each other:
 #
-#   ports      the web example tests, which bind the fixed ports 5001, 5002
-#              and 5151, so only one of them can run at a time.
 #   memory     the IP Intelligence example tests, which also load the
 #              Enterprise file, one at a time.
 #   pool       everything else, one fewer at once than the runner has cores.
+#
+# And a third once the memory lane has finished, alongside the pool lane if
+# it is still running:
+#
+#   ports      the web example tests, which bind the fixed ports 5001, 5002
+#              and 5151, so only one of them can run at a time. They start
+#              real browsers, and on a 4 core runner a browser can take
+#              longer than the driver's one minute limit to start while the
+#              memory lane is loading the Enterprise file.
 #
 # A test project's builds for each target framework share a file name, and in
 # a lane they run one after another rather than at the same time, because some
@@ -140,25 +147,29 @@ function Write-Result($Result, $Lane) {
     Write-Host "::endgroup::"
 }
 
-foreach ($assembly in $exclusive) {
-    # The time is read the same way whatever the runner's culture, because
-    # a culture of its own would write a different separator.
-    $started = [DateTime]::UtcNow.ToString(
+# The time now. It is written the same way whatever the runner's culture,
+# because a culture of its own would write a different separator.
+function Get-UtcTime {
+    [DateTime]::UtcNow.ToString(
         'HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
-    Write-Host "Starting $(Get-AssemblyLabel $assembly) at $started UTC"
+}
+
+foreach ($assembly in $exclusive) {
+    Write-Host "Starting $(Get-AssemblyLabel $assembly) at $(Get-UtcTime) UTC"
     $result = & $runOne $assembly $Configuration $ResultPath $LogPath $BlameHangTimeout $testFilters[$assembly]
     $results += $result
     Write-Result $result "exclusive"
 }
 
-$jobs = @()
-foreach ($lane in $lanes.Keys) {
-    $items = $lanes[$lane]
-    if ($items.Count -eq 0) { continue }
-    $throttle = $lane -eq 'pool' ? $poolSize : 1
+# Starts a lane as a thread job and returns the job, or returns nothing when
+# the lane has no assemblies.
+function Start-Lane([string]$Lane) {
+    $items = $lanes[$Lane]
+    if ($items.Count -eq 0) { return }
+    $throttle = $Lane -eq 'pool' ? $poolSize : 1
     $groups = @($items | Group-Object { [IO.Path]::GetFileName($_) } |
         ForEach-Object { , @($_.Group) })
-    $jobs += Start-ThreadJob -Name $lane -ThrottleLimit 3 -ScriptBlock {
+    Start-ThreadJob -Name $Lane -ThrottleLimit 3 -ScriptBlock {
         param($Groups, $Throttle, $RunOne, $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $TestFilters)
         $Groups | ForEach-Object -ThrottleLimit $Throttle -Parallel {
             $run = [scriptblock]::Create($using:RunOne)
@@ -170,20 +181,41 @@ foreach ($lane in $lanes.Keys) {
     } -ArgumentList $groups, $throttle, $runOne.ToString(), $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $testFilters
 }
 
-# Print each assembly's output as it finishes.
-while ($jobs.Count -gt 0) {
-    foreach ($job in $jobs) {
-        foreach ($result in @(Receive-Job $job)) {
-            $results += $result
-            Write-Result $result "$($job.Name) lane"
-        }
+# Prints the output of each assembly the lane's job has finished since it was
+# last asked.
+function Receive-Lane($Job) {
+    foreach ($result in @(Receive-Job $Job)) {
+        $script:results += $result
+        Write-Result $result "$($Job.Name) lane"
     }
-    if (@($jobs | Where-Object { $_.State -in 'NotStarted', 'Running' }).Count -eq 0) {
+}
+
+function Test-Running($Job) {
+    $Job -and $Job.State -in 'NotStarted', 'Running'
+}
+
+# The memory and pool lanes start now, and the ports lane once the memory
+# lane has finished, or at once when the memory lane has nothing to run.
+$jobs = @(foreach ($lane in 'memory', 'pool') { Start-Lane $lane })
+$memoryJob = $jobs | Where-Object Name -eq 'memory'
+$portsStarted = $false
+while ($true) {
+    foreach ($job in $jobs) { Receive-Lane $job }
+    if (-not $portsStarted -and -not (Test-Running $memoryJob)) {
+        $portsStarted = $true
+        if ($lanes.ports.Count -gt 0) {
+            # The memory lane's last output is printed first, so the log
+            # shows it finished before the ports lane started.
+            if ($memoryJob) { Receive-Lane $memoryJob }
+            $after = $memoryJob ? 'after the memory lane' : 'with no memory lane to wait for'
+            Write-Host "Starting the ports lane at $(Get-UtcTime) UTC, $after"
+            $jobs += Start-Lane 'ports'
+        }
+        continue
+    }
+    if (@($jobs | Where-Object { Test-Running $_ }).Count -eq 0) {
         foreach ($job in $jobs) {
-            foreach ($result in @(Receive-Job $job)) {
-                $results += $result
-                Write-Result $result "$($job.Name) lane"
-            }
+            Receive-Lane $job
             if ($job.State -eq 'Failed') { throw "The $($job.Name) lane failed: $($job.ChildJobs[0].JobStateInfo.Reason)" }
         }
         break
