@@ -115,9 +115,10 @@ public class CloudRequestEngineThreadPoolTests
         TestContext.WriteLine(
             $"{Environment.Version}: {burst.Completed} of {Burst} Process " +
             $"calls on {PoolThreads} threads finished in " +
-            $"{burst.Milliseconds} ms.");
+            $"{burst.Milliseconds} ms. {burst.Describe()}");
         Assert.IsEmpty(burst.Failures,
             string.Join(Environment.NewLine, burst.Failures));
+        AssertPoolHeld(burst);
         Assert.IsTrue(burst.Finished,
             $"{burst.Completed} of {Burst} Process calls finished within " +
             $"{BurstLimitMilliseconds} ms on a thread pool of " +
@@ -128,11 +129,13 @@ public class CloudRequestEngineThreadPoolTests
     }
 
     /// <summary>
-    /// The control for the test above. Starting each request on another
-    /// thread-pool thread and waiting for it does not finish the same
-    /// burst, which shows the thread pool really is held to a few threads.
+    /// The control for the test above, so it runs where that test runs.
+    /// Starting each request on another thread-pool thread and waiting for
+    /// it does not finish the same burst, which shows that the burst test
+    /// would fail if the engine needed a thread-pool thread of its own.
     /// </summary>
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
     public void SendOnAnotherPoolThread_BurstOnThrottledThreadPool_DoesNotFinish()
     {
         using var http = new HttpClient(new SlowCloud());
@@ -143,7 +146,8 @@ public class CloudRequestEngineThreadPoolTests
         TestContext.WriteLine(
             $"{Environment.Version}: {burst.Completed} of {Burst} requests " +
             $"started on another thread finished within " +
-            $"{ControlMilliseconds} ms.");
+            $"{ControlMilliseconds} ms. {burst.Describe()}");
+        AssertPoolHeld(burst);
         Assert.IsFalse(burst.Finished,
             "The requests should wait for thread-pool threads that are " +
             "all busy waiting for them.");
@@ -354,6 +358,49 @@ public class CloudRequestEngineThreadPoolTests
         public bool Recovered;
         public bool Restored;
         public List<Exception> Failures;
+
+        /// <summary>
+        /// The most sends that were running at once while the thread pool
+        /// was held to PoolThreads threads.
+        /// </summary>
+        public int MostAtOnce;
+
+        /// <summary>
+        /// The thread pool's threads when the wait for the burst ended.
+        /// </summary>
+        public int ThreadCount;
+
+        public string Describe() =>
+            $"At most {MostAtOnce} sends ran at once, and the thread pool " +
+            $"had {ThreadCount} threads when the wait ended.";
+    }
+
+    /// <summary>
+    /// A burst only shows something if the thread pool ran no more sends
+    /// at once than the threads it was held to.
+    /// </summary>
+    private static void AssertPoolHeld(BurstResult burst)
+    {
+        Assert.IsLessThanOrEqualTo(PoolThreads, burst.MostAtOnce,
+            $"The thread pool ran {burst.MostAtOnce} sends at once while " +
+            $"it was held to {PoolThreads} threads.");
+    }
+
+    /// <summary>
+    /// Raise the highest value seen to the value given, if that is higher.
+    /// </summary>
+    private static void RaiseTo(ref int highest, int value)
+    {
+        var seen = Volatile.Read(ref highest);
+        while (value > seen)
+        {
+            var was = Interlocked.CompareExchange(ref highest, value, seen);
+            if (was == seen)
+            {
+                return;
+            }
+            seen = was;
+        }
     }
 
     /// <summary>
@@ -370,6 +417,8 @@ public class CloudRequestEngineThreadPoolTests
         // Not disposed if a send could still signal it.
         var done = new CountdownEvent(Burst);
         var queued = false;
+        var running = 0;
+        var mostAtOnce = 0;
         var result = new BurstResult();
         ThreadPool.GetMinThreads(out var minWorkers, out var minIo);
         ThreadPool.GetMaxThreads(out var maxWorkers, out var maxIo);
@@ -382,6 +431,7 @@ public class CloudRequestEngineThreadPoolTests
             {
                 ThreadPool.UnsafeQueueUserWorkItem(_ =>
                 {
+                    RaiseTo(ref mostAtOnce, Interlocked.Increment(ref running));
                     try
                     {
                         send();
@@ -392,6 +442,7 @@ public class CloudRequestEngineThreadPoolTests
                     }
                     finally
                     {
+                        Interlocked.Decrement(ref running);
                         done.Signal();
                     }
                 }, null);
@@ -400,6 +451,10 @@ public class CloudRequestEngineThreadPoolTests
             result.Finished = done.Wait(milliseconds);
             result.Milliseconds = timer.ElapsedMilliseconds;
             result.Completed = Burst - done.CurrentCount;
+            // Read before the thread pool is set back, after which the
+            // sends still waiting can run on more threads.
+            result.MostAtOnce = Volatile.Read(ref mostAtOnce);
+            result.ThreadCount = ThreadPool.ThreadCount;
         }
         finally
         {
