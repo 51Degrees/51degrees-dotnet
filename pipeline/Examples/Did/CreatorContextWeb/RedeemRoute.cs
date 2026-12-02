@@ -23,6 +23,7 @@
 using FiftyOne.Did.Client;
 using FiftyOne.Did.Model;
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -92,7 +93,10 @@ public static class RedeemRoute
             //    browser never sees it. The verdict the page shows
             //    (unconfirmed, replayed, expired) can arrive on a non-2xx
             //    status, which is passed on as received.
-            var redeemed = await client.RedeemAsync(
+            //    The client sends the sealed result and the transaction
+            //    under their current names and their obsolete ones, so this
+            //    works against every cloud release.
+            var redeemed = await client.RedeemSealedResultAsync(
                 fodId, result ?? string.Empty, challenge);
             return new RedeemAnswer(
                 redeemed.StatusCode, Json, ToJson(redeemed, serverSignature));
@@ -120,9 +124,12 @@ public static class RedeemRoute
 
     /// <summary>
     /// The cloud's own shape (<c>signature</c>, <c>context</c>,
-    /// <c>factors</c> when present, <c>verifiedAt</c> and
-    /// <c>secondsSinceVerified</c> when present) rebuilt from the typed
-    /// result, plus <c>serverSignature</c>. The page ignores fields it
+    /// <c>factors</c> when present, <c>status</c> when the cloud sent it
+    /// or answered 503, <c>verifiedAt</c> and <c>secondsSinceVerified</c>
+    /// when present)
+    /// rebuilt from the typed result, plus <c>serverSignature</c>. The
+    /// Human Confidence Value and the reason in its place stay on the
+    /// server and are never sent to the page. The page ignores fields it
     /// does not know, so it needs no change.
     /// </summary>
     public static string ToJson(RedeemResult redeemed, string serverSignature)
@@ -152,6 +159,19 @@ public static class RedeemRoute
                 };
             }
             body["factors"] = factors;
+        }
+        // RedeemResult.HumanConfidence, and the reason in its place, are
+        // left out on purpose. The Value is for the publisher's server to
+        // act on, under the licence key this server holds, and is never
+        // sent to the browser.
+        // A 503 is unconfirmed whatever its body says, and nothing is read
+        // from it, so its status is passed on from the outcome. Otherwise
+        // status is passed on only where the cloud sent one, so an answer
+        // from a cloud release before status keeps the shape it had.
+        if (redeemed.StatusValue is not null
+            || redeemed.StatusCode == (int)HttpStatusCode.ServiceUnavailable)
+        {
+            body["status"] = RedeemResult.ToStatusValue(redeemed.Outcome);
         }
         if (redeemed.VerifiedAt is DateTime verifiedAt)
         {
