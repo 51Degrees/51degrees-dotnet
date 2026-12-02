@@ -66,17 +66,18 @@ public class PageRedeemedTests
         start.ArgumentList.Add("-e");
         start.ArgumentList.Add(script);
         start.ArgumentList.Add(answerJson);
-        Process process;
+        Process? started;
         try
         {
-            process = Process.Start(start);
+            started = Process.Start(start);
         }
         catch (System.ComponentModel.Win32Exception)
         {
             Assert.Inconclusive("Node is needed to run the page's script.");
             throw;
         }
-        using (process)
+        Assert.IsNotNull(started, "Node did not start.");
+        using (var process = started)
         {
             var output = process.StandardOutput.ReadToEnd();
             var error = process.StandardError.ReadToEnd();
@@ -86,7 +87,7 @@ public class PageRedeemedTests
         }
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow("{\"humanConfidence\":\"High\",\"status\":\"success\",\"verifiedAt\":\"2026-11-26T13:00:00Z\",\"secondsSinceVerified\":1}", DisplayName = "Current success")]
     [DataRow("{\"humanConfidence\":\"Low\",\"verifiedAt\":\"2026-11-26T13:00:00Z\",\"secondsSinceVerified\":1}", DisplayName = "Earlier success")]
     public void Redeemed_Success_IsRedeemed(string answer)
@@ -94,7 +95,7 @@ public class PageRedeemedTests
         Assert.IsTrue(Redeemed(answer));
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow("expired")]
     [DataRow("replayed")]
     [DataRow("unreadable")]
@@ -108,7 +109,7 @@ public class PageRedeemedTests
         })));
     }
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow("{\"humanConfidence\":\"Low\",\"result\":\"expired\",\"verifiedAt\":\"2026-11-26T13:00:00Z\",\"secondsSinceVerified\":12}", DisplayName = "Earlier expired")]
     [DataRow("{\"humanConfidence\":\"Low\",\"result\":\"replayed\"}", DisplayName = "Earlier replayed")]
     [DataRow("{\"result\":\"unreadable\"}", DisplayName = "Earlier unreadable")]
