@@ -54,6 +54,12 @@ Both products:
 
 - `Pipeline.Process` on a disposed pipeline throws `ObjectDisposedException`,
   as `FlowData.Process` has always documented.
+- One data refresh of the on-premise Device Detection Hash engine or IP
+  Intelligence engine runs at a time. A `RefreshData` call made while another
+  refresh of the same engine is in progress, from any thread or from the data
+  update service, waits for it to finish. `RefreshCompleted` is raised once the
+  refresh has finished and the engine has released its refresh lock, so the
+  events of two refreshes can arrive in either order.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The test helpers find the data files in the `cxx` data folders.

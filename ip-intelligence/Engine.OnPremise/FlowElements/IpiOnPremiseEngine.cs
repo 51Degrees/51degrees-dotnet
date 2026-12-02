@@ -279,21 +279,29 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         /// The identifier of the data file to update.
         /// This engine only uses one data file so this parameter is ignored.
         /// </param>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time. <see cref="RefreshCompleted"/> is raised once the refresh
+        /// has finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier)
         {
-            var dataFile = DataFiles.Single();
-            if (_engine == null)
+            lock (RefreshLock)
             {
-                _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
-                // The names and their indexes are fixed at build, so the
-                // table is made here and a refresh keeps it.
-                PropertyIndexes = GetPropertyIndexes(_engine);
+                var dataFile = DataFiles.Single();
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                    // The names and their indexes are fixed at build, so the
+                    // table is made here and a refresh keeps it.
+                    PropertyIndexes = GetPropertyIndexes(_engine);
+                }
+                else
+                {
+                    _engine.refreshData();
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData();
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -311,22 +319,31 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         /// The <see cref="Stream"/> containing the data to refresh the
         /// engine with.
         /// </param>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time, and the stream is read once the refresh has started.
+        /// <see cref="RefreshCompleted"/> is raised once the refresh has
+        /// finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier, Stream stream)
         {
-            var data = ReadBytesFromStream(stream);
+            lock (RefreshLock)
+            {
+                var data = ReadBytesFromStream(stream);
 
-            if (_engine == null)
-            {
-                _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
-                // The names and their indexes are fixed at build, so the
-                // table is made here and a refresh keeps it.
-                PropertyIndexes = GetPropertyIndexes(_engine);
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                    // The names and their indexes are fixed at build, so the
+                    // table is made here and a refresh keeps it.
+                    PropertyIndexes = GetPropertyIndexes(_engine);
+                }
+                else
+                {
+                    _engine.refreshData(data, data.Length);
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData(data, data.Length);
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
