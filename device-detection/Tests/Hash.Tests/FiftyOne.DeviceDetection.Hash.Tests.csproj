@@ -24,7 +24,8 @@
 		<None Remove="bin\**" />
 	</ItemGroup>
 
-	<ItemGroup>
+	<!-- .NET 10 provides System.Text.Json, so only .NET Framework needs the package. -->
+	<ItemGroup Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">
 		<PackageReference Include="System.Text.Json" Version="8.0.6" />
 	</ItemGroup>
 
