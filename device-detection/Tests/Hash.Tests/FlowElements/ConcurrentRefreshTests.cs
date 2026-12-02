@@ -40,10 +40,12 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
     /// <summary>
     /// One real engine refreshed from several threads, from its data file
     /// and from memory. One refresh of the engine runs at a time, each
-    /// finishes without error, and the engine goes on answering.
+    /// finishes without error, and the engine goes on answering. A refresh
+    /// from memory holds several copies of the data file, so in a 32 bit
+    /// process these tests take the base class's turn to hold a data set.
     /// </summary>
     [TestClass]
-    public class ConcurrentRefreshTests
+    public class ConcurrentRefreshTests : TestsBase
     {
         private const int Threads = 4;
         private const int RefreshesPerThread = 3;
@@ -55,8 +57,9 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
         private byte[] _data;
 
         [TestInitialize]
-        public void Init()
+        public override void Init()
         {
+            base.Init();
             var source = Utils.GetFilePath(Constants.LITE_HASH_DATA_FILE_NAME);
             _directory = Directory.CreateDirectory(Path.Combine(
                 Path.GetTempPath(),
@@ -67,7 +70,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
         }
 
         [TestCleanup]
-        public void Cleanup()
+        public override void Cleanup()
         {
             try
             {
@@ -76,6 +79,10 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             catch (IOException)
             {
                 // The native code can still hold a temporary copy for a moment.
+            }
+            finally
+            {
+                base.Cleanup();
             }
         }
 
