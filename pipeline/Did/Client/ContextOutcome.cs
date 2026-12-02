@@ -104,12 +104,16 @@ namespace FiftyOne.Did.Client
         /// recognise also maps here, with the raw string kept in
         /// <see cref="RedeemResult.ContextValue"/>.
         /// <para>
-        /// Obsolete. Read <see cref="RedeemResult.Outcome"/>, which is
+        /// Obsolete. For why a sealed result was not redeemed, read
+        /// <see cref="RedeemResult.Outcome"/>, which is
         /// <see cref="RedemptionOutcome.Unreadable"/>. Still read, because
-        /// the cloud still writes the reason to <c>context</c>.
+        /// the cloud still writes the reason to <c>context</c>, and because
+        /// it is the only member that shows a <c>context</c> word this
+        /// client does not know beside an <c>Outcome</c> of
+        /// <see cref="RedemptionOutcome.Success"/>.
         /// </para>
         /// </summary>
-        [Obsolete("Use RedeemResult.Outcome, which is RedemptionOutcome.Unreadable.")]
+        [Obsolete("For why a sealed result was not redeemed, use RedeemResult.Outcome, which is RedemptionOutcome.Unreadable. Unreadable here also means a context word this client does not know.")]
         Unreadable,
 
         /// <summary>

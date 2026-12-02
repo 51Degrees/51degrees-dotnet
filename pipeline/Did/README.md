@@ -440,7 +440,8 @@ The four steps, in the order a server takes them.
    neither `status` nor `context` is `Unreadable`, with `Signature`
    `Unknown`, and nothing else is read from it. On success
    `Context` is one of `Verified`, `Mismatch`, `NoContext`,
-   `Misconfigured` or `InvalidDate`,
+   `Misconfigured`, `InvalidDate` or `NotCheckable`, or `Unreadable` for a
+   word this client does not know,
    `Signature` is `Verified`, `Invalid` or `Unknown`, and `VerifiedAt`
    and `SecondsSinceVerified` say when the verification happened.
    `HumanConfidence` is the Human Confidence Value the 51Did carries,
