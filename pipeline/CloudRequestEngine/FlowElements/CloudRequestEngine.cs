@@ -468,11 +468,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// returning, so an engine created through the builder is ready
         /// to serve as soon as it is returned.
         /// A definitive configuration error from the cloud service (a 4xx
-        /// response such as an invalid resource key) is thrown, as retrying
-        /// would never succeed. A transient failure (the service being
-        /// unreachable, a timeout or a 5xx response) is only logged as a
-        /// warning, so a temporary cloud outage does not prevent the engine
-        /// from being constructed - the discovery requests will be retried
+        /// response other than 429, such as an invalid resource key) is
+        /// thrown, as retrying would never succeed. A transient failure (the
+        /// service being unreachable, a timeout, a 429 or a 5xx response) is
+        /// only logged as a warning, so a temporary cloud outage or rate
+        /// limit does not prevent the engine from being constructed - the
+        /// discovery requests will be retried
         /// on first use, subject to the configured
         /// <see cref="IRecoveryStrategy"/>. Note that the failed warmup
         /// attempts count towards the failures-to-enter-recovery threshold,
@@ -482,8 +483,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <exception cref="CloudRequestException">
         /// Thrown if the cloud service definitively rejected a discovery
-        /// request (4xx response), for example because the resource key
-        /// is invalid.
+        /// request (a 4xx response other than 429), for example because the
+        /// resource key is invalid.
         /// </exception>
         public void WarmUp()
         {
@@ -646,16 +647,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// True if the exception indicates that the cloud service received
         /// the discovery request and definitively rejected it (4xx), so
         /// retrying with the same configuration can never succeed.
-        /// Network failures, timeouts and 5xx responses are not definitive -
-        /// they can resolve themselves, so the caller should fall back to
-        /// retrying lazily rather than failing.
+        /// Network failures, timeouts, 429 and 5xx responses are not
+        /// definitive - they can resolve themselves, so the caller should
+        /// fall back to retrying lazily rather than failing. A 429 means the
+        /// service is limiting the rate of requests for now (RFC 6585
+        /// section 4).
         /// </summary>
         private static bool IsDefinitiveConfigurationError(Exception ex)
         {
             return ex is CloudRequestException cloudEx &&
                 cloudEx.HttpStatusCode >= 400 &&
-                cloudEx.HttpStatusCode < 500;
+                cloudEx.HttpStatusCode < 500 &&
+                cloudEx.HttpStatusCode != TooManyRequestsStatusCode;
         }
+
+        /// <summary>
+        /// The status of a response that limits the rate of requests.
+        /// </summary>
+        private const int TooManyRequestsStatusCode = 429;
 
         /// <summary>
         /// Send evidence to the cloud and get back a JSON result.
@@ -840,7 +849,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             return !(exception is CloudRequestException cloudException &&
                 cloudException.HttpStatusCode >= 400 &&
                 cloudException.HttpStatusCode <= 499 &&
-                cloudException.HttpStatusCode != 429);
+                cloudException.HttpStatusCode != TooManyRequestsStatusCode);
         }
 
         private CloudRequestException ResurfaceCloudException(
