@@ -428,12 +428,22 @@
 
   owidPromise.then(function (owid) {
     // 2. Verify from THIS browser, so the cloud observes this live
-    // connection. The verdict returns only as an encrypted result.
+    // connection. The verdict returns only as an encrypted result. The
+    // single-use value goes as transaction and again as challenge, the
+    // name earlier cloud releases read, so every release binds it.
     return fetch(API + "id/verify-full/" + RESOURCE + "/"
-        + owid + "?challenge=" + CHALLENGE + snippetQuery())
+        + owid + "?transaction=" + CHALLENGE
+        + "&challenge=" + CHALLENGE + snippetQuery())
       .then(asJson)
       .then(function (verified) {
-        if (!verified.result) {
+        // The cloud names the encrypted result sealedResult, and a
+        // release before that name calls it result, so result is read
+        // only where the answer has no sealedResult.
+        var sealed = Object.prototype.hasOwnProperty.call(
+            verified, "sealedResult")
+          ? verified.sealedResult
+          : verified.result;
+        if (!sealed) {
           // A deployment holding no context secret answers in the
           // open, so there is nothing to redeem and both answers
           // are already here.
@@ -451,7 +461,7 @@
         // 3. Redeem on OUR server, which adds the licence key the
         // browser never sees.
         return fetch("/redeem?51did=" + owid
-            + "&result=" + encodeURIComponent(verified.result)
+            + "&result=" + encodeURIComponent(sealed)
             + "&challenge=" + CHALLENGE)
           .then(asJson)
           .then(function (redeemed) {
