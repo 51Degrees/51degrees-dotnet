@@ -90,6 +90,8 @@ internal sealed class DataUpdateStandIn : IDisposable
 
     private readonly Task _serving;
 
+    private readonly int? _refuseWith;
+
     private volatile bool _stopping;
 
     /// <param name="products">
@@ -100,9 +102,17 @@ internal sealed class DataUpdateStandIn : IDisposable
     /// The data file to serve, or null to answer every request for a
     /// product on the list with 304 (Not modified).
     /// </param>
-    public DataUpdateStandIn(IEnumerable<string> products, string dataFile)
+    /// <param name="refuseWith">
+    /// A status to answer every request with, such as 429 (Too many
+    /// requests), or null to answer as the Distributor does.
+    /// </param>
+    public DataUpdateStandIn(
+        IEnumerable<string> products,
+        string dataFile,
+        int? refuseWith = null)
     {
         _products = products.ToArray();
+        _refuseWith = refuseWith;
         if (dataFile != null)
         {
             _published = ReadPublished(dataFile);
@@ -228,7 +238,12 @@ internal sealed class DataUpdateStandIn : IDisposable
     {
         var product = ProductOf(context.Request.Url.Query);
         var response = context.Response;
-        if (product == null)
+        if (_refuseWith.HasValue)
+        {
+            Record(product, _refuseWith.Value);
+            response.StatusCode = _refuseWith.Value;
+        }
+        else if (product == null)
         {
             var uris = _products
                 .Select(p => WithProduct(context.Request.Url, p))
