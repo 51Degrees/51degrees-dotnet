@@ -442,6 +442,52 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// A file system watcher left at its default follows automatic
+        /// updates, so it is created only while they are enabled. One set
+        /// through the builder runs on its own setting, whatever automatic
+        /// updates are set to.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true, null, true)]
+        [DataRow(false, null, false)]
+        [DataRow(false, true, true)]
+        [DataRow(true, false, false)]
+        public void DataUpdateService_Register_WatcherFollowsAutomaticUpdatesUnlessSet(
+            bool autoUpdate, bool? watcher, bool created)
+        {
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            string tempData = Path.GetTempFileName();
+            try
+            {
+                var builder = new DataFileConfigurationBuilder()
+                    .SetAutoUpdate(autoUpdate);
+                if (watcher.HasValue)
+                {
+                    builder.SetDataFileSystemWatcher(watcher.Value);
+                }
+                var file = new AspectEngineDataFile()
+                {
+                    Engine = engine.Object,
+                    Configuration = builder.Build(tempData, false),
+                };
+
+                _dataUpdate.RegisterDataFile(file);
+
+                Assert.AreEqual(
+                    created,
+                    file.FileWatcher != null,
+                    $"With automatic updates {autoUpdate} and the watcher " +
+                    $"set to '{watcher}', a watcher should " +
+                    (created ? "" : "not ") + "be created.");
+                file.Dispose();
+            }
+            finally
+            {
+                if (File.Exists(tempData)) { File.Delete(tempData); }
+            }
+        }
+
+        /// <summary>
         /// A file system watcher that cannot be created, here because the
         /// folder of the data file is not there, does not stop the data
         /// file being registered with automatic updates off. The engine

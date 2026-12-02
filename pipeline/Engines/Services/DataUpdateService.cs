@@ -337,11 +337,14 @@ namespace FiftyOne.Pipeline.Engines.Services
 						}
 					}
 
-					// If file system watcher is enabled then set it up. The
-					// watcher runs on its own setting, whatever automatic
-					// updates are set to and with or without a licence key,
-					// because watching a file downloads nothing.
+					// If file system watcher is enabled then set it up. A
+					// watcher left at its default runs only while automatic
+					// updates are enabled. One that was set runs on its own
+					// setting, with or without a licence key, because watching
+					// a file downloads nothing.
 					if (dataFile.Configuration.FileSystemWatcherEnabled &&
+						(dataFile.AutomaticUpdatesEnabled ||
+							WatcherSet(dataFile.Configuration)) &&
 						dataFile.FileWatcher == null &&
 						string.IsNullOrEmpty(dataFile.DataFilePath) == false)
                     {
@@ -403,6 +406,18 @@ namespace FiftyOne.Pipeline.Engines.Services
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// True if the file system watcher setting was given rather than
+		/// left at its default. A configuration of another type is taken
+		/// to have given it.
+		/// </summary>
+		private static bool WatcherSet(IDataFileConfiguration configuration)
+		{
+			return configuration is DataFileConfiguration known ?
+				known.FileSystemWatcherSet :
+				true;
 		}
 
 		/// <summary>
@@ -1838,10 +1853,11 @@ namespace FiftyOne.Pipeline.Engines.Services
 		}
 
 		/// <summary>
-		/// Log, once for each data file and product, that the first
-		/// product listed is taken because the product of the loaded data
-		/// file is not known or not offered. The update goes on, so code
-		/// that names no product keeps getting a data file.
+		/// Log that the first product listed is taken because the product
+		/// of the loaded data file is not known, not offered or refused.
+		/// It is logged once for each data file, and again only when
+		/// another product is taken. The update goes on, so code that names
+		/// no product keeps getting a data file.
 		/// </summary>
 		/// <param name="dataFile">
 		/// The <see cref="AspectEngineDataFile"/> to use.
@@ -1855,11 +1871,16 @@ namespace FiftyOne.Pipeline.Engines.Services
 		/// <param name="shownUrl">
 		/// The URL requested, as it is shown in messages.
 		/// </param>
+		/// <param name="refused">
+		/// True if the request for the product of the loaded data file was
+		/// refused, rather than the product not being listed.
+		/// </param>
 		private void LogFirstProductTaken(
 			AspectEngineDataFile dataFile,
 			string taken,
 			string needed,
-			string shownUrl)
+			string shownUrl,
+			bool refused = false)
 		{
 			if (dataFile.FirstTakingOfProduct(taken) == false)
 			{
@@ -1867,8 +1888,11 @@ namespace FiftyOne.Pipeline.Engines.Services
 			}
 			var reason = needed == null ?
 				"no product is known for the loaded data file" :
+				refused ?
+				$"the request for the product of the loaded data file, " +
+					$"'{needed}', was refused" :
 				$"the product of the loaded data file, '{needed}', is not " +
-				"offered";
+					"offered";
 			_logger.LogWarning(
 				$"The License Keys for engine '{dataFile.EngineType?.Name}' " +
 				$"hold several products and {reason}, so the first product " +
@@ -2186,7 +2210,8 @@ namespace FiftyOne.Pipeline.Engines.Services
 									ProductOf(firstProductUrl.AbsoluteUri),
 									ProductOf(url.AbsoluteUri),
 									LicenseKeyMask.MaskUri(
-										firstProductUrl, licenseKeys));
+										firstProductUrl, licenseKeys),
+									true);
 								nextUrl = firstProductUrl;
 								chooseProductNext = false;
 								firstProductUrlNext = null;

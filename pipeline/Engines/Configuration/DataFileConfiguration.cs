@@ -107,8 +107,24 @@ namespace FiftyOne.Pipeline.Engines.Configuration
         /// be notified so that it can refresh it's internal data 
         /// structures.
         /// </summary>
-        public bool FileSystemWatcherEnabled { get; set; } = 
-            Constants.DATA_FILE_DEFAULT_FILESYSTEMWATCHER_ENABLED;
+        /// <remarks>
+        /// Left at its default, the watcher runs only while automatic
+        /// updates are enabled. Once set, the watcher runs on this setting
+        /// alone.
+        /// </remarks>
+        public bool FileSystemWatcherEnabled
+        {
+            get => _fileSystemWatcherEnabled ??
+                Constants.DATA_FILE_DEFAULT_FILESYSTEMWATCHER_ENABLED;
+            set => _fileSystemWatcherEnabled = value;
+        }
+        private bool? _fileSystemWatcherEnabled;
+
+        /// <summary>
+        /// True once <see cref="FileSystemWatcherEnabled"/> has been set.
+        /// </summary>
+        internal bool FileSystemWatcherSet =>
+            _fileSystemWatcherEnabled.HasValue;
 
         /// <summary>
         /// The interval between checks for updates for this data file

@@ -830,7 +830,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
                 _requests[2].AbsoluteUri);
             CollectionAssert.AreEqual(NewData, _refreshedWith);
             AssertOneFirstProductWarning("V4TAC");
-            Assert.Contains("'V4Lite'", FirstProductWarnings()[0]);
+            Assert.Contains("'V4Lite', was refused", FirstProductWarnings()[0]);
+            Assert.DoesNotContain("not offered", FirstProductWarnings()[0]);
         }
 
         /// <summary>
