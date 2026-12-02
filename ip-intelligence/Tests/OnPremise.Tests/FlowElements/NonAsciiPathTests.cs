@@ -91,6 +91,13 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.Core.FlowElements
                             engine.Properties.Count > 0,
                             "The engine built from the copied file has no " +
                             "properties.");
+                        // The native code gives back the paths it was
+                        // given, so the paths it names must be found.
+                        var temp = engine.DataFiles[0].TempDataFilePath;
+                        Assert.IsTrue(
+                            File.Exists(temp),
+                            $"The temporary copy '{temp}' that the engine " +
+                            "names does not exist.");
                     }
                 }
             }
