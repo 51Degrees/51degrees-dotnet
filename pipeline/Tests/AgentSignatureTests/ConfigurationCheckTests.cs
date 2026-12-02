@@ -41,13 +41,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests;
 
 /// <summary>
 /// The element checks its periods and its registry addresses however it is
-/// built. A period given straight to the element's public constructor is
-/// used as given, except a negative wait or time limit other than
-/// Timeout.InfiniteTimeSpan, which becomes its default, and a period beyond
-/// what .NET can work with, which becomes the furthest it can. Each of
-/// those logs one warning and leaves the configuration unchanged. A
-/// registry address the element does not fetch is ignored with one
-/// warning, and is checked again before it is fetched.
+/// built. A period given straight to the element's public constructor is used
+/// as given, except a wait or time limit below -1 ms, counted in whole
+/// milliseconds as .NET counts it, which becomes its default, and a period
+/// beyond what .NET can work with, which becomes the furthest it can. Each of
+/// those logs one warning and leaves the configuration unchanged. A registry
+/// address the element does not fetch is ignored with one warning, and is
+/// checked again before it is fetched.
 /// </summary>
 [TestClass]
 public class ConfigurationCheckTests
@@ -141,18 +141,18 @@ public class ConfigurationCheckTests
         WaitNames.Select(name => new object[] { name });
 
     /// <summary>
-    /// A negative wait budget or fetch time limit other than
-    /// Timeout.InfiniteTimeSpan is replaced by its default for the element,
-    /// with one warning, and the configuration keeps the value given.
+    /// A wait budget or fetch time limit below -1 ms, counted in whole
+    /// milliseconds as .NET counts it, is replaced by its default for the
+    /// element, with one warning, and the configuration keeps the value
+    /// given. -2 ms is the first period .NET refuses.
     /// </summary>
     [DataTestMethod]
     [DynamicData(nameof(Waits), DynamicDataSourceType.Method)]
     public void Element_NegativeWait_DefaultUsedWithOneWarning(string name)
     {
-        AssertReplaced(
-            name,
-            TimeSpan.FromSeconds(-1),
-            GetPeriod(new AgentSignatureConfiguration(), name));
+        var defaultValue = GetPeriod(new AgentSignatureConfiguration(), name);
+        AssertReplaced(name, TimeSpan.FromSeconds(-1), defaultValue);
+        AssertReplaced(name, TimeSpan.FromTicks(-20000), defaultValue);
     }
 
     /// <summary>
@@ -205,9 +205,11 @@ public class ConfigurationCheckTests
         if (WaitNames.Contains(name))
         {
             // .NET cuts a wait to whole milliseconds, so these are no wait
-            // and no limit, as it reads them.
+            // and no limit, as it reads them. -19999 ticks is the last
+            // period before -2 ms, which .NET refuses.
             periods.Add(TimeSpan.FromTicks(-5000));
             periods.Add(TimeSpan.FromTicks(-15000));
+            periods.Add(TimeSpan.FromTicks(-19999));
             periods.Add(TimeSpan.FromDays(20));
             periods.Add(Longest(name));
         }
@@ -224,18 +226,21 @@ public class ConfigurationCheckTests
     }
 
     /// <summary>
-    /// With Timeout.InfiniteTimeSpan as both the wait budget and the fetch
-    /// time limit, a request waits for a slow key directory fetch for as
-    /// long as it takes, beyond the default budget and the default limit,
-    /// and is Verified once the fetch completes.
+    /// With Timeout.InfiniteTimeSpan (-10000 ticks), or -1.5 ms which .NET
+    /// reads as the same, as both the wait budget and the fetch time limit,
+    /// a request waits for a slow key directory fetch for as long as it
+    /// takes, beyond the default budget and the default limit, and is
+    /// Verified once the fetch completes.
     /// </summary>
-    [TestMethod]
-    public void InfiniteWaits_RequestWaitsForTheFetch()
+    [DataTestMethod]
+    [DataRow(-10000L)]
+    [DataRow(-15000L)]
+    public void InfiniteWaits_RequestWaitsForTheFetch(long ticks)
     {
         var configuration = new AgentSignatureConfiguration
         {
-            WaitBudget = Timeout.InfiniteTimeSpan,
-            FetchTimeout = Timeout.InfiniteTimeSpan,
+            WaitBudget = TimeSpan.FromTicks(ticks),
+            FetchTimeout = TimeSpan.FromTicks(ticks),
         };
         using (var harness = ElementHarness.CreateFromConfiguration(
             configuration))

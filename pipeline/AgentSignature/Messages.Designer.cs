@@ -241,7 +241,7 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is negative, so its default of {2} is used. Timeout.InfiniteTimeSpan sets no limit.
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is below -1 ms, which .NET does not accept as a wait, so its default of {2} is used. Timeout.InfiniteTimeSpan sets no limit.
         /// </summary>
         internal static string LogPeriodNegative {
             get {

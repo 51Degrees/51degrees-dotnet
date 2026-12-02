@@ -112,9 +112,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </exception>
         /// <remarks>
         /// A period the element cannot work with is replaced, for the
-        /// element only, with one warning. A negative WaitBudget or
-        /// FetchTimeout other than Timeout.InfiniteTimeSpan becomes its
-        /// default, and a WaitBudget, FetchTimeout, CacheLifetime or
+        /// element only, with one warning. A WaitBudget or FetchTimeout
+        /// below -1 ms, counted in whole milliseconds as .NET counts it,
+        /// becomes its default, and a WaitBudget, FetchTimeout, CacheLifetime or
         /// ClockSkew beyond what .NET can work with becomes the furthest
         /// it can. A registry address that is not HTTPS, carries user
         /// information or is written as a private address is ignored with
