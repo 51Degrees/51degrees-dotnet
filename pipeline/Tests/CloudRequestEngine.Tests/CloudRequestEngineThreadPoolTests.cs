@@ -336,14 +336,20 @@ public class CloudRequestEngineThreadPoolTests
     }
 
     /// <summary>
-    /// Start a data request on another thread-pool thread with Task.Run and
-    /// wait for it.
+    /// Start a data request on another thread-pool thread and wait for it.
+    /// The request goes on the pool's shared queue, behind the sends still
+    /// to start, rather than on this thread's own queue, which .NET 10 moves
+    /// ahead of all other queued work when this thread waits.
     /// </summary>
     private static void SendOnAnotherPoolThread(HttpClient http)
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Post, "http://localhost/api/v4/json");
-        var task = Task.Run(() => http.SendAsync(request));
+        var task = Task.Factory.StartNew(
+            () => http.SendAsync(request),
+            CancellationToken.None,
+            TaskCreationOptions.PreferFairness,
+            TaskScheduler.Default).Unwrap();
         task.Wait();
         using var response = task.Result;
         _ = response.Content.ReadAsStringAsync().Result;
@@ -409,9 +415,9 @@ public class CloudRequestEngineThreadPoolTests
     /// <summary>
     /// Run Burst sends at once on the thread pool while it is held to
     /// PoolThreads threads, and wait up to the time given for them. No send
-    /// starts until all are queued, so a free pool thread always finds a
-    /// queued send rather than a request another send started, however
-    /// fast the sends are queued. The pool is then set back, and any sends
+    /// starts until all are queued, so work that a send puts on the pool's
+    /// shared queue waits behind every send still to start, however fast
+    /// the sends are queued. The pool is then set back, and any sends
     /// still waiting are given time to finish, so that nothing carries on
     /// into the next test.
     /// </summary>
