@@ -83,3 +83,24 @@ These changes can break code or scripts that name the old ones:
   `_51DEGREES_<package>_VERSION`, such as `_51DEGREES_PIPELINE_CORE_VERSION`
   in place of `FiftyOnePipelineCoreVersion`. A `Directory.Build.local.props`
   that sets the old name needs the new one.
+
+### The 51Did client
+
+The cloud's 51Did endpoints take `sealedResult` and `transaction` in place of
+`result` and `challenge`, and answer with `status` and the Human Confidence
+Value a 51Did carries. `FiftyOne.Did` sends and reads the new names. Code
+written for the last release builds and runs as before, with obsolete warnings.
+
+- `DidClient.RedeemSealedResultAsync` takes `sealedResult` and `transaction`.
+  `RedeemAsync` is obsolete and makes the same call. Both send each value under
+  its new name and its old one, so they work against every cloud release.
+- `RedeemResult.Outcome` says what happened at redemption: `Success`,
+  `Expired`, `Replayed`, `Unconfirmed` or `Unreadable`. The `Expired`,
+  `Replayed`, `Unreadable` and `Unconfirmed` members of `ContextOutcome` are
+  obsolete. They keep their values and are still read.
+- `RedeemResult.HumanConfidence` and the new `DidClient.VerifyDetailedAsync`
+  give the Human Confidence Value a 51Did carries (`High`, `Medium`, `Low` or
+  `Absent`) to a client holding a License Key valid for Human Confidence, and
+  `HumanConfidenceNullReason` says why there is none.
+- `VerifyAsync` reads `valid` only from a 200, so a 400 is invalid whatever
+  its body says.
