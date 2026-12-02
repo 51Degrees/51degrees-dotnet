@@ -129,13 +129,13 @@ public class CloudRequestEngineThreadPoolTests
     }
 
     /// <summary>
-    /// The control for the test above, so it runs where that test runs.
-    /// Starting each request on another thread-pool thread and waiting for
-    /// it does not finish the same burst, which shows that the burst test
-    /// would fail if the engine needed a thread-pool thread of its own.
+    /// The control for the test above. Starting each request on another
+    /// thread-pool thread and waiting for it does not finish the same
+    /// burst, which shows that the burst test would fail if the engine
+    /// needed a thread-pool thread of its own. The thread pool is held the
+    /// same way on every system, so the control runs on all of them.
     /// </summary>
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void SendOnAnotherPoolThread_BurstOnThrottledThreadPool_DoesNotFinish()
     {
         using var http = new HttpClient(new SlowCloud());
@@ -148,6 +148,8 @@ public class CloudRequestEngineThreadPoolTests
             $"started on another thread finished within " +
             $"{ControlMilliseconds} ms. {burst.Describe()}");
         AssertPoolHeld(burst);
+        Assert.IsGreaterThanOrEqualTo(1, burst.MostAtOnce,
+            "No send started, so the control shows nothing.");
         Assert.IsFalse(burst.Finished,
             "The requests should wait for thread-pool threads that are " +
             "all busy waiting for them.");
@@ -366,13 +368,14 @@ public class CloudRequestEngineThreadPoolTests
         public int MostAtOnce;
 
         /// <summary>
-        /// The thread pool's threads when the wait for the burst ended.
+        /// The thread pool's threads, busy or idle, when the wait for the
+        /// burst ended.
         /// </summary>
         public int ThreadCount;
 
         public string Describe() =>
-            $"At most {MostAtOnce} sends ran at once, and the thread pool " +
-            $"had {ThreadCount} threads when the wait ended.";
+            $"At most {MostAtOnce} sends ran at once, and {ThreadCount} " +
+            "thread-pool threads existed, busy or idle, when the wait ended.";
     }
 
     /// <summary>
@@ -405,17 +408,21 @@ public class CloudRequestEngineThreadPoolTests
 
     /// <summary>
     /// Run Burst sends at once on the thread pool while it is held to
-    /// PoolThreads threads, and wait up to the time given for them. The
-    /// pool is then set back, and any sends still waiting are given time
-    /// to finish, so that nothing carries on into the next test.
+    /// PoolThreads threads, and wait up to the time given for them. No send
+    /// starts until all are queued, so a free pool thread always finds a
+    /// queued send rather than a request another send started, however
+    /// fast the sends are queued. The pool is then set back, and any sends
+    /// still waiting are given time to finish, so that nothing carries on
+    /// into the next test.
     /// </summary>
     private static BurstResult RunThrottledBurst(
         Action send,
         int milliseconds)
     {
         var failures = new ConcurrentQueue<Exception>();
-        // Not disposed if a send could still signal it.
+        // Neither is disposed if a send could still use it.
         var done = new CountdownEvent(Burst);
+        var allQueued = new ManualResetEventSlim(false);
         var queued = false;
         var running = 0;
         var mostAtOnce = 0;
@@ -426,11 +433,11 @@ public class CloudRequestEngineThreadPoolTests
         {
             Assert.IsTrue(ThreadPool.SetMinThreads(PoolThreads, minIo));
             Assert.IsTrue(ThreadPool.SetMaxThreads(PoolThreads, maxIo));
-            var timer = Stopwatch.StartNew();
             for (var i = 0; i < Burst; i++)
             {
                 ThreadPool.UnsafeQueueUserWorkItem(_ =>
                 {
+                    allQueued.Wait();
                     RaiseTo(ref mostAtOnce, Interlocked.Increment(ref running));
                     try
                     {
@@ -448,6 +455,8 @@ public class CloudRequestEngineThreadPoolTests
                 }, null);
             }
             queued = true;
+            allQueued.Set();
+            var timer = Stopwatch.StartNew();
             result.Finished = done.Wait(milliseconds);
             result.Milliseconds = timer.ElapsedMilliseconds;
             result.Completed = Burst - done.CurrentCount;
@@ -458,6 +467,8 @@ public class CloudRequestEngineThreadPoolTests
         }
         finally
         {
+            // Lets any queued send go, even if queuing failed part way.
+            allQueued.Set();
             result.Restored =
                 ThreadPool.SetMaxThreads(maxWorkers, maxIo) &&
                 ThreadPool.SetMinThreads(minWorkers, minIo);
@@ -466,6 +477,7 @@ public class CloudRequestEngineThreadPoolTests
             if (result.Recovered)
             {
                 done.Dispose();
+                allQueued.Dispose();
             }
         }
         result.Failures = failures.ToList();
