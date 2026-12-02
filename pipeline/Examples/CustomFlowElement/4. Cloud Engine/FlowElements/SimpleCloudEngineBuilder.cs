@@ -42,6 +42,7 @@ namespace Examples.CloudEngine.FlowElements
         public SimpleCloudEngineBuilder(
             ILoggerFactory loggerFactory,
             CloudRequestEngine engine)
+            : base(loggerFactory)
         {
             _loggerFactory = loggerFactory;
             _dataLogger = _loggerFactory.CreateLogger<StarSignData>();

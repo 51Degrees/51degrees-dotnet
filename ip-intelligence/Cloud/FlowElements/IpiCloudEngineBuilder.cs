@@ -24,6 +24,7 @@ using FiftyOne.IpIntelligence.Cloud.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
+using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
@@ -35,7 +36,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
     /// Fluent builder used to create a cloud-based IP intelligence
     /// engine.
     /// </summary>
-    public class IpiCloudEngineBuilder : AspectEngineBuilderBase<IpiCloudEngineBuilder, IpiCloudEngine>
+    public class IpiCloudEngineBuilder : CloudAspectEngineBuilderBase<IpiCloudEngineBuilder, IpiCloudEngine>
     {
         private ILoggerFactory _loggerFactory;
 
@@ -46,6 +47,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// The factory to use when creating a logger.
         /// </param>
         public IpiCloudEngineBuilder(ILoggerFactory loggerFactory)
+            : base(loggerFactory)
         {
             _loggerFactory = loggerFactory;
         }
