@@ -83,7 +83,9 @@ namespace FiftyOne.Pipeline.Web
             // view in the app, because apps that use the package rely on it
             // for both. The FiftyOneJS view is compiled into this assembly,
             // so it needs no file provider and is not compiled when the app
-            // runs.
+            // runs. Microsoft marks the runtime compilation types obsolete
+            // from .NET 10 (ASPDEPR003), and runtime compilation stays on for
+            // the apps that rely on it.
             services.AddMvc().AddRazorRuntimeCompilation();
 
             // Set up our DI mappings

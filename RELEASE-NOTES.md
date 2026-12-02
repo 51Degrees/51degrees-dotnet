@@ -113,10 +113,23 @@ release would otherwise throw, it goes on and logs one warning.
   that is not HTTPS, carries user information or is written as a private
   address. The warning leaves out the address's user information and query.
   No agent card properties come from such a registry.
-- An Agent Signature Element built from a configuration that holds a negative
-  period uses the default for it, and one that holds a period longer than a
-  year uses a year, each with one warning. The builder's setters still refuse
-  such a period, as they did.
+- An Agent Signature Element built from an `AgentSignatureConfiguration`
+  given to its constructor uses each period as given, as the last release
+  did, so `Timeout.InfiniteTimeSpan` as `WaitBudget` or `FetchTimeout` still
+  means no limit and a `MaxLifetime` longer than a year still applies. Where
+  a period is one .NET cannot work with, the element uses another for itself,
+  logs one warning and leaves the configuration unchanged. Any other negative
+  `WaitBudget` or `FetchTimeout` uses the default, where the last release
+  threw from each request that waited for a key directory or failed every
+  key directory fetch. A
+  `FetchTimeout` longer than .NET accepts, about 49.7 days on .NET 8 and later
+  and 24.8 days on .NET Framework, uses the longest it accepts, so key
+  directories are still fetched where the last release failed every fetch. A
+  `WaitBudget` longer than about 24.8 days uses that, as the last release did
+  without a warning. A `CacheLifetime` or `ClockSkew` too large for the
+  element's time arithmetic is held to the largest it can use. The builder's
+  setters still refuse a negative period or one longer than a year, as they
+  did.
 - `AddFiftyOne` turns on Razor runtime compilation for the app's views, as the
   last release did, so an app whose own views rely on it keeps working. That
   loads the Razor compiler when the app starts and puts the compilation
@@ -125,11 +138,13 @@ release would otherwise throw, it goes on and logs one warning.
   `FiftyOne.Pipeline.Web` depends on
   `Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation` and
   `Microsoft.Extensions.FileProviders.Embedded` at the versions the last
-  release gave.
-- The file system watcher runs while automatic updates are enabled, as in the
-  last release, unless `SetDataFileSystemWatcher` is called. Once it is
-  called, the watcher runs on that setting alone, with or without a License
-  Key, so an app running the Lite file can turn it on to refresh from a new
-  file it puts in place. A watcher that cannot be created is logged as one
-  warning and the engine goes on without it.
+  release gave. Microsoft marks the runtime compilation types obsolete from
+  .NET 10 (warning ASPDEPR003, see https://aka.ms/aspnet/deprecate/003), and
+  `AddFiftyOne` turns runtime compilation on all the same. An app's build
+  shows that warning only where the app's own code names one of those types,
+  such as `MvcRazorRuntimeCompilationOptions`.
+- The file system watcher runs only while automatic updates are enabled, as
+  in the last release, whatever `SetDataFileSystemWatcher` is set to. A
+  watcher that cannot be created is logged as a warning and the engine goes
+  on without it.
 - `UseLazyLoading(int)` reads the number as seconds, as the last release did.
