@@ -175,8 +175,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// Refuses a period the element cannot work with, being a negative
-        /// one or one longer than a year, so that a bad setting fails when
-        /// the element is built and not on the first request that reads it.
+        /// one or one longer than a year, so that a bad setting given to a
+        /// builder's setter fails there and not on the first request that
+        /// reads it.
         /// </summary>
         /// <param name="value">The period.</param>
         /// <param name="name">The parameter name to report.</param>
@@ -230,21 +231,68 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// Checks every period, so that a configuration given straight to
-        /// the element is held to the same rules as one made through the
-        /// builder's setters.
+        /// Replaces each period the element cannot work with, being a
+        /// negative one or one longer than a year, with its default, and
+        /// logs one warning for each. A configuration given straight to the
+        /// element is then built, and no request reads a bad period.
         /// </summary>
-        /// <param name="name">The parameter name to report.</param>
-        internal void Check(string name)
+        /// <param name="logger">The logger to warn through.</param>
+        internal void UseAllowedPeriods(ILogger logger)
         {
-            CheckPeriod(CacheLifetime, name + "." + nameof(CacheLifetime));
-            CheckPeriod(
+            CacheLifetime = AllowedPeriod(
+                CacheLifetime,
+                Constants.DEFAULT_CACHE_LIFETIME,
+                nameof(CacheLifetime),
+                logger);
+            NegativeCacheLifetime = AllowedPeriod(
                 NegativeCacheLifetime,
-                name + "." + nameof(NegativeCacheLifetime));
-            CheckPeriod(WaitBudget, name + "." + nameof(WaitBudget));
-            CheckPeriod(FetchTimeout, name + "." + nameof(FetchTimeout));
-            CheckPeriod(ClockSkew, name + "." + nameof(ClockSkew));
-            CheckPeriod(MaxLifetime, name + "." + nameof(MaxLifetime));
+                Constants.DEFAULT_NEGATIVE_CACHE_LIFETIME,
+                nameof(NegativeCacheLifetime),
+                logger);
+            WaitBudget = AllowedPeriod(
+                WaitBudget,
+                Constants.DEFAULT_WAIT_BUDGET,
+                nameof(WaitBudget),
+                logger);
+            FetchTimeout = AllowedPeriod(
+                FetchTimeout,
+                Constants.DEFAULT_FETCH_TIMEOUT,
+                nameof(FetchTimeout),
+                logger);
+            ClockSkew = AllowedPeriod(
+                ClockSkew,
+                Constants.DEFAULT_CLOCK_SKEW,
+                nameof(ClockSkew),
+                logger);
+            MaxLifetime = AllowedPeriod(
+                MaxLifetime,
+                Constants.DEFAULT_MAX_LIFETIME,
+                nameof(MaxLifetime),
+                logger);
+        }
+
+        /// <summary>
+        /// The period, or the default with one warning when the period is
+        /// negative or longer than a year.
+        /// </summary>
+        private static TimeSpan AllowedPeriod(
+            TimeSpan value,
+            TimeSpan defaultValue,
+            string name,
+            ILogger logger)
+        {
+            if (value >= TimeSpan.Zero && value <= Constants.MAXIMUM_PERIOD)
+            {
+                return value;
+            }
+            logger.LogWarning(string.Format(
+                CultureInfo.InvariantCulture,
+                Messages.LogPeriodIgnored,
+                name,
+                value,
+                Constants.MAXIMUM_PERIOD,
+                defaultValue));
+            return defaultValue;
         }
     }
 }

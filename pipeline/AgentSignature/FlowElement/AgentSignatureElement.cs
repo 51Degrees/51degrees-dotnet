@@ -110,14 +110,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// <exception cref="ArgumentNullException">
         /// Thrown when the configuration is null.
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// Thrown when a period in the configuration is negative or longer
-        /// than a year.
-        /// </exception>
         /// <remarks>
-        /// A registry address that is not HTTPS, carries user information
-        /// or is written as a private address is ignored, with one warning
-        /// for each such address.
+        /// A period in the configuration that is negative or longer than a
+        /// year is replaced in the configuration by its default, and a
+        /// registry address that is not HTTPS, carries user information or
+        /// is written as a private address is ignored. Each logs one
+        /// warning.
         /// </remarks>
         public AgentSignatureElement(
             ILogger<AgentSignatureElement> logger,
@@ -131,7 +129,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 throw new ArgumentNullException(nameof(configuration));
             }
-            configuration.Check(nameof(configuration));
+            configuration.UseAllowedPeriods(Logger);
             _configuration = configuration;
             _registries = configuration.RegistriesToRead(Logger);
 

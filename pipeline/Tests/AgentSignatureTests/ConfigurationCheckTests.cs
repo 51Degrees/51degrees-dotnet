@@ -39,10 +39,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests;
 
 /// <summary>
 /// The element checks its periods and its registry addresses however it is
-/// built, so a configuration handed straight to the element's public
-/// constructor is refused at start-up as the builder's setters refuse it.
-/// A registry address the element does not fetch is ignored with one
-/// warning, and is checked again before it is fetched.
+/// built. A period given straight to the element's public constructor that
+/// the builder's setters would refuse is replaced by its default with one
+/// warning. A registry address the element does not fetch is ignored with
+/// one warning, and is checked again before it is fetched.
 /// </summary>
 [TestClass]
 public class ConfigurationCheckTests
@@ -114,24 +114,26 @@ public class ConfigurationCheckTests
         PeriodNames.Select(name => new object[] { name });
 
     /// <summary>
-    /// The element refuses a configuration holding a negative period.
+    /// The element is built from a configuration holding a negative
+    /// period, and uses the default for it with one warning.
     /// </summary>
     [DataTestMethod]
     [DynamicData(nameof(Periods), DynamicDataSourceType.Method)]
-    public void Element_NegativePeriod_Refused(string name)
+    public void Element_NegativePeriod_DefaultUsedWithOneWarning(string name)
     {
-        AssertRefused(name, TimeSpan.FromSeconds(-1));
+        AssertDefaultUsed(name, TimeSpan.FromSeconds(-1));
     }
 
     /// <summary>
-    /// The element refuses a configuration holding a period longer than a
-    /// year.
+    /// The element is built from a configuration holding a period longer
+    /// than a year, and uses the default for it with one warning.
     /// </summary>
     [DataTestMethod]
     [DynamicData(nameof(Periods), DynamicDataSourceType.Method)]
-    public void Element_PeriodBeyondTheMaximum_Refused(string name)
+    public void Element_PeriodBeyondTheMaximum_DefaultUsedWithOneWarning(
+        string name)
     {
-        AssertRefused(
+        AssertDefaultUsed(
             name, Constants.MAXIMUM_PERIOD + TimeSpan.FromSeconds(1));
     }
 
@@ -242,16 +244,24 @@ public class ConfigurationCheckTests
         Assert.AreEqual(0, cards.Count);
     }
 
-    private static void AssertRefused(string name, TimeSpan period)
+    private static void AssertDefaultUsed(string name, TimeSpan period)
     {
         var configuration = new AgentSignatureConfiguration();
         SetPeriod(configuration, name, period);
+        var logger = new WarningLogger();
 
-        var failure = Assert.ThrowsExactly<ArgumentOutOfRangeException>(
-            () => CreateElement(configuration).Dispose(),
-            $"The element was built with {name} set to {period}.");
+        using (CreateElement(configuration, logger))
+        {
+        }
 
-        StringAssert.Contains(failure.ParamName, name);
+        var property = typeof(AgentSignatureConfiguration).GetProperty(name);
+        Assert.AreEqual(
+            property.GetValue(new AgentSignatureConfiguration()),
+            property.GetValue(configuration),
+            $"The element should use the default for {name}.");
+        Assert.AreEqual(1, logger.Warnings.Count,
+            "One warning should name the period ignored.");
+        StringAssert.Contains(logger.Warnings[0], name);
     }
 
     private static void SetPeriod(
