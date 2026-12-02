@@ -153,6 +153,57 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
         }
 
         /// <summary>
+        /// Test the UpdateDataFile Example against a stand-in that answers
+        /// every request with 429 (Too many requests). The update on
+        /// start-up fails, the pipeline is built from the data file the
+        /// example starts from, and the example ends without an exception.
+        /// </summary>
+        [TestMethod]
+        public void Example_OnPremise_UpdateDataFile_TooManyRequests()
+        {
+            var product = DataFileProduct();
+            var directory = Directory.CreateTempSubdirectory(
+                "51Degrees-UpdateDataFile-");
+            try
+            {
+                var dataFile = Path.Combine(
+                    directory.FullName, Path.GetFileName(DataFile));
+                File.Copy(DataFile, dataFile);
+                var published = DataUpdateStandIn.ReadPublished(dataFile);
+
+                using (var standIn = new DataUpdateStandIn(
+                    new[] { product }, null, 429))
+                {
+                    Examples.OnPremise.UpdateDataFile.Program.Initialize(
+                        dataFile, StandInLicenseKey, false, product,
+                        standIn.Url);
+                    Assert.AreEqual(
+                        new DataUpdateRequest(product, 429),
+                        standIn.Requests.FirstOrDefault(),
+                        "The update on start-up should have asked the " +
+                        "stand-in for the product given.");
+                }
+                Assert.AreEqual(
+                    published,
+                    DataUpdateStandIn.ReadPublished(dataFile),
+                    "The example's data file should be unchanged.");
+            }
+            finally
+            {
+                try
+                {
+                    directory.Delete(true);
+                }
+                catch (Exception ex) when (
+                    ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // A file the engine has not yet released is left for
+                    // the system to clear from the temporary folder.
+                }
+            }
+        }
+
+        /// <summary>
         /// Test the match metrics Example
         /// </summary>
         [TestMethod]

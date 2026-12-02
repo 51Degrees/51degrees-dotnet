@@ -268,22 +268,23 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         /// </summary>
         private static void QuitDriver()
         {
-            if (Driver == null)
+            if (Driver != null)
             {
-                return;
+                try
+                {
+                    Driver.Quit();
+                }
+                catch (WebDriverException)
+                {
+                    // The browser has already gone. Disposing below still
+                    // stops the driver process.
+                }
+                Driver.Dispose();
+                Driver = null;
+                Network = null;
             }
-            try
-            {
-                Driver.Quit();
-            }
-            catch (WebDriverException)
-            {
-                // The browser has already gone. Disposing below still stops
-                // the driver process.
-            }
-            Driver.Dispose();
-            Driver = null;
-            Network = null;
+            // Deleted even when there is no driver, as a driver that failed
+            // to start leaves its log behind.
             if (DriverLogPath != null)
             {
                 try
@@ -329,12 +330,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         }
 
         /// <summary>
-        /// Writes what the driver logged since this test started, keeping
-        /// the commands and their answers and leaving out the events, so a
-        /// failure that comes down to the browser not answering shows which
-        /// command it did not answer and for how long. Keys are replaced
-        /// before anything is written. Only a diagnostic, so it never
-        /// throws.
+        /// Writes what the driver logged since this test started, once per
+        /// test. See <see cref="WriteDriverLog(string, long)"/>.
         /// </summary>
         /// <param name="what">What failed.</param>
         private void WriteDriverLog(string what)
@@ -344,6 +341,28 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                 return;
             }
             _driverLogWritten = true;
+            WriteDriverLog(what, _driverLogStart);
+        }
+
+        /// <summary>
+        /// Writes what the driver logged from the position given, keeping
+        /// the commands, their answers and the driver's other information
+        /// lines, such as when it launched the browser, and leaving out the
+        /// events. A failure that comes down to the browser not answering
+        /// then shows which command it did not answer and for how long.
+        /// Keys are replaced before anything is written. Only a diagnostic,
+        /// so it never throws.
+        /// </summary>
+        /// <param name="what">What failed.</param>
+        /// <param name="start">
+        /// The length the log had when the part to write began.
+        /// </param>
+        private static void WriteDriverLog(string what, long start)
+        {
+            if (DriverLogPath == null)
+            {
+                return;
+            }
             Console.WriteLine(
                 $"Build log: Selenium tests, {what} failed. The thread " +
                 $"pool has {ThreadPool.ThreadCount} threads and " +
@@ -358,7 +377,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                     FileShare.ReadWrite | FileShare.Delete))
                 {
                     stream.Seek(
-                        Math.Min(_driverLogStart, stream.Length),
+                        Math.Min(start, stream.Length),
                         SeekOrigin.Begin);
                     using var reader = new StreamReader(stream);
                     var entry = new StringBuilder();
@@ -380,7 +399,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                 const int head = 50, tail = 250;
                 Console.WriteLine(
                     $"Build log: the driver's commands and answers for " +
-                    $"this test, {lines.Count} lines:");
+                    $"{what}, {lines.Count} lines:");
                 var shown = lines.Count <= head + tail
                     ? lines
                     : lines.Take(head)
@@ -416,11 +435,19 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             @"""id"":\s*(?<id>\d+)", RegexOptions.CultureInvariant);
 
         /// <summary>
+        /// An entry the driver logged above the debug level, such as when it
+        /// launched the browser and when it gave up waiting for it.
+        /// </summary>
+        private static readonly Regex OtherLevels = new Regex(
+            @"^\[[^\]]+\]\[(INFO|WARNING|SEVERE)\]: ",
+            RegexOptions.CultureInvariant);
+
+        /// <summary>
         /// Adds one line for a driver log entry that is a command, an
-        /// answer, or a DevTools message the BiDi mapper in the browser
-        /// sent or was answered, and nothing for anything else. The mapper
-        /// reports each DevTools message it sends and receives back to the
-        /// driver, which logs it as an event.
+        /// answer, a message above the debug level, or a DevTools message
+        /// the BiDi mapper in the browser sent or was answered, and nothing
+        /// for anything else. The mapper reports each DevTools message it
+        /// sends and receives back to the driver, which logs it as an event.
         /// </summary>
         private static void AddSummary(List<string> lines, string entry)
         {
@@ -433,7 +460,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             }
             var time = EntryStart.Match(first).Value;
             if (first.Contains(" COMMAND ") || first.Contains(" RESPONSE ") ||
-                first.Contains("WebSocket Response:"))
+                first.Contains("WebSocket Response:") ||
+                OtherLevels.IsMatch(first))
             {
                 lines.Add(first);
             }
@@ -489,8 +517,50 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
 
 
         /// <summary>
-        /// Sets the <see cref="Driver"/> property for Chrome tests. If the 
-        /// initilaization fails the test is flagged as inconclusive.
+        /// Sets <see cref="Driver"/> to the driver <paramref name="create"/>
+        /// starts, and writes how long the session took to start. A driver
+        /// that cannot be found or started leaves the test inconclusive. A
+        /// browser that does not start fails it, after the driver's log is
+        /// written. The driver waits a minute by default for the browser to
+        /// open its debugging port, then stops it and reports that the
+        /// DevToolsActivePort file does not exist.
+        /// </summary>
+        /// <param name="browserName">
+        /// The browser, for example "Chrome".
+        /// </param>
+        /// <param name="create">
+        /// Creates the driver, which starts the browser.
+        /// </param>
+        private static void StartDriver(
+            string browserName,
+            Func<WebDriver> create)
+        {
+            var starting = Stopwatch.StartNew();
+            try
+            {
+                Driver = create();
+            }
+            catch (WebDriverException exception)
+            {
+                SkipBecauseBrowserUnavailable(browserName, exception);
+            }
+            catch (Exception)
+            {
+                Console.WriteLine(
+                    $"Build log: Selenium tests, the {browserName} session " +
+                    "failed to start after " +
+                    $"{starting.ElapsedMilliseconds} ms.");
+                WriteDriverLog($"starting {browserName}", 0);
+                throw;
+            }
+            Console.WriteLine(
+                $"Build log: Selenium tests, the {browserName} session " +
+                $"started in {starting.ElapsedMilliseconds} ms.");
+        }
+
+        /// <summary>
+        /// Sets the <see cref="Driver"/> property for Chrome tests, see
+        /// <see cref="StartDriver"/>.
         /// </summary>
         protected static void InitializeChromeDriver()
         {
@@ -508,17 +578,13 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             chromeOptions.AddArgument("--headless=new");
             chromeOptions.AddArgument("--ignore-certificate-errors");
             chromeOptions.SetLoggingPreference(LogType.Browser, LogLevel.All);
-            try
+            StartDriver("Chrome", () =>
             {
                 var service = ChromeDriverService.CreateDefaultService();
                 LogDriver(service);
-                Driver = new ChromeDriver(
+                return new ChromeDriver(
                     service, chromeOptions, COMMAND_TIMEOUT);
-            }
-            catch (WebDriverException exception)
-            {
-                SkipBecauseBrowserUnavailable("Chrome", exception);
-            }
+            });
             Network = GetNetwork(Driver).Result;
             BrowserName = "Chrome";
             BrowserVersion = Version.Parse(
@@ -526,8 +592,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         }
 
         /// <summary>
-        /// Sets the <see cref="Driver"/> property for Edge tests. If the 
-        /// initilaization fails the test is flagged as inconclusive.
+        /// Sets the <see cref="Driver"/> property for Edge tests, see
+        /// <see cref="StartDriver"/>.
         /// </summary>
         protected static void InitializeEdgeDriver()
         {
@@ -547,17 +613,13 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                 edgeOptions.AddArgument("--no-sandbox");
             }
             edgeOptions.SetLoggingPreference(LogType.Browser, LogLevel.All);
-            try
+            StartDriver("Edge", () =>
             {
                 var service = EdgeDriverService.CreateDefaultService();
                 LogDriver(service);
-                Driver = new EdgeDriver(
+                return new EdgeDriver(
                     service, edgeOptions, COMMAND_TIMEOUT);
-            }
-            catch (WebDriverException exception)
-            {
-                SkipBecauseBrowserUnavailable("Edge", exception);
-            }
+            });
             Network = GetNetwork(Driver).Result;
             BrowserName = "Edge";
             BrowserVersion = Version.Parse(

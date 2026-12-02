@@ -38,6 +38,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -898,6 +899,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             HttpResponseMessage response, 
             bool checkForErrorMessages = true)
         {
+            // HttpClient reads the whole body into memory before SendAsync's
+            // task completes, so this task has already completed.
             var jsonResult = response.Content.ReadAsStringAsync().Result;
             var hasData = string.IsNullOrEmpty(jsonResult) == false;
             List<string> messages = new List<string>();
@@ -1498,11 +1501,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 request.Headers.Add(Constants.ORIGIN_HEADER_NAME, _endpointsAndKeys.CloudRequestOrigin);
             }
-            return SendRequestAsync(request);
+            return Send(request);
         }
 
         /// <summary>
-        /// Send a request and handle any exception if one is thrown.
+        /// Send a request and wait for the response. A failure is thrown as
+        /// a <see cref="CloudRequestException"/> whose inner exception is an
+        /// <see cref="AggregateException"/> holding the cause.
         /// </summary>
         /// <param name="request">
         /// The request to send
@@ -1510,12 +1515,23 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <returns>
         /// The response
         /// </returns>
-        private HttpResponseMessage SendRequestAsync(
-            HttpRequestMessage request)
+        private HttpResponseMessage Send(HttpRequestMessage request)
         {
+            Task<HttpResponseMessage> task;
             try
             {
-                var task = Task.Run(() => _httpClient.SendAsync(request));
+                task = StartSend(request);
+            }
+#pragma warning disable CA1031 // Reported through the task, as Task.Run did.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                // SendAsync can throw before it returns a task, for
+                // example when the HttpClient has been disposed.
+                task = Task.FromException<HttpResponseMessage>(ex);
+            }
+            try
+            {
                 task.Wait();
                 return task.Result;
             }
@@ -1524,6 +1540,53 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 throw new CloudRequestException(
                     Messages.ExceptionCloudResponseFailure,
                     httpException);
+            }
+        }
+
+        /// <summary>
+        /// True on .NET 5 or later on Windows, where starting the request on
+        /// the calling thread lets a burst of requests on a busy thread pool
+        /// finish sooner. Elsewhere the request starts on a thread-pool
+        /// thread. On Linux and macOS the end of a request waits behind
+        /// work already queued to the thread pool whichever thread starts
+        /// it, so starting it sooner would only start HttpClient's timeout
+        /// sooner. On .NET Framework, HttpClientHandler starts the request
+        /// on the thread pool itself.
+        /// </summary>
+        private static readonly bool StartOnCallingThread =
+            Environment.Version.Major >= 5 &&
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+
+        /// <summary>
+        /// Start the request. Where <see cref="StartOnCallingThread"/>
+        /// allows, it starts on the calling thread, so the engine queues no
+        /// work of its own to the thread pool while this thread waits. The
+        /// synchronization context is removed while the request starts, so
+        /// a handler's continuations never wait for the thread that is
+        /// blocked on the response. Inside a task on a scheduler other than
+        /// the default, the request starts on the thread pool for the same
+        /// reason.
+        /// </summary>
+        private Task<HttpResponseMessage> StartSend(HttpRequestMessage request)
+        {
+            if (StartOnCallingThread == false ||
+                TaskScheduler.Current != TaskScheduler.Default)
+            {
+                return Task.Run(() => _httpClient.SendAsync(request));
+            }
+            var context = SynchronizationContext.Current;
+            if (context == null)
+            {
+                return _httpClient.SendAsync(request);
+            }
+            SynchronizationContext.SetSynchronizationContext(null);
+            try
+            {
+                return _httpClient.SendAsync(request);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(context);
             }
         }
     }

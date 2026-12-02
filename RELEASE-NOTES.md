@@ -70,9 +70,30 @@ Both products:
 
 - `Pipeline.Process` on a disposed pipeline throws `ObjectDisposedException`,
   as `FlowData.Process` has always documented.
+- One data refresh of the on-premise Device Detection Hash engine or IP
+  Intelligence engine runs at a time. A `RefreshData` call made while another
+  refresh of the same engine is in progress, from any thread or from the data
+  update service, waits for it to finish. `RefreshCompleted` is raised once the
+  refresh has finished and the engine has released its refresh lock, so the
+  events of two refreshes can arrive in either order.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The test helpers find the data files in the `cxx` data folders.
+- The built in HumanConfidence derived property script is version 0.10.0.
+  HumanConfidence is High, Medium or Low, and never Unknown. With on-premise
+  device detection it has no value until the 51Degrees JavaScript has run,
+  with a message naming the properties that could not be read. Treat a
+  HumanConfidence with no value as not established, rather than as any of the
+  three answers.
+- A derived property script that compares a property with `true` or `false`
+  reads the string the element stored, where the element offers it, as a
+  comparison with text already did. On-premise device detection offers it, so
+  there a stored Unknown or N/A gives no value where it read as `false`. Other
+  element data, such as that of cloud device detection, is read as before.
+- With on-premise device detection, a derived property script that compares a
+  property with text or with `true` or `false` reads a value another element
+  set for that property, such as a script that replaces it, as every other
+  caller does, where it read the string the data file holds.
 
 ### Names of environment variables and build options
 
@@ -99,3 +120,29 @@ These changes can break code or scripts that name the old ones:
   `_51DEGREES_<package>_VERSION`, such as `_51DEGREES_PIPELINE_CORE_VERSION`
   in place of `FiftyOnePipelineCoreVersion`. A `Directory.Build.local.props`
   that sets the old name needs the new one.
+
+### The 51Did client
+
+The cloud's 51Did endpoints take `sealedResult` and `transaction` in place of
+`result` and `challenge`, and answer with `status` and the Human Confidence
+Value a 51Did carries. `FiftyOne.Did` sends and reads the new names. Code
+written for the last release builds and runs as before, with obsolete warnings,
+except where the cloud answers with a redirect (the last item below).
+
+- `DidClient.RedeemSealedResultAsync` takes `sealedResult` and `transaction`.
+  `RedeemAsync` is obsolete and makes the same call. Both send each value under
+  its new name and its old one, so they work against every cloud release.
+- `RedeemResult.Outcome` says what happened at redemption: `Success`,
+  `Expired`, `Replayed`, `Unconfirmed` or `Unreadable`. The `Expired`,
+  `Replayed`, `Unreadable` and `Unconfirmed` members of `ContextOutcome` are
+  obsolete. They keep their values and are still read.
+- `RedeemResult.HumanConfidence` and the new `DidClient.VerifyDetailedAsync`
+  give the Human Confidence Value a 51Did carries (`High`, `Medium`, `Low` or
+  `Absent`) to a client holding a License Key valid for Human Confidence, and
+  `HumanConfidenceNullReason` says why there is none.
+- `VerifyAsync` reads `valid` only from a 200, so a 400 is invalid whatever
+  its body says.
+- A `DidClient` created without an `HttpClient` of its own does not follow
+  redirects, so a redirect answer from the cloud is a failure and every call
+  raises `HttpRequestException` for it. A `DidClient` given an `HttpClient`
+  follows that client's own setting, which should not follow redirects.
