@@ -282,11 +282,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <param name="enabled">
         /// If true, the engine will update it's data file with no manual 
         /// intervention.
-        /// If false, the engine never checks for or downloads a new data
-        /// file unless the manual update method is called on 
-        /// <see cref="IDataUpdateService"/>. A new file put in place is
-        /// still applied when the file system watcher is turned on with
-        /// SetDataFileSystemWatcher.
+        /// If false, the engine will never update it's data file unless 
+        /// the manual update method is called on 
+        /// <see cref="IDataUpdateService"/>
         /// </param>
         /// <returns>
         /// This builder instance.
@@ -305,10 +303,8 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// This setting enables/disables that feature.
         /// </summary>
         /// <remarks>
-        /// When this is not called, the watcher runs only while automatic
-        /// updates are enabled. When it is called, the watcher runs on this
-        /// setting alone, whether automatic updates are enabled or not, and
-        /// needs no license key.
+        /// The AutoUpdate feature must also be enabled in order for the file 
+        /// system watcher to work.
         /// If the engine is built from a byte[] then this setting does nothing.
         /// </remarks>
         /// <param name="enabled">

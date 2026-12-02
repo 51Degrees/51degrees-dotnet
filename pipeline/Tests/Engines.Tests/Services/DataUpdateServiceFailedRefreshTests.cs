@@ -136,43 +136,6 @@ public class DataUpdateServiceFailedRefreshTests
     }
 
     /// <summary>
-    /// The watcher runs on its own setting. With automatic updates off and
-    /// no licence key, a new file put in place is still applied.
-    /// </summary>
-    [TestMethod]
-    public void Watcher_AutomaticUpdatesOffAndNoLicenseKey_AppliesNewFile()
-    {
-        var path = Path.Combine(_directory, "data.dat");
-        File.WriteAllText(path, GoodData);
-        var service = new DataUpdateService(
-            new CapturingLogger(), new HttpClient(), new RealFileSystem(), NoTimer);
-        var engine = new Mock<IOnPremiseAspectEngine>();
-        var file = WatchedFile(engine, path);
-        file.Configuration.AutomaticUpdatesEnabled = false;
-        var reports = Collect(service);
-
-        try
-        {
-            Assert.AreEqual(
-                0,
-                file.Configuration.DataUpdateLicenseKeys.Count,
-                "The file should have no licence key.");
-            service.RegisterDataFile(file);
-
-            Replace(path, NewData);
-            Assert.IsTrue(
-                WaitFor(reports, AutoUpdateStatus.AUTO_UPDATE_SUCCESS),
-                "The new file was not applied.");
-            engine.Verify(
-                e => e.RefreshData(It.IsAny<string>()), Times.AtLeastOnce());
-        }
-        finally
-        {
-            file.Dispose();
-        }
-    }
-
-    /// <summary>
     /// The watcher reports a file that cannot be opened yet. The engine is
     /// only refreshed once it can be.
     /// </summary>

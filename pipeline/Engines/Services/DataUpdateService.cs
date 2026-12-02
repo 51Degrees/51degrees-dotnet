@@ -337,14 +337,13 @@ namespace FiftyOne.Pipeline.Engines.Services
 						}
 					}
 
-					// If file system watcher is enabled then set it up. A
-					// watcher left at its default runs only while automatic
-					// updates are enabled. One that was set runs on its own
-					// setting, with or without a licence key, because watching
-					// a file downloads nothing.
-					if (dataFile.Configuration.FileSystemWatcherEnabled &&
-						(dataFile.AutomaticUpdatesEnabled ||
-							WatcherSet(dataFile.Configuration)) &&
+					// If file system watcher is enabled then set it up.
+					// AutomaticUpdatesEnabled is the master switch for all
+					// automatic update activity, so the watcher is only created
+					// when auto updates are enabled, the same gate that is
+					// applied to the polling timer above.
+					if (dataFile.AutomaticUpdatesEnabled &&
+						dataFile.Configuration.FileSystemWatcherEnabled &&
 						dataFile.FileWatcher == null &&
 						string.IsNullOrEmpty(dataFile.DataFilePath) == false)
                     {
@@ -379,7 +378,10 @@ namespace FiftyOne.Pipeline.Engines.Services
 								{
 									// The engine works from its data file without a
 									// watcher, so one that cannot be created is
-									// reported once and the file is registered.
+									// reported and the file is registered. The file
+									// is registered again after each update applied,
+									// which tries the watcher again and reports again
+									// if it still cannot be created.
 									watcher?.Dispose();
 									_logger.LogWarning(
 										$"The data file '{dataFile.DataFilePath}' for " +
@@ -406,18 +408,6 @@ namespace FiftyOne.Pipeline.Engines.Services
 					}
 				}
 			}
-		}
-
-		/// <summary>
-		/// True if the file system watcher setting was given rather than
-		/// left at its default. A configuration of another type is taken
-		/// to have given it.
-		/// </summary>
-		private static bool WatcherSet(IDataFileConfiguration configuration)
-		{
-			return configuration is DataFileConfiguration known ?
-				known.FileSystemWatcherSet :
-				true;
 		}
 
 		/// <summary>

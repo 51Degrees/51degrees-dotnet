@@ -400,9 +400,10 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
 
         /// <summary>
         /// Check that enabling the FileSystemWatcher will create a watcher
-        /// and assign it to the configuration object as expected, whether
-        /// automatic updates are enabled or not. The watcher runs on its
-        /// own setting, because watching a file downloads nothing.
+        /// and assign it to the configuration object as expected, but only
+        /// when automatic updates are enabled. AutomaticUpdatesEnabled is the
+        /// master switch for all automatic update activity, so with it disabled
+        /// no watcher is created even if FileSystemWatcherEnabled is true.
         /// </summary>
         [TestMethod]
         [DataRow(true)]
@@ -430,9 +431,18 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
                 _dataUpdate.RegisterDataFile(file);
 
                 // Assert
-                Assert.IsNotNull(file.FileWatcher,
-                    "A file system watcher should be created when it is " +
-                    "enabled, whatever automatic updates are set to.");
+                if (autoUpdateEnabled)
+                {
+                    Assert.IsNotNull(file.FileWatcher,
+                        "A file system watcher should be created when automatic " +
+                        "updates are enabled.");
+                }
+                else
+                {
+                    Assert.IsNull(file.FileWatcher,
+                        "No file system watcher should be created when automatic " +
+                        "updates are disabled, as AutoUpdate is the master switch.");
+                }
             }
             finally
             {
@@ -442,17 +452,18 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
-        /// A file system watcher left at its default follows automatic
-        /// updates, so it is created only while they are enabled. One set
-        /// through the builder runs on its own setting, whatever automatic
-        /// updates are set to.
+        /// A file system watcher set through the builder, or left at its
+        /// default, is created only while automatic updates are enabled,
+        /// because automatic updates are the master switch for all
+        /// automatic update activity.
         /// </summary>
         [TestMethod]
         [DataRow(true, null, true)]
         [DataRow(false, null, false)]
-        [DataRow(false, true, true)]
+        [DataRow(false, true, false)]
+        [DataRow(true, true, true)]
         [DataRow(true, false, false)]
-        public void DataUpdateService_Register_WatcherFollowsAutomaticUpdatesUnlessSet(
+        public void DataUpdateService_Register_WatcherOnlyWithAutomaticUpdates(
             bool autoUpdate, bool? watcher, bool created)
         {
             var engine = new Mock<IOnPremiseAspectEngine>();
@@ -490,8 +501,8 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         /// <summary>
         /// A file system watcher that cannot be created, here because the
         /// folder of the data file is not there, does not stop the data
-        /// file being registered with automatic updates off. The engine
-        /// goes on with its data, and one warning names the file.
+        /// file being registered. The engine goes on with its data, and one
+        /// warning names the file.
         /// </summary>
         [TestMethod]
         public void DataUpdateService_Register_WatcherNotCreated_Warns()
@@ -510,7 +521,7 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
                 {
                     FileSystemWatcherEnabled = true,
                     DataFilePath = missing,
-                    AutomaticUpdatesEnabled = false,
+                    AutomaticUpdatesEnabled = true,
                 },
             };
 
