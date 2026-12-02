@@ -16,11 +16,13 @@
 		<projectUrl>https://51degrees.com/build-your-own?utm_source=nuget&amp;utm_medium=package&amp;utm_campaign=51degrees-dotnet&amp;utm_content=fiftyone.pipeline.web&amp;utm_term=projecturl</projectUrl>
 		<readme>docs\README.md</readme>
 		<dependencies>
-			<!-- The package compiles its view into its assembly and uses
-			     neither Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation nor
-			     Microsoft.Extensions.FileProviders.Embedded. Both stay as
-			     dependencies so that an app that uses them through this
-			     package still builds. -->
+			<!-- FiftyOneStartup turns on Razor runtime compilation for the
+			     app's views, which needs
+			     Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation, at the
+			     version the project builds against. The package does not use
+			     Microsoft.Extensions.FileProviders.Embedded, which stays as a
+			     dependency so that an app that uses it through this package
+			     still builds. -->
 			<group targetFramework="net8.0">
 				<dependency id="FiftyOne.Pipeline.Engines.FiftyOne" version="$_51DEGREES_PIPELINE_ENGINES_FIFTYONE_VERSION$" />
 				<dependency id="FiftyOne.Pipeline.Web.Shared" version="$_51DEGREES_PIPELINE_WEB_SHARED_VERSION$" />
