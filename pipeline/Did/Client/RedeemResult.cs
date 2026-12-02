@@ -166,9 +166,12 @@ namespace FiftyOne.Did.Client
         /// <see cref="RedemptionOutcome.Success"/> for a call that presented
         /// a License Key valid for Human Confidence. Null when the cloud
         /// sent no <c>humanConfidence</c>, which a cloud release that
-        /// predates the field never does. A word this client does not
-        /// recognise reads as <see cref="HumanConfidenceValue.Absent"/>, and
-        /// <see cref="HumanConfidenceRaw"/> keeps the word.
+        /// predates the field never does, and null when the answer holds
+        /// <c>humanConfidenceNullReason</c>, whatever
+        /// <c>humanConfidence</c> holds. A word this client does not
+        /// recognise reads as <see cref="HumanConfidenceValue.Absent"/>.
+        /// <see cref="HumanConfidenceRaw"/> keeps the word the cloud sent in
+        /// every case.
         /// </summary>
         public HumanConfidenceValue? HumanConfidence { get; }
 

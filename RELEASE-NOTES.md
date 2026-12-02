@@ -89,7 +89,8 @@ These changes can break code or scripts that name the old ones:
 The cloud's 51Did endpoints take `sealedResult` and `transaction` in place of
 `result` and `challenge`, and answer with `status` and the Human Confidence
 Value a 51Did carries. `FiftyOne.Did` sends and reads the new names. Code
-written for the last release builds and runs as before, with obsolete warnings.
+written for the last release builds and runs as before, with obsolete warnings,
+except where the cloud answers with a redirect (the last item below).
 
 - `DidClient.RedeemSealedResultAsync` takes `sealedResult` and `transaction`.
   `RedeemAsync` is obsolete and makes the same call. Both send each value under
@@ -104,3 +105,7 @@ written for the last release builds and runs as before, with obsolete warnings.
   `HumanConfidenceNullReason` says why there is none.
 - `VerifyAsync` reads `valid` only from a 200, so a 400 is invalid whatever
   its body says.
+- A `DidClient` created without an `HttpClient` of its own does not follow
+  redirects, so a redirect answer from the cloud is a failure and every call
+  raises `HttpRequestException` for it. A `DidClient` given an `HttpClient`
+  follows that client's own setting, which should not follow redirects.
