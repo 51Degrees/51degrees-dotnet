@@ -300,6 +300,28 @@ Describe 'the package requirements build' {
         $code | Should -MatchExactly $block
         ([regex]::Replace($code, $block, '')) | Should -Not -MatchExactly 'CMAKE_(ERROR|WARN)_DEPRECATED'
     }
+
+    # On CMake 4.4 and later the provider demotes author diagnostics while
+    # googletest's directory alone is added, between a push and a pop of the
+    # diagnostic state, and then restores FetchContent's own step.
+    It 'demotes author diagnostics for googletest alone' {
+        $code = (Get-Code 'ci/googletest-provider.cmake') -join "`n"
+        $add = 'macro\(__FetchContent_MakeAvailable_add_subdirectory args_var\)\s*'
+        $block = '(?s)if \("\$\{name\}" STREQUAL "googletest" AND\s+CMAKE_VERSION VERSION_GREATER_EQUAL 4\.4\)\s*' +
+            $add +
+            'cmake_diagnostic\(PUSH\)\s*' +
+            'cmake_diagnostic\(DEMOTE CMD_AUTHOR WARN\)\s*' +
+            'add_subdirectory\(\$\{\$\{args_var\}\}\)\s*' +
+            'cmake_diagnostic\(POP\)\s*' +
+            'endmacro\(\)\s*' +
+            'FetchContent_MakeAvailable\(googletest\)\s*' +
+            $add +
+            'add_subdirectory\(\$\{\$\{args_var\}\}\)\s*' +
+            'endmacro\(\)\s*' +
+            'endif\(\)'
+        $code | Should -MatchExactly $block
+        ([regex]::Replace($code, $block, '')) | Should -Not -MatchExactly 'cmake_diagnostic'
+    }
 }
 
 Describe 'ci/cmake-warning-args.ps1' {
