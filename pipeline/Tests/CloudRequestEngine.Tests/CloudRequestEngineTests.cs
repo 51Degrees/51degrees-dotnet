@@ -1732,11 +1732,13 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         /// <summary>
         /// For a resource key with differing levels of access, test two 
         /// requests made using the same user-agent but with different lat/lon
-        /// values
+        /// values. The lat/lon values are 51D_ values, which are part of the
+        /// cache key whether or not the cloud lists them, so the second
+        /// request is never answered from the cache.
         /// </summary>
         [TestMethod]
         // Access to device detection only
-        [DataRow(true, "query.User-Agent")]
+        [DataRow(false, "query.User-Agent")]
         // Access to device detection and geo-location
         [DataRow(false, "query.User-Agent", "query.51d_pos_latitude", "query.51d_pos_longitude")]
         // Access to geo-location only

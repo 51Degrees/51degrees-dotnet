@@ -56,8 +56,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         "addressed in a future version.")]
     public class CloudRequestEngine :
         AspectEngineBase<CloudRequestData, IAspectPropertyMetaData>,
-        ICloudRequestEngine,
-        ICacheKeyFilterProvider
+        ICloudRequestEngine
     {
         /// <summary>
         /// The prefixes after query, header and cookie, highest
@@ -991,33 +990,30 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// Sets the results cache, which never serves or stores the answer
         /// to a request carrying a session id, a sequence, a JA4 or HTTP/2
-        /// settings, because that answer is made for one visitor. See
+        /// settings, because that answer is made for one visitor, or a
+        /// <c>51D_</c> query or cookie value the cloud service does not
+        /// list, which has no place of its own in the cache key. A Pipeline
+        /// with the sequence element, which the web integration adds by
+        /// default, gives every request a session id and a sequence, so
+        /// there every request goes to the cloud service. See
         /// <see cref="PageIterationAwareCache"/>.
         /// </summary>
         /// <param name="cache">The cache.</param>
         public override void SetCache(IFlowCache cache)
         {
             base.SetCache(new PageIterationAwareCache(
-                cache ?? throw new ArgumentNullException(nameof(cache))));
+                cache ?? throw new ArgumentNullException(nameof(cache)),
+                IsListed));
         }
 
         /// <summary>
-        /// The results cache is keyed on the evidence keys the cloud service
-        /// listed, and not on the page script's other stored values that
-        /// <see cref="EvidenceKeyFilter"/> also accepts.
-        /// A request carrying the browser test answers is a page iteration,
-        /// which the cache leaves alone.
+        /// True when the cloud service listed the evidence key.
         /// </summary>
-        public IEvidenceKeyFilter CacheKeyFilter
-        {
-            get
-            {
-                var filter = EvidenceKeyFilter;
-                return filter is CloudEvidenceKeyFilter cloud
-                    ? cloud.Listed
-                    : filter;
-            }
-        }
+        /// <param name="key">The evidence key.</param>
+        /// <returns>True for a listed key.</returns>
+        private bool IsListed(string key)
+            => EvidenceKeyFilter is CloudEvidenceKeyFilter cloud &&
+                cloud.Listed.Include(key);
 
         /// <summary>
         /// A response made for one visitor is never stored in the results

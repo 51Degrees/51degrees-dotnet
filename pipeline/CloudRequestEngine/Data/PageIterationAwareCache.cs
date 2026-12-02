@@ -31,7 +31,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// The engine's results cache, which neither serves nor stores the
     /// answer to a request carrying a session id, a sequence, a JA4 or
     /// HTTP/2 settings, because the cloud's answer to such a request is
-    /// made for one visitor.
+    /// made for one visitor, or a <c>51D_</c> query or cookie value the
+    /// cloud does not list.
     /// <para>
     /// A page iteration carries the session id and the sequence, and the
     /// iteration carrying the browser test answers has to reach the cloud,
@@ -40,6 +41,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// cloud, whether or not the cloud lists the key, and every other
     /// request may be cached. <c>CloudRequestEngine.CanCache</c> leaves
     /// out a response made for one visitor.
+    /// </para>
+    /// <para>
+    /// Every <c>51D_</c> value has to be part of the cache key, so that two
+    /// requests differing only in such a value never share an answer. The
+    /// key holds evidence values in the order the engine's filter gives,
+    /// without their names, and every unlisted <c>51D_</c> key has the same
+    /// order, so <c>51D_a=1</c> and <c>51D_b=1</c> would give the same key.
+    /// A request carrying an unlisted <c>51D_</c> value therefore goes to
+    /// the cloud. A listed one has its own place in the key, as every
+    /// listed key has.
     /// </para>
     /// </summary>
     internal sealed class PageIterationAwareCache : IFlowCache
@@ -58,13 +69,22 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 
         private readonly IFlowCache _inner;
 
+        private readonly Func<string, bool> _isListed;
+
         /// <summary>
         /// Wraps the cache the engine was given.
         /// </summary>
         /// <param name="inner">The cache.</param>
-        public PageIterationAwareCache(IFlowCache inner)
+        /// <param name="isListed">
+        /// True for an evidence key the cloud service listed.
+        /// </param>
+        public PageIterationAwareCache(
+            IFlowCache inner,
+            Func<string, bool> isListed)
         {
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            _isListed = isListed ??
+                throw new ArgumentNullException(nameof(isListed));
         }
 
         /// <inheritdoc/>
@@ -81,7 +101,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// <param name="key">The request.</param>
         /// <returns>The cached answer, or null.</returns>
         public IElementData this[IFlowData key]
-            => IsUncached(key) ? null : _inner[key];
+            => IsUncached(key) || HasUnlistedStoredValue(key)
+                ? null
+                : _inner[key];
 
         /// <summary>
         /// Stores the answer, unless the request must go to the cloud.
@@ -90,7 +112,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// <param name="value">The answer.</param>
         public void Put(IFlowData key, IElementData value)
         {
-            if (IsUncached(key) == false)
+            if (IsUncached(key) == false &&
+                HasUnlistedStoredValue(key) == false)
             {
                 _inner.Put(key, value);
             }
@@ -98,6 +121,29 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 
         /// <inheritdoc/>
         public void Dispose() => _inner.Dispose();
+
+        /// <summary>
+        /// True when the request carries a <c>51D_</c> query or cookie value
+        /// whose key the cloud service did not list.
+        /// </summary>
+        /// <param name="data">The request.</param>
+        /// <returns>True if the cache must leave the request alone.</returns>
+        private bool HasUnlistedStoredValue(IFlowData data)
+        {
+            if (data == null)
+            {
+                return false;
+            }
+            foreach (var key in data.GetEvidence().AsDictionary().Keys)
+            {
+                if (CloudEvidenceKeyFilter.IsStoredValue(key) &&
+                    _isListed(key) == false)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// <summary>
         /// True when the request carries a session id, a sequence, a JA4 or

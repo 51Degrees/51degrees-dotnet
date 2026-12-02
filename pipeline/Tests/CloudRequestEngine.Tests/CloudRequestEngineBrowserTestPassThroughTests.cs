@@ -304,12 +304,11 @@ public class CloudRequestEngineBrowserTestPassThroughTests
     }
 
     /// <summary>
-    /// The results cache is keyed on the keys the cloud lists, so a request
-    /// that is not a page iteration and differs only in a stored value the
-    /// cloud doesn't list is answered from the cache.
+    /// Runs one request per entry through an engine with a results cache,
+    /// each with the same User-Agent and the one extra evidence entry, and
+    /// gives the number of requests that reached the cloud.
     /// </summary>
-    [TestMethod]
-    public void CloudRequestEngine_Cache_KeyedOnListedKeysOnly()
+    private static int CloudCalls(params (string Key, string Value)[] extra)
     {
         var loggerFactory = new LoggerFactory();
         var cloud = new Cloud();
@@ -319,14 +318,68 @@ public class CloudRequestEngineBrowserTestPassThroughTests
             .AddFlowElement(engine)
             .Build())
         {
-            foreach (var value in new[] { "first", "second" })
+            foreach (var (key, value) in extra)
             {
                 using var data = pipeline.CreateFlowData();
                 data.AddEvidence("header.user-agent", "Mozilla/5.0");
-                data.AddEvidence("query." + AnswerName, value);
+                data.AddEvidence(key, value);
                 data.Process();
             }
         }
-        Assert.AreEqual(1, cloud.JsonBodies.Count);
+        return cloud.JsonBodies.Count;
+    }
+
+    /// <summary>
+    /// Every 51D_ value is part of the cache key, so two requests that
+    /// differ only in a stored value the cloud doesn't list both reach the
+    /// cloud.
+    /// </summary>
+    [TestMethod]
+    public void CloudRequestEngine_Cache_UnlistedStoredValueIsPartOfTheKey()
+    {
+        Assert.AreEqual(2, CloudCalls(
+            ("query." + AnswerName, "first"),
+            ("query." + AnswerName, "second")));
+    }
+
+    /// <summary>
+    /// Two requests carrying the same value under two different unlisted
+    /// 51D_ names both reach the cloud, as the names are part of what the
+    /// cloud is sent.
+    /// </summary>
+    [TestMethod]
+    public void CloudRequestEngine_Cache_UnlistedStoredValueNameIsPartOfTheKey()
+    {
+        Assert.AreEqual(2, CloudCalls(
+            ("cookie." + AnswerName, "1"),
+            ("cookie." + CookieAnswerName, "1")));
+    }
+
+    /// <summary>
+    /// A request carrying an unlisted 51D_ value is not answered from the
+    /// cache even when the same request came before.
+    /// </summary>
+    [TestMethod]
+    public void CloudRequestEngine_Cache_UnlistedStoredValueAlwaysReachesTheCloud()
+    {
+        Assert.AreEqual(2, CloudCalls(
+            ("query." + AnswerName, "same"),
+            ("query." + AnswerName, "same")));
+    }
+
+    /// <summary>
+    /// A 51D_ key the cloud lists has its own place in the cache key, so a
+    /// repeated request is answered from the cache and a different value
+    /// reaches the cloud.
+    /// </summary>
+    [TestMethod]
+    public void CloudRequestEngine_Cache_ListedStoredValueIsKeyedOnItsValue()
+    {
+        Assert.AreEqual(1, CloudCalls(
+            ("cookie.51D_ScreenPixelsWidth", "1080"),
+            ("cookie.51D_ScreenPixelsWidth", "1080")));
+        Assert.AreEqual(2, CloudCalls(
+            ("cookie.51D_ScreenPixelsWidth", "1080"),
+            ("cookie.51D_ScreenPixelsWidth", "1920")));
     }
 }
