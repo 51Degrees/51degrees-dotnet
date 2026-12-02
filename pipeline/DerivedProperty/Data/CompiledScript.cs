@@ -384,12 +384,15 @@ namespace FiftyOne.Pipeline.DerivedProperty.Data
                 // would read as one measured and found negative. Read as
                 // the stored string, "Unknown" is not a boolean, so the
                 // property is not available, as the format's conversion
-                // rules require. A number is read through the indexer, as
-                // it always has been.
+                // rules require. A number is read through the indexer.
+                // The indexer is read first in every case, because it
+                // waits for a source engine's lazy loading to finish and
+                // a read of the stored string does not.
                 if ((valueType == DerivedValueType.String ||
                         valueType == DerivedValueType.Bool) &&
                     elementData is IProvidesValuesAsString asString)
                 {
+                    _ = elementData[propertyName];
                     raw = asString.GetValueAsString(propertyName);
                 }
                 else

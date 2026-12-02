@@ -57,6 +57,14 @@ Both products:
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The test helpers find the data files in the `cxx` data folders.
+- The built in HumanConfidence derived property script is version 0.10.0.
+  HumanConfidence is High, Medium or Low, and never Unknown. Until the
+  51Degrees JavaScript has run it has no value, with a message naming the
+  properties that could not be read, so a declared crawler or a headless
+  browser that has not run the JavaScript has no value where it was Low.
+- A derived property script that compares a property with `true` or `false`
+  reads the string the element stored, as a comparison with text already did,
+  so a stored Unknown or N/A gives no value where it read as `false`.
 
 ### Names of environment variables and build options
 
