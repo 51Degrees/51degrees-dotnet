@@ -57,6 +57,21 @@ Both products:
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The test helpers find the data files in the `cxx` data folders.
+- The built in HumanConfidence derived property script is version 0.10.0.
+  HumanConfidence is High, Medium or Low, and never Unknown. With on-premise
+  device detection it has no value until the 51Degrees JavaScript has run,
+  with a message naming the properties that could not be read. Treat a
+  HumanConfidence with no value as not established, rather than as any of the
+  three answers.
+- A derived property script that compares a property with `true` or `false`
+  reads the string the element stored, where the element offers it, as a
+  comparison with text already did. On-premise device detection offers it, so
+  there a stored Unknown or N/A gives no value where it read as `false`. Other
+  element data, such as that of cloud device detection, is read as before.
+- With on-premise device detection, a derived property script that compares a
+  property with text or with `true` or `false` reads a value another element
+  set for that property, such as a script that replaces it, as every other
+  caller does, where it read the string the data file holds.
 
 ### Names of environment variables and build options
 
