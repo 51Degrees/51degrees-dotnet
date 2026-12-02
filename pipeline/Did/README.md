@@ -387,7 +387,11 @@ The four steps, in the order a server takes them.
    to a call that presents a License Key valid for Human Confidence, so
    where the client holds a licence key the call is a POST with the key
    in the form body. Any other call gets `HumanConfidence` null and the
-   cloud's reason in `HumanConfidenceNullReason`.
+   cloud's reason in `HumanConfidenceNullReason`. Where a valid signature
+   comes back with neither, as from a cloud release that predates the
+   Value, `HumanConfidenceNullReason` says the cloud returned no Value.
+   A word the client does not know reads as `Absent`, and
+   `HumanConfidenceRaw` keeps the word as the cloud sent it.
 
    ```csharp
    DidVerification verification = await client.VerifyDetailedAsync(fodId);
@@ -427,17 +431,24 @@ The four steps, in the order a server takes them.
 
    `Outcome` says what happened to the sealed result, from the cloud's
    `status`: `Success`, `Expired`, `Replayed`, `Unconfirmed` or
-   `Unreadable`. Only `Success` carries a verdict. Against a cloud
-   release that predates `status`, `Outcome` is read from `context`,
-   which then holds the same word. On success
+   `Unreadable`. Only `Success` carries a verdict. A `status` the client
+   does not know reads as `Unreadable`, and `StatusValue` keeps the word.
+   Against a cloud release that predates `status`, `Outcome` is read
+   from `context`, which then holds the same word for a failure. A
+   verdict the check reached is `Success`, and any other word,
+   `notcheckable` included, is `Unreadable`. A 200 whose body holds
+   neither `status` nor `context` is `Unreadable`, with `Signature`
+   `Unknown`, and nothing else is read from it. On success
    `Context` is one of `Verified`, `Mismatch`, `NoContext`,
-   `Misconfigured`, `InvalidDate` or `NotCheckable`,
+   `Misconfigured` or `InvalidDate`,
    `Signature` is `Verified`, `Invalid` or `Unknown`, and `VerifiedAt`
    and `SecondsSinceVerified` say when the verification happened.
    `HumanConfidence` is the Human Confidence Value the 51Did carries,
    whatever the verdict, for a client holding a License Key valid for
    Human Confidence, and `HumanConfidenceNullReason` gives the cloud's
-   reason otherwise. A word the client does not know reads as `Absent`.
+   reason otherwise, or says the cloud returned no Value where a success
+   holds neither. A word the client does not know reads as `Absent`, and
+   `HumanConfidenceRaw` keeps the word.
    `Unconfirmed` arrives with status 503 and may be retried. A 503 is
    always `Unconfirmed`, whatever its body says. A host that
    does not offer the creator context answers 404, which raises

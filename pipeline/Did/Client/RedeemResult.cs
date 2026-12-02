@@ -77,7 +77,7 @@ namespace FiftyOne.Did.Client
             : this(
                 context, contextValue, signature, factors, verifiedAt,
                 secondsSinceVerified, statusCode, raw,
-                OutcomeFromContext(context), null, null, null)
+                OutcomeFromContext(context), null, null, null, null)
         {
         }
 
@@ -96,6 +96,9 @@ namespace FiftyOne.Did.Client
         /// <param name="outcome">What happened to the sealed result.</param>
         /// <param name="statusValue">The raw <c>status</c> string, or null.</param>
         /// <param name="humanConfidence">The Human Confidence Value, or null.</param>
+        /// <param name="humanConfidenceRaw">
+        /// The raw <c>humanConfidence</c> string, or null.
+        /// </param>
         /// <param name="humanConfidenceNullReason">Why there is no Value, or null.</param>
         public RedeemResult(
             ContextOutcome context,
@@ -109,6 +112,7 @@ namespace FiftyOne.Did.Client
             RedemptionOutcome outcome,
             string? statusValue,
             HumanConfidenceValue? humanConfidence,
+            string? humanConfidenceRaw,
             string? humanConfidenceNullReason)
         {
             Context = context;
@@ -122,6 +126,7 @@ namespace FiftyOne.Did.Client
             Outcome = outcome;
             StatusValue = statusValue;
             HumanConfidence = humanConfidence;
+            HumanConfidenceRaw = humanConfidenceRaw;
             HumanConfidenceNullReason = humanConfidenceNullReason;
         }
 
@@ -138,8 +143,11 @@ namespace FiftyOne.Did.Client
         /// A cloud release that predates <c>status</c> writes the same word
         /// to <c>context</c> instead, so where the answer carries no
         /// <c>status</c> this is taken from <c>context</c>. A failure word
-        /// gives that outcome and a verdict gives
-        /// <see cref="RedemptionOutcome.Success"/>. Read this rather than
+        /// gives that outcome, a verdict the check reached (verified,
+        /// mismatch, nocontext, misconfigured or invaliddate) gives
+        /// <see cref="RedemptionOutcome.Success"/>, and anything else,
+        /// notcheckable included, gives
+        /// <see cref="RedemptionOutcome.Unreadable"/>. Read this rather than
         /// the failure members of <see cref="ContextOutcome"/>, which are
         /// obsolete.
         /// </para>
@@ -160,14 +168,23 @@ namespace FiftyOne.Did.Client
         /// sent no <c>humanConfidence</c>, which a cloud release that
         /// predates the field never does. A word this client does not
         /// recognise reads as <see cref="HumanConfidenceValue.Absent"/>, and
-        /// the word stays in <see cref="Raw"/>.
+        /// <see cref="HumanConfidenceRaw"/> keeps the word.
         /// </summary>
         public HumanConfidenceValue? HumanConfidence { get; }
 
         /// <summary>
-        /// The cloud's reason for giving no Human Confidence Value on a
-        /// success, such as a call made without a License Key valid for
-        /// Human Confidence, or null when the cloud sent none.
+        /// The <c>humanConfidence</c> string exactly as the cloud sent it,
+        /// or null when the body carried none.
+        /// </summary>
+        public string? HumanConfidenceRaw { get; }
+
+        /// <summary>
+        /// Why there is no Human Confidence Value on a success. This is the
+        /// cloud's reason, such as a call made without a License Key valid
+        /// for Human Confidence. Where a success carries neither the Value
+        /// nor a reason, as from a cloud release that predates the Value,
+        /// it says that the cloud returned no Value. Null where there is a
+        /// Value, and on any other outcome where the cloud sent no reason.
         /// </summary>
         public string? HumanConfidenceNullReason { get; }
 
@@ -232,14 +249,20 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// Builds a result from a redeem response. A body that is not a
-        /// JSON object, or carries no <c>context</c>, gives
-        /// <see cref="ContextOutcome.Unreadable"/> with the body kept in
-        /// <see cref="Raw"/>. Fields this client does not read, such as
-        /// <c>obsolete</c>, are ignored and kept in <see cref="Raw"/>.
+        /// JSON object, or carries neither <c>status</c> nor
+        /// <c>context</c>, gives <see cref="RedemptionOutcome.Unreadable"/>
+        /// and <see cref="ContextOutcome.Unreadable"/> with
+        /// <see cref="SignatureOutcome.Unknown"/>, and nothing else is read
+        /// from it. A body that carries <c>status</c> but no
+        /// <c>context</c> gives <see cref="ContextOutcome.Unreadable"/>.
+        /// The body is always kept in <see cref="Raw"/>. Fields this client
+        /// does not read, such as <c>obsolete</c>, are ignored and kept in
+        /// <see cref="Raw"/>.
         /// <para>
         /// A 503 gives Unconfirmed in both <see cref="Outcome"/> and
-        /// <see cref="Context"/> whatever the body says, because the status is the service's own statement that it
-        /// could not confirm first use. Nothing else is read from a 503
+        /// <see cref="Context"/> whatever the body says, because the status
+        /// is the service's own statement that it could not confirm first
+        /// use. Nothing else is read from a 503
         /// body, so it carries no signature, factors, times or Human
         /// Confidence fields, and the body is kept in <see cref="Raw"/>.
         /// </para>
@@ -266,7 +289,9 @@ namespace FiftyOne.Did.Client
             using (document)
             {
                 var root = document.RootElement;
-                if (root.ValueKind != JsonValueKind.Object)
+                if (root.ValueKind != JsonValueKind.Object
+                    || (HasValue(root, "status") == false
+                        && HasValue(root, "context") == false))
                 {
                     return Unreadable(statusCode, body);
                 }
@@ -280,6 +305,9 @@ namespace FiftyOne.Did.Client
                 }
                 var context = ParseContext(contextValue);
                 var statusValue = ReadString(root, "status");
+                var outcome = statusValue is null
+                    ? OutcomeFromContext(context)
+                    : ParseStatus(statusValue);
                 return new RedeemResult(
                     context,
                     contextValue,
@@ -289,14 +317,21 @@ namespace FiftyOne.Did.Client
                     seconds,
                     statusCode,
                     body,
-                    statusValue is null
-                        ? OutcomeFromContext(context)
-                        : ParseStatus(statusValue),
+                    outcome,
                     statusValue,
                     HumanConfidenceFields.ReadValue(root),
-                    HumanConfidenceFields.ReadNullReason(root));
+                    HumanConfidenceFields.ReadRaw(root),
+                    HumanConfidenceFields.ReadNullReason(
+                        root, outcome == RedemptionOutcome.Success));
             }
         }
+
+        /// <summary>
+        /// True where the object has the member and it is not JSON null.
+        /// </summary>
+        private static bool HasValue(JsonElement root, string name)
+            => root.TryGetProperty(name, out var value)
+                && value.ValueKind != JsonValueKind.Null;
 
         /// <summary>
         /// Maps a <c>status</c> string to its outcome, in any case. Anything
@@ -342,17 +377,26 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// The outcome an answer without <c>status</c> gives, from the word
-        /// in <c>context</c>.
+        /// in <c>context</c>. A verdict the check reached is a success and
+        /// one of the failure words is that failure. Anything else,
+        /// <see cref="ContextOutcome.NotCheckable"/> included, is
+        /// <see cref="RedemptionOutcome.Unreadable"/>, so a word that is not
+        /// a verdict never reads as a success.
         /// </summary>
         private static RedemptionOutcome OutcomeFromContext(ContextOutcome context)
         {
             switch (context)
             {
+                case ContextOutcome.Verified:
+                case ContextOutcome.Mismatch:
+                case ContextOutcome.NoContext:
+                case ContextOutcome.Misconfigured:
+                case ContextOutcome.InvalidDate:
+                    return RedemptionOutcome.Success;
                 case ContextOutcome.Expired: return RedemptionOutcome.Expired;
                 case ContextOutcome.Replayed: return RedemptionOutcome.Replayed;
                 case ContextOutcome.Unconfirmed: return RedemptionOutcome.Unconfirmed;
-                case ContextOutcome.Unreadable: return RedemptionOutcome.Unreadable;
-                default: return RedemptionOutcome.Success;
+                default: return RedemptionOutcome.Unreadable;
             }
         }
 
@@ -429,14 +473,15 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// A result that reads nothing from the body but keeps it, for a 503
-        /// or a body that is not a JSON object.
+        /// or a body that is not a JSON object or carries neither
+        /// <c>status</c> nor <c>context</c>.
         /// </summary>
         private static RedeemResult WithoutFields(
             ContextOutcome context, int statusCode, string body)
             => new RedeemResult(
                 context, null, SignatureOutcome.Unknown,
                 null, null, null, statusCode, body,
-                OutcomeFromContext(context), null, null, null);
+                OutcomeFromContext(context), null, null, null, null);
 
 #pragma warning restore CS0618
 

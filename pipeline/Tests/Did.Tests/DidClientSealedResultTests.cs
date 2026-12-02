@@ -62,6 +62,13 @@ namespace FiftyOne.Did.Tests
             + "for Human Confidence, presented on this call, to retrieve it. "
             + "Visit https://51degrees.com/pricing for details";
 
+        // The reason the client gives where an answer that should carry the
+        // Value or a reason carries neither, worded as the specification
+        // gives it.
+        private const string NotReturned =
+            "No value: the remote server returned no Human Confidence Value. "
+            + "Check that the cloud endpoint supports Human Confidence.";
+
         private const string Factors =
             "\"factors\":{\"transport\":\"verified\",\"device\":\"mismatch\","
             + "\"browserip\":\"verified\",\"connectionip\":\"mismatch\","
@@ -430,6 +437,85 @@ namespace FiftyOne.Did.Tests
             Assert.AreEqual(ContextOutcome.Verified, redeemed.Context);
         }
 
+        /// <summary>
+        /// Without <c>status</c>, only a verdict the check reached is a
+        /// success. <c>notcheckable</c> is not one, so it is Unreadable,
+        /// whilst <see cref="RedeemResult.Context"/> reads it as before.
+        /// </summary>
+        [TestMethod]
+        [DataRow("verified", RedemptionOutcome.Success)]
+        [DataRow("mismatch", RedemptionOutcome.Success)]
+        [DataRow("nocontext", RedemptionOutcome.Success)]
+        [DataRow("misconfigured", RedemptionOutcome.Success)]
+        [DataRow("invaliddate", RedemptionOutcome.Success)]
+        [DataRow("expired", RedemptionOutcome.Expired)]
+        [DataRow("replayed", RedemptionOutcome.Replayed)]
+        [DataRow("unreadable", RedemptionOutcome.Unreadable)]
+        [DataRow("notcheckable", RedemptionOutcome.Unreadable)]
+        [DataRow("something-new", RedemptionOutcome.Unreadable)]
+        public void Outcome_WithoutStatus_OnlyAVerdictIsASuccess(
+            string context,
+            RedemptionOutcome expected)
+        {
+            var redeemed = RedeemResult.FromResponse(200,
+                "{\"signature\":\"verified\",\"context\":\"" + context + "\"}");
+
+            Assert.AreEqual(expected, redeemed.Outcome);
+            Assert.AreEqual(RedeemResult.ParseContext(context), redeemed.Context);
+            Assert.AreEqual(context, redeemed.ContextValue);
+            Assert.AreEqual(SignatureOutcome.Verified, redeemed.Signature);
+        }
+
+        /// <summary>
+        /// A 200 whose body carries neither <c>status</c> nor <c>context</c>
+        /// says nothing about the redemption, so nothing is read from it,
+        /// not even a signature.
+        /// </summary>
+        [TestMethod]
+        public void FromResponse_NeitherStatusNorContext_ReadsNothing()
+        {
+            var body = "{\"signature\":\"verified\"," + Factors
+                + ",\"humanConfidence\":\"High\"," + Times + "}";
+
+            var redeemed = RedeemResult.FromResponse(200, body);
+
+            Assert.AreEqual(RedemptionOutcome.Unreadable, redeemed.Outcome);
+            Assert.AreEqual(ContextOutcome.Unreadable, redeemed.Context);
+            Assert.IsNull(redeemed.ContextValue);
+            Assert.IsNull(redeemed.StatusValue);
+            Assert.AreEqual(SignatureOutcome.Unknown, redeemed.Signature);
+            Assert.IsNull(redeemed.Factors);
+            Assert.IsNull(redeemed.VerifiedAt);
+            Assert.IsNull(redeemed.SecondsSinceVerified);
+            Assert.IsNull(redeemed.HumanConfidence);
+            Assert.IsNull(redeemed.HumanConfidenceRaw);
+            Assert.IsNull(redeemed.HumanConfidenceNullReason);
+            Assert.AreEqual(200, redeemed.StatusCode);
+            Assert.AreEqual(body, redeemed.Raw, "The body is kept as received.");
+
+            var nulls = RedeemResult.FromResponse(200,
+                "{\"signature\":\"verified\",\"status\":null,\"context\":null}");
+            Assert.AreEqual(RedemptionOutcome.Unreadable, nulls.Outcome);
+            Assert.AreEqual(SignatureOutcome.Unknown, nulls.Signature);
+        }
+
+        /// <summary>
+        /// A body with <c>status</c> but no <c>context</c> is read, with
+        /// the Context outcome Unreadable.
+        /// </summary>
+        [TestMethod]
+        public void FromResponse_StatusWithoutContext_IsRead()
+        {
+            var redeemed = RedeemResult.FromResponse(200,
+                "{\"signature\":\"verified\",\"status\":\"success\","
+                + "\"humanConfidence\":\"Low\"}");
+
+            Assert.AreEqual(RedemptionOutcome.Success, redeemed.Outcome);
+            Assert.AreEqual(ContextOutcome.Unreadable, redeemed.Context);
+            Assert.AreEqual(SignatureOutcome.Verified, redeemed.Signature);
+            Assert.AreEqual(HumanConfidenceValue.Low, redeemed.HumanConfidence);
+        }
+
         [TestMethod]
         public void Outcome_NonJsonOrEmptyBody_IsUnreadable()
         {
@@ -484,11 +570,16 @@ namespace FiftyOne.Did.Tests
             var replayed = new RedeemResult(
                 ContextOutcome.Replayed, "replayed", SignatureOutcome.Unknown,
                 null, null, null, 200, "{}");
+            var notCheckable = new RedeemResult(
+                ContextOutcome.NotCheckable, "notcheckable", SignatureOutcome.Verified,
+                null, null, null, 200, "{}");
 
             Assert.AreEqual(RedemptionOutcome.Success, verified.Outcome);
             Assert.AreEqual(RedemptionOutcome.Replayed, replayed.Outcome);
+            Assert.AreEqual(RedemptionOutcome.Unreadable, notCheckable.Outcome);
             Assert.IsNull(verified.StatusValue);
             Assert.IsNull(verified.HumanConfidence);
+            Assert.IsNull(verified.HumanConfidenceRaw);
             Assert.IsNull(verified.HumanConfidenceNullReason);
         }
 
@@ -515,6 +606,7 @@ namespace FiftyOne.Did.Tests
             var redeemed = await client.RedeemSealedResultAsync(Signed(), "sealed");
 
             Assert.AreEqual(expected, redeemed.HumanConfidence);
+            Assert.AreEqual(word, redeemed.HumanConfidenceRaw);
             Assert.IsNull(redeemed.HumanConfidenceNullReason);
             // The Value is there whatever the verdict is.
             Assert.AreEqual(ContextOutcome.Mismatch, redeemed.Context);
@@ -535,19 +627,31 @@ namespace FiftyOne.Did.Tests
             Assert.AreEqual(SignatureOutcome.Invalid, redeemed.Signature);
         }
 
+        /// <summary>
+        /// A success that carries neither the Value nor the cloud's reason,
+        /// as from a cloud release that predates the Value, has no Value
+        /// and a reason that says the cloud returned none. Any other
+        /// outcome has neither.
+        /// </summary>
         [TestMethod]
-        public void Redeem_HumanConfidence_MissingField_IsNull()
+        public void Redeem_HumanConfidence_MissingField_SaysTheCloudReturnedNone()
         {
             foreach (var (name, status, before, _) in Answers)
             {
                 var old = RedeemResult.FromResponse(status, before);
                 Assert.IsNull(old.HumanConfidence, name);
-                Assert.IsNull(old.HumanConfidenceNullReason, name);
+                Assert.IsNull(old.HumanConfidenceRaw, name);
+                Assert.AreEqual(
+                    old.Outcome == RedemptionOutcome.Success ? NotReturned : null,
+                    old.HumanConfidenceNullReason,
+                    name);
             }
             var jsonNull = RedeemResult.FromResponse(200,
                 "{\"context\":\"verified\",\"humanConfidence\":null,"
                 + "\"status\":\"success\"}");
             Assert.IsNull(jsonNull.HumanConfidence);
+            Assert.IsNull(jsonNull.HumanConfidenceRaw);
+            Assert.AreEqual(NotReturned, jsonNull.HumanConfidenceNullReason);
             var withReason = RedeemResult.FromResponse(200,
                 "{\"context\":\"verified\",\"humanConfidenceNullReason\":\""
                 + NullReason + "\",\"status\":\"success\"}");
@@ -558,7 +662,8 @@ namespace FiftyOne.Did.Tests
         /// <summary>
         /// A <c>humanConfidence</c> field that is there with a word this
         /// client does not know reads as Absent, never as a missing field
-        /// or as a Value, and the word stays in <see cref="RedeemResult.Raw"/>.
+        /// or as a Value, and <see cref="RedeemResult.HumanConfidenceRaw"/>
+        /// keeps the word.
         /// </summary>
         [TestMethod]
         public void Redeem_HumanConfidence_UnknownWord_IsAbsent()
@@ -567,14 +672,18 @@ namespace FiftyOne.Did.Tests
                 "{\"context\":\"verified\",\"humanConfidence\":\"Certain\","
                 + "\"status\":\"success\"}");
             Assert.AreEqual(HumanConfidenceValue.Absent, unknown.HumanConfidence);
+            Assert.AreEqual("Certain", unknown.HumanConfidenceRaw);
             Assert.IsNull(unknown.HumanConfidenceNullReason);
             StringAssert.Contains(unknown.Raw, "Certain");
             var notAString = RedeemResult.FromResponse(200,
                 "{\"context\":\"verified\",\"humanConfidence\":3}");
             Assert.AreEqual(HumanConfidenceValue.Absent, notAString.HumanConfidence);
+            Assert.IsNull(notAString.HumanConfidenceRaw);
+            Assert.IsNull(notAString.HumanConfidenceNullReason);
             var empty = RedeemResult.FromResponse(200,
                 "{\"context\":\"verified\",\"humanConfidence\":\"\"}");
             Assert.AreEqual(HumanConfidenceValue.Absent, empty.HumanConfidence);
+            Assert.AreEqual("", empty.HumanConfidenceRaw);
         }
 
         /// <summary>
@@ -629,6 +738,7 @@ namespace FiftyOne.Did.Tests
             Assert.IsNull(redeemed.VerifiedAt);
             Assert.IsNull(redeemed.SecondsSinceVerified);
             Assert.IsNull(redeemed.HumanConfidence);
+            Assert.IsNull(redeemed.HumanConfidenceRaw);
             Assert.IsNull(redeemed.HumanConfidenceNullReason);
             Assert.AreEqual(503, redeemed.StatusCode);
             Assert.AreEqual(body, redeemed.Raw, "The body is kept as received.");
@@ -689,6 +799,7 @@ namespace FiftyOne.Did.Tests
 
             Assert.IsTrue(verification.Valid);
             Assert.AreEqual(HumanConfidenceValue.Medium, verification.HumanConfidence);
+            Assert.AreEqual("Medium", verification.HumanConfidenceRaw);
             Assert.IsNull(verification.HumanConfidenceNullReason);
             Assert.AreEqual(200, verification.StatusCode);
             var request = _handler.Requests.Single();
@@ -795,8 +906,13 @@ namespace FiftyOne.Did.Tests
             Assert.IsFalse(await client.VerifyAsync(fodId));
         }
 
+        /// <summary>
+        /// A valid signature whose answer carries neither the Value nor the
+        /// cloud's reason, as from a cloud release that predates the Value,
+        /// has no Value and a reason that says the cloud returned none.
+        /// </summary>
         [TestMethod]
-        public async Task VerifyDetailed_OldAnswer_HasNoValue()
+        public async Task VerifyDetailed_OldAnswer_SaysTheCloudReturnedNone()
         {
             _handler.Enqueue(HttpStatusCode.OK, "{\"valid\":true}");
             using var client = NewClient();
@@ -805,7 +921,8 @@ namespace FiftyOne.Did.Tests
 
             Assert.IsTrue(verification.Valid);
             Assert.IsNull(verification.HumanConfidence);
-            Assert.IsNull(verification.HumanConfidenceNullReason);
+            Assert.IsNull(verification.HumanConfidenceRaw);
+            Assert.AreEqual(NotReturned, verification.HumanConfidenceNullReason);
         }
 
         /// <summary>
@@ -814,10 +931,10 @@ namespace FiftyOne.Did.Tests
         /// no field, which reads as null.
         /// </summary>
         [TestMethod]
-        [DataRow("{\"valid\":true,\"humanConfidence\":\"Certain\"}")]
-        [DataRow("{\"valid\":true,\"humanConfidence\":\"\"}")]
-        [DataRow("{\"valid\":true,\"humanConfidence\":3}")]
-        public async Task VerifyDetailed_UnknownWord_IsAbsent(string body)
+        [DataRow("{\"valid\":true,\"humanConfidence\":\"Certain\"}", "Certain")]
+        [DataRow("{\"valid\":true,\"humanConfidence\":\"\"}", "")]
+        [DataRow("{\"valid\":true,\"humanConfidence\":3}", null)]
+        public async Task VerifyDetailed_UnknownWord_IsAbsent(string body, string? word)
         {
             _handler.Enqueue(HttpStatusCode.OK, body);
             using var client = NewClient();
@@ -826,6 +943,7 @@ namespace FiftyOne.Did.Tests
 
             Assert.IsTrue(verification.Valid);
             Assert.AreEqual(HumanConfidenceValue.Absent, verification.HumanConfidence);
+            Assert.AreEqual(word, verification.HumanConfidenceRaw);
             Assert.IsNull(verification.HumanConfidenceNullReason);
             Assert.AreEqual(body, verification.Raw);
         }
@@ -840,6 +958,25 @@ namespace FiftyOne.Did.Tests
 
             Assert.IsTrue(verification.Valid);
             Assert.IsNull(verification.HumanConfidence);
+            Assert.AreEqual(NotReturned, verification.HumanConfidenceNullReason);
+        }
+
+        /// <summary>
+        /// An invalid signature carries no Value, so a 200 with
+        /// <c>valid</c> false and no Human Confidence fields gives no
+        /// reason either.
+        /// </summary>
+        [TestMethod]
+        public async Task VerifyDetailed_ValidFalseOn200_GivesNoReason()
+        {
+            _handler.Enqueue(HttpStatusCode.OK, "{\"valid\":false}");
+            using var client = NewClient();
+
+            var verification = await client.VerifyDetailedAsync(Signed());
+
+            Assert.IsFalse(verification.Valid);
+            Assert.IsNull(verification.HumanConfidence);
+            Assert.IsNull(verification.HumanConfidenceNullReason);
         }
 
         [TestMethod]

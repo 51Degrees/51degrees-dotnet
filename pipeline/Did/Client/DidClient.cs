@@ -1235,10 +1235,14 @@ namespace FiftyOne.Did.Client
                             || element.ValueKind == JsonValueKind.False))
                     {
                         var ok = status == HttpStatusCode.OK;
+                        var valid = ok && element.GetBoolean();
                         verification = new DidVerification(
-                            ok && element.GetBoolean(),
+                            valid,
                             ok ? HumanConfidenceFields.ReadValue(root) : null,
-                            ok ? HumanConfidenceFields.ReadNullReason(root) : null,
+                            ok ? HumanConfidenceFields.ReadRaw(root) : null,
+                            ok
+                                ? HumanConfidenceFields.ReadNullReason(root, valid)
+                                : null,
                             (int)status,
                             body ?? string.Empty);
                         return true;

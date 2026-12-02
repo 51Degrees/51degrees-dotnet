@@ -39,18 +39,23 @@ namespace FiftyOne.Did.Client
         /// </summary>
         /// <param name="valid">Whether the signature is valid.</param>
         /// <param name="humanConfidence">The Human Confidence Value, or null.</param>
+        /// <param name="humanConfidenceRaw">
+        /// The raw <c>humanConfidence</c> string, or null.
+        /// </param>
         /// <param name="humanConfidenceNullReason">Why there is no Value, or null.</param>
         /// <param name="statusCode">The HTTP status.</param>
         /// <param name="raw">The response body.</param>
         public DidVerification(
             bool valid,
             HumanConfidenceValue? humanConfidence,
+            string? humanConfidenceRaw,
             string? humanConfidenceNullReason,
             int statusCode,
             string raw)
         {
             Valid = valid;
             HumanConfidence = humanConfidence;
+            HumanConfidenceRaw = humanConfidenceRaw;
             HumanConfidenceNullReason = humanConfidenceNullReason;
             StatusCode = statusCode;
             Raw = raw ?? string.Empty;
@@ -68,15 +73,25 @@ namespace FiftyOne.Did.Client
         /// for Human Confidence. Null when the cloud sent no
         /// <c>humanConfidence</c>, which a cloud release that predates the
         /// field never does. A word this client does not recognise reads as
-        /// <see cref="HumanConfidenceValue.Absent"/>, and the word stays in
-        /// <see cref="Raw"/>.
+        /// <see cref="HumanConfidenceValue.Absent"/>, and
+        /// <see cref="HumanConfidenceRaw"/> keeps the word.
         /// </summary>
         public HumanConfidenceValue? HumanConfidence { get; }
 
         /// <summary>
-        /// The cloud's reason for giving no Human Confidence Value, such as
-        /// a call made without a License Key valid for Human Confidence, or
-        /// null when the cloud sent none.
+        /// The <c>humanConfidence</c> string exactly as the cloud sent it,
+        /// or null when the body carried none.
+        /// </summary>
+        public string? HumanConfidenceRaw { get; }
+
+        /// <summary>
+        /// Why there is no Human Confidence Value for a valid signature.
+        /// This is the cloud's reason, such as a call made without a License
+        /// Key valid for Human Confidence. Where the answer carries neither
+        /// the Value nor a reason, as from a cloud release that predates the
+        /// Value, it says that the cloud returned no Value. Null where there
+        /// is a Value, and for an invalid signature where the cloud sent no
+        /// reason.
         /// </summary>
         public string? HumanConfidenceNullReason { get; }
 
@@ -101,6 +116,16 @@ namespace FiftyOne.Did.Client
 
         /// <summary>The field holding the reason there is no Value.</summary>
         internal const string NullReason = "humanConfidenceNullReason";
+
+        /// <summary>
+        /// The reason given where an answer that should carry the Value or
+        /// a reason carries neither, as from a cloud release that predates
+        /// the Value. The 51Did specification gives this wording, so every
+        /// 51Did client gives the same message.
+        /// </summary>
+        internal const string NotReturned =
+            "No value: the remote server returned no Human Confidence " +
+            "Value. Check that the cloud endpoint supports Human Confidence.";
 
         /// <summary>
         /// Maps a <c>humanConfidence</c> string to its Value, in any case.
@@ -141,9 +166,27 @@ namespace FiftyOne.Did.Client
                 : HumanConfidenceValue.Absent;
         }
 
-        /// <summary>The reason in an answer, or null.</summary>
-        internal static string? ReadNullReason(JsonElement root)
-            => ReadString(root, NullReason);
+        /// <summary>
+        /// The <c>humanConfidence</c> string as sent, or null where the
+        /// answer has none or it is not a string.
+        /// </summary>
+        internal static string? ReadRaw(JsonElement root)
+            => ReadString(root, Value);
+
+        /// <summary>
+        /// The reason in an answer. Where <paramref name="expected"/> is
+        /// true, being a valid signature or a redeemed sealed result, and
+        /// the answer has neither a Value nor a reason, it is
+        /// <see cref="NotReturned"/>. Otherwise null where the answer has
+        /// no reason.
+        /// </summary>
+        internal static string? ReadNullReason(JsonElement root, bool expected)
+        {
+            var reason = ReadString(root, NullReason);
+            return reason is null && expected && ReadValue(root) is null
+                ? NotReturned
+                : reason;
+        }
 
         private static string? ReadString(JsonElement element, string name)
             => element.TryGetProperty(name, out var value)
