@@ -142,6 +142,22 @@ Describe 'packages.json' {
         }
     }
 
+    It 'references by path, in either mode, exactly the projects it does not publish' {
+        $props = Get-ProjectXml 'Directory.Build.props'
+        $shared = @(@($props.SelectNodes(
+            "//*[local-name()='_FiftyOneSharedProjects']"))[0].InnerText.Split(
+            ';', [StringSplitOptions]::RemoveEmptyEntries) | Sort-Object)
+        $unpublished = @($PackageList | Where-Object { $_.Publish -ne $true } |
+            ForEach-Object Name | Sort-Object)
+        $unpublished.Count | Should -BeGreaterThan 0
+        $shared | Should -Be $unpublished
+        foreach ($package in $PackageList | Where-Object { $_.Publish -ne $true }) {
+            $xml = Get-ProjectXml $package.Project
+            (Get-Items $xml 'IsPackable' | Select-Object -First 1).InnerText |
+                Should -Be 'false' -Because $package.Name
+        }
+    }
+
     It 'has each nuspec name the version of each FiftyOne package it depends on' {
         foreach ($package in $PackageList | Where-Object Nuspec) {
             $xml = Get-ProjectXml $package.Nuspec
