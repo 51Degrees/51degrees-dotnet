@@ -255,6 +255,13 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 WaitForFodDone(js, "page one", recorder);
                 js.ExecuteScript("window.__tcfDeliver('CPanswered')");
                 WaitForPostCount(recorder, 2, "page one's answered request");
+                // The server counts the request before the page has stored
+                // its response and the record of what it sent, so page two
+                // is only loaded once the answered round's identifier shows
+                // that the page has stored both.
+                WaitForScript(js,
+                    "return !!(fod.fodid && fod.fodid.idprobglobal)",
+                    "page one's identifier", recorder);
                 var afterPageOne = recorder.Count;
 
                 driver.Navigate().GoToUrl(url + "page2");
