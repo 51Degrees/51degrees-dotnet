@@ -24,6 +24,7 @@ using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.DerivedProperty.Data;
+using FiftyOne.Pipeline.DerivedProperty.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
@@ -146,9 +147,117 @@ public class ValuesAsStringTests
         Assert.IsFalse(trace.Properties[0].Available);
     }
 
+    /// <summary>
+    /// The built in HumanConfidence script, run through the element against
+    /// a device source that offers its stored strings as device detection
+    /// does. Until the 51Degrees JavaScript has run, IsVisible and
+    /// HasWebDriver store "Unknown" whilst their typed values are false, so
+    /// HumanConfidence has no value, with a message naming both, rather
+    /// than reading two false values and answering a band. Once both hold
+    /// "True" or "False", the same request gets a band.
+    /// </summary>
+    [TestMethod]
+    public void ValuesAsString_BuiltInHumanConfidenceWaitsForTheJavaScript()
+    {
+        if (Enum.TryParse<BuiltInScript>(
+            "HumanConfidence", out var script) == false)
+        {
+            // The scripts are embedded from a submodule which is not
+            // checked out on every machine.
+            Assert.Inconclusive(
+                "HumanConfidence is not embedded in this build.");
+        }
+
+        // No value, so never Unknown, nor a Medium or Low read from two
+        // false values.
+        var unmeasured = RunHumanConfidence(script, "Unknown", "Unknown");
+        Assert.IsFalse(
+            unmeasured.HasValue,
+            "HumanConfidence answered " +
+            (unmeasured.HasValue ? unmeasured.Value : null) +
+            " before the JavaScript had run.");
+        Assert.Contains(
+            "'device.IsVisible' (held 'Unknown'", unmeasured.NoValueMessage);
+        Assert.Contains(
+            "'device.HasWebDriver' (held 'Unknown'",
+            unmeasured.NoValueMessage);
+        Assert.DoesNotContain("device.IsCrawler", unmeasured.NoValueMessage);
+        Assert.DoesNotContain("device.IsHeadless", unmeasured.NoValueMessage);
+
+        // Every check passes on this request once the window is in view.
+        var measured = RunHumanConfidence(script, "True", "False");
+        Assert.IsTrue(measured.HasValue, measured.NoValueMessage);
+        Assert.AreEqual("High", measured.Value);
+    }
+
     // -----------------------------------------------------------------
     // Helpers.
     // -----------------------------------------------------------------
+
+    /// <summary>
+    /// Runs a built in script through the element once, against a device
+    /// source holding the stored strings given for IsVisible and
+    /// HasWebDriver, with typed values as device detection gives them, and
+    /// an ip source. The browser is a month old and the address and the
+    /// connection both point to a person.
+    /// </summary>
+    private IAspectPropertyValue RunHumanConfidence(
+        BuiltInScript script,
+        string isVisible,
+        string hasWebDriver)
+    {
+        var device = new StubStringSourceElement(
+            _loggerFactory.CreateLogger<FlowElementBase<
+                StubStringSourceData, ElementPropertyMetaData>>(),
+            "device",
+            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                // The typed accessor reads only "True" as true.
+                { "IsCrawler", Typed(false) },
+                { "IsHeadless", Typed(false) },
+                { "IsVisible", Typed(isVisible == "True") },
+                { "HasWebDriver", Typed(hasWebDriver == "True") },
+                { "BrowserReleaseYear", new AspectPropertyValue<int>(2026) },
+                { "BrowserReleaseAge", new AspectPropertyValue<int>(1) },
+                { "BrowserPreviewYear", new AspectPropertyValue<int>(2026) },
+                { "BrowserPreviewAge", new AspectPropertyValue<int>(2) }
+            },
+            new Dictionary<string, IAspectPropertyValue<string>>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                { "IsCrawler", Stored("False") },
+                { "IsHeadless", Stored("False") },
+                { "IsVisible", Stored(isVisible) },
+                { "HasWebDriver", Stored(hasWebDriver) }
+            });
+        var ip = new StubSourceElement(
+            _loggerFactory.CreateLogger<FlowElementBase<
+                StubSourceData, ElementPropertyMetaData>>(),
+            "ip",
+            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "HumanProbability", new AspectPropertyValue<int>(9) },
+                {
+                    "ConnectionType",
+                    new AspectPropertyValue<string>("Broadband")
+                }
+            });
+
+        using (var element = new DerivedPropertyElementBuilder(_loggerFactory)
+            .AddScript(script)
+            .Build())
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
+            .AddFlowElement(device)
+            .AddFlowElement(ip)
+            .AddFlowElement(element)
+            .Build())
+        using (var data = pipeline.CreateFlowData())
+        {
+            data.Process();
+            return (IAspectPropertyValue)data.Get(
+                element.ElementDataKey)["HumanConfidence"];
+        }
+    }
 
     /// <summary>
     /// A script whose single rule gives one answer when the condition
