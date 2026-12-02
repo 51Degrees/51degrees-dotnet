@@ -56,9 +56,8 @@ jobs:
             8.0.x
             10.0.x
 
-      # common-ci's fetch-assets step, which the other builds use, fetches
-      # the free files from the data repository and keeps them in the cache
-      # for the day.
+      # common-ci's fetch-assets step, which the other builds use, restores
+      # the free files from common-ci's shared daily copy.
       - name: Fetch the free data files
         uses: 51Degrees/common-ci/actions/fetch-assets@main
         with:
@@ -67,7 +66,6 @@ jobs:
             20000 Evidence Records.yml
             51Degrees-LiteIpiV41.ipi
             51Degrees-IPIV4AsnIpiV41.ipi
-          cache: 'true'
 
       # Where ci/fetch-assets.ps1 puts them for the other builds, with the
       # IP Intelligence evidence generated the same way.

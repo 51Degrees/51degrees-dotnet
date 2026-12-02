@@ -99,6 +99,7 @@ These are read or set under the name the tool gives them.
 | `DOTNET_NOLOGO` | The .NET SDK |
 | `GITHUB_ACTIONS` | GitHub Actions |
 | `GITHUB_JOB` | GitHub Actions |
+| `GITHUB_STEP_SUMMARY` | GitHub Actions |
 | `PATH` | The operating system |
 | `ProgramFiles` | Windows |
 | `PSModulePath` | PowerShell |
