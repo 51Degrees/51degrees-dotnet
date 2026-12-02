@@ -385,9 +385,12 @@ namespace FiftyOne.Pipeline.DerivedProperty.Data
                 // the stored string, "Unknown" is not a boolean, so the
                 // property is not available, as the format's conversion
                 // rules require. A number is read through the indexer.
-                // The indexer is read first in every case, because it
-                // waits for a source engine's lazy loading to finish and
-                // a read of the stored string does not.
+                // A value another element set on the data, as a script
+                // that replaces the property does, is what the element
+                // hands back as the string, as the indexer does. The
+                // indexer is read first in every case, because it waits
+                // for a source engine's lazy loading to finish and a read
+                // of the stored string does not.
                 if ((valueType == DerivedValueType.String ||
                         valueType == DerivedValueType.Bool) &&
                     elementData is IProvidesValuesAsString asString)
