@@ -2445,6 +2445,58 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// An exception raised by a handler of the start or the end of the
+        /// check on start-up passes to the caller, with a data file on disk
+        /// and a check that fails, so it is never taken for a failed check.
+        /// A handler of the start that throws stops the check before any
+        /// request is made.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void DataUpdateService_Register_UpdateOnStartup_HandlerThrows_PassesToCaller(
+            bool onStarted)
+        {
+            ConfigureRealFileSystem();
+            ConfigureHttpStatusCode(System.Net.HttpStatusCode.TooManyRequests);
+            // A failed check logs its warning before the end handlers run.
+            _ignoreWranings = onStarted ? 0 : 1;
+            var raised = new InvalidOperationException("Handler failed.");
+            if (onStarted)
+            {
+                _dataUpdate.CheckForUpdateStarted += (sender, e) =>
+                    throw raised;
+            }
+            else
+            {
+                _dataUpdate.CheckForUpdateComplete += (sender, e) =>
+                    throw raised;
+            }
+
+            var dataFile = Path.GetTempFileName();
+            File.WriteAllText(dataFile, "TEST");
+            try
+            {
+                var file = StartupFile(dataFile, true);
+
+                var ex = Assert.ThrowsExactly<InvalidOperationException>(
+                    () => _dataUpdate.RegisterDataFile(file));
+
+                DumpLoggerLogs();
+                Assert.AreSame(raised, ex);
+                _httpHandler.Verify(
+                    h => h.Send(It.IsAny<HttpRequestMessage>()),
+                    onStarted ? Times.Never() : Times.Once());
+                _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
+                    It.IsAny<object>(), It.IsAny<TimeSpan>()), Times.Never());
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
+        }
+
+        /// <summary>
         /// A data file at the path given whose update on start-up is on and
         /// whose engine has not been built yet, as the engine builders
         /// register it.

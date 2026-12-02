@@ -870,11 +870,16 @@ namespace FiftyOne.Pipeline.Engines.Services
 		/// the failure is passed to the caller.
 		/// </summary>
 		/// <remarks>
-		/// The completion callbacks run after the check, so an exception a
-		/// callback raises always passes to the caller.
+		/// The start callbacks run before the check and the completion
+		/// callbacks after it, so an exception a callback raises always
+		/// passes to the caller and is never taken for a failed check.
 		/// </remarks>
 		private AutoUpdateStatus UpdateOnStartup(AspectEngineDataFile dataFile)
 		{
+			OnUpdateStarted(new DataUpdateEventArgs()
+			{
+				DataFile = dataFile
+			});
 			var reports = new List<DataUpdateCompleteArgs>();
 			AutoUpdateStatus result;
 			Exception failure = null;
@@ -882,7 +887,8 @@ namespace FiftyOne.Pipeline.Engines.Services
 			{
 				try
 				{
-					result = CheckForUpdate(dataFile, true, reports.Add);
+					result = CheckForUpdate(
+						dataFile, true, _ => { }, reports.Add);
 				}
 				catch (Exception ex) when (HasLocalData(dataFile))
 				{
@@ -1073,13 +1079,33 @@ namespace FiftyOne.Pipeline.Engines.Services
 		private AutoUpdateStatus CheckForUpdate(object state, bool manualUpdate)
 			=> CheckForUpdate(state, manualUpdate, OnUpdateComplete);
         private AutoUpdateStatus CheckForUpdate(object state, bool manualUpdate, Action<DataUpdateCompleteArgs> onUpdateComplete)
+			=> CheckForUpdate(state, manualUpdate, OnUpdateStarted, onUpdateComplete);
+
+		/// <param name="state">
+		/// The <see cref="AspectEngineDataFile"/>
+		/// </param>
+		/// <param name="manualUpdate">
+		/// True if the check runs on the caller's thread, false if a timer
+		/// started it.
+		/// </param>
+		/// <param name="onUpdateStarted">
+		/// Called with the data file before the check starts.
+		/// </param>
+		/// <param name="onUpdateComplete">
+		/// Called with the result once the check has ended.
+		/// </param>
+		private AutoUpdateStatus CheckForUpdate(
+			object state,
+			bool manualUpdate,
+			Action<DataUpdateEventArgs> onUpdateStarted,
+			Action<DataUpdateCompleteArgs> onUpdateComplete)
         {
             AutoUpdateStatus result = AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
             AspectEngineDataFile dataFile = state as AspectEngineDataFile;
             LogDebugMessage(() => $"Starting {nameof(CheckForUpdate)} with {nameof(result)} = {result}", dataFile);
             bool newDataAvailable = false;
 
-			OnUpdateStarted(new DataUpdateEventArgs()
+			onUpdateStarted(new DataUpdateEventArgs()
 			{
 				DataFile = dataFile
 			});
