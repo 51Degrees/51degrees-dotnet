@@ -116,7 +116,7 @@
     <value>The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.</value>
   </data>
   <data name="LogPeriodIgnored" xml:space="preserve">
-    <value>The agent signature setting {0} of {1} is ignored, because a period must not be negative and must not be longer than {2}. The default of {3} is used.</value>
+    <value>The agent signature setting {0} of {1} is outside 0 to {2}, so {3} is used.</value>
   </data>
   <data name="ExceptionPeriodOutOfRange" xml:space="preserve">
     <value>The period must not be negative and must not be longer than {0}.</value>

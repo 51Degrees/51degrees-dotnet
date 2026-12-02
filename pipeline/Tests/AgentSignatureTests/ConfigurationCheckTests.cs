@@ -48,7 +48,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests;
 public class ConfigurationCheckTests
 {
     private const string GoodRegistry =
-        "https://registry.example.com/agents.txt";
+        "https://good.example.com/agents.txt";
 
     private static readonly string[] PeriodNames =
     {
@@ -121,20 +121,27 @@ public class ConfigurationCheckTests
     [DynamicData(nameof(Periods), DynamicDataSourceType.Method)]
     public void Element_NegativePeriod_DefaultUsedWithOneWarning(string name)
     {
-        AssertDefaultUsed(name, TimeSpan.FromSeconds(-1));
+        AssertPeriodUsed(
+            name,
+            TimeSpan.FromSeconds(-1),
+            (TimeSpan)typeof(AgentSignatureConfiguration)
+                .GetProperty(name)
+                .GetValue(new AgentSignatureConfiguration()));
     }
 
     /// <summary>
     /// The element is built from a configuration holding a period longer
-    /// than a year, and uses the default for it with one warning.
+    /// than a year, and uses a year for it with one warning.
     /// </summary>
     [DataTestMethod]
     [DynamicData(nameof(Periods), DynamicDataSourceType.Method)]
-    public void Element_PeriodBeyondTheMaximum_DefaultUsedWithOneWarning(
+    public void Element_PeriodBeyondTheMaximum_MaximumUsedWithOneWarning(
         string name)
     {
-        AssertDefaultUsed(
-            name, Constants.MAXIMUM_PERIOD + TimeSpan.FromSeconds(1));
+        AssertPeriodUsed(
+            name,
+            Constants.MAXIMUM_PERIOD + TimeSpan.FromSeconds(1),
+            Constants.MAXIMUM_PERIOD);
     }
 
     /// <summary>
@@ -161,16 +168,24 @@ public class ConfigurationCheckTests
     /// <summary>
     /// The element is built with a configured registry address that is not
     /// HTTPS, carries user information or is a private address. It logs
-    /// one warning naming the address, and none for an HTTPS registry
-    /// given beside it.
+    /// one warning naming the address without its user information or
+    /// query, and none for an HTTPS registry given beside it.
     /// </summary>
     [DataTestMethod]
-    [DataRow("http://registry.example.com/agents.txt")]
-    [DataRow("https://user@registry.example.com/agents.txt")]
-    [DataRow("https://user:secret@registry.example.com/agents.txt")]
-    [DataRow("https://10.0.0.1/agents.txt")]
-    [DataRow("not an address")]
-    public void Element_UnsafeRegistry_IgnoredWithOneWarning(string url)
+    [DataRow("http://registry.example.com/agents.txt",
+        "http://registry.example.com/agents.txt")]
+    [DataRow("http://registry.example.com/agents.txt?token=secret",
+        "http://registry.example.com/agents.txt")]
+    [DataRow("https://user@registry.example.com/agents.txt",
+        "https://registry.example.com/agents.txt")]
+    [DataRow("https://user:secret@registry.example.com/agents.txt",
+        "https://registry.example.com/agents.txt")]
+    [DataRow("https://10.0.0.1/agents.txt", "https://10.0.0.1/agents.txt")]
+    [DataRow("not an address", "not an address")]
+    [DataRow("https://user:se cret@registry/agents.txt?token=secret",
+        "https://registry/agents.txt")]
+    public void Element_UnsafeRegistry_IgnoredWithOneWarning(
+        string url, string shown)
     {
         var configuration = new AgentSignatureConfiguration();
         configuration.Registries.Add(url);
@@ -186,7 +201,12 @@ public class ConfigurationCheckTests
             .ToList();
         Assert.AreEqual(1, warnings.Count,
             "One warning should name the registry that is ignored.");
-        StringAssert.Contains(warnings[0], url);
+        StringAssert.Contains(warnings[0], $"'{shown}'");
+        Assert.IsFalse(warnings[0].Contains("secret"),
+            "The warning should not hold the credentials.");
+        Assert.IsFalse(
+            warnings[0].Contains("user@") || warnings[0].Contains("user:"),
+            "The warning should not hold the user information.");
         Assert.IsFalse(warnings[0].Contains(GoodRegistry),
             "The HTTPS registry should not be named.");
     }
@@ -196,10 +216,13 @@ public class ConfigurationCheckTests
     /// builds ignores them with one warning each.
     /// </summary>
     [DataTestMethod]
-    [DataRow("http://registry.example.com/agents.txt")]
-    [DataRow("https://user@registry.example.com/agents.txt")]
-    [DataRow("https://10.0.0.1/agents.txt")]
-    public void Builder_UnsafeRegistry_BuiltWithOneWarning(string url)
+    [DataRow("http://registry.example.com/agents.txt",
+        "http://registry.example.com/agents.txt")]
+    [DataRow("https://user:secret@registry.example.com/agents.txt",
+        "https://registry.example.com/agents.txt")]
+    [DataRow("https://10.0.0.1/agents.txt", "https://10.0.0.1/agents.txt")]
+    public void Builder_UnsafeRegistry_BuiltWithOneWarning(
+        string url, string shown)
     {
         var loggerFactory = new Mock<ILoggerFactory>();
         var logger = new WarningLogger();
@@ -213,8 +236,11 @@ public class ConfigurationCheckTests
         {
         }
 
-        Assert.AreEqual(1, logger.Warnings.Count(w => w.Contains(url)),
-            $"One warning should name the registry '{url}'.");
+        Assert.AreEqual(
+            1, logger.Warnings.Count(w => w.Contains($"'{shown}'")),
+            $"One warning should name the registry '{shown}'.");
+        Assert.IsFalse(logger.Warnings.Any(w => w.Contains("secret")),
+            "No warning should hold the credentials.");
     }
 
     /// <summary>
@@ -244,7 +270,8 @@ public class ConfigurationCheckTests
         Assert.AreEqual(0, cards.Count);
     }
 
-    private static void AssertDefaultUsed(string name, TimeSpan period)
+    private static void AssertPeriodUsed(
+        string name, TimeSpan period, TimeSpan expected)
     {
         var configuration = new AgentSignatureConfiguration();
         SetPeriod(configuration, name, period);
@@ -254,11 +281,12 @@ public class ConfigurationCheckTests
         {
         }
 
-        var property = typeof(AgentSignatureConfiguration).GetProperty(name);
         Assert.AreEqual(
-            property.GetValue(new AgentSignatureConfiguration()),
-            property.GetValue(configuration),
-            $"The element should use the default for {name}.");
+            expected,
+            typeof(AgentSignatureConfiguration)
+                .GetProperty(name)
+                .GetValue(configuration),
+            $"The element should use {expected} for {name}.");
         Assert.AreEqual(1, logger.Warnings.Count,
             "One warning should name the period ignored.");
         StringAssert.Contains(logger.Warnings[0], name);

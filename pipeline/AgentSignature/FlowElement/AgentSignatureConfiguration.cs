@@ -224,17 +224,52 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     logger.LogWarning(string.Format(
                         CultureInfo.InvariantCulture,
                         Messages.LogRegistryIgnored,
-                        registry));
+                        ShownAddress(registry)));
                 }
             }
             return result;
         }
 
         /// <summary>
-        /// Replaces each period the element cannot work with, being a
-        /// negative one or one longer than a year, with its default, and
-        /// logs one warning for each. A configuration given straight to the
-        /// element is then built, and no request reads a bad period.
+        /// The address as it is shown in a log, without any user
+        /// information, query or fragment, which can hold credentials.
+        /// </summary>
+        /// <param name="url">The address as configured.</param>
+        /// <returns>The address to show.</returns>
+        internal static string ShownAddress(string url)
+        {
+            if (url == null)
+            {
+                return string.Empty;
+            }
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            {
+                return uri.GetComponents(
+                    UriComponents.SchemeAndServer | UriComponents.Path,
+                    UriFormat.UriEscaped);
+            }
+            // Text that is not an address is cut the same way, at the last
+            // '@' of the authority and at the first '?' or '#'.
+            var end = url.IndexOfAny(new[] { '?', '#' });
+            var shown = end < 0 ? url : url.Substring(0, end);
+            var authority = shown.IndexOf("://", StringComparison.Ordinal);
+            var start = authority < 0 ? 0 : authority + 3;
+            var path = shown.IndexOf('/', start);
+            var at = shown.LastIndexOf(
+                '@', path < 0 ? shown.Length - 1 : path);
+            if (at >= start)
+            {
+                shown = shown.Substring(0, start) + shown.Substring(at + 1);
+            }
+            return shown;
+        }
+
+        /// <summary>
+        /// Replaces each period the element cannot work with, logging one
+        /// warning for each. A negative period becomes its default and one
+        /// longer than a year becomes a year, the longest the element
+        /// allows. A configuration given straight to the element is then
+        /// built, and no request reads a bad period.
         /// </summary>
         /// <param name="logger">The logger to warn through.</param>
         internal void UseAllowedPeriods(ILogger logger)
@@ -272,8 +307,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// The period, or the default with one warning when the period is
-        /// negative or longer than a year.
+        /// The period, or with one warning the default when the period is
+        /// negative and the longest allowed when it is longer than that.
         /// </summary>
         private static TimeSpan AllowedPeriod(
             TimeSpan value,
@@ -285,14 +320,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 return value;
             }
+            var used = value < TimeSpan.Zero ?
+                defaultValue :
+                Constants.MAXIMUM_PERIOD;
             logger.LogWarning(string.Format(
                 CultureInfo.InvariantCulture,
                 Messages.LogPeriodIgnored,
                 name,
                 value,
                 Constants.MAXIMUM_PERIOD,
-                defaultValue));
-            return defaultValue;
+                used));
+            return used;
         }
     }
 }

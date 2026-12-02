@@ -111,10 +111,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// Thrown when the configuration is null.
         /// </exception>
         /// <remarks>
-        /// A period in the configuration that is negative or longer than a
-        /// year is replaced in the configuration by its default, and a
-        /// registry address that is not HTTPS, carries user information or
-        /// is written as a private address is ignored. Each logs one
+        /// A negative period in the configuration is replaced there by its
+        /// default, and one longer than a year by a year. A registry
+        /// address that is not HTTPS, carries user information or is
+        /// written as a private address is ignored. Each logs one
         /// warning.
         /// </remarks>
         public AgentSignatureElement(
@@ -204,8 +204,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// nothing. Nothing is awaited, nothing is thrown and no request
         /// waits for it, because an element that reached the network
         /// whilst being built would stop a site starting at all when the
-        /// network was down, which is the fault this repository already
-        /// fixed once in issues 44 and 312.
+        /// network was down.
         /// </para>
         /// </remarks>
         private void StartReachabilityCheck()
@@ -1430,7 +1429,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // Telling the two apart needs the evidence to carry the
                 // '?' where the request had one, which is a change to the
                 // Pipeline specification and so to every language, not
-                // something to do here alone. Raised as issue #391.
+                // something to do here alone.
                 value = scheme.Trim().ToLowerInvariant() + "://" +
                     authority +
                     (path.Length == 0 ? "/" : path) +

@@ -232,7 +232,7 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is ignored, because a period must not be negative and must not be longer than {2}. The default of {3} is used.
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is outside 0 to {2}, so {3} is used.
         /// </summary>
         internal static string LogPeriodIgnored {
             get {
