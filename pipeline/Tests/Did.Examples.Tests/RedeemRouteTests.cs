@@ -389,6 +389,9 @@ namespace FiftyOne.Did.Examples.Tests
 
             Assert.AreEqual(503, answer.StatusCode);
             Assert.AreEqual("unconfirmed", Parse(answer).GetProperty("context").GetString());
+            // A 503 is unconfirmed whatever its body says, so the status
+            // goes to the page even from a cloud release before status.
+            Assert.AreEqual("unconfirmed", Parse(answer).GetProperty("status").GetString());
         }
 
         [TestMethod]

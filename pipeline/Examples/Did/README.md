@@ -42,7 +42,8 @@ which the page shows the way it shows any verdict. A 404 from
 `verify-full` or `redeem` means the host answering does not support
 the creator context at all, and the page reports that
 the feature is not supported by this host. The page also passes a
-single-use `challenge`, binding the encrypted result to one
+single-use value as `transaction`, and again as `challenge`, the name
+earlier cloud releases read, binding the encrypted result to one
 transaction.
 
 ## What to copy into your own server

@@ -271,6 +271,20 @@ namespace FiftyOne.Did.Examples.Tests
         }
 
         /// <summary>
+        /// The single-use value goes to the verification as
+        /// <c>transaction</c> and again as <c>challenge</c>, the name
+        /// earlier cloud releases read, with the same value.
+        /// </summary>
+        [TestMethod]
+        public void TheVerificationSendsTheTransactionUnderBothNames()
+        {
+            var verify = Strings(RunPage(), "fetches")
+                .Single(address => address.Contains("id/verify-full"));
+            StringAssert.Contains(verify, "?transaction=test-challenge&");
+            StringAssert.Contains(verify, "&challenge=test-challenge");
+        }
+
+        /// <summary>
         /// The licence key lives on the server, so the sealed result goes
         /// there and the verdict comes back from there.
         /// </summary>
@@ -304,6 +318,23 @@ namespace FiftyOne.Did.Examples.Tests
             StringAssert.Contains(redeem[0], "result=sealed-new");
             Assert.IsFalse(redeem[0].Contains("sealed-old"), redeem[0]);
             Assert.AreEqual("verified", Row(record, "s-context"));
+        }
+
+        /// <summary>
+        /// An answer that has a <c>sealedResult</c> member is read from it
+        /// alone, even where it is empty, so <c>result</c> is never
+        /// redeemed in its place. An empty sealed result is nothing to
+        /// redeem.
+        /// </summary>
+        [TestMethod]
+        public void AnEmptySealedResultIsNotReplacedByResult()
+        {
+            var record = RunPage(verifyAnswer:
+                "{\"sealedResult\":\"\",\"result\":\"sealed-old\","
+                + "\"signature\":\"verified\",\"context\":\"verified\"}");
+            Assert.IsFalse(
+                Strings(record, "fetches").Any(address => address.StartsWith("/redeem?")),
+                "nothing is redeemed");
         }
 
         /// <summary>
