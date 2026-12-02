@@ -88,6 +88,7 @@ public class CloudRequestEngineBrowserTestPassThroughTests
             {
                 body = "['query.user-agent', 'header.user-agent', " +
                     "'query.51D_ScreenPixelsWidth', " +
+                    "'query.51D_ScreenPixelsHeight', " +
                     "'cookie.51D_ScreenPixelsWidth', 'query.client-ip', " +
                     "'header.client-ip', 'server.client-ip', " +
                     "'query.ja4', 'header.ja4', 'server.ja4', " +
@@ -381,5 +382,19 @@ public class CloudRequestEngineBrowserTestPassThroughTests
         Assert.AreEqual(2, CloudCalls(
             ("cookie.51D_ScreenPixelsWidth", "1080"),
             ("cookie.51D_ScreenPixelsWidth", "1920")));
+    }
+
+    /// <summary>
+    /// The same value under two listed 51D_ keys of the same order gives two
+    /// cache keys, as each key's name is part of the cache key. Both keys
+    /// sort after the User-Agent, so without the names the two requests'
+    /// values would line up.
+    /// </summary>
+    [TestMethod]
+    public void CloudRequestEngine_Cache_ListedStoredValueNameIsPartOfTheKey()
+    {
+        Assert.AreEqual(2, CloudCalls(
+            ("query.51D_ScreenPixelsWidth", "1080"),
+            ("query.51D_ScreenPixelsHeight", "1080")));
     }
 }

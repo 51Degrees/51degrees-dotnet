@@ -1144,6 +1144,10 @@ namespace FiftyOne.Pipeline.Core.Data
         /// <summary>
         /// Generate a <see cref="DataKey"/> that contains the evidence 
         /// data from this instance that matches the specified filter.
+        /// The key holds each included evidence key's name, in lower case,
+        /// followed by its value, so requests that hold the same values
+        /// under different keys get different keys, and key names that
+        /// differ only in letter case give the same key.
         /// </summary>
         /// <param name="filter">
         /// An <see cref="IEvidenceKeyFilter"/> instance that defines the 
@@ -1179,9 +1183,10 @@ namespace FiftyOne.Pipeline.Core.Data
                 }
             }
             entries.Sort(CompareKeyEntries);
-            var values = new List<object>(entries.Count);
+            var values = new List<object>(entries.Count * 2);
             foreach (var entry in entries)
             {
+                values.Add(entry.Key.ToLowerInvariant());
                 values.Add(entry.Value);
             }
             return new DataKey(values);

@@ -56,9 +56,9 @@ public class FlowDataGenerateKeyTests
     }
 
     /// <summary>
-    /// The key holds the included values ordered by the filter's order and
-    /// then by key, which is what the LINQ query the key was built with
-    /// before gives.
+    /// The key holds each included key's name in lower case and its value,
+    /// ordered by the filter's order and then by key, as a LINQ query over
+    /// the evidence gives.
     /// </summary>
     [TestMethod]
     public void FlowData_GenerateKey_OrdersByFilterOrderThenKey()
@@ -92,17 +92,74 @@ public class FlowDataGenerateKeyTests
             .Where(e => filter.Include(e.Key))
             .OrderBy(e => filter.Order(e.Key))
                 .ThenBy(e => e.Key)
-            .Select(e => e.Value)
+            .SelectMany(e => new object[] { e.Key.ToLowerInvariant(), e.Value })
             .ToList());
 
         Assert.AreEqual(expected, data.GenerateKey(filter));
         Assert.AreNotEqual(
             new DataKey(evidence
                 .Where(e => filter.Include(e.Key))
-                .Select(e => e.Value)
+                .SelectMany(e => new object[] { e.Key.ToLowerInvariant(), e.Value })
                 .ToList()),
             data.GenerateKey(filter),
             "The evidence must be added in a different order from the " +
             "key's for the test to show anything.");
+    }
+
+    /// <summary>
+    /// Makes a Flow Data holding the evidence given.
+    /// </summary>
+    private static FlowData Data(params (string Key, object Value)[] evidence)
+    {
+        var data = new FlowData(
+            new Mock<ILogger<FlowData>>().Object,
+            new Mock<IPipelineInternal>().Object,
+            new Evidence(new Mock<ILogger<Evidence>>().Object));
+        foreach (var (key, value) in evidence)
+        {
+            data.AddEvidence(key, value);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The same values under different keys of the same order give
+    /// different keys, so two requests never share a cache entry because
+    /// their values happen to line up.
+    /// </summary>
+    [TestMethod]
+    public void FlowData_GenerateKey_KeyNamesArePartOfTheKey()
+    {
+        var filter = new Filter(new Dictionary<string, int?>());
+        using var first = Data(
+            ("header.user-agent", "a"),
+            ("query.51D_ScreenPixelsWidth", "1080"));
+        using var second = Data(
+            ("header.user-agent", "a"),
+            ("query.51D_ScreenPixelsHeight", "1080"));
+        Assert.AreNotEqual(
+            first.GenerateKey(filter),
+            second.GenerateKey(filter));
+    }
+
+    /// <summary>
+    /// Evidence key names are compared without regard to letter case, and
+    /// values with regard to it.
+    /// </summary>
+    [TestMethod]
+    public void FlowData_GenerateKey_KeyNameCaseIgnoredValueCaseKept()
+    {
+        var filter = new Filter(new Dictionary<string, int?>());
+        using var lower = Data(("query.51d_screenpixelswidth", "1080"));
+        using var upper = Data(("query.51D_ScreenPixelsWidth", "1080"));
+        using var value = Data(("query.51D_ScreenPixelsWidth", "A"));
+        using var otherValue = Data(("query.51D_ScreenPixelsWidth", "a"));
+        Assert.AreEqual(lower.GenerateKey(filter), upper.GenerateKey(filter));
+        Assert.AreEqual(
+            lower.GenerateKey(filter).GetHashCode(),
+            upper.GenerateKey(filter).GetHashCode());
+        Assert.AreNotEqual(
+            value.GenerateKey(filter),
+            otherValue.GenerateKey(filter));
     }
 }

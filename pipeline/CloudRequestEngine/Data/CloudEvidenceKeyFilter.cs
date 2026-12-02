@@ -41,9 +41,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// <para>
     /// <see cref="EvidenceKeyFilterWhitelist.Whitelist"/> holds only the keys
     /// the cloud listed, so the discovery results hold those keys alone. The
-    /// results cache is keyed on <see cref="Listed"/>, so requests that
-    /// differ only in a stored value the cloud doesn't list for the key,
-    /// such as a location the key has no access to, share a cache entry.
+    /// results cache key holds the name and value of every key this filter
+    /// accepts, and the cache leaves alone a request carrying a stored
+    /// value that is not listed (see <c>PageIterationAwareCache</c>).
     /// </para>
     /// </summary>
     internal sealed class CloudEvidenceKeyFilter : EvidenceKeyFilterWhitelist

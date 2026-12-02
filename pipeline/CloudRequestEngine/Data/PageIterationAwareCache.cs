@@ -45,12 +45,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// <para>
     /// Every <c>51D_</c> value has to be part of the cache key, so that two
     /// requests differing only in such a value never share an answer. The
-    /// key holds evidence values in the order the engine's filter gives,
-    /// without their names, and every unlisted <c>51D_</c> key has the same
-    /// order, so <c>51D_a=1</c> and <c>51D_b=1</c> would give the same key.
-    /// A request carrying an unlisted <c>51D_</c> value therefore goes to
-    /// the cloud. A listed one has its own place in the key, as every
-    /// listed key has.
+    /// key holds the name and value of every key the engine's filter
+    /// accepts, which takes in every <c>51D_</c> query and cookie value. A
+    /// snippet such as the browser tests picks a new name after the prefix
+    /// each time it is served, so no later request carries the same
+    /// unlisted name, and the cache leaves a request carrying one alone
+    /// rather than store an answer nothing will ask for again.
     /// </para>
     /// </summary>
     internal sealed class PageIterationAwareCache : IFlowCache
