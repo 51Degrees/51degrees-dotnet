@@ -26,6 +26,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http;
+using System.Threading;
 
 namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 {
@@ -62,13 +63,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// How long a request waits for a key directory fetch before it
-        /// reports the Timeout status.
+        /// reports the Timeout status. Timeout.InfiniteTimeSpan waits with
+        /// no limit.
         /// </summary>
         public TimeSpan WaitBudget { get; set; } =
             Constants.DEFAULT_WAIT_BUDGET;
 
         /// <summary>
         /// The time limit on a single key directory fetch.
+        /// Timeout.InfiniteTimeSpan sets no limit.
         /// </summary>
         public TimeSpan FetchTimeout { get; set; } =
             Constants.DEFAULT_FETCH_TIMEOUT;
@@ -265,72 +268,150 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// Replaces each period the element cannot work with, logging one
-        /// warning for each. A negative period becomes its default and one
-        /// longer than a year becomes a year, the longest the element
-        /// allows. A configuration given straight to the element is then
-        /// built, and no request reads a bad period.
+        /// The longest wait Task.Wait accepts, being int.MaxValue
+        /// milliseconds, about 24.8 days.
+        /// </summary>
+        internal static readonly TimeSpan LongestWait =
+            TimeSpan.FromMilliseconds(int.MaxValue);
+
+        /// <summary>
+        /// The longest time limit a CancellationTokenSource accepts on the
+        /// runtime in use. .NET 8 and later accept 4,294,967,294
+        /// milliseconds, about 49.7 days. .NET Framework, which the
+        /// netstandard2.0 build can run on, accepts int.MaxValue
+        /// milliseconds.
+        /// </summary>
+        internal static readonly TimeSpan LongestFetchTimeout =
+            FindLongestFetchTimeout();
+
+        /// <summary>
+        /// The largest clock skew whose ticks can be added to or taken from
+        /// any time .NET holds without going past what a long holds.
+        /// </summary>
+        internal static readonly TimeSpan LongestClockSkew =
+            TimeSpan.FromTicks(
+                long.MaxValue - DateTimeOffset.MaxValue.UtcTicks);
+
+        /// <summary>
+        /// The longest cache lifetime that can be doubled, which the cache
+        /// does to decide how long keys are kept whilst refreshes fail.
+        /// </summary>
+        internal static readonly TimeSpan LongestCacheLifetime =
+            TimeSpan.FromTicks(TimeSpan.MaxValue.Ticks / 2);
+
+        /// <summary>
+        /// The cache lifetime the element uses, being
+        /// <see cref="CacheLifetime"/> held to what can be doubled.
+        /// </summary>
+        internal TimeSpan CacheLifetimeUsed =>
+            Within(CacheLifetime, LongestCacheLifetime);
+
+        /// <summary>
+        /// The wait budget the element uses. See <see cref="WaitUsed"/>.
+        /// </summary>
+        internal TimeSpan WaitBudgetUsed => WaitUsed(
+            WaitBudget, Constants.DEFAULT_WAIT_BUDGET, LongestWait);
+
+        /// <summary>
+        /// The fetch time limit the element uses. See
+        /// <see cref="WaitUsed"/>.
+        /// </summary>
+        internal TimeSpan FetchTimeoutUsed => WaitUsed(
+            FetchTimeout, Constants.DEFAULT_FETCH_TIMEOUT, LongestFetchTimeout);
+
+        /// <summary>
+        /// The clock skew the element uses, being <see cref="ClockSkew"/>
+        /// held to what the time checks can add and take away.
+        /// </summary>
+        internal TimeSpan ClockSkewUsed =>
+            Within(ClockSkew, LongestClockSkew);
+
+        /// <summary>
+        /// Logs one warning for each period the element uses in place of
+        /// the one given. Every other period is used as given. The
+        /// configuration itself is not changed.
         /// </summary>
         /// <param name="logger">The logger to warn through.</param>
-        internal void UseAllowedPeriods(ILogger logger)
+        internal void WarnOfPeriodsReplaced(ILogger logger)
         {
-            CacheLifetime = AllowedPeriod(
-                CacheLifetime,
-                Constants.DEFAULT_CACHE_LIFETIME,
-                nameof(CacheLifetime),
-                logger);
-            NegativeCacheLifetime = AllowedPeriod(
-                NegativeCacheLifetime,
-                Constants.DEFAULT_NEGATIVE_CACHE_LIFETIME,
-                nameof(NegativeCacheLifetime),
-                logger);
-            WaitBudget = AllowedPeriod(
-                WaitBudget,
-                Constants.DEFAULT_WAIT_BUDGET,
-                nameof(WaitBudget),
-                logger);
-            FetchTimeout = AllowedPeriod(
-                FetchTimeout,
-                Constants.DEFAULT_FETCH_TIMEOUT,
-                nameof(FetchTimeout),
-                logger);
-            ClockSkew = AllowedPeriod(
-                ClockSkew,
-                Constants.DEFAULT_CLOCK_SKEW,
-                nameof(ClockSkew),
-                logger);
-            MaxLifetime = AllowedPeriod(
-                MaxLifetime,
-                Constants.DEFAULT_MAX_LIFETIME,
-                nameof(MaxLifetime),
-                logger);
+            WarnIfReplaced(
+                logger, nameof(CacheLifetime), CacheLifetime, CacheLifetimeUsed);
+            WarnIfReplaced(
+                logger, nameof(WaitBudget), WaitBudget, WaitBudgetUsed);
+            WarnIfReplaced(
+                logger, nameof(FetchTimeout), FetchTimeout, FetchTimeoutUsed);
+            WarnIfReplaced(
+                logger, nameof(ClockSkew), ClockSkew, ClockSkewUsed);
         }
 
         /// <summary>
-        /// The period, or with one warning the default when the period is
-        /// negative and the longest allowed when it is longer than that.
+        /// A wait or time limit as the element uses it.
+        /// Timeout.InfiniteTimeSpan means no limit and is used as given.
+        /// Any other negative period becomes the default, and one longer
+        /// than .NET accepts becomes the longest it accepts.
         /// </summary>
-        private static TimeSpan AllowedPeriod(
+        private static TimeSpan WaitUsed(
             TimeSpan value,
             TimeSpan defaultValue,
-            string name,
-            ILogger logger)
+            TimeSpan longest)
         {
-            if (value >= TimeSpan.Zero && value <= Constants.MAXIMUM_PERIOD)
+            if (value == Timeout.InfiniteTimeSpan)
             {
                 return value;
             }
-            var used = value < TimeSpan.Zero ?
-                defaultValue :
-                Constants.MAXIMUM_PERIOD;
+            if (value < TimeSpan.Zero)
+            {
+                return defaultValue;
+            }
+            return value > longest ? longest : value;
+        }
+
+        /// <summary>
+        /// The period held to between minus and plus the limit.
+        /// </summary>
+        private static TimeSpan Within(TimeSpan value, TimeSpan limit)
+        {
+            if (value > limit)
+            {
+                return limit;
+            }
+            return value < -limit ? -limit : value;
+        }
+
+        private static void WarnIfReplaced(
+            ILogger logger,
+            string name,
+            TimeSpan value,
+            TimeSpan used)
+        {
+            if (value == used)
+            {
+                return;
+            }
             logger.LogWarning(string.Format(
                 CultureInfo.InvariantCulture,
-                Messages.LogPeriodIgnored,
+                value < TimeSpan.Zero && used >= TimeSpan.Zero ?
+                    Messages.LogPeriodNegative :
+                    Messages.LogPeriodBeyondLimit,
                 name,
                 value,
-                Constants.MAXIMUM_PERIOD,
                 used));
-            return used;
+        }
+
+        private static TimeSpan FindLongestFetchTimeout()
+        {
+            var longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
+            try
+            {
+                using (new CancellationTokenSource(longest))
+                {
+                    return longest;
+                }
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return LongestWait;
+            }
         }
     }
 }

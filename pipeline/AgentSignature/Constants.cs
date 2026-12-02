@@ -492,8 +492,9 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The longest period any of the builder's period settings may be
-        /// given. The bound keeps the wait arithmetic inside what the
-        /// framework can hold, and no sensible setting comes near it.
+        /// given. No sensible setting comes near it. The element still
+        /// holds a wait or time limit longer than .NET accepts to the
+        /// longest it accepts.
         /// </summary>
         public static readonly TimeSpan MAXIMUM_PERIOD =
             TimeSpan.FromDays(365);

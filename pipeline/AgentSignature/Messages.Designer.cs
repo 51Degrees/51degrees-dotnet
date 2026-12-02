@@ -232,11 +232,20 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is outside 0 to {2}, so {3} is used.
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is beyond what .NET can work with, so {2} is used.
         /// </summary>
-        internal static string LogPeriodIgnored {
+        internal static string LogPeriodBeyondLimit {
             get {
-                return ResourceManager.GetString("LogPeriodIgnored", resourceCulture);
+                return ResourceManager.GetString("LogPeriodBeyondLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is negative, so its default of {2} is used. Timeout.InfiniteTimeSpan sets no limit.
+        /// </summary>
+        internal static string LogPeriodNegative {
+            get {
+                return ResourceManager.GetString("LogPeriodNegative", resourceCulture);
             }
         }
 
