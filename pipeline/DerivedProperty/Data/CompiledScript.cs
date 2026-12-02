@@ -372,22 +372,22 @@ namespace FiftyOne.Pipeline.DerivedProperty.Data
             object raw;
             try
             {
-                // Where the script compares this property with text, and
-                // the element can hand a value back as the string it
-                // stored, the string is what the script reads. A typed
-                // accessor has to answer in its own type, so a value that
-                // is not one of that type's values has to become
-                // something. Device detection stores "Unknown" for the
-                // properties the 51Degrees JavaScript fills in, meaning
+                // Where the script compares this property with text or
+                // with a boolean, and the element can hand a value back as
+                // the string it stored, the string is what the script
+                // reads. A typed accessor has to answer in its own type, so
+                // a value that is not one of that type's values has to
+                // become something. Device detection stores "Unknown" for
+                // the properties the 51Degrees JavaScript fills in, meaning
                 // the JavaScript has not run, and the boolean accessor
-                // turns that into False. Reading through the indexer a
-                // script can therefore never see "Unknown", and a request
-                // nobody has measured reads as one that was measured and
-                // found negative. Anything else, being an element that
-                // does not offer its stored strings or a script comparing
-                // with something other than text, reads through the
-                // indexer exactly as it did before.
-                if (valueType == DerivedValueType.String &&
+                // turns that into False, so a request nobody has measured
+                // would read as one measured and found negative. Read as
+                // the stored string, "Unknown" is not a boolean, so the
+                // property is not available, as the format's conversion
+                // rules require. A number is read through the indexer, as
+                // it always has been.
+                if ((valueType == DerivedValueType.String ||
+                        valueType == DerivedValueType.Bool) &&
                     elementData is IProvidesValuesAsString asString)
                 {
                     raw = asString.GetValueAsString(propertyName);

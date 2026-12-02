@@ -41,10 +41,10 @@ namespace FiftyOne.Pipeline.DerivedProperty.Tests;
 /// JavaScript fills in, meaning the JavaScript has not run on the request,
 /// and the boolean accessor turns that into False, which no caller can
 /// tell from a measured False. A script comparing the property with text
-/// now reads the stored string, so it can answer differently for a request
-/// nobody has measured. A script comparing with anything else, and an
-/// element that does not offer its stored strings, read through the
-/// indexer exactly as they did before.
+/// or with a boolean reads the stored string, so a request nobody has
+/// measured is never read as one measured and found negative. A script
+/// comparing with a number, and an element that does not offer its stored
+/// strings, read through the indexer.
 /// </summary>
 [TestClass]
 public class ValuesAsStringTests
@@ -78,21 +78,29 @@ public class ValuesAsStringTests
     }
 
     /// <summary>
-    /// A script comparing the same property with a boolean reads the typed
-    /// value through the indexer, as every script always has. The stored
-    /// string is "Unknown", which is not a boolean, so a script that read
-    /// the string here would report the property as unavailable rather
-    /// than answering at all.
+    /// A script comparing the same property with a boolean also reads the
+    /// stored string. "Unknown" is not a boolean, so the property is not
+    /// available and the script has no value, rather than reading the
+    /// "False" the typed value would give. A stored "True" or "False" is
+    /// read as the boolean it names.
     /// </summary>
     [TestMethod]
-    public void ValuesAsString_BoolComparisonStillReadsTheTypedValue()
+    public void ValuesAsString_BoolComparisonReadsTheStoredString()
     {
+        var value = Run(
+            Script("{ Property: device.IsVisible, Eq: false }"),
+            Device(Typed(false), Stored("Unknown")));
+        Assert.IsFalse(value.HasValue);
+        Assert.Contains(
+            "'device.IsVisible' (held 'Unknown' which cannot be read as",
+            value.NoValueMessage);
+
+        Assert.AreEqual("yes", RunCondition(
+            "{ Property: device.IsVisible, Eq: true }",
+            Device(Typed(false), Stored("True"))));
         Assert.AreEqual("yes", RunCondition(
             "{ Property: device.IsVisible, Eq: false }",
-            Device(Typed(false), Stored("Unknown"))));
-        Assert.AreEqual("no", RunCondition(
-            "{ Property: device.IsVisible, Eq: true }",
-            Device(Typed(false), Stored("Unknown"))));
+            Device(Typed(true), Stored("False"))));
     }
 
     /// <summary>
