@@ -2690,6 +2690,46 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             Assert.IsTrue(engine.PublicProperties.Count > 0);
             Assert.IsNotNull(engine.EvidenceKeyFilter);
+
+            // One rate limited attempt at Build plus one retry for each
+            // endpoint that did not answer, and none for one that did.
+            _handlerMock.Protected().Verify(
+               "SendAsync",
+               propertiesLimited ? Times.Exactly(2) : Times.Exactly(1),
+               ItExpr.Is<HttpRequestMessage>(req =>
+                  req.RequestUri.AbsolutePath.ToLower()
+                    .EndsWith("accessibleproperties")),
+               ItExpr.IsAny<CancellationToken>());
+            _handlerMock.Protected().Verify(
+               "SendAsync",
+               evidenceKeysLimited ? Times.Exactly(2) : Times.Exactly(1),
+               ItExpr.Is<HttpRequestMessage>(req =>
+                  req.RequestUri.AbsolutePath.ToLower()
+                    .EndsWith("evidencekeys")),
+               ItExpr.IsAny<CancellationToken>());
+        }
+
+        /// <summary>
+        /// A 4xx other than 429 from one discovery endpoint still makes
+        /// Build throw when the other answers 429.
+        /// </summary>
+        [TestMethod]
+        public void Build_DefinitiveErrorBesideRateLimit_Throws()
+        {
+            _accessiblePropertiesResponseStatus = HttpStatusCode.Unauthorized;
+            _evidenceKeysResponseStatus = HttpStatusCode.TooManyRequests;
+
+            ConfigureMockedClient(_ => true);
+
+            var exception = Assert.ThrowsExactly<CloudRequestException>(() =>
+            {
+                new CloudRequestEngineBuilder(
+                    _loggerFactory,
+                    _httpClient)
+                    .SetResourceKey("resource_key")
+                    .Build();
+            });
+            Assert.AreEqual(401, exception.HttpStatusCode);
         }
 
         /// <summary>
