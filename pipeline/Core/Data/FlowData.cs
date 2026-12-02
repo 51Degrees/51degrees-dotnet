@@ -1144,6 +1144,10 @@ namespace FiftyOne.Pipeline.Core.Data
         /// <summary>
         /// Generate a <see cref="DataKey"/> that contains the evidence 
         /// data from this instance that matches the specified filter.
+        /// The key holds each included evidence key's name, in lower case,
+        /// followed by its value, so requests that hold the same values
+        /// under different keys get different keys, and key names that
+        /// differ only in letter case give the same key.
         /// </summary>
         /// <param name="filter">
         /// An <see cref="IEvidenceKeyFilter"/> instance that defines the 
@@ -1163,8 +1167,10 @@ namespace FiftyOne.Pipeline.Core.Data
             }
 
             // The included evidence, sorted in one list by the filter's
-            // order and then by key. Entries that still compare equal keep
-            // the order they were found in.
+            // order and then by the key's name in lower case, compared
+            // ordinally, so the order is the same whatever the names'
+            // letter case and the current culture. Entries that still
+            // compare equal keep the order they were found in.
             var evidence = _evidence.AsDictionary();
             var entries = new List<KeyEntry>(evidence.Count);
             foreach (var entry in evidence)
@@ -1173,23 +1179,24 @@ namespace FiftyOne.Pipeline.Core.Data
                 {
                     entries.Add(new KeyEntry(
                         filter.Order(entry.Key),
-                        entry.Key,
+                        entry.Key.ToLowerInvariant(),
                         entry.Value,
                         entries.Count));
                 }
             }
             entries.Sort(CompareKeyEntries);
-            var values = new List<object>(entries.Count);
+            var values = new List<object>(entries.Count * 2);
             foreach (var entry in entries)
             {
+                values.Add(entry.Key);
                 values.Add(entry.Value);
             }
             return new DataKey(values);
         }
 
         /// <summary>
-        /// One evidence entry included in a key, with its place in the key's
-        /// order.
+        /// One evidence entry included in a key, with its name in lower case
+        /// and its place in the key's order.
         /// </summary>
         private struct KeyEntry
         {
@@ -1208,8 +1215,8 @@ namespace FiftyOne.Pipeline.Core.Data
         }
 
         /// <summary>
-        /// Orders entries as OrderBy on the filter's order then ThenBy on
-        /// the key does, with the default comparers those use.
+        /// Orders entries by the filter's order, then by the lower case
+        /// name compared ordinally, then by the order they were found in.
         /// </summary>
         private static readonly Comparison<KeyEntry> CompareKeyEntries =
             (a, b) =>
@@ -1217,7 +1224,7 @@ namespace FiftyOne.Pipeline.Core.Data
                 var result = Nullable.Compare(a.Order, b.Order);
                 if (result == 0)
                 {
-                    result = Comparer<string>.Default.Compare(a.Key, b.Key);
+                    result = string.CompareOrdinal(a.Key, b.Key);
                 }
                 if (result == 0)
                 {

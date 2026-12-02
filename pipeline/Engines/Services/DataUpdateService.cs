@@ -75,6 +75,13 @@ namespace FiftyOne.Pipeline.Engines.Services
         private static readonly DateTime MissingFileWriteTime =
             DateTime.FromFileTimeUtc(0);
 
+        /// <summary>
+        /// How long after the watcher's last event the write time is read
+        /// once more, for a write that raised no event of its own.
+        /// </summary>
+        private static readonly TimeSpan WatcherRecheckDelay =
+            TimeSpan.FromSeconds(1);
+
 		// All registered configurations
 		private List<AspectEngineDataFile> _configurations;
 
@@ -633,6 +640,17 @@ namespace FiftyOne.Pipeline.Engines.Services
 				}
 
 				DataFileUpdatedInternal(sender, e, dataFile);
+				// A write that lands while the event is handled can raise no
+				// event of its own, as the watcher on macOS merges changes to
+				// one file it has not yet delivered. So the write time is
+				// read again, and a later write is handled here.
+				while (WrittenSinceLastUpdate(dataFile, e.FullPath))
+				{
+					DataFileUpdatedInternal(sender, e, dataFile);
+				}
+				// The same goes for a write that lands just after that
+				// read, so it is read once more a moment later.
+				RecheckLater(sender, e, dataFile);
             }
 #pragma warning disable CA1031 // Do not catch general exception types
 			catch (Exception ex)
@@ -767,6 +785,62 @@ namespace FiftyOne.Pipeline.Engines.Services
 				Status = status
 			});
 		}
+
+        /// <summary>
+        /// True when the file was written after the write time the last
+        /// update recorded, and the data file is still open.
+        /// </summary>
+        private bool WrittenSinceLastUpdate(
+            AspectEngineDataFile dataFile,
+            string path)
+        {
+            if (dataFile == null || dataFile.TimerClosed)
+            {
+                return false;
+            }
+            var written = _fileSystem.File.GetLastWriteTimeUtc(path);
+            return written > MissingFileWriteTime &&
+                written > dataFile.LastUpdateFileModifiedTime;
+        }
+
+        /// <summary>
+        /// Reads the file's write time again after
+        /// <see cref="WatcherRecheckDelay"/>, and handles a later write as
+        /// the watcher's event would. Handling it schedules the next read,
+        /// so this stops once no later write is found or the file closes.
+        /// </summary>
+        private void RecheckLater(
+            object sender,
+            FileSystemEventArgs e,
+            AspectEngineDataFile dataFile)
+        {
+            if (dataFile == null || dataFile.TimerClosed)
+            {
+                return;
+            }
+            Task.Delay(WatcherRecheckDelay).ContinueWith(
+                t =>
+                {
+#pragma warning disable CA1031 // Do not catch general exception types
+                    try
+                    {
+                        if (WrittenSinceLastUpdate(dataFile, e.FullPath))
+                        {
+                            DataFileUpdated(sender, e);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        // Nothing waits on this task, so an exception
+                        // that escaped would go unseen.
+                        LogUpdateException(ex, dataFile);
+                    }
+#pragma warning restore CA1031 // Do not catch general exception types
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
+        }
 
 		private void DebugDescribeException(Exception x, bool deep = false)
 		{
@@ -1112,7 +1186,9 @@ namespace FiftyOne.Pipeline.Engines.Services
                         LogDebugMessage(() => $"{nameof(CheckForUpdateFromUrl)} resulted in {result}", dataFile);
 						if (result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS)
 						{
-							if (dataFile.Engine != null)
+							if (KeepIfNoEngine(dataFile, () =>
+								dataFile.Configuration.DataStream =
+									uncompressedStream) == false)
 							{
 								try
 								{
@@ -1137,9 +1213,9 @@ namespace FiftyOne.Pipeline.Engines.Services
 							}
 							else
 							{
-								// No associated engine at the moment so just
-								// set the value of the data stream.
-								dataFile.Configuration.DataStream = uncompressedStream;
+								// No associated engine at the moment, so the
+								// data stream was kept for the engine to
+								// load.
 								result = AutoUpdateStatus.AUTO_UPDATE_SUCCESS;
 								// Make sure the stream will not be disposed 
 								// before the engine is created with it.
@@ -1359,7 +1435,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 			Exception exception = null;
 			int tries = 0;
 
-            if (dataFile.Engine != null)
+            if (KeepIfNoEngine(dataFile, null) == false)
             {
                 LogInfoMessage(Messages.MessageAutoUpdateRefreshEngine, dataFile);
 
@@ -1409,12 +1485,48 @@ namespace FiftyOne.Pipeline.Engines.Services
 			}
 			else
 			{
-				// Engine not yet set so no need to refresh it.
-				// We can consider the update a success.
+				// Engine not yet set, so the new file was kept for the
+				// engine to load. We can consider the update a success.
 				result = AutoUpdateStatus.AUTO_UPDATE_SUCCESS;
 			}
 
 			return result;
+		}
+
+		/// <summary>
+		/// When the data file names no engine, runs keep, which keeps the
+		/// new data where an engine loads it from, and counts the data as
+		/// kept, under the file's update lock. An engine names itself on the
+		/// file under the same lock once it has loaded its data, and loads
+		/// again if data was kept during its load. So new data is either
+		/// loaded by the engine that is loading, or applied by the caller
+		/// to the engine the file names.
+		/// </summary>
+		/// <param name="dataFile">
+		/// The data file the new data is for.
+		/// </param>
+		/// <param name="keep">
+		/// Keeps the new data, or null when it is already where the engine
+		/// loads it from.
+		/// </param>
+		/// <returns>
+		/// True if the data was kept, false if the file names an engine,
+		/// which the caller refreshes.
+		/// </returns>
+		private static bool KeepIfNoEngine(
+			AspectEngineDataFile dataFile,
+			Action keep)
+		{
+			lock (dataFile.UpdateSyncLock)
+			{
+				if (dataFile.Engine != null)
+				{
+					return false;
+				}
+				keep?.Invoke();
+				dataFile.CountDataKept();
+				return true;
+			}
 		}
 
 		/// <summary>
