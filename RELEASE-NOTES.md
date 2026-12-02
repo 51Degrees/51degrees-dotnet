@@ -8,6 +8,29 @@ The packages that used to come from eight repositories now come from this one:
 and `FiftyOne.Geolocation*`. Package ids are unchanged. Consumers upgrade as for
 any other version.
 
+### .NET 10 in place of .NET 8 and .NET 9
+
+Microsoft's support for .NET 8 and .NET 9 ended on 10 November 2026, as its
+[support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)
+says, and .NET 10 is supported until 14 November 2028. Every package that had a
+.NET 8 build has a .NET 10 build instead. Every .NET Standard build stays, so
+.NET Framework applications are not affected. The examples and tests that
+targeted .NET 8 target .NET 10.
+
+These changes can break an application on .NET 8 or .NET 9:
+
+- `FiftyOne.Did`, `FiftyOne.Pipeline.Web`, `FiftyOne.DeviceDetection.RobotsTxt`
+  and `FiftyOne.DeviceDetection.RobotsTxt.Cloud` have no .NET Standard build,
+  so a .NET 8 or .NET 9 application can no longer install them. Move the
+  application to .NET 10 to take this release.
+- `FiftyOne.Pipeline.Engines`, `FiftyOne.Pipeline.AgentSignature` and
+  `FiftyOne.DeviceDetection.PropertyKeyed` give a .NET 8 or .NET 9 application
+  their .NET Standard build, the one .NET Framework applications use. In that
+  build `FiftyOne.Pipeline.Engines` reads JSON with Newtonsoft.Json and
+  decompresses data files with SharpZipLib, which it brings as dependencies,
+  and the agent signature element reads JSON with Newtonsoft.Json and verifies
+  RSA-PSS signatures with BouncyCastle.
+
 ### Changes carried from the C and C++ code
 
 The on-premise engines build from [51degrees-cxx](https://github.com/51Degrees/51degrees-cxx)
