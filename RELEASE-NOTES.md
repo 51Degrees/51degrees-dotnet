@@ -139,10 +139,10 @@ release would otherwise throw, it goes on and logs one warning.
   did, so `Timeout.InfiniteTimeSpan` as `WaitBudget` or `FetchTimeout` still
   means no limit and a `MaxLifetime` longer than a year still applies. Where
   a period is one .NET cannot work with, the element uses another for itself,
-  logs one warning and leaves the configuration unchanged. Any other negative
-  `WaitBudget` or `FetchTimeout` uses the default, where the last release
-  threw from each request that waited for a key directory or failed every
-  key directory fetch. A
+  logs one warning and leaves the configuration unchanged. A `WaitBudget` or
+  `FetchTimeout` below -1 ms, counted in whole milliseconds as .NET counts
+  it, uses the default, where the last release threw from each request that
+  waited for a key directory or failed every key directory fetch. A
   `FetchTimeout` longer than .NET accepts, about 49.7 days on .NET 8 and later
   and 24.8 days on .NET Framework, uses the longest it accepts, so key
   directories are still fetched where the last release failed every fetch. A

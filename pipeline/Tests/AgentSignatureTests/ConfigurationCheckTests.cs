@@ -204,6 +204,10 @@ public class ConfigurationCheckTests
         var periods = new List<TimeSpan> { TimeSpan.Zero };
         if (WaitNames.Contains(name))
         {
+            // .NET cuts a wait to whole milliseconds, so these are no wait
+            // and no limit, as it reads them.
+            periods.Add(TimeSpan.FromTicks(-5000));
+            periods.Add(TimeSpan.FromTicks(-15000));
             periods.Add(TimeSpan.FromDays(20));
             periods.Add(Longest(name));
         }

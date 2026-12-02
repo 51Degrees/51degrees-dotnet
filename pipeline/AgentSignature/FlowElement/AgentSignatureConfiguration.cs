@@ -345,21 +345,18 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// A wait or time limit as the element uses it.
-        /// Timeout.InfiniteTimeSpan means no limit and is used as given.
-        /// Any other negative period becomes the default, and one longer
-        /// than .NET accepts becomes the longest it accepts.
+        /// A wait or time limit as the element uses it. .NET takes a wait in
+        /// whole milliseconds, where -1 means no limit, so a period that is
+        /// -1 ms or more once cut to whole milliseconds is used as given.
+        /// One below that becomes the default, and one longer than .NET
+        /// accepts becomes the longest it accepts.
         /// </summary>
         private static TimeSpan WaitUsed(
             TimeSpan value,
             TimeSpan defaultValue,
             TimeSpan longest)
         {
-            if (value == Timeout.InfiniteTimeSpan)
-            {
-                return value;
-            }
-            if (value < TimeSpan.Zero)
+            if ((long)value.TotalMilliseconds < -1)
             {
                 return defaultValue;
             }
