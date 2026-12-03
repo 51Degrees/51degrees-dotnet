@@ -185,9 +185,6 @@ namespace FiftyOne.Did.Tests
             // the count is checked after the loop rather than left
             // implied.
             var termsChecked = 0;
-            // Calls where the key requests HumanConfidence, so the first
-            // call held the 51Did back, which is all it can show.
-            var heldBack = 0;
 
             // Why the cloud returned no 51Did for a marketing usage.
             var refusals = new List<string>();
@@ -195,11 +192,6 @@ namespace FiftyOne.Did.Tests
             foreach (var (usage, required, terms, expected) in Usages)
             {
                 var body = await RequestUsageAsync(resourceKey, usage);
-                if (BrowserTestsHold.HeldBack(body, $"id.usage={usage}"))
-                {
-                    heldBack++;
-                    continue;
-                }
                 using var document = JsonDocument.Parse(body);
 
                 // The cloud groups 51Did properties under a 'fodid' element. It
@@ -275,7 +267,7 @@ namespace FiftyOne.Did.Tests
             // non-marketing identifier states no terms either way,
             // which is the same answer a cloud predating the Terms
             // release would give, so it cannot tell them apart.
-            if (termsChecked == 0 && heldBack == 0)
+            if (termsChecked == 0)
             {
                 Assert.Fail(LiveCloudKey.Missing(
                     "a marketing 51Did for id.usage=standard or personalized",
@@ -314,9 +306,6 @@ namespace FiftyOne.Did.Tests
                 keyName, MarketingProduct, AsksFor);
 
             var proven = 0;
-            // Calls where the key requests HumanConfidence, so the first
-            // call held the 51Did back, which is all it can show.
-            var heldBack = 0;
 
             // Why the cloud returned no 51Did for a consent string.
             var refusals = new List<string>();
@@ -330,12 +319,6 @@ namespace FiftyOne.Did.Tests
                     resourceKey,
                     $"tcstring={Uri.EscapeDataString(tcString)}",
                     $"a consent string granting {expected}");
-                if (BrowserTestsHold.HeldBack(
-                        body, $"a consent string granting {expected}"))
-                {
-                    heldBack++;
-                    continue;
-                }
                 using var document = JsonDocument.Parse(body);
 
                 if (document.RootElement.TryGetProperty(
@@ -377,7 +360,7 @@ namespace FiftyOne.Did.Tests
             // marketing usages returns no identifier to read the bit from,
             // and a run that read none has not proven anything, so it
             // fails.
-            if (proven == 0 && heldBack == 0)
+            if (proven == 0)
             {
                 Assert.Fail(LiveCloudKey.Missing(
                     "a 51Did for either consent string",
