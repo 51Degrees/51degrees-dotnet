@@ -42,7 +42,8 @@
 //    tests ran or not.
 // 3. Redeemed. The page always sends the sealed value back to this
 //    server as humanconfidence, with its page id as humanconfidencepage.
-//    The Pipeline redeems it with the transaction it kept for that page
+//    The Pipeline's Cloud Request Engine redeems it with the transaction
+//    it kept for that page
 //    and the License Key, which only this server holds, and
 //    HumanConfidence is the level and HumanConfidenceSource the source,
 //    Passive or Active, that the sealed value carries. This server
@@ -191,7 +192,8 @@ app.MapGet("/examples-main.min.css", () => Results.Bytes(ReadCss(), "text/css"))
 
 // The two Properties for this request. A request that carries a sealed
 // value as humanconfidence, and its page id as humanconfidencepage, gets
-// the level the Pipeline redeemed, and any other gets the passive level.
+// the level the Cloud Request Engine redeemed, and any other gets the
+// passive level.
 app.MapMethods("/humanconfidence", new[] { "GET", "POST" },
     (IFlowDataProvider flowData) =>
         Results.Json(HumanConfidencePipeline.Read(flowData.GetFlowData())));

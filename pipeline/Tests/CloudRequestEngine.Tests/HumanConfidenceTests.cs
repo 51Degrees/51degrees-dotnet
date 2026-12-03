@@ -784,6 +784,37 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
+        /// In a recovery period, a sealed result that could not have been
+        /// redeemed anyway gives the first reason in the specification's
+        /// order: with no License Key, the License Key's, and with no
+        /// transaction kept for the page, the transaction's.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, DisplayName = "No License Key")]
+        [DataRow(true, DisplayName = "No transaction kept")]
+        public void NotRedeemed_RecoveryPeriod_EarlierCaseFirst(bool licensed)
+        {
+            var pipeline = NewPipeline((licensed
+                    ? NewEngineBuilder()
+                    : NewEngineBuilder(licenseKey: null))
+                .SetUseExponentialBackoff(false)
+                .SetRecoverySeconds(30)
+                .SetFailuresToEnterRecovery(1));
+            CallFromPage(pipeline);
+            _handler.Answer = () => Json("{\"errors\":[\"Fault\"]}",
+                HttpStatusCode.InternalServerError);
+            using (var failed = Process(pipeline))
+            {
+            }
+            _handler.Answer = () => Json(RedeemAnswer("\"High\""));
+
+            using var data = Redeem(pipeline, licensed ? OtherPage : Page);
+
+            AssertNotRedeemed(data,
+                licensed ? NoTransactionMessage : NoLicenseKeyMessage);
+        }
+
+        /// <summary>
         /// A request that fails, or does not complete in time, redeems
         /// nothing. The engine's error is recorded once.
         /// </summary>
@@ -1773,14 +1804,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// On a request that carries no sealed result, HumanConfidence is
-        /// only ever High, Medium, Low or Unknown. Any other text in the
-        /// response gives it no value and the reason, while
+        /// only ever High, Medium or Low. Any other text in the response,
+        /// Unknown included, gives it no value and the reason, while
         /// HumanConfidenceSource and the stored response are unchanged.
         /// </summary>
         [TestMethod]
         [DataRow("\"" + SealedResult + "\"", DisplayName = "A sealed result")]
         [DataRow("\"high\"", DisplayName = "Wrong case")]
         [DataRow("\"Very High\"", DisplayName = "Another word")]
+        [DataRow("\"Unknown\"", DisplayName = "Unknown")]
         [DataRow("\"\"", DisplayName = "Empty")]
         [DataRow("3", DisplayName = "A number")]
         public void NoSealedResult_NotOneOfItsValues_NoValueAndTheReason(
@@ -1804,14 +1836,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// On a request that carries no sealed result, each of the four
+        /// On a request that carries no sealed result, each of the three
         /// Values HumanConfidence can have is given as it is.
         /// </summary>
         [TestMethod]
         [DataRow("High")]
         [DataRow("Medium")]
         [DataRow("Low")]
-        [DataRow("Unknown")]
         public void NoSealedResult_EachOfItsValues_Given(string value)
         {
             var pipeline = NewPipeline();

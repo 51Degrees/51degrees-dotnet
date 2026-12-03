@@ -36,9 +36,9 @@ namespace FiftyOne.Did.Client
     /// the cloud's <c>hc/redeem</c> endpoint, and reads HumanConfidence,
     /// HumanConfidenceSource and the <see cref="RedemptionOutcome"/>.
     /// <para>
-    /// A server that uses a Pipeline does not need this client: the
-    /// Pipeline redeems the sealed result itself and gives the two
-    /// Properties.
+    /// A server whose Pipeline holds a Cloud Request Engine does not need
+    /// this client: the Cloud Request Engine redeems the sealed result and
+    /// gives the two Properties.
     /// </para>
     /// <para>
     /// Every input travels in a POST form body, and none in the URL. The

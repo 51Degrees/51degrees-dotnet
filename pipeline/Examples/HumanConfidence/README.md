@@ -8,7 +8,7 @@ browser.
 
 | Example | Description |
 | --- | --- |
-| `HumanConfidenceWeb` | A demo web server that serves `page.html` and runs the 51Degrees Pipeline, which asks the cloud and redeems the sealed level. The server only reads the two Properties. ASP.NET Core minimal API, with the `FiftyOne.Pipeline.Web` and `FiftyOne.Pipeline.CloudRequestEngine` packages. |
+| `HumanConfidenceWeb` | A demo web server that serves `page.html` and runs the 51Degrees Pipeline, whose Cloud Request Engine asks the cloud and redeems the sealed level. The server only reads the two Properties. ASP.NET Core minimal API, with the `FiftyOne.Pipeline.Web` and `FiftyOne.Pipeline.CloudRequestEngine` packages. |
 
 ## The flow
 
@@ -16,13 +16,13 @@ The page shows three rows, one for each step. At every step the cloud
 gives the level, the server's 51Degrees Pipeline asks for it, and the
 server reads two Properties, `HumanConfidence` and
 `HumanConfidenceSource`. The server never redeems a sealed value itself,
-because the Pipeline does.
+because the Pipeline's Cloud Request Engine does.
 
 1. **Passive.** The page asks the server, whose Pipeline asks the cloud
    with the visitor's request. `HumanConfidenceSource` is `Passive` and
    `HumanConfidence` is a plain level, `High`, `Medium`, or `Low`, for the
-   request alone. The server asks for it rather than reading it from the
-   page, because a level sent by a browser can be forged.
+   request alone. The server asks the cloud for it itself, rather than
+   reading a level the page sends.
 2. **Active.** As the server serves the page, it asks its Pipeline for a
    new page, with `IssueHumanConfidencePage` on the Cloud Request Engine,
    and the Pipeline keeps a new transaction for that page. The page it
@@ -40,8 +40,8 @@ because the Pipeline does.
 3. **Redeemed.** The page always sends the sealed value back to the
    server as `humanconfidence`, with its page id as
    `humanconfidencepage`, and never looks at `HumanConfidenceSource` to
-   decide. The Pipeline redeems it with the transaction it kept for that
-   page, which it then forgets, and the account's
+   decide. The Pipeline's Cloud Request Engine redeems it with the
+   transaction it kept for that page, which it then forgets, and the account's
    License Key, through the same call to the cloud that asks for
    everything else, and the server reads `HumanConfidence` as the level
    and `HumanConfidenceSource` as `Passive` or `Active`, as the sealed
@@ -53,8 +53,9 @@ because the Pipeline does.
    same value again, which gives `Medium` and the reason.
 
 This is the same two-step pattern as the 51Did creator context check in
-`../Did`: the browser carries a result it can't read, and your server's
-Pipeline redeems it. A server without a Pipeline can redeem the sealed
+`../Did`: the browser carries a result it can't read, and the Cloud
+Request Engine in your server's Pipeline redeems it. A server without a
+Pipeline can redeem the sealed
 value with `HumanConfidenceClient` in the `FiftyOne.Did` package, which
 gives the Redemption outcome as well.
 
@@ -107,7 +108,8 @@ Properties.
   domains is refused. The Resource Key is also in the client script's
   address in the page, as it is on any page that loads the cloud's client
   script.
-- **A License Key** of the same account. The Pipeline uses it to redeem.
+- **A License Key** of the same account. The Cloud Request Engine uses
+  it to redeem.
   It never goes in the page. Without one nothing is redeemed, and the
   third row shows the reason and `Medium`.
 
@@ -150,7 +152,7 @@ In a current browser:
 2. After a few seconds, the second row shows a sealed value.
 3. The third row shows the source the sealed value carries, `Active`
    where the browser ran the tests and `Passive` where it couldn't, and
-   the level the Pipeline redeemed.
+   the level the Cloud Request Engine redeemed.
 4. **Send the same sealed value again** shows `Medium` and the reason,
    because a sealed value redeems once.
 
@@ -196,9 +198,8 @@ the server that served the page, so behind a load balancer use
 sticky sessions. A sealed value sent to another server isn't redeemed,
 and gives `Medium` and no source.
 
-Every view of the page takes one of those places. On a busy site, or one
-open to anyone, limit how often a client can ask for the page, so that
-requests made only to fill the store can't push real pages out.
+Every view of the page takes one of those places, so set the capacity for
+the number of pages your site serves within the lifetime.
 
 ## What a run costs
 

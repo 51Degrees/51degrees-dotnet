@@ -94,7 +94,7 @@ namespace FiftyOne.Did.Client
         /// <summary>
         /// What happened to the sealed result, mapped from the
         /// <c>status</c> string, with the values a 51Did redemption gives.
-        /// A <c>status</c> string this client does not recognise maps to
+        /// A <c>status</c> string this client does not recognize maps to
         /// <see cref="RedemptionOutcome.Unreadable"/>, so an unexpected
         /// answer never reads as a success. An HTTP 503 is
         /// <see cref="RedemptionOutcome.Unconfirmed"/> whatever the body

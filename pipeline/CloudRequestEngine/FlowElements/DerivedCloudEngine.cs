@@ -45,8 +45,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
     /// <para>
     /// On a request that carries no sealed result, both are read from the
     /// <c>derived</c> member of the cloud service's response, and any text
-    /// there other than High, Medium, Low or Unknown gives HumanConfidence
-    /// no value, with the reason. On a request
+    /// there other than High, Medium or Low gives HumanConfidence no value,
+    /// with the reason. On a request
     /// that carries one, the <see cref="CloudRequestEngine"/> redeems it
     /// through its own call, and the two Properties are the Value and the
     /// source, <c>Passive</c> or <c>Active</c>, that the response gives.
@@ -87,14 +87,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// The Values HumanConfidence can have. Any other text in a
-        /// response, such as a sealed result, is never its value.
+        /// response, such as a sealed result or Unknown, is never its value.
         /// </summary>
         private static readonly string[] PROPERTY_VALUES =
         {
             "High",
             "Medium",
             "Low",
-            "Unknown",
         };
 
         /// <summary>
@@ -109,9 +108,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// result in a Pipeline with no Cloud Request Engine.
         /// </summary>
         internal const string NO_REQUEST_ENGINE_MESSAGE =
-            "The Pipeline has no CloudRequestEngine, so HumanConfidence " +
+            "The Pipeline has no Cloud Request Engine, so HumanConfidence " +
             "and HumanConfidenceSource have a value only on a request that " +
-            "carries a sealed result. Add a CloudRequestEngine before the " +
+            "carries a sealed result. Add a Cloud Request Engine before the " +
             "DerivedCloudEngine for other requests.";
 
         // Why HumanConfidenceSource has no value on a request that carries

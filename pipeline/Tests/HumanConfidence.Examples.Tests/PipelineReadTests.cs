@@ -46,7 +46,8 @@ namespace FiftyOne.HumanConfidence.Examples.Tests;
 /// <summary>
 /// The example reads the two Properties through the Pipeline it sets up,
 /// against a recorded stand-in for the cloud, so nothing here touches the
-/// network. The Pipeline asks the cloud and redeems a sealed value, and
+/// network. The Pipeline's Cloud Request Engine asks the cloud and redeems
+/// a sealed value, and
 /// the example only reads HumanConfidence and HumanConfidenceSource.
 /// </summary>
 [TestClass]
@@ -269,7 +270,7 @@ public class PipelineReadTests
     }
 
     [TestMethod]
-    public void Sealed_ThePipelineRedeemsIt_AndTheExampleReadsTheLevel()
+    public void Sealed_TheCloudRequestEngineRedeemsIt_AndTheExampleReadsTheLevel()
     {
         var pipeline = NewPipeline();
         var (pageId, transaction) = ServePage(pipeline);

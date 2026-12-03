@@ -32,8 +32,9 @@ namespace Examples.HumanConfidence.HumanConfidenceWeb;
 
 /// <summary>
 /// The 51Degrees Pipeline this demo runs, and the one place it reads Human
-/// Confidence. The Pipeline asks the cloud and redeems a sealed result
-/// itself, so this demo only reads the two Properties, HumanConfidence and
+/// Confidence. The Pipeline's Cloud Request Engine asks the cloud and
+/// redeems a sealed result, so this demo only reads the two Properties,
+/// HumanConfidence and
 /// HumanConfidenceSource, and never works with a sealed result.
 /// </summary>
 public static class HumanConfidencePipeline

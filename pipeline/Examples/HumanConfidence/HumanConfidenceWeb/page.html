@@ -20,7 +20,8 @@
   person is looking at it. The server's 51Degrees Pipeline asks the cloud
   from the request alone first. Then your browser runs the 51Degrees
   browser tests, and the page sends the sealed result back, which the
-  Pipeline redeems. The server only reads HumanConfidence and
+  Pipeline's Cloud Request Engine redeems. The server only reads
+  HumanConfidence and
   HumanConfidenceSource, and the License Key stays on the server.</p>
 
   <p class="c-eg-page__lead" id="no-property" style="display: none">
@@ -53,7 +54,7 @@
           class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
       </tr>
       <tr class="c-eg-table__row">
-        <td class="c-eg-table__cell c-eg-table__cell--key">3. Redeemed by the server's Pipeline</td>
+        <td class="c-eg-table__cell c-eg-table__cell--key">3. Redeemed by the server's Cloud Request Engine</td>
         <td class="c-eg-table__cell"><span id="redeem-detail"
           class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
         <td class="c-eg-table__cell"><span id="redeem-level"
@@ -124,8 +125,8 @@
   }
   // Asks the server for the two Properties of a request. With a sealed
   // value, the request carries it as humanconfidence, with this page's id
-  // as humanconfidencepage, and the Pipeline redeems it with the
-  // transaction it kept for the page.
+  // as humanconfidencepage, and the Cloud Request Engine redeems it with
+  // the transaction it kept for the page.
   function properties(sealed) {
     var options = { method: "POST" };
     if (sealed) {
