@@ -213,6 +213,25 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         }
 
         /// <summary>
+        /// Whether a transaction is kept for the page and has not expired,
+        /// leaving it kept.
+        /// </summary>
+        /// <param name="id">The page id the request carries.</param>
+        /// <returns>True when a transaction is kept for the page.</returns>
+        public bool Holds(string id)
+        {
+            if (IsPageId(id) == false)
+            {
+                return false;
+            }
+            lock (_lock)
+            {
+                DropExpired(_now());
+                return _pages.ContainsKey(id);
+            }
+        }
+
+        /// <summary>
         /// Takes the transaction kept for the page, so it can be used for
         /// one redemption only.
         /// </summary>

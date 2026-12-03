@@ -218,7 +218,7 @@ public class ExampleRulesTests
 
     /// <summary>
     /// Text that would mean the example redeems a sealed value, or calls
-    /// the cloud, itself. The Pipeline does both.
+    /// the cloud, itself. The Pipeline's Cloud Request Engine does both.
     /// </summary>
     private static readonly string[] RedeemsItself =
     {

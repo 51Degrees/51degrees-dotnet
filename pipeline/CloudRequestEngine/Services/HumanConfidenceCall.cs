@@ -202,6 +202,34 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         }
 
         /// <summary>
+        /// Why a request's sealed result could not be redeemed whether or not
+        /// a call is made: no License Key, then no transaction kept for its
+        /// page. Null where it could be, or where the request carries no
+        /// sealed result. The kept transaction is left in place.
+        /// </summary>
+        /// <param name="data">The Flow Data being processed.</param>
+        /// <param name="licenseKey">The engine's License Key.</param>
+        /// <param name="transactions">The pages the engine keeps.</param>
+        /// <returns>The reason, or null.</returns>
+        public static string ReasonWithoutACall(
+            IFlowData data,
+            string licenseKey,
+            HumanConfidenceTransactions transactions)
+        {
+            if (SealedResultFlowCache.SealedResult(data) == null)
+            {
+                return null;
+            }
+            if (string.IsNullOrWhiteSpace(licenseKey))
+            {
+                return FlowElements.DerivedCloudEngine.NOT_REDEEMED_NO_LICENSE_KEY;
+            }
+            return transactions.Holds(Text(data, EVIDENCE_PAGE))
+                ? null
+                : FlowElements.DerivedCloudEngine.NOT_REDEEMED_NO_TRANSACTION;
+        }
+
+        /// <summary>
         /// The values of the call that no log entry or error message may
         /// hold.
         /// </summary>

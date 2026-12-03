@@ -25,7 +25,7 @@ because the Pipeline's Cloud Request Engine does.
    reading a level the page sends.
 2. **Active.** As the server serves the page, it asks its Pipeline for a
    new page, with `IssueHumanConfidencePage` on the Cloud Request Engine,
-   and the Pipeline keeps a new transaction for that page. The page it
+   and the Cloud Request Engine keeps a new transaction for that page. The page it
    gives has an `Id` and a `ScriptUrl(endpoint, resourceKey)`, the address
    of the cloud's own 51Degrees client script with the page's transaction
    added as `?transaction=`. The server writes that address and the page
@@ -47,7 +47,7 @@ because the Pipeline's Cloud Request Engine does.
    and `HumanConfidenceSource` as `Passive` or `Active`, as the sealed
    value carries it. A sealed value redeems once, within ten seconds of
    the tests, and only for the page it was made for. Whenever it isn't
-   redeemed, as for a page id the Pipeline doesn't know or one already
+   redeemed, as for a page id the Cloud Request Engine doesn't know or one already
    used, `HumanConfidence` is `Medium` and `HumanConfidenceSource` has no
    value, with a message that says why. The page then offers to send the
    same value again, which gives `Medium` and the reason.
@@ -189,7 +189,7 @@ value to this server.
 
 ## Running more than one server
 
-The Pipeline keeps the transaction it gives each page in the memory of
+The Cloud Request Engine keeps the transaction it gives each page in the memory of
 the server that gave it, for ten minutes, and keeps at most 10,000 pages,
 the oldest giving way. `SetHumanConfidencePageLifetimeSeconds` and
 `SetHumanConfidencePageCapacity` on the Cloud Request Engine's builder

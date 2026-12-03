@@ -764,17 +764,23 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             string jsonResult = string.Empty;
 
-            // The call is worked out before a recovery period stops the
-            // request, so a sealed result that could not have been
-            // redeemed anyway gives the first reason that applies: no
-            // License Key, then no transaction kept, then the request.
+            // A sealed result that could not be redeemed whether or not a
+            // call is made gives the first reason that applies, no License
+            // Key and then no transaction kept, even in a recovery period.
+            // The kept transaction is taken only once a call is to be made.
+            aspectData.SealedResultNotSentReason =
+                HumanConfidenceCall.ReasonWithoutACall(
+                    data,
+                    _endpointsAndKeys.LicenseKey,
+                    _transactions);
+            ThrowIfStillRecovering();
+
             var call = HumanConfidenceCall.For(
                 data,
                 _endpointsAndKeys.LicenseKey,
                 _transactions);
             aspectData.SealedResultSent = call.SealedResult != null;
             aspectData.SealedResultNotSentReason = call.NotSentReason;
-            ThrowIfStillRecovering();
 
             using (var content = GetContent(data, call))
             using (var requestMessage =

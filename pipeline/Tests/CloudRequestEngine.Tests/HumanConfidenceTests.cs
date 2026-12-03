@@ -755,8 +755,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// In a recovery period the engine makes no request, so nothing is
-        /// redeemed. The engine's error is recorded once, as on any other
-        /// request.
+        /// redeemed, and the page's transaction stays kept. The engine's
+        /// error is recorded once, as on any other request.
         /// </summary>
         [TestMethod]
         public void NotRedeemed_RecoveryPeriod()
@@ -779,6 +779,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             AssertNotRedeemed(data, NoRequestMessage);
             Assert.HasCount(calls, _handler.DataCalls(),
                 "No request is made in a recovery period.");
+            Assert.AreEqual(1, pipeline.GetElement<FlowElements.CloudRequestEngine>()
+                .KeptTransactions,
+                "The page's transaction is kept for a later request.");
             Assert.AreEqual(1, data.Errors.Count(e =>
                 e.FlowElement is FlowElements.CloudRequestEngine));
         }
