@@ -82,6 +82,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             }
             finally
             {
+                _data = null;
                 base.Cleanup();
             }
         }
