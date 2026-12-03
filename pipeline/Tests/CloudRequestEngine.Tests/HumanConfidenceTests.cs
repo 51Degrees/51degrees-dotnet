@@ -1054,17 +1054,28 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// The Derived Cloud Engine takes no results cache, because its
-        /// Evidence filter does not say what the response depends on, and
-        /// one cache entry would answer every request.
+        /// A results cache given to the Derived Cloud Engine is ignored with
+        /// one warning, as for every cloud aspect engine, because the engine
+        /// reads the response the Cloud Request Engine gives for the
+        /// request. The warning says to cache in the Cloud Request Engine.
         /// </summary>
         [TestMethod]
-        public void Cache_RefusedByTheEnginesThatReadTheResponse()
+        public void Cache_IgnoredByTheEnginesThatReadTheResponse()
         {
-            var derived = Assert.ThrowsExactly<
-                Core.Exceptions.PipelineConfigurationException>(() =>
-                new DerivedCloudEngineBuilder(_loggers).SetCacheSize(10).Build());
-            StringAssert.Contains(derived.Message, "CloudRequestEngine");
+            using var derived = new DerivedCloudEngineBuilder(_loggers)
+                .SetCacheSize(10)
+                .Build();
+
+            List<string> warnings;
+            lock (_loggers.Logger.Entries)
+            {
+                warnings = _loggers.Logger.Entries
+                    .Where(e => e.StartsWith("Warning ", StringComparison.Ordinal))
+                    .ToList();
+            }
+            Assert.HasCount(1, warnings);
+            Assert.Contains(nameof(DerivedCloudEngineBuilder), warnings[0]);
+            Assert.Contains(nameof(CloudRequestEngineBuilder), warnings[0]);
         }
 
         /// <summary>
@@ -1247,10 +1258,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// <summary>
         /// Ordinary traffic in a web Pipeline, where the Sequence Element
         /// gives every request a session id, issues no page and keeps
-        /// nothing, and the results cache still answers repeated requests.
+        /// nothing. A request carrying a session id is never stored in or
+        /// served from the results cache, so each one goes to the cloud
+        /// service.
         /// </summary>
         [TestMethod]
-        public void OrdinaryTraffic_WithASequenceElement_KeepsNothingAndIsCached()
+        public void OrdinaryTraffic_WithASequenceElement_KeepsNothingAndIsNotCached()
         {
             var engine = NewEngineBuilder()
                 .SetCacheSize(10)
@@ -1270,12 +1283,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                     "query.session-id", out object session) &&
                     session is string text && text.Length == 36,
                     "The Sequence Element gave the request a session id.");
-                Assert.AreEqual(i > 0, data.GetFromElement(engine).CacheHit,
-                    "Only the first request goes to the cloud service.");
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit,
+                    "A request carrying a session id is not served from the cache.");
             }
 
-            Assert.HasCount(1, _handler.DataCalls());
-            Assert.IsFalse(_handler.DataCalls().Single().ContainsKey("transaction"));
+            Assert.HasCount(5, _handler.DataCalls());
+            Assert.IsTrue(_handler.DataCalls().All(c => !c.ContainsKey("transaction")));
             Assert.AreEqual(0, engine.KeptTransactions);
         }
 

@@ -44,9 +44,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <param name="loggerFactory">
         /// Logger factory used by the engine and the Element Data it
-        /// creates.
+        /// creates, and for the warning that a cache given to this builder
+        /// is ignored.
         /// </param>
         public DerivedCloudEngineBuilder(ILoggerFactory loggerFactory)
+            : base(loggerFactory)
         {
             _loggerFactory = loggerFactory;
         }

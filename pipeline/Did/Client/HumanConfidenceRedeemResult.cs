@@ -190,7 +190,7 @@ namespace FiftyOne.Did.Client
                 var statusValue = ReadString(root, "status");
                 var verifiedAt = ReadVerifiedAt(root);
                 var seconds = ReadSeconds(root);
-                var outcome = RedeemResult.ParseRedemption(statusValue);
+                var outcome = RedeemResult.ParseStatus(statusValue);
                 if (outcome != RedemptionOutcome.Success)
                 {
                     return NotRedeemed(

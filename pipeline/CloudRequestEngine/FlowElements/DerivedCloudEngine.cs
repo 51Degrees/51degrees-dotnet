@@ -330,25 +330,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// A results cache is refused. This engine reads the response the
-        /// <see cref="CloudRequestEngine"/> gives for the request, and its
-        /// Evidence filter does not say what that response depends on, so
-        /// a cache here would give one request's result to another. Cache
-        /// results in the Cloud Request Engine instead.
-        /// </summary>
-        /// <param name="cache">The cache, which is disposed of.</param>
-        /// <exception cref="PipelineConfigurationException">
-        /// Always.
-        /// </exception>
-        public override void SetCache(IFlowCache cache)
-        {
-            cache?.Dispose();
-            throw new PipelineConfigurationException(
-                $"The '{GetType().Name}' takes no results cache. Set one " +
-                "on the CloudRequestEngine instead.");
-        }
-
-        /// <summary>
         /// HumanConfidence and HumanConfidenceSource for a request that
         /// carries a sealed result. Where the <see cref="CloudRequestEngine"/>
         /// redeemed it, they are the Value and the source in the response.

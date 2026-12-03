@@ -1203,11 +1203,11 @@ namespace FiftyOne.Did.Client
 
         // The API base the environment gives, or null when the variable is
         // unset.
-        private static string? EndpointFromEnvironment() =>
+        internal static string? EndpointFromEnvironment() =>
             Environment.GetEnvironmentVariable(
                 CloudEndpointEnvironmentVariable);
 
-        private static string NormaliseEndpoint(string? endpoint)
+        internal static string NormaliseEndpoint(string? endpoint)
         {
             var value = string.IsNullOrWhiteSpace(endpoint)
                 ? DefaultEndpoint
@@ -1277,7 +1277,7 @@ namespace FiftyOne.Did.Client
         /// The cloud's <c>errors</c> array joined into one message, or null
         /// when the body carries none.
         /// </summary>
-        private static string? ReadErrors(string body)
+        internal static string? ReadErrors(string body)
         {
             try
             {
@@ -1312,7 +1312,7 @@ namespace FiftyOne.Did.Client
                 ? value.GetString()
                 : null;
 
-        private static string Truncate(string? value)
+        internal static string Truncate(string? value)
         {
             const int Limit = 500;
             if (value is null)

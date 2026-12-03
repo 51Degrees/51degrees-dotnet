@@ -1084,13 +1084,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Pipeline with the sequence element, which the web integration
         /// adds by default, gives every request a session id and a
         /// sequence, so there every request goes to the cloud service. See
-        /// <see cref="PageIterationAwareCache"/>.
+        /// <see cref="PageIterationAwareCache"/>. Nor does it store or serve
+        /// the result of a request that carries a sealed Human Confidence
+        /// result to redeem, as <see cref="SealedResultFlowCache"/> decides.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/caching.md#values-created-for-one-request">Specification</see>
         /// </summary>
         /// <param name="cache">The cache.</param>
         public override void SetCache(IFlowCache cache)
         {
             base.SetCache(new PageIterationAwareCache(
-                cache ?? throw new ArgumentNullException(nameof(cache)),
+                new SealedResultFlowCache(
+                    cache ?? throw new ArgumentNullException(nameof(cache)),
+                    HumanConfidenceCall.IsForOneRequest),
                 IsListed));
         }
 
@@ -1243,20 +1248,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 text,
                 (call?.Hidden ?? Array.Empty<string>()).Concat(
                     new[] { _endpointsAndKeys.LicenseKey })));
-
-        /// <summary>
-        /// Results are cached through a cache that never stores or serves
-        /// the result of a request that carries a sealed Human Confidence
-        /// result.
-        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/caching.md#values-created-for-one-request">Specification</see>
-        /// </summary>
-        /// <param name="cache">The cache to use.</param>
-        public override void SetCache(IFlowCache cache)
-        {
-            base.SetCache(new SealedResultFlowCache(
-                cache,
-                HumanConfidenceCall.IsForOneRequest));
-        }
 
         /// <summary>
         /// Generate the Content to send in the POST request. Each Evidence
