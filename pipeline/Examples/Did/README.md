@@ -42,7 +42,8 @@ which the page shows the way it shows any verdict. A 404 from
 `verify-full` or `redeem` means the host answering does not support
 the creator context at all, and the page reports that
 the feature is not supported by this host. The page also passes a
-single-use `challenge`, binding the encrypted result to one
+single-use value as `transaction`, and again as `challenge`, the name
+earlier cloud releases read, binding the encrypted result to one
 transaction.
 
 ## What to copy into your own server
@@ -62,7 +63,7 @@ using var client = new DidClient(resource, licence);
 var fodId = FodId.FromBase64(did);
 var serverSignature = await client.VerifySignatureAsync(fodId)
     ? "verified" : "invalid";
-var redeemed = await client.RedeemAsync(fodId, result, challenge);
+var redeemed = await client.RedeemSealedResultAsync(fodId, result, challenge);
 ```
 
 `did`, `result` and `challenge` arrive from the page as the query
@@ -74,12 +75,19 @@ route binds it with `[FromQuery(Name = "51did")] string did`), and
 key. The client reads the cloud base from `_51DEGREES_CLOUD_ENDPOINT` itself.
 `VerifySignatureAsync` checks the signature offline against the
 published signing keys, which the client fetches and caches, and
-`RedeemAsync` returns a typed `RedeemResult` with `Signature`,
-`Context`, `Factors` when the cloud sends them, `VerifiedAt` and
-`SecondsSinceVerified`. The route answers the page with the cloud's
+`RedeemSealedResultAsync` returns a typed `RedeemResult` with `Outcome`,
+`Signature`, `Context`, `Factors` when the cloud sends them,
+`HumanConfidence` or `HumanConfidenceNullReason` when the cloud sends
+them, `VerifiedAt` and `SecondsSinceVerified`. It sends the sealed
+result and the transaction as `sealedResult` and `transaction`, and
+again as `result` and `challenge`, so it works against every cloud
+release. The route answers the page with the cloud's
 status and a JSON body in the cloud's own shape built from that result,
 plus one extra field, `serverSignature`, carrying the offline outcome,
-which the page ignores. A host without the feature makes `RedeemAsync`
+which the page ignores. `HumanConfidence` and `HumanConfidenceNullReason`
+stay on the server and are never sent to the page. The page reads the
+sealed result from `sealedResult`, and from `result` where an older cloud
+release sends only that. A host without the feature makes `RedeemSealedResultAsync`
 throw `NotSupportedException`, which the route turns into a 404 with a
 text body, and an unreachable cloud makes it throw
 `HttpRequestException`, which becomes a 502 with an `error` field, so
@@ -94,7 +102,7 @@ other.
 | `_51DEGREES_RESOURCE_KEY` | The resource key, public by nature. Required. |
 | `_51DEGREES_LICENSE_KEY` | A licence key of the same account. Server side only. Optional, because only an account that holds licence keys needs one to redeem, and an account holding none redeems without it. |
 | `_51DEGREES_CLOUD_ENDPOINT` | Optional. The API base including the `/api/v4/` segment, defaulting to `https://cloud.51degrees.com/api/v4/`. This is the same variable the cloud request engine honours, so a developer who has set it once points every 51Degrees example at the same place. A host other than `cloud.51degrees.com` would be used to (a) use an on premise web server, or (b) use a privately hosted version of the 51Degrees cloud for performance reasons. This is the private hosting option of the cloud service. Both run the same service, so the demo works unchanged against either. |
-| `PORT` | The port to listen on, defaults to `5100`. |
+| `_51DEGREES_EXAMPLE_HTTP_PORTS` | The ports to listen on, comma separated, defaults to `5151`. |
 
 ## How to run
 
@@ -104,7 +112,7 @@ From `CreatorContextWeb`:
 dotnet run
 ```
 
-then open `http://localhost:5100/`. To demonstrate across two devices,
+then open `http://localhost:5151/`. To demonstrate across two devices,
 serve on an address both can reach and open the copied link on the
 second device.
 

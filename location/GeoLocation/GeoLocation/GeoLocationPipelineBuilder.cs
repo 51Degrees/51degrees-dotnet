@@ -57,7 +57,12 @@ namespace FiftyOne.GeoLocation
         /// </param>
         public GeoLocationPipelineBuilder(
             ILoggerFactory loggerFactory) :
-            this(loggerFactory, new HttpClient())
+            // The cloud request engine's HTTP client does not follow
+            // redirects.
+            this(loggerFactory, new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            }))
         { }
 
         /// <summary>
@@ -82,7 +87,7 @@ namespace FiftyOne.GeoLocation
         /// </summary>
         /// <param name="resourceKey">
         /// The resource key to use when querying the cloud service. 
-        /// Obtain one from https://configure.51degrees.com?utm_source=code&amp;utm_medium=comment&amp;utm_campaign=51degrees-dotnet&amp;utm_content=fiftyone.geolocation-geolocationpipelinebuilder.cs&amp;utm_term=usecloud
+        /// Obtain one from https://51degrees.com/configure?utm_source=code&amp;utm_medium=comment&amp;utm_campaign=51degrees-dotnet&amp;utm_content=fiftyone.geolocation-geolocationpipelinebuilder.cs&amp;utm_term=usecloud
         /// </param>
         /// <param name="provider">
         /// The Geo Location provider to use.
@@ -102,7 +107,7 @@ namespace FiftyOne.GeoLocation
         /// </summary>
         /// <param name="resourceKey">
         /// The resource key to use when querying the cloud service. 
-        /// Obtain one from https://configure.51degrees.com?utm_source=code&amp;utm_medium=comment&amp;utm_campaign=51degrees-dotnet&amp;utm_content=fiftyone.geolocation-geolocationpipelinebuilder.cs&amp;utm_term=usecloud-2
+        /// Obtain one from https://51degrees.com/configure?utm_source=code&amp;utm_medium=comment&amp;utm_campaign=51degrees-dotnet&amp;utm_content=fiftyone.geolocation-geolocationpipelinebuilder.cs&amp;utm_term=usecloud-2
         /// </param>
         /// <param name="endpoint">
         /// The 51Degrees cloud URL.

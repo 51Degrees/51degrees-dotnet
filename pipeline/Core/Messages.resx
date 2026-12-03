@@ -129,6 +129,9 @@
   <data name="ExceptionFlowDataNotYetProcessed" xml:space="preserve">
     <value>This instance has not yet been processed</value>
   </data>
+  <data name="ExceptionKeyAlreadyPresent" xml:space="preserve">
+    <value>An entry for '{0}' is already present.</value>
+  </data>
   <data name="ExceptionKeyNameNull" xml:space="preserve">
     <value>Key name cannot be null</value>
   </data>
@@ -140,5 +143,8 @@
   </data>
   <data name="MessagePipelineCreationFailed" xml:space="preserve">
     <value>Problem with pipeline configuration, failed to create pipeline</value>
+  </data>
+  <data name="MessageUsageSharingNotLast" xml:space="preserve">
+    <value>The usage sharing element is not the last Flow Element in the Pipeline, or is in a parallel group, so it shares only the evidence present when it runs. Add it after every other Flow Element, on its own, so that it shares the evidence every other Flow Element adds.</value>
   </data>
 </root>

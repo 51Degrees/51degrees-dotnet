@@ -20,9 +20,13 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.AgentSignature.Keys;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net.Http;
+using System.Threading;
 
 namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 {
@@ -59,13 +63,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// How long a request waits for a key directory fetch before it
-        /// reports the Timeout status.
+        /// reports the Timeout status. Timeout.InfiniteTimeSpan waits with
+        /// no limit.
         /// </summary>
         public TimeSpan WaitBudget { get; set; } =
             Constants.DEFAULT_WAIT_BUDGET;
 
         /// <summary>
         /// The time limit on a single key directory fetch.
+        /// Timeout.InfiniteTimeSpan sets no limit.
         /// </summary>
         public TimeSpan FetchTimeout { get; set; } =
             Constants.DEFAULT_FETCH_TIMEOUT;
@@ -169,5 +175,240 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </summary>
         internal Func<DateTimeOffset> Clock { get; set; } =
             () => DateTimeOffset.UtcNow;
+
+        /// <summary>
+        /// Refuses a period the element cannot work with, being a negative
+        /// one or one longer than a year, so that a bad setting given to a
+        /// builder's setter fails there and not on the first request that
+        /// reads it.
+        /// </summary>
+        /// <param name="value">The period.</param>
+        /// <param name="name">The parameter name to report.</param>
+        /// <returns>The period.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the period is negative or longer than a year.
+        /// </exception>
+        internal static TimeSpan CheckPeriod(TimeSpan value, string name)
+        {
+            if (value < TimeSpan.Zero ||
+                value > Constants.MAXIMUM_PERIOD)
+            {
+                throw new ArgumentOutOfRangeException(
+                    name,
+                    value,
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.ExceptionPeriodOutOfRange,
+                        Constants.MAXIMUM_PERIOD));
+            }
+            return value;
+        }
+
+        /// <summary>
+        /// The registry addresses the element reads, being every one that
+        /// is HTTPS, carries no user information and is not written as a
+        /// private address, as every address the element fetches must be.
+        /// Any other is ignored with one warning, so that an element given
+        /// one is still built and works as it does with no registry.
+        /// </summary>
+        /// <param name="logger">The logger to warn through.</param>
+        /// <returns>The addresses to read, in the order given.</returns>
+        internal IReadOnlyList<string> RegistriesToRead(ILogger logger)
+        {
+            var result = new List<string>();
+            foreach (var registry in Registries)
+            {
+                if (DirectoryFetcher.IsSafeUrl(registry))
+                {
+                    result.Add(registry);
+                }
+                else
+                {
+                    logger.LogWarning(string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.LogRegistryIgnored,
+                        ShownAddress(registry)));
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// The address as it is shown in a log, without any user
+        /// information, query or fragment, which can hold credentials.
+        /// </summary>
+        /// <param name="url">The address as configured.</param>
+        /// <returns>The address to show.</returns>
+        internal static string ShownAddress(string url)
+        {
+            if (url == null)
+            {
+                return string.Empty;
+            }
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            {
+                return uri.GetComponents(
+                    UriComponents.SchemeAndServer | UriComponents.Path,
+                    UriFormat.UriEscaped);
+            }
+            // Text that is not an address is cut the same way, at the last
+            // '@' of the authority and at the first '?' or '#'.
+            var end = url.IndexOfAny(new[] { '?', '#' });
+            var shown = end < 0 ? url : url.Substring(0, end);
+            var authority = shown.IndexOf("://", StringComparison.Ordinal);
+            var start = authority < 0 ? 0 : authority + 3;
+            var path = shown.IndexOf('/', start);
+            var at = shown.LastIndexOf(
+                '@', path < 0 ? shown.Length - 1 : path);
+            if (at >= start)
+            {
+                shown = shown.Substring(0, start) + shown.Substring(at + 1);
+            }
+            return shown;
+        }
+
+        /// <summary>
+        /// The longest wait Task.Wait accepts, being int.MaxValue
+        /// milliseconds, about 24.8 days.
+        /// </summary>
+        internal static readonly TimeSpan LongestWait =
+            TimeSpan.FromMilliseconds(int.MaxValue);
+
+        /// <summary>
+        /// The longest time limit a CancellationTokenSource accepts on the
+        /// runtime in use. .NET 8 and later accept 4,294,967,294
+        /// milliseconds, about 49.7 days. .NET Framework, which the
+        /// netstandard2.0 build can run on, accepts int.MaxValue
+        /// milliseconds.
+        /// </summary>
+        internal static readonly TimeSpan LongestFetchTimeout =
+            FindLongestFetchTimeout();
+
+        /// <summary>
+        /// The largest clock skew whose ticks can be added to or taken from
+        /// any time .NET holds without going past what a long holds.
+        /// </summary>
+        internal static readonly TimeSpan LongestClockSkew =
+            TimeSpan.FromTicks(
+                long.MaxValue - DateTimeOffset.MaxValue.UtcTicks);
+
+        /// <summary>
+        /// The longest cache lifetime that can be doubled, which the cache
+        /// does to decide how long keys are kept whilst refreshes fail.
+        /// </summary>
+        internal static readonly TimeSpan LongestCacheLifetime =
+            TimeSpan.FromTicks(TimeSpan.MaxValue.Ticks / 2);
+
+        /// <summary>
+        /// The cache lifetime the element uses, being
+        /// <see cref="CacheLifetime"/> held to what can be doubled.
+        /// </summary>
+        internal TimeSpan CacheLifetimeUsed =>
+            Within(CacheLifetime, LongestCacheLifetime);
+
+        /// <summary>
+        /// The wait budget the element uses. See <see cref="WaitUsed"/>.
+        /// </summary>
+        internal TimeSpan WaitBudgetUsed => WaitUsed(
+            WaitBudget, Constants.DEFAULT_WAIT_BUDGET, LongestWait);
+
+        /// <summary>
+        /// The fetch time limit the element uses. See
+        /// <see cref="WaitUsed"/>.
+        /// </summary>
+        internal TimeSpan FetchTimeoutUsed => WaitUsed(
+            FetchTimeout, Constants.DEFAULT_FETCH_TIMEOUT, LongestFetchTimeout);
+
+        /// <summary>
+        /// The clock skew the element uses, being <see cref="ClockSkew"/>
+        /// held to what the time checks can add and take away.
+        /// </summary>
+        internal TimeSpan ClockSkewUsed =>
+            Within(ClockSkew, LongestClockSkew);
+
+        /// <summary>
+        /// Logs one warning for each period the element uses in place of
+        /// the one given. Every other period is used as given. The
+        /// configuration itself is not changed.
+        /// </summary>
+        /// <param name="logger">The logger to warn through.</param>
+        internal void WarnOfPeriodsReplaced(ILogger logger)
+        {
+            WarnIfReplaced(
+                logger, nameof(CacheLifetime), CacheLifetime, CacheLifetimeUsed);
+            WarnIfReplaced(
+                logger, nameof(WaitBudget), WaitBudget, WaitBudgetUsed);
+            WarnIfReplaced(
+                logger, nameof(FetchTimeout), FetchTimeout, FetchTimeoutUsed);
+            WarnIfReplaced(
+                logger, nameof(ClockSkew), ClockSkew, ClockSkewUsed);
+        }
+
+        /// <summary>
+        /// A wait or time limit as the element uses it. .NET takes a wait in
+        /// whole milliseconds, where -1 means no limit, so a period that is
+        /// -1 ms or more once cut to whole milliseconds is used as given.
+        /// One below that becomes the default, and one longer than .NET
+        /// accepts becomes the longest it accepts.
+        /// </summary>
+        private static TimeSpan WaitUsed(
+            TimeSpan value,
+            TimeSpan defaultValue,
+            TimeSpan longest)
+        {
+            if ((long)value.TotalMilliseconds < -1)
+            {
+                return defaultValue;
+            }
+            return value > longest ? longest : value;
+        }
+
+        /// <summary>
+        /// The period held to between minus and plus the limit.
+        /// </summary>
+        private static TimeSpan Within(TimeSpan value, TimeSpan limit)
+        {
+            if (value > limit)
+            {
+                return limit;
+            }
+            return value < -limit ? -limit : value;
+        }
+
+        private static void WarnIfReplaced(
+            ILogger logger,
+            string name,
+            TimeSpan value,
+            TimeSpan used)
+        {
+            if (value == used)
+            {
+                return;
+            }
+            logger.LogWarning(string.Format(
+                CultureInfo.InvariantCulture,
+                value < TimeSpan.Zero && used >= TimeSpan.Zero ?
+                    Messages.LogPeriodNegative :
+                    Messages.LogPeriodBeyondLimit,
+                name,
+                value,
+                used));
+        }
+
+        private static TimeSpan FindLongestFetchTimeout()
+        {
+            var longest = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
+            try
+            {
+                using (new CancellationTokenSource(longest))
+                {
+                    return longest;
+                }
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return LongestWait;
+            }
+        }
     }
 }

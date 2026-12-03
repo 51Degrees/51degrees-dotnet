@@ -39,17 +39,20 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// True if lazy loading is enabled for the relevant engine(s).
         /// False if not.
         /// </summary>
-        protected bool LazyLoading { get; set; } = false;
+        protected bool LazyLoading { get; set; } =
+            Constants.LAZY_LOADING_DEFAULT_ENABLED;
         /// <summary>
         /// True if a results cache should be added to the relevant engine(s).
         /// False if not.
         /// </summary>
-        protected bool ResultsCache { get; set; } = false;
+        protected bool ResultsCache { get; set; } =
+            Constants.RESULTS_CACHE_DEFAULT_ENABLED;
 
         /// <summary>
         /// The timeout to be used by the lazy loading feature.
         /// </summary>
-        protected TimeSpan LazyLoadingTimeout { get; set; } = TimeSpan.FromSeconds(5);
+        protected TimeSpan LazyLoadingTimeout { get; set; } =
+            TimeSpan.FromSeconds(Constants.LAZY_LOADING_DEFAULT_TIMEOUT_SECONDS);
         /// <summary>
         /// The cancellation token to be used by the lazy loading feature.
         /// </summary>
@@ -57,7 +60,8 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// The cache size to use for the results cache
         /// </summary>
-        protected int ResultsCacheSize { get; set; } = 1000;
+        protected int ResultsCacheSize { get; set; } =
+            Constants.RESULTS_CACHE_DEFAULT_SIZE;
 
         /// <summary>
         /// Constructor
@@ -85,9 +89,15 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// Enable lazy loading of results.
         /// </summary>
+        /// <remarks>
+        /// The number is read as seconds. The parameter keeps its name so
+        /// that a call that names it still compiles. Use
+        /// <see cref="UseLazyLoading(TimeSpan)"/> to give the timeout in any
+        /// other unit.
+        /// </remarks>
         /// <param name="timeoutMilliseconds">
-        /// The timeout to use when attempting to access lazy-loaded values.
-        /// Default is 5 seconds.
+        /// The timeout in seconds to use when attempting to access
+        /// lazy-loaded values. Default is 5 seconds.
         /// </param>
         /// <returns>
         /// This builder instance.
@@ -159,6 +169,11 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// Enable caching of results.
         /// Uses a default cache size of 1000.
+        /// For a cloud Pipeline the cache is the Cloud Request Engine's, which
+        /// never answers a request carrying a session id or a sequence. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request both, so there every request
+        /// goes to the cloud service.
         /// </summary>
         /// <returns>
         /// This builder instance.
@@ -171,6 +186,11 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
 
         /// <summary>
         /// Enable caching of results.
+        /// For a cloud Pipeline the cache is the Cloud Request Engine's, which
+        /// never answers a request carrying a session id or a sequence. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request both, so there every request
+        /// goes to the cloud service.
         /// </summary>
         /// <param name="size">
         /// The maximum number of results to hold in the device 

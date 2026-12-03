@@ -114,13 +114,34 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         private bool _fetchPropertyAvailable = true;
 
         /// <summary>
-        /// These parameters are excluded from the parameters object used to 
-        /// configure the JavaScript as they are added explicitly.
+        /// The Evidence key of a sealed Human Confidence result, which the
+        /// script must never repeat.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
         /// </summary>
-        protected HashSet<string> ExcludedParameters { get; private set; } = new HashSet<string>()
+        private const string EVIDENCE_HUMAN_CONFIDENCE = "query.humanconfidence";
+
+        /// <summary>
+        /// The Evidence key of the Human Confidence page id a page sends
+        /// beside its sealed result. It only names the page the sealed
+        /// result came from, so the script has no use for it.
+        /// </summary>
+        private const string EVIDENCE_HUMAN_CONFIDENCE_PAGE =
+            "query.humanconfidencepage";
+
+        /// <summary>
+        /// These parameters are excluded from the parameters object used to 
+        /// configure the JavaScript. The session id and the sequence are
+        /// added explicitly, and a sealed Human Confidence result and the
+        /// page id sent beside it are never written into the script. Keys
+        /// are compared ignoring letter case.
+        /// </summary>
+        protected HashSet<string> ExcludedParameters { get; private set; } = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase)
         {
             Engines.FiftyOne.Constants.EVIDENCE_SEQUENCE,
             Engines.FiftyOne.Constants.EVIDENCE_SESSIONID,
+            EVIDENCE_HUMAN_CONFIDENCE,
+            EVIDENCE_HUMAN_CONFIDENCE_PAGE,
         };
 
         /// <summary>
@@ -366,10 +387,13 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             _assembly = Assembly.GetExecutingAssembly();
             _renderSettings = new RenderSettings() { SkipHtmlEncoding = true };
 
+            // The template ends each line with LF. A checkout that turns
+            // LF into CRLF, as Git does on Windows by default, embeds CRLF,
+            // so the line endings are put back as the template has them.
             using (Stream stream = _assembly.GetManifestResourceStream(Constants.TEMPLATE))
             using (StreamReader streamReader = new StreamReader(stream, Encoding.UTF8))
             {
-                _template = streamReader.ReadToEnd();
+                _template = streamReader.ReadToEnd().Replace("\r\n", "\n");
             }
         }
 

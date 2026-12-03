@@ -265,6 +265,251 @@ namespace FiftyOne.Caching.Tests
         }
 
         /// <summary>
+        /// The number of keys the concurrent replacement test uses, which
+        /// is also the cache's size, so no item is removed for space.
+        /// </summary>
+        private const int ReplaceKeyCount = 16;
+
+        /// <summary>
+        /// The number of threads replacing items at once.
+        /// </summary>
+        private const int ReplaceThreadCount = 8;
+
+        /// <summary>
+        /// The number of replacements each thread makes.
+        /// </summary>
+        private const int ReplacementsPerThread = 200000;
+
+        /// <summary>
+        /// How long the replacements are given to finish. The time each run
+        /// took is written to the test output.
+        /// </summary>
+        private const int ReplaceFinishSeconds = 60;
+
+        /// <summary>
+        /// Replacements made on several threads at once all finish. A
+        /// replacement puts the new item in a list chosen at random and
+        /// takes the old item out of its own list, so two replacements
+        /// can work on the same two lists in opposite directions. Each must
+        /// not hold one list's lock while it waits for the other's.
+        /// Afterwards each key must be held by exactly one item in the
+        /// lists, the one the cache returns, so that no replacement has
+        /// left an item behind that the cache has lost track of.
+        /// </summary>
+        [TestMethod]
+        public void LruPutCache_Replace_ConcurrentReplacementsFinish()
+        {
+            var cache = new LruPutCacheBuilder()
+                .SetUpdateExisting(true)
+                // Two lists, so that half of the replacements move an item
+                // from one list to the other.
+                .SetConcurrency(2)
+                .Build<int, int>(ReplaceKeyCount);
+            for (var key = 0; key < ReplaceKeyCount; key++)
+            {
+                cache.Put(key, 0);
+            }
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var tasks = new Task[ReplaceThreadCount];
+            for (var t = 0; t < tasks.Length; t++)
+            {
+                var seed = t;
+                // A long running task has its own background thread, so a
+                // thread that never finishes does not stop the test run
+                // from ending.
+                tasks[t] = Task.Factory.StartNew(() =>
+                {
+                    var random = new Random(seed);
+                    for (var i = 0; i < ReplacementsPerThread; i++)
+                    {
+                        cache.Put(random.Next(ReplaceKeyCount), i);
+                    }
+                }, TaskCreationOptions.LongRunning);
+            }
+            var finished = Task.WaitAll(
+                tasks, TimeSpan.FromSeconds(ReplaceFinishSeconds));
+            Console.WriteLine(
+                $"{ReplaceThreadCount} threads made {ReplacementsPerThread} " +
+                $"replacements each in {timer.ElapsedMilliseconds} ms, " +
+                $"finished: {finished}.");
+            Assert.IsTrue(
+                finished,
+                $"The replacements did not finish in " +
+                $"{ReplaceFinishSeconds} seconds, so at least two of them " +
+                "are each waiting for a list lock the other holds.");
+
+            // Each key is held once, by a valid item in one of the lists,
+            // and that item is the one the cache returns for the key. An
+            // item left in a list that the cache no longer returns means a
+            // replacement lost track of it.
+            // The lists are read first, because reading the cache moves the
+            // item it returns to the front of its list.
+            var lists = ((LruCacheBase<int, int>)cache)._linkedLists;
+            var items = new List<KeyValuePair<int, int>>();
+            foreach (var list in lists)
+            {
+                for (var item = list.First; item != null; item = item.Next)
+                {
+                    Assert.IsTrue(
+                        item.IsValid,
+                        $"An item for key {item.Key} is in a list but not " +
+                        "valid.");
+                    items.Add(new KeyValuePair<int, int>(
+                        item.Key, item.Value));
+                }
+            }
+            var held = new List<int>();
+            foreach (var item in items)
+            {
+                Assert.AreEqual(
+                    item.Value,
+                    cache[item.Key],
+                    $"The item in the list for key {item.Key} is not the " +
+                    "one the cache returns.");
+                held.Add(item.Key);
+            }
+            held.Sort();
+            var keys = new List<int>();
+            for (var key = 0; key < ReplaceKeyCount; key++)
+            {
+                keys.Add(key);
+            }
+            CollectionAssert.AreEqual(
+                keys,
+                held,
+                "Each key must be held by exactly one item in the lists.");
+        }
+
+        /// <summary>
+        /// The size of the cache in the eviction test, small so that each
+        /// list holds only one or two items.
+        /// </summary>
+        private const int EvictCacheSize = 4;
+
+        /// <summary>
+        /// The number of keys the eviction test uses, many more than the
+        /// cache holds, so most puts add a new item and evict one.
+        /// </summary>
+        private const int EvictKeyCount = 64;
+
+        /// <summary>
+        /// The number of threads putting items at once in the eviction test.
+        /// </summary>
+        private const int EvictThreadCount = 8;
+
+        /// <summary>
+        /// The number of puts each thread makes in the eviction test.
+        /// </summary>
+        private const int EvictPutsPerThread = 200000;
+
+        /// <summary>
+        /// How long the eviction test's puts are given to finish. The time
+        /// each run took is written to the test output.
+        /// </summary>
+        private const int EvictFinishSeconds = 60;
+
+        /// <summary>
+        /// Puts of new keys and replacements made on several threads at once
+        /// to a full cache with small lists all succeed, leave each list
+        /// whole, and leave the cache at its size.
+        /// </summary>
+        [TestMethod]
+        public void LruPutCache_EvictWhileReplacing_ListsStayWhole()
+        {
+            var cache = new LruPutCacheBuilder()
+                .SetUpdateExisting(true)
+                .SetConcurrency(2)
+                .Build<int, int>(EvictCacheSize);
+            var errors = new ConcurrentQueue<Exception>();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var tasks = new Task[EvictThreadCount];
+            using (var start = new Barrier(EvictThreadCount))
+            {
+                for (var t = 0; t < tasks.Length; t++)
+                {
+                    var seed = t;
+                    // A long running task has its own background thread, so
+                    // a thread that never finishes does not stop the test
+                    // run from ending.
+                    tasks[t] = Task.Factory.StartNew(() =>
+                    {
+                        var random = new Random(seed);
+                        start.SignalAndWait();
+                        try
+                        {
+                            for (var i = 0; i < EvictPutsPerThread; i++)
+                            {
+                                cache.Put(random.Next(EvictKeyCount), i);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            errors.Enqueue(ex);
+                        }
+                    }, TaskCreationOptions.LongRunning);
+                }
+                var finished = Task.WaitAll(
+                    tasks, TimeSpan.FromSeconds(EvictFinishSeconds));
+                Console.WriteLine(
+                    $"{EvictThreadCount} threads made {EvictPutsPerThread} " +
+                    $"puts each in {timer.ElapsedMilliseconds} ms, " +
+                    $"finished: {finished}, errors: {errors.Count}.");
+                Assert.IsTrue(
+                    finished,
+                    $"The puts did not finish in {EvictFinishSeconds} " +
+                    "seconds.");
+            }
+            Assert.IsTrue(
+                errors.IsEmpty,
+                $"{errors.Count} threads stopped with an exception. The " +
+                $"first: {(errors.TryPeek(out var first) ? first : null)}");
+
+            // One more put of a new key, with no other thread running,
+            // brings the cache to its size whatever the last concurrent
+            // puts left.
+            cache.Put(EvictKeyCount, 0);
+
+            // Each list's chain runs from First to Last, with every item
+            // valid and linked back to the one before it.
+            var lists = ((LruCacheBase<int, int>)cache)._linkedLists;
+            var held = 0;
+            foreach (var list in lists)
+            {
+                LruCacheBase<int, int>.CachedItem previous = null;
+                var count = 0;
+                for (var item = list.First; item != null; item = item.Next)
+                {
+                    // A chain longer than the number of keys has a loop.
+                    Assert.IsTrue(
+                        ++count <= EvictKeyCount,
+                        "A list's chain is longer than the number of keys.");
+                    Assert.IsTrue(
+                        item.IsValid,
+                        $"An item for key {item.Key} is in a list but not " +
+                        "valid.");
+                    Assert.AreSame(
+                        previous,
+                        item.Previous,
+                        $"The item for key {item.Key} does not link back to " +
+                        "the item before it.");
+                    previous = item;
+                }
+                Assert.AreSame(
+                    previous,
+                    list.Last,
+                    "A list's last item is not the end of its chain.");
+                held += count;
+            }
+
+            // The cache holds no more items than its size.
+            Console.WriteLine($"The lists hold {held} items.");
+            Assert.IsTrue(
+                held <= EvictCacheSize,
+                $"The lists hold {held} items, more than the cache's size " +
+                $"of {EvictCacheSize}.");
+        }
+
+        /// <summary>
         /// Test the Time-based LRU cache feature.
         /// Check if the item expiring will result in the default value 
         /// being returned.

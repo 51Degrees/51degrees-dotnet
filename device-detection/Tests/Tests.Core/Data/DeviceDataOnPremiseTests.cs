@@ -97,9 +97,21 @@ namespace FiftyOne.DeviceDetection.Tests.Core.Data
                 Results.AddResult(null);
             }
 
+            private Dictionary<string, string> _stored = new Dictionary<string, string>();
+
             public void AddValue(string propertyName, object value)
             {
                 _values.Add(propertyName, value);
+            }
+
+            /// <summary>
+            /// Give a property a stored string that differs from its typed
+            /// value, as the results do for a Bool property storing
+            /// "Unknown".
+            /// </summary>
+            public void AddStoredString(string propertyName, string value)
+            {
+                _stored.Add(propertyName, value);
             }
 
             protected override IAspectPropertyValue<bool> GetValueAsBool(string propertyName)
@@ -119,6 +131,10 @@ namespace FiftyOne.DeviceDetection.Tests.Core.Data
 
             protected override IAspectPropertyValue<string> GetValueAsString(string propertyName)
             {
+                if (_stored.TryGetValue(propertyName, out var stored))
+                {
+                    return new AspectPropertyValue<string>(stored);
+                }
                 return GetValueInternal<string>(propertyName);
             }
 
@@ -316,6 +332,68 @@ namespace FiftyOne.DeviceDetection.Tests.Core.Data
                 "A property the data does not hold should be reported as "
                 + "missing, in the same way as through any other "
                 + "accessor.");
+        }
+
+        /// <summary>
+        /// A value set on the data from outside, as a derived property
+        /// script that replaces one of the engine's values sets one, is
+        /// what the stored string answers, because it is what the indexer
+        /// answers. A boolean is written "True" or "False", as the results
+        /// write one. The value is still answered once AsDictionary has
+        /// copied the results into the dictionary, and so is a value set
+        /// after that.
+        /// </summary>
+        [TestMethod]
+        public void GetStringThroughTheInterface_ValueSetFromOutside()
+        {
+            var asString = (IProvidesValuesAsString)_results;
+            _results.AddStoredString(_testPropertyNameBool, "Unknown");
+
+            _results[_testPropertyNameString] =
+                new AspectPropertyValue<string>("set from outside");
+            _results[_testPropertyNameBool] =
+                new AspectPropertyValue<bool>(false);
+            AssertStoredString(
+                asString, _testPropertyNameString, "set from outside");
+            AssertStoredString(asString, _testPropertyNameBool, "False");
+
+            _results.AsDictionary();
+            AssertStoredString(
+                asString, _testPropertyNameString, "set from outside");
+            AssertStoredString(asString, _testPropertyNameBool, "False");
+
+            _results[_testPropertyNameBool] =
+                new AspectPropertyValue<bool>(true);
+            AssertStoredString(asString, _testPropertyNameBool, "True");
+        }
+
+        /// <summary>
+        /// The values AsDictionary copies from the results are not values
+        /// set from outside, so the stored string still comes from the
+        /// results, where a Bool property storing "Unknown" is not turned
+        /// into the "True" or "False" of its typed value.
+        /// </summary>
+        [TestMethod]
+        public void GetStringThroughTheInterface_AsDictionaryLeavesTheStoredString()
+        {
+            var asString = (IProvidesValuesAsString)_results;
+            _results.AddStoredString(_testPropertyNameBool, "Unknown");
+
+            var dict = _results.AsDictionary();
+            Assert.AreEqual(
+                _testValueBool,
+                ((IAspectPropertyValue)dict[_testPropertyNameBool]).Value);
+            AssertStoredString(asString, _testPropertyNameBool, "Unknown");
+        }
+
+        private static void AssertStoredString(
+            IProvidesValuesAsString asString,
+            string propertyName,
+            string expected)
+        {
+            var value = asString.GetValueAsString(propertyName);
+            Assert.IsTrue(value.HasValue, value.NoValueMessage);
+            Assert.AreEqual(expected, value.Value);
         }
 
         /// <summary>

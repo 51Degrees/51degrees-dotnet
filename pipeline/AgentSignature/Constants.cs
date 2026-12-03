@@ -85,7 +85,8 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The complete key used when the 'Host' HTTP header is passed as
-        /// evidence. The '&#64;authority' derived component is built from it.
+        /// evidence. The authority derived component, which RFC 9421
+        /// section 2.2.3 defines, is built from it.
         /// </summary>
         public const string EVIDENCE_HOST_KEY =
             Core.Constants.EVIDENCE_HOST_KEY;
@@ -309,7 +310,8 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// The signature covers nothing that ties it to the request it
         /// arrived on, so the same signature would check out against any
         /// request sent to this site. The protocol draft requires an agent
-        /// to cover either '&#64;authority' or '&#64;target-uri'.
+        /// to cover either the authority or the target URI derived
+        /// component, which RFC 9421 sections 2.2.3 and 2.2.2 define.
         /// </summary>
         public const string REASON_UNBOUND_SIGNATURE = "UnboundSignature";
 
@@ -490,8 +492,9 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The longest period any of the builder's period settings may be
-        /// given. The bound keeps the wait arithmetic inside what the
-        /// framework can hold, and no sensible setting comes near it.
+        /// given. No sensible setting comes near it. The element still
+        /// holds a wait or time limit longer than .NET accepts to the
+        /// longest it accepts.
         /// </summary>
         public static readonly TimeSpan MAXIMUM_PERIOD =
             TimeSpan.FromDays(365);

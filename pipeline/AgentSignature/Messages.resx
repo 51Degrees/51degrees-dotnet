@@ -112,6 +112,15 @@
   <data name="NoValueDetailInlineDirectory" xml:space="preserve">
     <value>The agent sent its key with the request rather than publishing it, which this element does not accept.</value>
   </data>
+  <data name="LogRegistryIgnored" xml:space="preserve">
+    <value>The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.</value>
+  </data>
+  <data name="LogPeriodNegative" xml:space="preserve">
+    <value>The agent signature setting {0} of {1} is below -1 ms, which .NET does not accept as a wait, so its default of {2} is used. Timeout.InfiniteTimeSpan sets no limit.</value>
+  </data>
+  <data name="LogPeriodBeyondLimit" xml:space="preserve">
+    <value>The agent signature setting {0} of {1} is beyond what .NET can work with, so {2} is used.</value>
+  </data>
   <data name="ExceptionPeriodOutOfRange" xml:space="preserve">
     <value>The period must not be negative and must not be longer than {0}.</value>
   </data>

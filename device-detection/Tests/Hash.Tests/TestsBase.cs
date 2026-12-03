@@ -30,6 +30,11 @@ using Constants = FiftyOne.DeviceDetection.TestHelpers.Constants;
 
 namespace FiftyOne.DeviceDetection.Hash.Tests
 {
+    /// <summary>
+    /// The base for every class of these tests that loads a data set. In a
+    /// 32 bit process only one such test holds a data set at a time, to stay
+    /// within memory.
+    /// </summary>
     [TestCategory("DeviceDetection")]
     [TestCategory("Hash")]
     public class TestsBase
@@ -41,9 +46,9 @@ namespace FiftyOne.DeviceDetection.Hash.Tests
         [TestInitialize]
         public virtual void Init()
         {
-            // In a 32 bit process, only one test holds a data set at a
-            // time, to stay within memory. Each test disposes its flow data
-            // and wrapper, which frees the data set it loaded.
+            // Wait for the turn to hold a data set. Each test frees the data
+            // set it loaded, by disposing its flow data and wrapper, before
+            // Cleanup gives the turn back.
             if (IntPtr.Size == 4)
             {
                 _lock.WaitOne();
@@ -53,10 +58,22 @@ namespace FiftyOne.DeviceDetection.Hash.Tests
         [TestCleanup]
         public virtual void Cleanup()
         {
-            Wrapper?.Dispose();
-            if (IntPtr.Size == 4)
+            try
             {
-                _lock.Release();
+                Wrapper?.Dispose();
+            }
+            finally
+            {
+                if (IntPtr.Size == 4)
+                {
+                    // Free the copies of the data file the test let go of
+                    // before the next test loads one, as the native
+                    // engine's allocations do not start a collection.
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    _lock.Release();
+                }
             }
         }
 
@@ -101,7 +118,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests
                     profile.Value);
             }
             UserAgents = new UserAgentGenerator(
-                TestHelpers.Utils.GetFilePath(Constants.UA_FILE_NAME));
+                TestHelpers.Utils.GetFilePath(Constants.EVIDENCE_FILE_NAME));
         }
     }
 }

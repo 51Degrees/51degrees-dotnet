@@ -323,29 +323,31 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// The identifier of the data file to update.
         /// This engine only uses one data file so this parameter is ignored.
         /// </param>
+        /// <exception cref="ApplicationException">
+        /// The data file cannot be used. The engine goes on using the data
+        /// it had, and the caller, usually the data update service, reports
+        /// the failure.
+        /// </exception>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time. <see cref="RefreshCompleted"/> is raised once the refresh
+        /// has finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier)
         {
-            var dataFile = DataFiles.Single();
-            if (_engine == null)
+            lock (RefreshLock)
             {
-                _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
-            }
-            else
-            {
-                try
+                var dataFile = DataFiles.Single();
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                }
+                else
                 {
                     _engine.refreshData();
                 }
-                catch (ApplicationException e)
-                {
-                    Logger.LogError(e, $"Failed to refresh data from '{dataFile.DataFilePath}'. " +
-                        $"Update service will try again later. If issue persists, please contact " +
-                        $"support@51degrees.com");
-                    // Just return instead of running any post-update logic.
-                    return;
-                }
+                InitEngineMetaData();
             }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -363,19 +365,28 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// The <see cref="Stream"/> containing the data to refresh the
         /// engine with.
         /// </param>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time, and the stream is read once the refresh has started.
+        /// <see cref="RefreshCompleted"/> is raised once the refresh has
+        /// finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier, Stream stream)
         {
-            var data = ReadBytesFromStream(stream);
+            lock (RefreshLock)
+            {
+                var data = ReadBytesFromStream(stream);
 
-            if (_engine == null)
-            {
-                _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                }
+                else
+                {
+                    _engine.refreshData(data, data.Length);
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData(data, data.Length);
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -405,7 +416,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                     if (EvidenceKeyFilter.Include(evidenceItem.Key))
                     {
                         relevantEvidence.Add(new KeyValuePair<string, string>(
-                            evidenceItem.Key,
+                            NativeKey(evidenceItem.Key),
                             evidenceItem.Value.ToString()));
                     }
                 }
@@ -420,11 +431,34 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         }
 
         /// <summary>
-        /// Dispose of the property and component meta data, which own native
+        /// The key as the native code reads it. Evidence keys are
+        /// case-insensitive, but the native code matches the prefix, the
+        /// part up to the first full stop, in lower case only, so the
+        /// prefix is passed in lower case. The native code compares the
+        /// field after it ignoring case, so the field is passed as it is.
+        /// </summary>
+        private static string NativeKey(string key)
+        {
+            var dot = key.IndexOf('.');
+            for (var i = 0; i < dot; i++)
+            {
+                if (char.IsUpper(key[i]))
+                {
+                    return key.Substring(0, dot).ToLowerInvariant() +
+                        key.Substring(dot);
+                }
+            }
+            return key;
+        }
+
+        /// <summary>
+        /// Dispose of the data files, which waits for a refresh in progress,
+        /// then the property and component meta data, which own native
         /// copies of their entries.
         /// </summary>
         protected override void ManagedResourcesCleanup()
         {
+            base.ManagedResourcesCleanup();
             foreach (var property in _properties ??
                 Enumerable.Empty<IFiftyOneAspectPropertyMetaData>())
             {
@@ -435,7 +469,6 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
             {
                 component.Dispose();
             }
-            base.ManagedResourcesCleanup();
         }
 
         /// <summary>

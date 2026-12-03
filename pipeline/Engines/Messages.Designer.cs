@@ -79,7 +79,7 @@ namespace FiftyOne.Pipeline.Engines {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to An error occurred when applying a data update to engine &apos;{0}&apos;.
+        ///   Looks up a localized string similar to An error occurred when applying a data update to engine &apos;{0}&apos;..
         /// </summary>
         internal static string ExceptionAutoUpdateRefreshEngine {
             get {
@@ -192,6 +192,15 @@ namespace FiftyOne.Pipeline.Engines {
         internal static string MessageAutoUpdateOnStartup {
             get {
                 return ResourceManager.GetString("MessageAutoUpdateOnStartup", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Update on startup failed for {0} with status {1}. The engine uses its local data.
+        /// </summary>
+        internal static string MessageAutoUpdateOnStartupUsesLocalData {
+            get {
+                return ResourceManager.GetString("MessageAutoUpdateOnStartupUsesLocalData", resourceCulture);
             }
         }
         

@@ -91,9 +91,15 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         /// A new <see cref="IPipeline"/> instance containing the configured
         /// <see cref="IFlowElement"/> instances.
         /// </returns>
+        /// <remarks>
+        /// A Pipeline whose <see cref="IUsageSharingElement"/> is not the
+        /// last element, or is in a parallel group, is built with one
+        /// warning.
+        /// </remarks>
         public virtual IPipeline Build()
         {
             OnPreBuild();
+            UsageSharingPosition.Check(FlowElements, Logger);
             return new Pipeline(
                 LoggerFactory.CreateLogger<Pipeline>(),
                 NewFlowData,

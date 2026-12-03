@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
@@ -144,6 +145,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private string _dataSourceTier;
 
         /// <summary>
+        /// True once the accessible properties have been read and list no
+        /// properties for this engine's product.
+        /// </summary>
+        private volatile bool _productMissing;
+
+        /// <summary>
+        /// 1 once the warning that a given cache is ignored has been logged.
+        /// </summary>
+        private int _cacheIgnoredLogged;
+
+        /// <summary>
         /// The name-keyed dictionary <see cref="CreateAPVDictionary"/> last
         /// built, with the meta-data it was built from. Callers pass the
         /// same meta-data for every request, often as a new copy of
@@ -204,9 +216,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
 
         /// <summary>
-        /// Get property meta-data for properties populated by this engine
+        /// Get property meta-data for properties populated by this engine.
+        /// The list is empty when the resource key includes no product for
+        /// this engine.
         /// </summary>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design",
             "CA1065:Do not raise exceptions in unexpected locations", 
             Justification = "")]
         public override IList<IAspectPropertyMetaData> Properties
@@ -222,13 +236,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                             var engineInstance = RequestEngine.GetInstance();
                             try
                             {
-                                if (LoadAspectProperties(engineInstance) == false)
-                                {
-                                    throw new PipelineException(string.Format(
-                                        CultureInfo.InvariantCulture,
-                                        Messages.ExceptionFailedToLoadProperties,
-                                        ElementDataKey));
-                                }
+                                LoadAspectProperties(engineInstance);
                             }
                             catch (CloudRequestException ex)
                             {
@@ -238,6 +246,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     }
                 }
                 return _aspectProperties;
+            }
+        }
+
+        /// <summary>
+        /// The property meta-data to read a response with. While the request
+        /// engine's property list cannot be read, for example before its
+        /// discovery has completed, this is empty, and each value in the
+        /// response keeps the type it has there.
+        /// </summary>
+        protected IList<IAspectPropertyMetaData> PropertiesForResponse
+        {
+            get
+            {
+                try
+                {
+                    return Properties;
+                }
+                catch (PropertiesNotYetLoadedException)
+                {
+                    return Array.Empty<IAspectPropertyMetaData>();
+                }
             }
         }
 
@@ -294,10 +323,55 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
         
         /// <summary>
+        /// Ignored with a warning, logged once for the engine, because this
+        /// engine uses no Evidence, so a cache would have no key to tell one
+        /// request from another. The engine never reads from or stores in
+        /// the cache. The cache goes on the <see cref="CloudRequestEngine"/>
+        /// instead, which caches the cloud service's responses.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</see>
+        /// </summary>
+        /// <param name="cache">
+        /// The cache, which is not used.
+        /// </param>
+        public override void SetCache(IFlowCache cache)
+        {
+            if (Interlocked.Exchange(ref _cacheIgnoredLogged, 1) == 0)
+            {
+                Logger.LogWarning(
+                    Messages.WarningCloudEngineCacheIgnored,
+                    GetType().Name);
+            }
+        }
+
+        /// <summary>
         /// Cleanup any unmanaged resources.
         /// </summary>
         protected override void UnmanagedResourcesCleanup()
         {
+        }
+
+        /// <summary>
+        /// True when the accessible properties list no properties for this
+        /// engine's product. The list is read first when it has not been,
+        /// which is so when the request for it failed while the Pipeline
+        /// was built.
+        /// </summary>
+        private bool ProductMissing()
+        {
+            if (_aspectProperties == null)
+            {
+                try
+                {
+                    _ = Properties;
+                }
+                catch (PropertiesNotYetLoadedException)
+                {
+                    // The request failed again. The engine is given the
+                    // response as before, and meets the failure itself
+                    // when it asks for its properties.
+                }
+            }
+            return _productMissing;
         }
 
         /// <summary>
@@ -317,48 +391,52 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// They must extract the properties relevant to them from the
         /// meta-data for all properties that the 
         /// <see cref="CloudRequestEngine"/> exposes.
+        /// A valid resource key can include no product for this engine,
+        /// which is not a configuration error and does not fail the
+        /// Pipeline build. It is logged once, as a warning, and the engine
+        /// is left with no properties.
         /// </remarks>
         /// <param name="engine">
         /// The <see cref="CloudRequestEngine"/> from which to retrieve
         /// property meta-data.
         /// </param>
-        /// <returns>
-        /// True if the _aspectProperties has been successfully populated
-        /// with the relevant property meta-data.
-        /// False if something has gone wrong.
-        /// </returns>
-        private bool LoadAspectProperties(ICloudRequestEngine engine)
+        private void LoadAspectProperties(ICloudRequestEngine engine)
         {
-            var dictionary = ReadPublicProperties(engine);
+            var products = ReadPublicProperties(engine);
+            ProductMetaData product = null;
+            var granted = products != null &&
+                products.TryGetValue(ElementDataKey, out product) &&
+                product?.Properties?.Count > 0;
 
-            if (dictionary != null &&
-                dictionary.Count > 0 &&
-                dictionary.ContainsKey(ElementDataKey))
+            if (granted == false)
             {
-                // The list is filled before it is assigned, because
-                // Properties returns the field without the lock, and a
-                // projection cached against a list that was still being
-                // filled would stay partial.
-                var properties = new List<IAspectPropertyMetaData>();
-                foreach (var item in dictionary[ElementDataKey].Properties)
+                Logger.LogWarning($"Aspect properties could not be " +
+                    $"loaded for {GetType().Name} - '{ElementDataKey}', " +
+                    $"because the resource key includes no properties " +
+                    $"for it. The engine gives no values. A resource key " +
+                    $"that includes them is created on the configuration " +
+                    $"page, " +
+                    "https://51degrees.com/configure?utm_source=code&utm_medium=comment&utm_campaign=51degrees-dotnet&utm_content=fiftyone.pipeline.cloudrequestengine-cloudaspectenginebase.cs&utm_term=missing-product");
+                _productMissing = true;
+                _aspectProperties = new List<IAspectPropertyMetaData>();
+                return;
+            }
+
+            // The list is filled before it is assigned, because
+            // Properties returns the field without the lock, and a
+            // projection cached against a list that was still being
+            // filled would stay partial.
+            var properties = new List<IAspectPropertyMetaData>();
+            foreach (var item in product.Properties)
+            {
+                var property = LoadProperty(item);
+                if (property != null)
                 {
-                    var property = LoadProperty(item);
-                    if (property != null)
-                    {
-                        properties.Add(property);
-                    }
+                    properties.Add(property);
                 }
-                _dataSourceTier = dictionary[ElementDataKey].DataTier;
-                _aspectProperties = properties;
-
-                return properties.Count > 0;
             }
-            else
-            {
-                Logger.LogError($"Aspect properties could not be " +
-                    $"loaded for {GetType().Name} - '{ElementDataKey}'", this);
-                return false;
-            }
+            _dataSourceTier = product.DataTier;
+            _aspectProperties = properties;
         }
 
         /// <summary>
@@ -484,7 +562,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // CloudAspectEngine did not process.
             if (string.IsNullOrEmpty(json) == false)
             {
-                ProcessCloudEngine(data, aspectData, json);
+                // A resource key with no product for this engine gets no
+                // section for it in the response, and leaves the engine
+                // no meta-data to read a value with, so the data stays
+                // empty.
+                if (ProductMissing() == false)
+                {
+                    ProcessCloudEngine(data, aspectData, json);
+                }
             }
             else
             {
@@ -645,8 +730,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         outputValue = apv;
                     }
                 }
-                else
+                else if (propertyMetaData.Count > 0)
                 {
+                    // With no meta-data at all, as before discovery has
+                    // completed, every value has none, so it is not logged.
                     Logger.LogWarning($"No meta-data entry for property " +
                         $"'{property.Key}' in '{GetType().Name}'");
                 }

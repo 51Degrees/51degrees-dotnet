@@ -38,8 +38,9 @@ namespace FiftyOne.IpIntelligence.Example.Tests.Cloud
 {
     /// <summary>
     /// Runs the Cloud examples against the real 51Degrees Cloud service
-    /// (cloud.51degrees.com by default). Requires the _51DEGREES_RESOURCE_KEY
-    /// environment variable to be set.
+    /// (cloud.51degrees.com by default). Requires the
+    /// _51DEGREES_RESOURCE_KEY_BESPOKE environment variable to be set, and
+    /// gives each example that key in _51DEGREES_RESOURCE_KEY.
     /// </summary>
     /// <remarks>
     /// Note that these tests do not generally ensure the correctness
@@ -54,13 +55,7 @@ namespace FiftyOne.IpIntelligence.Example.Tests.Cloud
         [TestInitialize]
         public void Init()
         {
-            _resourceKey = ExampleUtils.GetResourceKeyFromEnv();
-
-            Assert.IsFalse(
-                string.IsNullOrWhiteSpace(_resourceKey),
-                $"Environment variable '{ExampleUtils.RESOURCE_KEY_ENV_VAR}' " +
-                $"is not set. Obtain a resource key at " +
-                $"https://configure.51degrees.com and export it to run this test.");
+            _resourceKey = ExampleResourceKey.Require();
         }
 
         private static readonly string RepoRootPath =
@@ -211,31 +206,47 @@ namespace FiftyOne.IpIntelligence.Example.Tests.Cloud
         }
 
         /// <summary>
-        /// Runs a Cloud console example exactly as a user would (via
-        /// <c>dotnet run</c> in the example's own directory), passing the
-        /// resource key and optional custom endpoint through the same
-        /// environment variables the example reads. Standard input is closed so
-        /// examples that pause for a key press (guarded by
-        /// <see cref="Console.IsInputRedirected"/>) do not block the test.
+        /// How long a built Cloud console example may run. The example
+        /// itself is timed, not its build.
+        /// </summary>
+        private const int RunTimeoutMilliseconds = 60000;
+
+        /// <summary>
+        /// Runs the build of a Cloud console example that was made with its
+        /// solution before the tests, passing the resource key and optional
+        /// custom endpoint through the same environment variables the example
+        /// reads. Standard input is closed so examples that pause for a key
+        /// press (guarded by <see cref="Console.IsInputRedirected"/>) do not
+        /// block the test. Each run's time is written to the build log, and
+        /// an example still running at the limit is stopped and what it wrote
+        /// is shown in the failure.
         /// </summary>
         private (int ExitCode, string Output, string Error) RunCloudExampleProcess(
             string examplePath)
         {
-            var startInfo = new ProcessStartInfo
+            var dll = FindBuild(examplePath);
+            var name = Path.GetFileNameWithoutExtension(dll);
+            // The app host matches the architecture the example was built
+            // for, which the dotnet on the path might not.
+            var host = Path.ChangeExtension(
+                dll, OperatingSystem.IsWindows() ? ".exe" : null);
+            var startInfo = new ProcessStartInfo(
+                File.Exists(host) ? host : "dotnet")
             {
-                FileName = "dotnet",
-                Arguments = "run",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 RedirectStandardInput = true,
-                WorkingDirectory = examplePath,
+                WorkingDirectory = Path.GetDirectoryName(dll),
                 CreateNoWindow = true,
             };
+            if (File.Exists(host) == false)
+            {
+                startInfo.ArgumentList.Add(dll);
+            }
             startInfo.Environment[ExampleUtils.RESOURCE_KEY_ENV_VAR] = _resourceKey;
-            var endPoint = ExampleUtils.FromEnvironment(
-                ExampleUtils.CLOUD_ENDPOINT_ENV_VAR,
-                ExampleUtils.OLD_CLOUD_END_POINT_ENV_VARS);
+            var endPoint = Environment.GetEnvironmentVariable(
+                ExampleUtils.CLOUD_ENDPOINT_ENV_VAR);
             if (string.IsNullOrWhiteSpace(endPoint) == false)
             {
                 startInfo.Environment[ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = endPoint;
@@ -245,31 +256,33 @@ namespace FiftyOne.IpIntelligence.Example.Tests.Cloud
             var output = new StringBuilder();
             var error = new StringBuilder();
 
-            process.OutputDataReceived += (sender, e) =>
-            {
-                if (e.Data != null)
-                    output.AppendLine(e.Data);
-            };
+            process.OutputDataReceived += (sender, e) => Append(output, e.Data);
+            process.ErrorDataReceived += (sender, e) => Append(error, e.Data);
 
-            process.ErrorDataReceived += (sender, e) =>
-            {
-                if (e.Data != null)
-                    error.AppendLine(e.Data);
-            };
-
+            var timer = Stopwatch.StartNew();
             process.Start();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             // Signal end-of-input so the example never waits for a key press.
             process.StandardInput.Close();
 
-            Assert.IsTrue(process.WaitForExit(60000),
-                "Cloud example should complete within 60 seconds");
+            if (process.WaitForExit(RunTimeoutMilliseconds) == false)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+                Assert.Fail(
+                    $"{name} was still running after " +
+                    $"{RunTimeoutMilliseconds} ms. It wrote:" +
+                    Environment.NewLine + Text(output) +
+                    Environment.NewLine + Text(error));
+            }
             // Block until the async output handlers have flushed everything.
             process.WaitForExit();
+            Console.WriteLine(
+                $"Build log: {name} ran in {timer.ElapsedMilliseconds} ms.");
 
-            var result = output.ToString();
-            var errorOutput = error.ToString();
+            var result = Text(output);
+            var errorOutput = Text(error);
 
             Console.WriteLine("Cloud Example Output:");
             Console.WriteLine(result);
@@ -281,6 +294,49 @@ namespace FiftyOne.IpIntelligence.Example.Tests.Cloud
             }
 
             return (process.ExitCode, result, errorOutput);
+        }
+
+        private static void Append(StringBuilder text, string line)
+        {
+            if (line != null)
+            {
+                lock (text)
+                {
+                    text.AppendLine(line);
+                }
+            }
+        }
+
+        private static string Text(StringBuilder text)
+        {
+            lock (text)
+            {
+                return text.ToString();
+            }
+        }
+
+        /// <summary>
+        /// The newest build of the example in the folder that can be run,
+        /// being an assembly with its runtime configuration beside it.
+        /// </summary>
+        private static string FindBuild(string examplePath)
+        {
+            var bin = Path.Combine(examplePath, "bin");
+            var config = Directory.Exists(bin) ?
+                Directory.EnumerateFiles(bin, "*.runtimeconfig.json",
+                        SearchOption.AllDirectories)
+                    .Where(f => File.Exists(Path.Combine(
+                        Path.GetDirectoryName(f),
+                        Path.GetFileName(f).Replace(
+                            ".runtimeconfig.json", ".dll"))))
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .FirstOrDefault() :
+                null;
+            Assert.IsNotNull(config, $"No build of the example under {bin}. " +
+                "The example is built with its solution before the tests run.");
+            return Path.Combine(
+                Path.GetDirectoryName(config),
+                Path.GetFileName(config).Replace(".runtimeconfig.json", ".dll"));
         }
     }
 }

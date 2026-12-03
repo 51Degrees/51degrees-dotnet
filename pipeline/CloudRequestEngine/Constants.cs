@@ -39,13 +39,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine
             "_51DEGREES_CLOUD_ENDPOINT";
 
         /// <summary>
-        /// The old environment variable that names the URL of the cloud
-        /// service, read only when <see cref="CLOUD_ENDPOINT_ENV_VAR"/> is
-        /// unset or empty. Use <see cref="CLOUD_ENDPOINT_ENV_VAR"/>.
+        /// The environment variable that names the URL of the cloud
+        /// service. The same name as <see cref="CLOUD_ENDPOINT_ENV_VAR"/>,
+        /// so code that sets the variable through this constant sets the
+        /// one the engine reads.
         /// </summary>
-        [System.Obsolete("Use CLOUD_ENDPOINT_ENV_VAR, which names the "
-            + "environment variable that replaces this one.")]
-        public const string FOD_CLOUD_API_URL = "FOD_CLOUD_API_URL";
+        [System.Obsolete("Use CLOUD_ENDPOINT_ENV_VAR.")]
+        public const string FOD_CLOUD_API_URL = CLOUD_ENDPOINT_ENV_VAR;
 
         /// <summary>
         /// Default URL and API path for the cloud service.
@@ -188,5 +188,61 @@ namespace FiftyOne.Pipeline.CloudRequestEngine
         /// </summary>
         public const int CLOUD_REQUEST_FAILURES_WINDOW_SECONDS_DEFAULT = 10;
 
+        /// <summary>
+        /// The element data key of the derived properties, and the member
+        /// of the cloud service's response that holds them.
+        /// </summary>
+        public const string DERIVED_ELEMENT_DATA_KEY = "derived";
+
+        /// <summary>
+        /// The name of the HumanConfidence Property.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-consumer-reads">Specification</see>
+        /// </summary>
+        public const string HUMAN_CONFIDENCE = "HumanConfidence";
+
+        /// <summary>
+        /// The name of the HumanConfidenceSource Property.
+        /// </summary>
+        public const string HUMAN_CONFIDENCE_SOURCE = "HumanConfidenceSource";
+
+        /// <summary>
+        /// The Evidence key a page sends the page id of the
+        /// <see cref="FlowElements.HumanConfidencePage"/> it was given back
+        /// under, beside its sealed result. It is a handle only, never the
+        /// transaction.
+        /// </summary>
+        public const string EVIDENCE_HUMAN_CONFIDENCE_PAGE =
+            Core.Constants.EVIDENCE_QUERY_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR +
+            "humanconfidencepage";
+
+        /// <summary>
+        /// The Evidence key that carries a sealed Human Confidence result
+        /// from the page.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#when-humanconfidence-arrives-sealed">Specification</see>
+        /// </summary>
+        public const string EVIDENCE_HUMAN_CONFIDENCE =
+            Core.Constants.EVIDENCE_QUERY_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR +
+            "humanconfidence";
+
+        /// <summary>
+        /// HumanConfidence whenever a sealed result was not redeemed.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
+        /// </summary>
+        public const string HUMAN_CONFIDENCE_NOT_REDEEMED = "Medium";
+
+        /// <summary>
+        /// The default number of pages the Cloud Request Engine keeps a
+        /// Human Confidence transaction for at once. When every place is
+        /// taken, the oldest page gives way.
+        /// </summary>
+        public const int HUMAN_CONFIDENCE_PAGE_CAPACITY_DEFAULT = 10000;
+
+        /// <summary>
+        /// The default number of seconds the Cloud Request Engine keeps a
+        /// page's Human Confidence transaction for.
+        /// </summary>
+        public const int HUMAN_CONFIDENCE_PAGE_LIFETIME_SECONDS_DEFAULT = 600;
     }
 }

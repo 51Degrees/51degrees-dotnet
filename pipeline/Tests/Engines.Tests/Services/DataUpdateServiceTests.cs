@@ -195,6 +195,35 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// A data source held in memory is updated by giving the service the
+        /// new data, which the engine is given unchanged. With no file
+        /// behind the data source, nothing is written to disk.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_UpdateFromMemory_GivesTheEngineTheData()
+        {
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            var file = new AspectEngineDataFile()
+            {
+                Engine = engine.Object,
+                Configuration = new DataFileConfiguration()
+                {
+                    Identifier = "memory",
+                    MemoryOnly = true,
+                },
+            };
+            using var data = new MemoryStream(new byte[] { 1, 2, 3 });
+
+            var status = _dataUpdate.UpdateFromMemory(file, data);
+
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            engine.Verify(e => e.RefreshData("memory", data), Times.Once());
+            _fileWrapper.Verify(
+                f => f.WriteAllBytes(It.IsAny<string>(), It.IsAny<byte[]>()),
+                Times.Never());
+        }
+
+        /// <summary>
         /// Check that a timer will be created with the default timing values
         /// if the AutomaticUpdatesEnabled property is set.
         /// </summary>
@@ -420,6 +449,89 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
                 // Make sure we tidy up the temp file.
                 if (File.Exists(tempData)) { File.Delete(tempData); }
             }
+        }
+
+        /// <summary>
+        /// A file system watcher set through the builder, or left at its
+        /// default, is created only while automatic updates are enabled,
+        /// because automatic updates are the master switch for all
+        /// automatic update activity.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true, null, true)]
+        [DataRow(false, null, false)]
+        [DataRow(false, true, false)]
+        [DataRow(true, true, true)]
+        [DataRow(true, false, false)]
+        public void DataUpdateService_Register_WatcherOnlyWithAutomaticUpdates(
+            bool autoUpdate, bool? watcher, bool created)
+        {
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            string tempData = Path.GetTempFileName();
+            try
+            {
+                var builder = new DataFileConfigurationBuilder()
+                    .SetAutoUpdate(autoUpdate);
+                if (watcher.HasValue)
+                {
+                    builder.SetDataFileSystemWatcher(watcher.Value);
+                }
+                var file = new AspectEngineDataFile()
+                {
+                    Engine = engine.Object,
+                    Configuration = builder.Build(tempData, false),
+                };
+
+                _dataUpdate.RegisterDataFile(file);
+
+                Assert.AreEqual(
+                    created,
+                    file.FileWatcher != null,
+                    $"With automatic updates {autoUpdate} and the watcher " +
+                    $"set to '{watcher}', a watcher should " +
+                    (created ? "" : "not ") + "be created.");
+                file.Dispose();
+            }
+            finally
+            {
+                if (File.Exists(tempData)) { File.Delete(tempData); }
+            }
+        }
+
+        /// <summary>
+        /// A file system watcher that cannot be created, here because the
+        /// folder of the data file is not there, does not stop the data
+        /// file being registered. The engine goes on with its data, and one
+        /// warning names the file.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_WatcherNotCreated_Warns()
+        {
+            // The one warning is the one expected.
+            _ignoreWranings = 1;
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            var missing = Path.Combine(
+                Path.GetTempPath(),
+                Guid.NewGuid().ToString("N"),
+                "data.hash");
+            var file = new AspectEngineDataFile()
+            {
+                Engine = engine.Object,
+                Configuration = new DataFileConfiguration()
+                {
+                    FileSystemWatcherEnabled = true,
+                    DataFilePath = missing,
+                    AutomaticUpdatesEnabled = true,
+                },
+            };
+
+            _dataUpdate.RegisterDataFile(file);
+
+            Assert.IsNull(file.FileWatcher);
+            Assert.AreEqual(
+                1,
+                _logger.WarningEntries.Count(w => w.Contains(missing)),
+                "One warning should name the data file not watched.");
         }
 
         /// <summary>
@@ -769,6 +881,305 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// Unregistering a data file must stop its update timer, so that
+        /// the file is not checked again.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Unregister_StopsTimer()
+        {
+            var timers = ConfigureInertTimers();
+            try
+            {
+                var file = CreateAutoUpdateFile();
+                _dataUpdate.RegisterDataFile(file);
+                Assert.AreEqual(1, timers.Count, "Timers created.");
+                Assert.IsNotNull(file.Timer, "No timer after registering.");
+
+                // Act
+                _dataUpdate.UnRegisterDataFile(file);
+
+                // Assert
+                Assert.IsNull(file.Timer,
+                    "The timer is still stored after unregistering.");
+            }
+            finally
+            {
+                timers.ForEach(t => t.Dispose());
+            }
+        }
+
+        /// <summary>
+        /// A check that is running when its data file is disposed
+        /// registers the file again, which must not create a timer.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_DisposedFile_CreatesNoTimer()
+        {
+            var timers = ConfigureInertTimers();
+            try
+            {
+                var file = CreateAutoUpdateFile();
+                _dataUpdate.RegisterDataFile(file);
+                file.Dispose();
+
+                // Act
+                _dataUpdate.RegisterDataFile(file);
+
+                // Assert
+                Assert.AreEqual(1, timers.Count,
+                    "A timer was created for a disposed data file.");
+                Assert.IsNull(file.Timer,
+                    "A timer is stored on a disposed data file.");
+                Assert.IsFalse(file.IsRegistered,
+                    "A disposed data file was registered again.");
+            }
+            finally
+            {
+                timers.ForEach(t => t.Dispose());
+            }
+        }
+
+        /// <summary>
+        /// A logger that disposes a data file when the service logs that
+        /// it is registering the file, which is after the service's first
+        /// check that the file is not disposed.
+        /// </summary>
+        private sealed class DisposeOnRegisterLogger : ILogger<DataUpdateService>
+        {
+            private readonly AspectEngineDataFile _file;
+
+            public DisposeOnRegisterLogger(AspectEngineDataFile file)
+            {
+                _file = file;
+            }
+
+            public IDisposable BeginScope<TState>(TState state) => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception exception,
+                Func<TState, Exception, string> formatter)
+            {
+                if (formatter(state, exception).Contains(
+                    "Registering file with auto update service"))
+                {
+                    _file.Dispose();
+                }
+            }
+        }
+
+        /// <summary>
+        /// A data file disposed while it is being registered, after the
+        /// service's first check that it is not disposed, gets no timer
+        /// and no file watcher, and is not kept in the service's list of
+        /// data files.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_DisposedDuringRegistration_NotKept()
+        {
+            var timers = ConfigureInertTimers();
+            var dataFilePath = Path.GetTempFileName();
+            var file = new AspectEngineDataFile()
+            {
+                Engine = new Mock<IOnPremiseAspectEngine>().Object,
+                Configuration = new DataFileConfiguration()
+                {
+                    AutomaticUpdatesEnabled = true,
+                    FileSystemWatcherEnabled = true,
+                    DataFilePath = dataFilePath,
+                    PollingIntervalSeconds = RACE_POLLING_SECONDS,
+                    MaxRandomisationSeconds = 0
+                }
+            };
+            var service = new DataUpdateService(
+                new DisposeOnRegisterLogger(file),
+                _httpClient,
+                _fileSystem.Object,
+                _timerFactory.Object);
+            try
+            {
+                // Act
+                service.RegisterDataFile(file);
+
+                // Assert
+                var list = (List<AspectEngineDataFile>)typeof(DataUpdateService)
+                    .GetField("_configurations",
+                        System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Instance)
+                    .GetValue(service);
+                lock (list)
+                {
+                    Assert.IsFalse(list.Contains(file),
+                        "A data file disposed while it was being registered " +
+                        "is kept in the service's list.");
+                }
+                Assert.IsNull(file.Timer,
+                    "A timer is stored on a disposed data file.");
+                Assert.IsNull(file.FileWatcher,
+                    "A file watcher is stored on a disposed data file.");
+            }
+            finally
+            {
+                file.FileWatcher?.Dispose();
+                timers.ForEach(t => t.Dispose());
+                File.Delete(dataFilePath);
+            }
+        }
+
+        /// <summary>
+        /// A data file disposed while it is being registered, after the
+        /// service's first check, gets no check on start-up.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_DisposedDuringRegistration_NoStartUpCheck()
+        {
+            var timers = ConfigureInertTimers();
+            // An engine with a temporary folder and a data file path, so a
+            // check on start-up would reach the data update URL.
+            var engine = new Mock<IOnPremiseAspectEngine>();
+            engine.Setup(e => e.TempDataDirPath).Returns(Path.GetTempPath());
+            var file = new AspectEngineDataFile()
+            {
+                Engine = engine.Object,
+                Configuration = new DataFileConfiguration()
+                {
+                    AutomaticUpdatesEnabled = true,
+                    UpdateOnStartup = true,
+                    DataUpdateUrl = @"http://www.test.com",
+                    DataFilePath = Path.Combine(
+                        Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+                    FileSystemWatcherEnabled = false,
+                    PollingIntervalSeconds = RACE_POLLING_SECONDS,
+                    MaxRandomisationSeconds = 0
+                }
+            };
+            var service = new DataUpdateService(
+                new DisposeOnRegisterLogger(file),
+                _httpClient,
+                _fileSystem.Object,
+                _timerFactory.Object);
+            try
+            {
+                // Act
+                try
+                {
+                    service.RegisterDataFile(file);
+                }
+                catch (DataUpdateException)
+                {
+                    // A check that ran on the disposed file can fail, which
+                    // the assertion below reports more plainly.
+                }
+
+                // Assert
+                _httpHandler.Verify(
+                    h => h.Send(It.IsAny<HttpRequestMessage>()),
+                    Times.Never(),
+                    "A check on start-up ran for a data file disposed while " +
+                    "it was being registered.");
+            }
+            finally
+            {
+                timers.ForEach(t => t.Dispose());
+            }
+        }
+
+        /// <summary>
+        /// The random delay added to the polling interval must be safe to
+        /// calculate on several timer threads at once. A random number
+        /// generator used unsafely returns the same value to different
+        /// threads, which is counted here as a duplicate. The delay range
+        /// is large enough that duplicates by chance are few.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_IntervalRandomisation_ThreadSafe()
+        {
+            const int threads = 4;
+            const int perThread = 50000;
+            const int allowedDuplicates = 100;
+            var randomise = (Func<TimeSpan, IDataFileConfiguration, TimeSpan>)
+                Delegate.CreateDelegate(
+                    typeof(Func<TimeSpan, IDataFileConfiguration, TimeSpan>),
+                    _dataUpdate,
+                    typeof(DataUpdateService).GetMethod(
+                        "ApplyIntervalRandomisation",
+                        System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Instance));
+            var config = new DataFileConfiguration()
+            {
+                MaxRandomisationSeconds = int.MaxValue
+            };
+            var results = new TimeSpan[threads][];
+            using (var start = new ManualResetEventSlim(false))
+            {
+                var tasks = Enumerable.Range(0, threads).Select(t =>
+                    Task.Factory.StartNew(() =>
+                    {
+                        var values = new TimeSpan[perThread];
+                        start.Wait();
+                        for (int i = 0; i < perThread; i++)
+                        {
+                            values[i] = randomise(TimeSpan.Zero, config);
+                        }
+                        results[t] = values;
+                    }, TaskCreationOptions.LongRunning)).ToArray();
+
+                // Act
+                start.Set();
+                Assert.IsTrue(Task.WaitAll(tasks, TEST_TIMEOUT_MS),
+                    "The threads did not finish.");
+            }
+
+            // Assert
+            var all = results.SelectMany(r => r).ToArray();
+            int duplicates = all.Length - all.Distinct().Count();
+            Assert.IsTrue(duplicates <= allowedDuplicates,
+                $"{duplicates} of {all.Length} random delays repeated " +
+                $"another, where at most {allowedDuplicates} are expected " +
+                "by chance.");
+        }
+
+        /// <summary>
+        /// Make the timer factory create timers that never fire.
+        /// </summary>
+        /// <returns>The timers it creates, to be disposed by the test.</returns>
+        private List<Timer> ConfigureInertTimers()
+        {
+            var timers = new List<Timer>();
+            _timerFactory.Setup(f => f(
+                It.IsAny<TimerCallback>(),
+                It.IsAny<object>(),
+                It.IsAny<TimeSpan>()))
+                .Returns(() =>
+                {
+                    var timer = new Timer(_ => { }, null,
+                        Timeout.Infinite, Timeout.Infinite);
+                    timers.Add(timer);
+                    return timer;
+                });
+            return timers;
+        }
+
+        private static AspectEngineDataFile CreateAutoUpdateFile()
+        {
+            return new AspectEngineDataFile()
+            {
+                Engine = new Mock<IOnPremiseAspectEngine>().Object,
+                Configuration = new DataFileConfiguration()
+                {
+                    AutomaticUpdatesEnabled = true,
+                    FileSystemWatcherEnabled = false,
+                    PollingIntervalSeconds = RACE_POLLING_SECONDS,
+                    MaxRandomisationSeconds = 0
+                }
+            };
+        }
+
+        /// <summary>
         /// Configure the engine to have a temp path but no temp file.
         /// Therefore file system check will not occur but URL check will.
         /// Configure HTTP handler to return 'NotModified' 
@@ -824,6 +1235,369 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
             // Make sure engine was not refreshed
             engine.Verify(e => e.RefreshData(config.Identifier), Times.Never());
             Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED, completeEventArgs.Status);
+        }
+
+        /// <summary>
+        /// A stream that gives the first bytes of a body and then fails, as
+        /// a download does when the connection drops before the body ends.
+        /// </summary>
+        private sealed class CutShortStream : MemoryStream
+        {
+            internal const string FailureText = "The body ended early.";
+
+            public CutShortStream(byte[] body, int length)
+                : base(body, 0, length)
+            {
+            }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                var read = base.Read(buffer, offset, count);
+                if (read == 0)
+                {
+                    throw new IOException(FailureText);
+                }
+                return read;
+            }
+
+            public override int Read(Span<byte> buffer)
+            {
+                var read = base.Read(buffer);
+                if (read == 0)
+                {
+                    throw new IOException(FailureText);
+                }
+                return read;
+            }
+
+            public override Task<int> ReadAsync(
+                byte[] buffer, int offset, int count,
+                CancellationToken cancellationToken) =>
+                Task.FromResult(Read(buffer, offset, count));
+
+            public override ValueTask<int> ReadAsync(
+                Memory<byte> buffer,
+                CancellationToken cancellationToken = default) =>
+                new ValueTask<int>(Read(buffer.Span));
+        }
+
+        /// <summary>
+        /// A stream that gives the first bytes of a body and then gives
+        /// nothing more until it is released, as a download does when the
+        /// server stops sending without closing the connection. A read that
+        /// is cancelled ends at once.
+        /// </summary>
+        private sealed class StallingStream : MemoryStream
+        {
+            private readonly ManualResetEventSlim _release;
+
+            public StallingStream(
+                byte[] body, int length, ManualResetEventSlim release)
+                : base(body, 0, length)
+            {
+                _release = release;
+            }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                var read = base.Read(buffer, offset, count);
+                if (read == 0)
+                {
+                    _release.Wait();
+                }
+                return read;
+            }
+
+            public override async Task<int> ReadAsync(
+                byte[] buffer, int offset, int count,
+                CancellationToken cancellationToken)
+            {
+                var read = base.Read(buffer, offset, count);
+                if (read == 0)
+                {
+                    await Task.Run(
+                        () => _release.Wait(cancellationToken),
+                        cancellationToken);
+                }
+                return read;
+            }
+
+            public override async ValueTask<int> ReadAsync(
+                Memory<byte> buffer,
+                CancellationToken cancellationToken = default)
+            {
+                var read = base.Read(buffer.Span);
+                if (read == 0)
+                {
+                    await Task.Run(
+                        () => _release.Wait(cancellationToken),
+                        cancellationToken);
+                }
+                return read;
+            }
+        }
+
+        /// <summary>
+        /// The client's timeout, in seconds, in the test of a download
+        /// whose body stops arriving.
+        /// </summary>
+        private const int STALL_CLIENT_TIMEOUT_SECONDS = 1;
+
+        /// <summary>
+        /// A download whose body stops arriving ends when no bytes have
+        /// arrived for the client's timeout, and is reported as the failure
+        /// to access the data update service with status
+        /// AUTO_UPDATE_HTTPS_ERR. Waiting for ever would leave the check
+        /// unfinished, and the data updates specification says "A failure
+        /// MUST NOT stop later checks for updates".
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_UpdateFromUrl_BodyStopsArriving()
+        {
+            // Arrange
+            _httpClient = new HttpClient(_httpHandler.Object)
+            {
+                Timeout = TimeSpan.FromSeconds(STALL_CLIENT_TIMEOUT_SECONDS)
+            };
+            ConfigureRealFileSystem();
+            ConfigureTimerImmediateCallbackOnce();
+            var body = File.ReadAllBytes(@"Resources/file.gz");
+            using (var release = new ManualResetEventSlim(false))
+            {
+                _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                    .Returns(() => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StreamContent(
+                            new StallingStream(body, body.Length / 2, release)),
+                    });
+                ManualResetEventSlim completeFlag = new ManualResetEventSlim(false);
+                DataUpdateCompleteArgs completeEventArgs = null;
+                _dataUpdate.CheckForUpdateComplete += (object sender, DataUpdateCompleteArgs e) =>
+                {
+                    completeEventArgs = e;
+                    completeFlag.Set();
+                };
+
+                Mock<IOnPremiseAspectEngine> engine = new Mock<IOnPremiseAspectEngine>();
+                string tempPath = Path.GetTempPath();
+                string dataFile = Path.GetTempFileName();
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+                try
+                {
+                    engine.Setup(e => e.TempDataDirPath).Returns(tempPath);
+                    var config = new DataFileConfiguration()
+                    {
+                        AutomaticUpdatesEnabled = true,
+                        DataUpdateUrl = @"http://www.test.com",
+                        DataFilePath = dataFile,
+                        VerifyMd5 = false,
+                        DecompressContent = true,
+                        FileSystemWatcherEnabled = false,
+                        VerifyModifiedSince = false,
+                        UpdateOnStartup = false
+                    };
+                    var file = new AspectEngineDataFile()
+                    {
+                        Engine = engine.Object,
+                        Configuration = config
+                    };
+                    engine.Setup(e => e.GetDataFileMetaData(It.IsAny<string>())).Returns(file);
+
+                    // Act
+                    _dataUpdate.RegisterDataFile(file);
+                    completeFlag.Wait(TEST_TIMEOUT_MS);
+
+                    DumpLoggerLogs();
+
+                    // Assert
+                    Assert.IsTrue(completeFlag.IsSet, "The check did not end " +
+                        "when the body stopped arriving.");
+                    engine.Verify(e => e.RefreshData(config.Identifier), Times.Never());
+                    Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, completeEventArgs.Status);
+                    _ignoreErrors = 1;
+                    var errors = _logger.ExtendedEntries
+                        .Where(e => e.LogLevel == LogLevel.Error)
+                        .ToList();
+                    Assert.AreEqual(1, errors.Count);
+                    Assert.AreEqual("Error during check for data update", errors[0].Message);
+                    var error = errors[0].Exception as DataUpdateException;
+                    Assert.IsNotNull(error, "The error logged is not a DataUpdateException.");
+                    Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, error.Status);
+                    StringAssert.Matches(error.Message, new System.Text.RegularExpressions.Regex(
+                        "^Error accessing data update service at '[^']+' for engine '[^']*'$"));
+                    Assert.IsNotNull(error.InnerException, "The cause is not attached.");
+                }
+                finally
+                {
+                    release.Set();
+                    if (File.Exists(dataFile)) { File.Delete(dataFile); }
+                }
+            }
+        }
+
+        /// <summary>
+        /// A download whose body ends early is reported as the failure to
+        /// access the data update service, the first row of the Errors
+        /// table in the data updates specification. The status is
+        /// AUTO_UPDATE_HTTPS_ERR, and the service logs one entry at Error,
+        /// "Error during check for data update", with an error attached
+        /// that carries that row's message and the cause.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_UpdateFromUrl_BodyEndsEarly()
+        {
+            // Arrange
+            ConfigureRealFileSystem();
+            ConfigureTimerImmediateCallbackOnce();
+            var body = File.ReadAllBytes(@"Resources/file.gz");
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Returns(() => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(
+                        new CutShortStream(body, body.Length / 2)),
+                });
+            ManualResetEventSlim completeFlag = new ManualResetEventSlim(false);
+            DataUpdateCompleteArgs completeEventArgs = null;
+            _dataUpdate.CheckForUpdateComplete += (object sender, DataUpdateCompleteArgs e) =>
+            {
+                completeEventArgs = e;
+                completeFlag.Set();
+            };
+
+            Mock<IOnPremiseAspectEngine> engine = new Mock<IOnPremiseAspectEngine>();
+            string tempPath = Path.GetTempPath();
+            string dataFile = Path.GetTempFileName();
+            if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            try
+            {
+                engine.Setup(e => e.TempDataDirPath).Returns(tempPath);
+                var config = new DataFileConfiguration()
+                {
+                    AutomaticUpdatesEnabled = true,
+                    DataUpdateUrl = @"http://www.test.com",
+                    DataFilePath = dataFile,
+                    VerifyMd5 = false,
+                    DecompressContent = true,
+                    FileSystemWatcherEnabled = false,
+                    VerifyModifiedSince = false,
+                    UpdateOnStartup = false
+                };
+                var file = new AspectEngineDataFile()
+                {
+                    Engine = engine.Object,
+                    Configuration = config
+                };
+                engine.Setup(e => e.GetDataFileMetaData(It.IsAny<string>())).Returns(file);
+
+                // Act
+                _dataUpdate.RegisterDataFile(file);
+                completeFlag.Wait(TEST_TIMEOUT_MS);
+
+                DumpLoggerLogs();
+
+                // Assert
+                Assert.IsTrue(completeFlag.IsSet, "The 'CheckForUpdateComplete' " +
+                    "event was never fired");
+                engine.Verify(e => e.RefreshData(config.Identifier), Times.Never());
+                Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, completeEventArgs.Status);
+                _ignoreErrors = 1;
+                var errors = _logger.ExtendedEntries
+                    .Where(e => e.LogLevel == LogLevel.Error)
+                    .ToList();
+                Assert.AreEqual(1, errors.Count);
+                Assert.AreEqual("Error during check for data update", errors[0].Message);
+                var error = errors[0].Exception as DataUpdateException;
+                Assert.IsNotNull(error, "The error logged is not a DataUpdateException.");
+                Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, error.Status);
+                StringAssert.Matches(error.Message, new System.Text.RegularExpressions.Regex(
+                    "^Error accessing data update service at '[^']+' for engine '[^']*'$"));
+                Assert.IsNotNull(error.InnerException, "The cause is not attached.");
+                StringAssert.Contains(error.InnerException.ToString(), CutShortStream.FailureText);
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
+        }
+
+        /// <summary>
+        /// The size of the client's buffer for a response body, in bytes,
+        /// in the test that a download is not read into memory first. It is
+        /// smaller than Resources/file.gz, which is 35 bytes.
+        /// </summary>
+        private const int SMALL_RESPONSE_BUFFER_BYTES = 16;
+
+        /// <summary>
+        /// A download larger than the client's buffer for a response body
+        /// still updates the data file, because the body is copied to the
+        /// temporary file as it arrives rather than read into memory first.
+        /// A data file served in one piece larger than that buffer, which is
+        /// 2 GB by default, could otherwise never be updated.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_UpdateFromUrl_BodyLargerThanBuffer()
+        {
+            // Arrange
+            _httpClient = new HttpClient(_httpHandler.Object)
+            {
+                MaxResponseContentBufferSize = SMALL_RESPONSE_BUFFER_BYTES
+            };
+            ConfigureRealFileSystem();
+            ConfigureTimerImmediateCallbackOnce();
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Returns(() => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new StreamContent(File.OpenRead(@"Resources/file.gz")),
+                });
+            ManualResetEventSlim completeFlag = new ManualResetEventSlim(false);
+            DataUpdateCompleteArgs completeEventArgs = null;
+            _dataUpdate.CheckForUpdateComplete += (object sender, DataUpdateCompleteArgs e) =>
+            {
+                completeEventArgs = e;
+                completeFlag.Set();
+            };
+
+            Mock<IOnPremiseAspectEngine> engine = new Mock<IOnPremiseAspectEngine>();
+            string tempPath = Path.GetTempPath();
+            string dataFile = Path.GetTempFileName();
+            if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            try
+            {
+                engine.Setup(e => e.TempDataDirPath).Returns(tempPath);
+                var config = new DataFileConfiguration()
+                {
+                    AutomaticUpdatesEnabled = true,
+                    DataUpdateUrl = @"http://www.test.com",
+                    DataFilePath = dataFile,
+                    VerifyMd5 = false,
+                    DecompressContent = true,
+                    FileSystemWatcherEnabled = false,
+                    VerifyModifiedSince = false
+                };
+                var file = new AspectEngineDataFile()
+                {
+                    Engine = engine.Object,
+                    Configuration = config
+                };
+                engine.Setup(e => e.GetDataFileMetaData(It.IsAny<string>())).Returns(file);
+
+                // Act
+                _dataUpdate.RegisterDataFile(file);
+                completeFlag.Wait(TEST_TIMEOUT_MS);
+
+                DumpLoggerLogs();
+
+                // Assert
+                Assert.IsTrue(completeFlag.IsSet, "The 'CheckForUpdateComplete' " +
+                    "event was never fired");
+                Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, completeEventArgs.Status,
+                    "A body larger than the client's buffer did not update the data file.");
+                engine.Verify(e => e.RefreshData(config.Identifier), Times.Once());
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
         }
 
         /// <summary>
@@ -1641,6 +2415,274 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
+        /// An update on start-up that fails, with a data file at the
+        /// configured location. The data file is registered without an
+        /// exception, so the engine builds from the local file, the
+        /// failure is logged as a warning, and the scheduled updates are
+        /// still set up when automatic updates are on.
+        /// </summary>
+        [TestMethod]
+        [DataRow(System.Net.HttpStatusCode.Forbidden,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN, true)]
+        [DataRow(System.Net.HttpStatusCode.TooManyRequests,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_429_TOO_MANY_ATTEMPTS, true)]
+        [DataRow(System.Net.HttpStatusCode.InternalServerError,
+            AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, false)]
+        public void DataUpdateService_Register_UpdateOnStartup_Fails_UsesLocalFile(
+            System.Net.HttpStatusCode statusCode,
+            AutoUpdateStatus expectedStatus,
+            bool autoUpdateEnabled)
+        {
+            ConfigureRealFileSystem();
+            ConfigureHttpStatusCode(statusCode);
+            _ignoreWranings = 1;
+            var reports = new List<DataUpdateCompleteArgs>();
+            _dataUpdate.CheckForUpdateComplete += (sender, e) => reports.Add(e);
+
+            var dataFile = Path.GetTempFileName();
+            File.WriteAllText(dataFile, "TEST");
+            try
+            {
+                var file = StartupFile(dataFile, autoUpdateEnabled);
+
+                _dataUpdate.RegisterDataFile(file);
+
+                DumpLoggerLogs();
+                _httpHandler.Verify(
+                    h => h.Send(It.IsAny<HttpRequestMessage>()), Times.Once());
+                Assert.HasCount(1, reports,
+                    "The check on start-up was not reported once.");
+                Assert.AreEqual(expectedStatus, reports[0].Status);
+                var warning = _logger.ExtendedEntries.Single(
+                    e => e.LogLevel == LogLevel.Warning);
+                Assert.AreEqual(
+                    $"Update on startup failed for {file.Identifier} with " +
+                    $"status {expectedStatus}. The engine uses its local data",
+                    warning.Message);
+                Assert.IsInstanceOfType<DataUpdateException>(warning.Exception);
+                _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
+                    file, It.IsAny<TimeSpan>()),
+                    autoUpdateEnabled ? Times.Once() : Times.Never());
+                Assert.AreEqual("TEST", File.ReadAllText(dataFile),
+                    "The local data file was changed.");
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
+        }
+
+        /// <summary>
+        /// An update on start-up whose download fails its integrity check,
+        /// with a data file at the configured location. The download is
+        /// refused before it is copied, so the local data file is left as
+        /// it was and the engine builds from it.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_UpdateOnStartup_IntegrityCheckFails_UsesLocalFile()
+        {
+            ConfigureRealFileSystem();
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Returns(() =>
+                {
+                    var response = new HttpResponseMessage(
+                        System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StreamContent(
+                            File.OpenRead(@"Resources/file.gz")),
+                    };
+                    // Not the MD5 of the file, so the check fails.
+                    response.Content.Headers.Add(
+                        "Content-MD5", "08527dcbdd437e7fa6c084423d06dba0");
+                    return response;
+                });
+            _ignoreErrors = 1;
+            _ignoreWranings = 1;
+            var reports = new List<DataUpdateCompleteArgs>();
+            _dataUpdate.CheckForUpdateComplete += (sender, e) => reports.Add(e);
+
+            var dataFile = Path.GetTempFileName();
+            File.WriteAllText(dataFile, "TEST");
+            try
+            {
+                var file = StartupFile(dataFile, false);
+
+                _dataUpdate.RegisterDataFile(file);
+
+                DumpLoggerLogs();
+                Assert.HasCount(1, reports,
+                    "The check on start-up was not reported once.");
+                Assert.AreEqual(
+                    AutoUpdateStatus.AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED,
+                    reports[0].Status);
+                var warning = _logger.ExtendedEntries.Single(
+                    e => e.LogLevel == LogLevel.Warning);
+                Assert.AreEqual(
+                    $"Update on startup failed for {file.Identifier} with " +
+                    "status AUTO_UPDATE_ERR_MD5_VALIDATION_FAILED. The " +
+                    "engine uses its local data",
+                    warning.Message);
+                Assert.AreEqual("TEST", File.ReadAllText(dataFile),
+                    "The local data file was changed.");
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
+        }
+
+        /// <summary>
+        /// An update on start-up that cannot reach the update server, with
+        /// data in memory. The engine starts from the data it was given,
+        /// and the failure is logged as a warning.
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_Register_UpdateOnStartup_Unreachable_UsesDataInMemory()
+        {
+            ConfigureNoFileSystem();
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Throws(new HttpRequestException("No connection."));
+            _ignoreWranings = 1;
+            var data = new MemoryStream(Encoding.UTF8.GetBytes("TEST"));
+            var file = new AspectEngineDataFile()
+            {
+                Identifier = "memory",
+                Configuration = new DataFileConfiguration()
+                {
+                    Identifier = "memory",
+                    AutomaticUpdatesEnabled = false,
+                    DataUpdateUrl = @"http://www.test.com",
+                    FileSystemWatcherEnabled = false,
+                    VerifyModifiedSince = false,
+                    UpdateOnStartup = true,
+                    MemoryOnly = true,
+                    DataStream = data,
+                },
+            };
+
+            _dataUpdate.RegisterDataFile(file);
+
+            DumpLoggerLogs();
+            Assert.AreSame(data, file.Configuration.DataStream);
+            var warning = _logger.ExtendedEntries.Single(
+                e => e.LogLevel == LogLevel.Warning);
+            Assert.AreEqual(
+                "Update on startup failed for memory with status " +
+                "AUTO_UPDATE_HTTPS_ERR. The engine uses its local data",
+                warning.Message);
+        }
+
+        /// <summary>
+        /// An update on start-up that fails with no data file at the
+        /// configured location still fails, because there is nothing for
+        /// the engine to start from. That includes a 429, which a later
+        /// check could succeed after, because an on-premise engine cannot
+        /// be built with no data.
+        /// </summary>
+        [TestMethod]
+        [DataRow(System.Net.HttpStatusCode.Forbidden,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN)]
+        [DataRow(System.Net.HttpStatusCode.TooManyRequests,
+            AutoUpdateStatus.AUTO_UPDATE_ERR_429_TOO_MANY_ATTEMPTS)]
+        public void DataUpdateService_Register_UpdateOnStartup_Fails_NoLocalFile_Throws(
+            System.Net.HttpStatusCode statusCode,
+            AutoUpdateStatus expectedStatus)
+        {
+            ConfigureRealFileSystem();
+            ConfigureHttpStatusCode(statusCode);
+            var dataFile = Path.Combine(
+                Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".dat");
+            var file = StartupFile(dataFile, true);
+
+            var ex = Assert.ThrowsExactly<DataUpdateException>(
+                () => _dataUpdate.RegisterDataFile(file));
+
+            Assert.AreEqual(expectedStatus, ex.Status);
+            Assert.IsFalse(File.Exists(dataFile));
+            _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
+                It.IsAny<object>(), It.IsAny<TimeSpan>()), Times.Never());
+        }
+
+        /// <summary>
+        /// An exception raised by a handler of the start or the end of the
+        /// check on start-up passes to the caller, with a data file on disk
+        /// and a check that fails, so it is never taken for a failed check.
+        /// A handler of the start that throws stops the check before any
+        /// request is made.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void DataUpdateService_Register_UpdateOnStartup_HandlerThrows_PassesToCaller(
+            bool onStarted)
+        {
+            ConfigureRealFileSystem();
+            ConfigureHttpStatusCode(System.Net.HttpStatusCode.TooManyRequests);
+            // A failed check logs its warning before the end handlers run.
+            _ignoreWranings = onStarted ? 0 : 1;
+            var raised = new InvalidOperationException("Handler failed.");
+            if (onStarted)
+            {
+                _dataUpdate.CheckForUpdateStarted += (sender, e) =>
+                    throw raised;
+            }
+            else
+            {
+                _dataUpdate.CheckForUpdateComplete += (sender, e) =>
+                    throw raised;
+            }
+
+            var dataFile = Path.GetTempFileName();
+            File.WriteAllText(dataFile, "TEST");
+            try
+            {
+                var file = StartupFile(dataFile, true);
+
+                var ex = Assert.ThrowsExactly<InvalidOperationException>(
+                    () => _dataUpdate.RegisterDataFile(file));
+
+                DumpLoggerLogs();
+                Assert.AreSame(raised, ex);
+                _httpHandler.Verify(
+                    h => h.Send(It.IsAny<HttpRequestMessage>()),
+                    onStarted ? Times.Never() : Times.Once());
+                _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
+                    It.IsAny<object>(), It.IsAny<TimeSpan>()), Times.Never());
+            }
+            finally
+            {
+                if (File.Exists(dataFile)) { File.Delete(dataFile); }
+            }
+        }
+
+        /// <summary>
+        /// A data file at the path given whose update on start-up is on and
+        /// whose engine has not been built yet, as the engine builders
+        /// register it.
+        /// </summary>
+        private static AspectEngineDataFile StartupFile(
+            string path, bool autoUpdateEnabled)
+        {
+            return new AspectEngineDataFile()
+            {
+                Identifier = "startup",
+                TempDataDirPath = Path.GetTempPath(),
+                Configuration = new DataFileConfiguration()
+                {
+                    Identifier = "startup",
+                    AutomaticUpdatesEnabled = autoUpdateEnabled,
+                    DataUpdateUrl = @"http://www.test.com",
+                    DataFilePath = path,
+                    VerifyMd5 = true,
+                    DecompressContent = true,
+                    FileSystemWatcherEnabled = false,
+                    VerifyModifiedSince = false,
+                    UpdateOnStartup = true,
+                },
+            };
+        }
+
+        /// <summary>
         /// Check that unregistering a data file works without exception.
         /// </summary>
         [TestMethod]
@@ -2141,6 +3183,73 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
             Assert.AreSame(timer, file.Timer);
             _timerFactory.Verify(f => f(It.IsAny<TimerCallback>(),
                 It.IsAny<object>(), It.IsAny<TimeSpan>()), Times.Once());
+        }
+
+        /// <summary>
+        /// A refresh from downloaded data that fails reports the message
+        /// the specification's table of errors gives for a refresh from
+        /// data held in memory, word for word, so that support sees the same
+        /// text from every language. A programmatic check passes the error
+        /// to its caller.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/706de1f0cb3edd560eb7fd7ef3bb19b93a4883dc/pipeline-specification/features/data-updates.md#errors">Specification</see>
+        /// </summary>
+        [TestMethod]
+        public void DataUpdateService_ManualCheck_InMemoryRefreshFails_Message()
+        {
+            // Arrange
+            ConfigureNoFileSystem();
+            _timerFactory.Setup(f => f(
+                It.IsAny<TimerCallback>(),
+                It.IsAny<object>(),
+                It.IsAny<TimeSpan>()))
+                .Returns((TimerCallback callback, object state, TimeSpan interval) =>
+                    new Timer(callback, state, Timeout.Infinite, Timeout.Infinite));
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Returns(() =>
+                {
+                    var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StreamContent(File.OpenRead(@"Resources/file.gz")),
+                    };
+                    response.Content.Headers.Add(
+                        "Content-MD5", "08527dcbdd437e7fa6c084423d06dba6");
+                    return response;
+                });
+            _ignoreErrors = 1;
+            Mock<IOnPremiseAspectEngine> engine = new Mock<IOnPremiseAspectEngine>();
+            engine.Setup(e => e.TempDataDirPath).Returns(Path.GetTempPath());
+            var config = new DataFileConfiguration()
+            {
+                AutomaticUpdatesEnabled = true,
+                DataUpdateUrl = @"http://www.test.com",
+                VerifyMd5 = true,
+                DecompressContent = true,
+                FileSystemWatcherEnabled = false,
+                VerifyModifiedSince = false,
+                MemoryOnly = true,
+                DataStream = new MemoryStream()
+            };
+            var file = new AspectEngineDataFile()
+            {
+                Engine = engine.Object,
+                Configuration = config
+            };
+            engine.Setup(e => e.GetDataFileMetaData(It.IsAny<string>())).Returns(file);
+            engine.Setup(e => e.RefreshData(config.Identifier, It.IsAny<Stream>()))
+                .Throws(new ApplicationException("The data cannot be used."));
+            _dataUpdate.RegisterDataFile(file);
+
+            // Act
+            var thrown = Assert.ThrowsExactly<DataUpdateException>(
+                () => _dataUpdate.CheckForUpdate(engine.Object));
+
+            // Assert
+            Assert.AreEqual(
+                AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED, thrown.Status);
+            Assert.AreEqual(
+                "An error occurred when applying a data update to engine " +
+                $"'{engine.Object.GetType().Name}'.",
+                thrown.Message);
         }
 
         /// <summary>

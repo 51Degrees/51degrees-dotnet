@@ -59,6 +59,18 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         public string TempDataDirPath { get; protected set; }
 
         /// <summary>
+        /// Held by the engine while it refreshes its data, so one refresh of
+        /// the engine runs at a time, whichever route starts it.
+        /// </summary>
+        /// <remarks>
+        /// The data update service refreshes an engine while it holds a lock
+        /// of its own on the data file, so code run under this lock must not
+        /// start an update through the service or wait for another thread.
+        /// Raise events such as a refresh completed event after releasing it.
+        /// </remarks>
+        protected object RefreshLock { get; } = new object();
+
+        /// <summary>
         /// Constructor
         /// </summary>
         /// <param name="logger">
@@ -117,7 +129,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// </summary>
         /// <remarks>
         /// Implementors should consider thread-safety to ensure that
-        /// parallel calls to 'Process' will resolve as normal.
+        /// parallel calls to 'Process' will resolve as normal, and hold
+        /// <see cref="RefreshLock"/> while refreshing so that one refresh
+        /// runs at a time.
         /// </remarks>
         /// <param name="dataFileIdentifier">
         /// The identifier of the data file to update. Must match the 
@@ -134,7 +148,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// </summary>
         /// <remarks>
         /// Implementors should consider thread-safety to ensure that
-        /// parallel calls to 'Process' will resolve as normal.
+        /// parallel calls to 'Process' will resolve as normal, and hold
+        /// <see cref="RefreshLock"/> while refreshing so that one refresh
+        /// runs at a time.
         /// </remarks>
         /// <param name="dataFileIdentifier">
         /// The identifier of the data file to update. Must match the 
@@ -175,11 +191,46 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
                 throw new ArgumentNullException(nameof(dataFile));
             }
 
-            if (_dataFiles.Any(f => f.Identifier == dataFile.Identifier) == false)
+            var added =
+                _dataFiles.Any(f => f.Identifier == dataFile.Identifier) == false;
+            if (added)
             {
-                dataFile.Engine = this;
                 _dataFiles.Add(dataFile);
             }
+            var updated = dataFile as AspectEngineDataFile;
+            var kept = updated?.DataKept ?? 0;
+            LoadDataFile(dataFile);
+            // The data file names this engine only once the engine has loaded
+            // its data, so a check for an update that runs while the data is
+            // loading finds no engine rather than one with no data. It is
+            // named after every load, so adding the file again after a load
+            // failed names it too.
+            if (updated == null)
+            {
+                dataFile.Engine = this;
+                return;
+            }
+            // The data update service keeps new data it finds while the file
+            // names no engine, and counts it, under the same lock. So new
+            // data kept during the load above is loaded here, and new data
+            // found after this is applied to this engine by the service.
+            lock (updated.UpdateSyncLock)
+            {
+                dataFile.Engine = this;
+                if (updated.DataKept != kept &&
+                    updated.TimerClosed == false)
+                {
+                    LoadDataFile(dataFile);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Loads the data file's data stream if it has one, and the file at
+        /// its path if not.
+        /// </summary>
+        private void LoadDataFile(IAspectEngineDataFile dataFile)
+        {
             if (dataFile.Configuration.DataStream != null)
             {
                 // The DataStream has been set so call the relevant overload

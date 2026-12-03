@@ -24,6 +24,7 @@ using FiftyOne.DeviceDetection.Cloud.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
+using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
@@ -36,7 +37,7 @@ namespace FiftyOne.DeviceDetection.Cloud.FlowElements
     /// engine.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/device-detection-specification/pipeline-elements/device-detection-cloud.md">Specification</see>
     /// </summary>
-    public class DeviceDetectionCloudEngineBuilder: AspectEngineBuilderBase<DeviceDetectionCloudEngineBuilder, DeviceDetectionCloudEngine>
+    public class DeviceDetectionCloudEngineBuilder: CloudAspectEngineBuilderBase<DeviceDetectionCloudEngineBuilder, DeviceDetectionCloudEngine>
     {
         private readonly ILoggerFactory _loggerFactory;
         private readonly ILogger<DeviceDataCloud> _dataLogger;
@@ -48,6 +49,7 @@ namespace FiftyOne.DeviceDetection.Cloud.FlowElements
         /// The factory to use when creating a logger.
         /// </param>
         public DeviceDetectionCloudEngineBuilder(ILoggerFactory loggerFactory)
+            : base(loggerFactory)
         {
             _loggerFactory = loggerFactory;
             _dataLogger = _loggerFactory.CreateLogger<DeviceDataCloud>();

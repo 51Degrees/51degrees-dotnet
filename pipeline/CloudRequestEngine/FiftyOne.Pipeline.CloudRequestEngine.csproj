@@ -4,7 +4,7 @@
     <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <Platforms>AnyCPU</Platforms>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
-    <DocumentationFile>FiftyOne.Pipeline.CloudRequestEngine.xml</DocumentationFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsAsErrors />
@@ -38,9 +38,9 @@
 
   <!-- This engine uses Newtonsoft.Json directly (CloudJsonConverter is part of the
        cross-package public contract). Declare it explicitly so it is available to
-       net8.0 consumers too: Engines only ships Newtonsoft on its netstandard2.0
-       build (net8.0 uses System.Text.Json), so the transitive path does not reach
-       net8.0 callers. -->
+       net10.0 consumers too. Engines only ships Newtonsoft on its netstandard2.0
+       build (net10.0 uses System.Text.Json), so the transitive path does not
+       reach net10.0 callers. -->
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
