@@ -94,7 +94,8 @@ public static class HumanConfidencePipeline
 
     /// <summary>
     /// The two Properties for the request the Flow Data was made for. Where
-    /// the request carried a sealed result, the Pipeline has redeemed it.
+    /// the request carried a sealed result, the Cloud Request Engine has
+    /// redeemed it.
     /// A Property with no value gives the reason in its place.
     /// </summary>
     public static HumanConfidenceAnswer Read(IFlowData data)
