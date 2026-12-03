@@ -34,7 +34,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
     /// file, is the one an engine that has loaded the file gives.
     /// </summary>
     [TestClass]
-    public class ProductFromFileTests
+    public class ProductFromFileTests : TestsBase
     {
         private sealed class ProductBuilder : DeviceDetectionHashEngineBuilder
         {
