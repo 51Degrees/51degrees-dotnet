@@ -329,11 +329,13 @@ namespace FiftyOne.Pipeline.Engines.Services
 						}
 					}
 
-					// If file system watcher is enabled then set it up. The
-					// watcher runs on its own setting, whatever automatic
-					// updates are set to and with or without a licence key,
-					// because watching a file downloads nothing.
-					if (dataFile.Configuration.FileSystemWatcherEnabled &&
+					// If file system watcher is enabled then set it up.
+					// AutomaticUpdatesEnabled is the master switch for all
+					// automatic update activity, so the watcher is only created
+					// when auto updates are enabled, the same gate that is
+					// applied to the polling timer above.
+					if (dataFile.AutomaticUpdatesEnabled &&
+						dataFile.Configuration.FileSystemWatcherEnabled &&
 						dataFile.FileWatcher == null &&
 						string.IsNullOrEmpty(dataFile.DataFilePath) == false)
                     {
@@ -345,17 +347,40 @@ namespace FiftyOne.Pipeline.Engines.Services
 							{
 								LogInfoMessage(Messages.MessageAutoUpdateCreateWatcher, dataFile);
 
-								FileSystemWatcher watcher = new FileSystemWatcher(
-									Path.GetDirectoryName(dataFile.DataFilePath),
-									Path.GetFileName(dataFile.DataFilePath));
+								FileSystemWatcher watcher = null;
+								try
+								{
+									watcher = new FileSystemWatcher(
+										Path.GetDirectoryName(dataFile.DataFilePath),
+										Path.GetFileName(dataFile.DataFilePath));
 
-								//on macos NotifyFilters.FileName filter and Created subscription are needed
-								//because it seems to recreate the file when copying over
-								watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
-								watcher.Changed += DataFileUpdated;
-								watcher.Created += DataFileUpdated;
-								watcher.EnableRaisingEvents = true;
-								dataFile.FileWatcher = watcher;
+									//on macos NotifyFilters.FileName filter and Created subscription are needed
+									//because it seems to recreate the file when copying over
+									watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
+									watcher.Changed += DataFileUpdated;
+									watcher.Created += DataFileUpdated;
+									watcher.EnableRaisingEvents = true;
+									dataFile.FileWatcher = watcher;
+								}
+								catch (Exception ex) when (
+									ex is ArgumentException ||
+									ex is IOException ||
+									ex is UnauthorizedAccessException ||
+									ex is PlatformNotSupportedException)
+								{
+									// The engine works from its data file without a
+									// watcher, so one that cannot be created is
+									// reported and the file is registered. The file
+									// is registered again after each update applied,
+									// which tries the watcher again and reports again
+									// if it still cannot be created.
+									watcher?.Dispose();
+									_logger.LogWarning(
+										$"The data file '{dataFile.DataFilePath}' for " +
+										$"engine '{dataFile.EngineType?.Name}' is not " +
+										"watched for a new file, because a file system " +
+										$"watcher could not be created: {ex.Message}");
+								}
 							}
 						}
 					}
@@ -1693,7 +1718,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 		{
 			return DownloadFile(
 				dataFile, tempStream, out expectedMd5Hash,
-				dataFile.FormattedUri, true, 0);
+				dataFile.FormattedUri, true, 0, null);
 		}
 
 		/// <summary>
@@ -1905,20 +1930,52 @@ namespace FiftyOne.Pipeline.Engines.Services
 		}
 
 		/// <summary>
-		/// The error for a product that the update service does not offer.
+		/// Log that the first product listed is taken because the product
+		/// of the loaded data file is not known, not offered or refused.
+		/// It is logged once for each data file, and again only when
+		/// another product is taken. The update goes on, so code that names
+		/// no product keeps getting a data file.
 		/// </summary>
-		private static DataUpdateException ProductNotOffered(
+		/// <param name="dataFile">
+		/// The <see cref="AspectEngineDataFile"/> to use.
+		/// </param>
+		/// <param name="taken">
+		/// The product taken.
+		/// </param>
+		/// <param name="needed">
+		/// The product of the loaded data file, or null if it is not known.
+		/// </param>
+		/// <param name="shownUrl">
+		/// The URL requested, as it is shown in messages.
+		/// </param>
+		/// <param name="refused">
+		/// True if the request for the product of the loaded data file was
+		/// refused, rather than the product not being listed.
+		/// </param>
+		private void LogFirstProductTaken(
 			AspectEngineDataFile dataFile,
+			string taken,
 			string needed,
 			string shownUrl,
-			IEnumerable<string> offered)
+			bool refused = false)
 		{
-			return new DataUpdateException(
-				$"Product '{needed}' is not offered by data update " +
-				$"service at '{shownUrl}' for engine " +
-				$"'{dataFile.EngineType?.Name}'. Products offered: " +
-				$"'{string.Join(",", offered)}'",
-				AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR);
+			if (dataFile.FirstTakingOfProduct(taken) == false)
+			{
+				return;
+			}
+			var reason = needed == null ?
+				"no product is known for the loaded data file" :
+				refused ?
+				$"the request for the product of the loaded data file, " +
+					$"'{needed}', was refused" :
+				$"the product of the loaded data file, '{needed}', is not " +
+					"offered";
+			_logger.LogWarning(
+				$"The License Keys for engine '{dataFile.EngineType?.Name}' " +
+				$"hold several products and {reason}, so the first product " +
+				$"listed, '{taken}', is requested from '{shownUrl}'. To " +
+				"request another product, give it to FiftyOneUrlFormatter " +
+				"or add a Product to the data update URL.");
 		}
 
 		/// <summary>
@@ -1952,12 +2009,15 @@ namespace FiftyOne.Pipeline.Engines.Services
 		/// <param name="chooseProductNext">
 		/// Set to true if a product may be chosen for the next request.
 		/// </param>
+		/// <param name="firstProductUrl">
+		/// Set to the URL that asks for the first product listed when the
+		/// next request asks for the product of the loaded data file without
+		/// knowing whether it is offered, so that the first product is taken
+		/// if the request is refused. Null otherwise.
+		/// </param>
 		/// <returns>
 		/// The URL to request next, or null to act on this response.
 		/// </returns>
-		/// <exception cref="DataUpdateException">
-		/// Thrown if the product of the data file is not offered.
-		/// </exception>
 		private Uri GetNextUrl(
 			AspectEngineDataFile dataFile,
 			HttpResponseMessage response,
@@ -1966,9 +2026,11 @@ namespace FiftyOne.Pipeline.Engines.Services
 			string shownUrl,
 			bool chooseProduct,
 			int redirects,
-			out bool chooseProductNext)
+			out bool chooseProductNext,
+			out Uri firstProductUrl)
 		{
 			chooseProductNext = false;
+			firstProductUrl = null;
 			var status = (int)response.StatusCode;
 
 			// A product named in the URL requested is the one asked for,
@@ -1988,9 +2050,23 @@ namespace FiftyOne.Pipeline.Engines.Services
 					var needed = ProductNeeded(dataFile);
 					if (needed == null)
 					{
-						throw ProductNotOffered(
-							dataFile, string.Empty, shownUrl,
-							new[] { followed });
+						// No product is known, so the first product
+						// listed, which the redirect named, is taken.
+						LogFirstProductTaken(
+							dataFile, followed, null, shownUrl);
+						LogProductRequested(dataFile, followed, shownUrl);
+						return WithProduct(url, followed);
+					}
+					// The list was not read, so whether the product of the
+					// loaded data file is offered is not known. If the
+					// request for it is refused, the first product listed
+					// is taken.
+					if (string.Equals(
+						needed,
+						followed,
+						StringComparison.OrdinalIgnoreCase) == false)
+					{
+						firstProductUrl = WithProduct(url, followed);
 					}
 					LogProductRequested(dataFile, needed, shownUrl);
 					return WithProduct(url, needed);
@@ -2016,9 +2092,12 @@ namespace FiftyOne.Pipeline.Engines.Services
 								p, needed, StringComparison.OrdinalIgnoreCase));
 						if (chosen == null)
 						{
-							throw ProductNotOffered(
-								dataFile, needed ?? string.Empty, shownFrom,
-								offered);
+							// The product of the loaded data file is not
+							// known or not offered, so the first product
+							// listed is taken.
+							chosen = offered[0];
+							LogFirstProductTaken(
+								dataFile, chosen, needed, shownFrom);
 						}
 						LogProductRequested(dataFile, chosen, shownFrom);
 						return WithProduct(from, chosen);
@@ -2085,6 +2164,11 @@ namespace FiftyOne.Pipeline.Engines.Services
 		/// <param name="redirects">
 		/// The number of redirects this check has followed itself.
 		/// </param>
+		/// <param name="firstProductUrl">
+		/// The URL that asks for the first product listed, to request in
+		/// place of acting on a 403 (Forbidden) answer to this request, or
+		/// null to act on every answer.
+		/// </param>
 		/// <returns>
 		/// An <see cref="AutoUpdateStatus"/> value indicating the result
 		/// </returns>
@@ -2094,7 +2178,8 @@ namespace FiftyOne.Pipeline.Engines.Services
 			out string expectedMd5Hash,
 			Uri url,
 			bool chooseProduct,
-			int redirects)
+			int redirects,
+			Uri firstProductUrl)
 		{
 			AutoUpdateStatus result = AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
 			expectedMd5Hash = null;
@@ -2103,6 +2188,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 			Uri nextUrl = null;
 			bool chooseProductNext = false;
 			int redirectsNext = redirects;
+			Uri firstProductUrlNext = null;
 
 			// The URL carries the license keys, which must not appear in full
 			// in a log entry or an error message.
@@ -2175,14 +2261,37 @@ namespace FiftyOne.Pipeline.Engines.Services
 								shownUrl,
 								chooseProduct,
 								redirects,
-								out chooseProductNext)) != null)
+								out chooseProductNext,
+								out firstProductUrlNext)) != null)
 							{
 								// The next URL is requested below, once this
 								// response has been disposed of.
 								if (chooseProductNext == chooseProduct)
 								{
+									// A redirect, which keeps the first
+									// product to take if it is refused.
 									redirectsNext = redirects + 1;
+									firstProductUrlNext = firstProductUrl;
 								}
+							}
+							else if (response.StatusCode ==
+									HttpStatusCode.Forbidden &&
+								firstProductUrl != null)
+							{
+								// The product of the loaded data file was
+								// asked for without the list, and the
+								// License Keys do not hold it, so the first
+								// product listed is taken.
+								LogFirstProductTaken(
+									dataFile,
+									ProductOf(firstProductUrl.AbsoluteUri),
+									ProductOf(url.AbsoluteUri),
+									LicenseKeyMask.MaskUri(
+										firstProductUrl, licenseKeys),
+									true);
+								nextUrl = firstProductUrl;
+								chooseProductNext = false;
+								firstProductUrlNext = null;
 							}
 							else if (response.IsSuccessStatusCode)
 							{
@@ -2274,7 +2383,8 @@ namespace FiftyOne.Pipeline.Engines.Services
 			{
 				result = DownloadFile(
 					dataFile, tempStream, out expectedMd5Hash,
-					nextUrl, chooseProductNext, redirectsNext);
+					nextUrl, chooseProductNext, redirectsNext,
+					firstProductUrlNext);
 			}
 
 			return result;

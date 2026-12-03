@@ -183,6 +183,37 @@ namespace FiftyOne.Did.Tests
             }
         }
 
+        /// <summary>
+        /// The obsolete constant names the variable the client reads, so
+        /// code that sets the API base through it still reaches the client.
+        /// </summary>
+        [TestMethod]
+        public void Endpoint_ObsoleteConstant_NamesTheVariableRead()
+        {
+            var previous = Environment.GetEnvironmentVariable(
+                DidClient.CloudEndpointEnvironmentVariable);
+            try
+            {
+#pragma warning disable CS0618 // The obsolete name is what is tested.
+                Assert.AreEqual(
+                    DidClient.CloudEndpointEnvironmentVariable,
+                    DidClient.EndpointEnvironmentVariable);
+                Environment.SetEnvironmentVariable(
+                    DidClient.EndpointEnvironmentVariable,
+                    "https://private.example/api/v4");
+#pragma warning restore CS0618
+                using var client = new DidClient(
+                    Resource, null, null, _handler.Client);
+                Assert.AreEqual(
+                    "https://private.example/api/v4/", client.Endpoint);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(
+                    DidClient.CloudEndpointEnvironmentVariable, previous);
+            }
+        }
+
         [TestMethod]
         public void Endpoint_NotAbsolute_Throws()
         {

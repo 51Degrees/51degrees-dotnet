@@ -84,13 +84,22 @@ Both products:
 Every environment variable that the packages, examples and tests read, and
 every build option, has a name that starts `_51DEGREES_`, and
 [environment-variables.md](environment-variables.md) lists them all.
+`Constants.FOD_CLOUD_API_URL` in `FiftyOne.Pipeline.CloudRequestEngine` and
+`DidClient.EndpointEnvironmentVariable` in `FiftyOne.Did` are obsolete. Each
+now holds `_51DEGREES_CLOUD_ENDPOINT`, the variable both packages read the
+cloud address from, so code that sets the variable through them still
+reaches the packages. Use `Constants.CLOUD_ENDPOINT_ENV_VAR` and
+`DidClient.CloudEndpointEnvironmentVariable` in new code.
+
 These changes can break code or scripts that name the old ones:
 
-- `FiftyOne.Pipeline.CloudRequestEngine` no longer has
-  `Constants.FOD_CLOUD_API_URL`, and `FiftyOne.Did` no longer has
-  `DidClient.EndpointEnvironmentVariable`. Both held a variable name that
-  neither package reads. The cloud address is read from
-  `_51DEGREES_CLOUD_ENDPOINT`, as before.
+- The packages no longer read the `FOD_CLOUD_API_URL` environment variable,
+  which the last release read for the cloud address when
+  `_51DEGREES_CLOUD_ENDPOINT` was unset or empty. Set
+  `_51DEGREES_CLOUD_ENDPOINT` instead. The value of a constant is copied into
+  the code that uses it when that code is compiled, so code compiled against
+  the last release still sets `FOD_CLOUD_API_URL` through either constant
+  until it is compiled again.
 - The examples read each setting under one name only. The resource key is
   `_51DEGREES_RESOURCE_KEY`, and the Device Detection examples no longer take
   the key from another variable whose name starts with it. The evidence file
@@ -104,6 +113,62 @@ These changes can break code or scripts that name the old ones:
   `_51DEGREES_<package>_VERSION`, such as `_51DEGREES_PIPELINE_CORE_VERSION`
   in place of `FiftyOnePipelineCoreVersion`. A `Directory.Build.local.props`
   that sets the old name needs the new one.
+
+### Code written for the last release
+
+Code written for the last release keeps compiling and starting. Where this
+release would otherwise throw, it goes on and logs one warning.
+
+- Data updates with License Keys that hold several products ask for the
+  product of the loaded data file when the Distributor lists it. When no
+  product is known, as for an update on start-up, or the product is not
+  listed or is refused, they ask for the first product listed, as the last
+  release got, and log a warning naming it. The warning is logged once for
+  each data file, and again only when another product is taken. Name the
+  product with `FiftyOneUrlFormatter` or a `Product` in the data update URL
+  to choose another.
+- A Pipeline whose usage sharing element is not the last Flow Element, or is
+  in a parallel group, is built with one warning. The builders that add usage
+  sharing add it last.
+- The Agent Signature Element ignores, with one warning, a registry address
+  that is not HTTPS, carries user information or is written as a private
+  address. The warning leaves out the address's user information and query.
+  No agent card properties come from such a registry.
+- An Agent Signature Element built from an `AgentSignatureConfiguration`
+  given to its constructor uses each period as given, as the last release
+  did, so `Timeout.InfiniteTimeSpan` as `WaitBudget` or `FetchTimeout` still
+  means no limit and a `MaxLifetime` longer than a year still applies. Where
+  a period is one .NET cannot work with, the element uses another for itself,
+  logs one warning and leaves the configuration unchanged. A `WaitBudget` or
+  `FetchTimeout` below -1 ms, counted in whole milliseconds as .NET counts
+  it, uses the default, where the last release threw from each request that
+  waited for a key directory or failed every key directory fetch. A
+  `FetchTimeout` longer than .NET accepts, about 49.7 days on .NET 8 and later
+  and 24.8 days on .NET Framework, uses the longest it accepts, so key
+  directories are still fetched where the last release failed every fetch. A
+  `WaitBudget` longer than about 24.8 days uses that, as the last release did
+  without a warning. A `CacheLifetime` or `ClockSkew` too large for the
+  element's time arithmetic is held to the largest it can use. The builder's
+  setters still refuse a negative period or one longer than a year, as they
+  did.
+- `AddFiftyOne` turns on Razor runtime compilation for the app's views, as the
+  last release did, so an app whose own views rely on it keeps working. That
+  loads the Razor compiler when the app starts and puts the compilation
+  reference assemblies in the app's publish output. The FiftyOneJS view is
+  compiled into the package and is not compiled when the app runs.
+  `FiftyOne.Pipeline.Web` depends on
+  `Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation` and
+  `Microsoft.Extensions.FileProviders.Embedded` at the versions the last
+  release gave. Microsoft marks the runtime compilation types obsolete from
+  .NET 10 (warning ASPDEPR003, see https://aka.ms/aspnet/deprecate/003), and
+  `AddFiftyOne` turns runtime compilation on all the same. An app's build
+  shows that warning only where the app's own code names one of those types,
+  such as `MvcRazorRuntimeCompilationOptions`.
+- The file system watcher runs only while automatic updates are enabled, as
+  in the last release, whatever `SetDataFileSystemWatcher` is set to. A
+  watcher that cannot be created is logged as a warning and the engine goes
+  on without it.
+- `UseLazyLoading(int)` reads the number as seconds, as the last release did.
 
 ### The 51Did client
 
