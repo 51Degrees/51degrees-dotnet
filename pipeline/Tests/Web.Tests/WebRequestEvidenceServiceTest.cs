@@ -570,6 +570,49 @@ namespace FiftyOne.Pipeline.Web.Tests
             CheckNotRequired("query");
         }
 
+        /// <summary>
+        /// A form is not read when the pipeline wants no evidence under the
+        /// 'query' prefix, which is where form parameters go, so a pipeline
+        /// that reads only headers does not parse the body of a POST.
+        /// </summary>
+        [TestMethod]
+        public void WebRequestEvidenceService_AddFormParam_NoQueryEvidenceWanted()
+        {
+            SetRequiredKey("header." + REQUIRED_KEY);
+
+            _service.AddEvidenceFromRequest(_flowData.Object, _request.Object);
+
+            _request.VerifyGet(r => r.Form, Times.Never());
+            _flowData.Verify(f => f.AddEvidence(
+                "header." + REQUIRED_KEY, EXPECTED_VALUE),
+                Times.Once);
+        }
+
+        /// <summary>
+        /// The view of the request that the usage sharing element reads
+        /// holds the form parameters, even when the pipeline wants none of
+        /// them, because the view keeps every value of the request.
+        /// </summary>
+        [TestMethod]
+        public void WebRequestEvidenceService_RequestView_HasFormWhenPipelineDoesNot()
+        {
+            SetRequiredKey("header." + REQUIRED_KEY);
+            IReadOnlyDictionary<string, object> view = null;
+            _flowData.Setup(f => f.AddEvidence(
+                Core.Constants.EVIDENCE_HTTPREQUEST_KEY,
+                It.IsAny<object>()))
+                .Callback((string key, object value) =>
+                    view = (IReadOnlyDictionary<string, object>)value);
+
+            _service.AddEvidenceFromRequest(_flowData.Object, _request.Object);
+
+            Assert.IsNotNull(view, "No view of the request was added.");
+            Assert.AreEqual(
+                FORM_VALUE,
+                view["query." + FORM_KEY]?.ToString(),
+                "The view should hold the form parameter.");
+        }
+
         [TestMethod]
         public void WebRequestEvidenceService_InvalidForm()
         {

@@ -131,6 +131,23 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         }
 
         /// <summary>
+        /// True if any element's filter, asked now, could include a key
+        /// under the prefix.
+        /// </summary>
+        public bool IncludesAnyWithPrefix(string prefix)
+        {
+            for (int i = 0; i < _elements.Count; i++)
+            {
+                var filter = _elements[i].EvidenceKeyFilter;
+                if (filter != null && filter.IncludesAnyWithPrefix(prefix))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// The order of the key from the first case insensitive inclusion
         /// list that holds it, in element order. A parallel group's lists
         /// count at the group's place, as
