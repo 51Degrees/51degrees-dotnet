@@ -157,6 +157,19 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             return Task.CompletedTask;
         }
 
+        /// <summary>
+        /// Clear the session storage of the page the driver is on. Each test
+        /// serves its page on a free port, but the browser is shared, so a
+        /// port given out again would bring back the session storage an
+        /// earlier test left for that origin, and the JavaScript include
+        /// would read it as its own cached response.
+        /// </summary>
+        protected static void ClearSessionStorage()
+        {
+            ((IJavaScriptExecutor)Driver).ExecuteScript(
+                "sessionStorage.clear();");
+        }
+
         delegate void GetValueCallback(string key, out object result);
 
         delegate bool TryGetElementDataCallback(

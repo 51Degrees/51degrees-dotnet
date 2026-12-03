@@ -77,6 +77,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
             // Navigate to the client site.
             Driver.Navigate().GoToUrl(ClientServerUrl);
+            ClearSessionStorage();
         }
 
         /// <summary>
