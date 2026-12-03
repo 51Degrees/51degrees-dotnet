@@ -247,9 +247,9 @@ public class ExampleRulesTests
             }
         }
         Assert.AreEqual(0, found.Count,
-            "Redemption belongs to the Pipeline, and an example only reads " +
-            "HumanConfidence and HumanConfidenceSource, so these should " +
-            "go:\n" + string.Join("\n", found));
+            "Redemption belongs to the Cloud Request Engine, and an " +
+            "example only reads HumanConfidence and HumanConfidenceSource, " +
+            "so these should go:\n" + string.Join("\n", found));
         var code = string.Join("\n", SourceFiles()
             .Where(f => f.EndsWith(".cs", StringComparison.Ordinal))
             .Select(Text));
