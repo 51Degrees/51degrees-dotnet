@@ -98,7 +98,7 @@ namespace FiftyOne.Did.Client
         /// <summary>
         /// The sealed result could not be read. Every cryptographic failure
         /// (tampered, made for another identifier, sealed under a key the
-        /// service does not hold, or presented without a licence key the
+        /// service does not hold, or presented without a License Key the
         /// account requires) gives this one answer by design, so nothing
         /// finer is available. A <c>context</c> string this client does not
         /// recognise also maps here, with the raw string kept in

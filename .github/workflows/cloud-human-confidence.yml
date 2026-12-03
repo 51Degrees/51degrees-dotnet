@@ -47,6 +47,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # The example builds the Pipeline projects from source, and
+          # FiftyOne.Pipeline.Core copies its schema from the
+          # configuration validation submodule.
+          submodules: recursive
       # The test project targets net10.0 only.
       - uses: actions/setup-dotnet@v4
         with:

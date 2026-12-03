@@ -216,6 +216,99 @@ public class ExampleRulesTests
             "carries HumanConfidence, so the page can show the link.");
     }
 
+    /// <summary>
+    /// Text that would mean the example redeems a sealed value, or calls
+    /// the cloud, itself. The Pipeline's Cloud Request Engine does both.
+    /// </summary>
+    private static readonly string[] RedeemsItself =
+    {
+        "hc/redeem",
+        "id/redeem",
+        "sealedResult",
+        "HttpClient",
+        "PostAsync",
+        "GetStringAsync",
+        "JsonResponse",
+    };
+
+    [TestMethod]
+    public void TheExampleNeverRedeemsASealedValueItself()
+    {
+        var found = new List<string>();
+        foreach (var file in SourceFiles())
+        {
+            var text = Text(file);
+            foreach (var phrase in RedeemsItself)
+            {
+                if (text.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add($"{file}: \"{phrase}\"");
+                }
+            }
+        }
+        Assert.AreEqual(0, found.Count,
+            "Redemption belongs to the Pipeline, and an example only reads " +
+            "HumanConfidence and HumanConfidenceSource, so these should " +
+            "go:\n" + string.Join("\n", found));
+        var code = string.Join("\n", SourceFiles()
+            .Where(f => f.EndsWith(".cs", StringComparison.Ordinal))
+            .Select(Text));
+        StringAssert.Contains(code, "IDerivedCloudData",
+            "The server reads the two Properties from the derived Element Data.");
+    }
+
+    /// <summary>
+    /// The server issues a page for each page it serves, and the page loads
+    /// the cloud's own client script from the address the page gives, which
+    /// carries the page's transaction, so the page sends the transaction to
+    /// the cloud itself. The page sends its page id back beside the sealed
+    /// value, and never loads a client script from the server's Pipeline.
+    /// </summary>
+    [TestMethod]
+    public void EachPageLoadsTheCloudsClientScriptWithItsOwnTransaction()
+    {
+        var program = Text(Program);
+        var page = Text(Page);
+        StringAssert.Contains(program, "IssueHumanConfidencePage()",
+            $"{Program} should issue a page for each page it serves.");
+        StringAssert.Contains(program, ".ScriptUrl(api, resource)",
+            $"{Program} should give the page the client script's address.");
+        StringAssert.Contains(page, "script.src = SCRIPT_URL;",
+            $"{Page} should load the client script from that address.");
+        StringAssert.Contains(page, "body.set(\"humanconfidencepage\", PAGE)",
+            $"{Page} should send its page id back beside the sealed value.");
+        Assert.DoesNotContain("51Degrees.core.js", page + program,
+            "The page loads the cloud's client script, not the Pipeline's.");
+    }
+
+    /// <summary>
+    /// Through the browser HumanConfidence is always sealed, so the page,
+    /// and the page code the README gives, always send it back with the
+    /// page id, and never read HumanConfidenceSource to decide.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#when-humanconfidence-arrives-sealed">Specification</see>
+    /// </summary>
+    [TestMethod]
+    public void ThePageAlwaysSendsTheSealedValueBack_AndNeverReadsTheSource()
+    {
+        var page = Text(Page);
+        var readMe = Text(ReadMe);
+        var start = readMe.IndexOf("```javascript", StringComparison.Ordinal);
+        Assert.IsTrue(start >= 0,
+            $"{ReadMe} should give the page code a consumer writes.");
+        var end = readMe.IndexOf("```", start + 3, StringComparison.Ordinal);
+        var pageCode = readMe.Substring(start, end - start);
+        foreach (var (name, code) in new[] { (Page, page), (ReadMe, pageCode) })
+        {
+            Assert.DoesNotContain(".humanconfidencesource",
+                code.ToLowerInvariant(),
+                $"{name} should not read HumanConfidenceSource.");
+            StringAssert.Contains(code, "body.set(\"humanconfidence\", ",
+                $"{name} should send the sealed value back.");
+            StringAssert.Contains(code, "body.set(\"humanconfidencepage\", PAGE)",
+                $"{name} should send the page id beside it.");
+        }
+    }
+
     [TestMethod]
     public void NothingSaysHowTheLevelIsWorkedOut()
     {

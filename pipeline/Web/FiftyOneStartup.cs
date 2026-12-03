@@ -89,7 +89,12 @@ namespace FiftyOne.Pipeline.Web
             services.AddMvc().AddRazorRuntimeCompilation();
 
             // Set up our DI mappings
-            services.AddSingleton<HttpClient>();
+            // The HTTP client the Pipeline's elements call the cloud with,
+            // which does not follow redirects.
+            services.AddSingleton(_ => new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            }));
             services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
             services.AddSingleton<IFlowDataProvider, FlowDataProvider>();
             services.AddSingleton<IClientsidePropertyService,

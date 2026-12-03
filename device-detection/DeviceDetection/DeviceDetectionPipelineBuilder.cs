@@ -54,7 +54,12 @@ namespace FiftyOne.DeviceDetection
             ILoggerFactory loggerFactory)
         {
             _loggerFactory = loggerFactory;
-            _httpClient = new HttpClient();
+            // The cloud request engine's HTTP client does not follow
+            // redirects.
+            _httpClient = new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            });
             // The data update service makes its own HTTP client, which
             // does not follow redirects.
             _dataUpdateService = new DataUpdateService(

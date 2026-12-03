@@ -53,7 +53,14 @@ namespace FiftyOne.IpIntelligence
             ILoggerFactory loggerFactory) :
             this(
                 loggerFactory,
-                new HttpClient(),
+                // The cloud request engine's HTTP client does not follow
+                // redirects. The client disposes the handler.
+#pragma warning disable CA2000 // Dispose objects before losing scope
+                new HttpClient(new HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                }),
+#pragma warning restore CA2000 // Dispose objects before losing scope
                 // The data update service makes its own HTTP client, which
                 // does not follow redirects.
                 new DataUpdateService(

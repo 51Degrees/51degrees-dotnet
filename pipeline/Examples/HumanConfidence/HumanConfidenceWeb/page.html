@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <!-- Human Confidence demo page.
-     Served by the small server beside this file, which puts in the
-     Resource Key, the cloud address and whether the key carries Human
-     Confidence, and holds the License Key server side. Styling is the
-     51Degrees example design system, vendored beside this page as the
-     51Did demo vendors it. -->
+     Served by the small server beside this file, which puts in whether
+     the key carries Human Confidence, the client script's address, and
+     the page id. The 51Degrees Pipeline on that server asks the cloud and
+     redeems the sealed value, and holds the License Key, which is not in
+     this page. Styling is the 51Degrees example design
+     system, vendored beside this page as the 51Did demo vendors it. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -16,9 +17,12 @@
 <div class="c-eg-page">
   <h2 class="c-eg-page__title">Human Confidence demo</h2>
   <p class="c-eg-page__lead">This page shows how likely it is that a
-  person is looking at it. The server asks the cloud from the request
-  alone first. Then your browser runs the 51Degrees browser tests, and the
-  server redeems the sealed result. The License Key stays on the server.</p>
+  person is looking at it. The server's 51Degrees Pipeline asks the cloud
+  from the request alone first. Then your browser runs the 51Degrees
+  browser tests, and the page sends the sealed result back, which the
+  Pipeline's Cloud Request Engine redeems. The server only reads
+  HumanConfidence and
+  HumanConfidenceSource, and the License Key stays on the server.</p>
 
   <p class="c-eg-page__lead" id="no-property" style="display: none">
     The Resource Key this page runs with does not carry Human Confidence,
@@ -50,7 +54,7 @@
           class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
       </tr>
       <tr class="c-eg-table__row">
-        <td class="c-eg-table__cell c-eg-table__cell--key">3. Redeemed by the server</td>
+        <td class="c-eg-table__cell c-eg-table__cell--key">3. Redeemed by the server's Cloud Request Engine</td>
         <td class="c-eg-table__cell"><span id="redeem-detail"
           class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
         <td class="c-eg-table__cell"><span id="redeem-level"
@@ -61,7 +65,7 @@
 
   <p class="c-eg-page__lead">
     <button type="button" id="again" class="b-btn b-btn--secondary"
-      style="display: none">Redeem the same value again</button>
+      style="display: none">Send the same sealed value again</button>
     <span id="again-result"></span>
   </p>
 
@@ -83,29 +87,28 @@
 <script>
 (function () {
   "use strict";
-  var RESOURCE = "__RESOURCE__";
-  // The cloud API base ending in /api/v4/, as the server read it.
-  var API = "__API__";
-  // Whether the key carries Human Confidence, as the server checked it
-  // with accessibleproperties: "yes", "no", or "unknown".
+  // Whether the key carries Human Confidence, as the server read it from
+  // its Pipeline: "yes", "no", or "unknown".
   var CARRIES = "__CARRIES__";
-
+  // The client script's address and the page id the server's Pipeline
+  // issued for this page. The address carries this page's transaction, so
+  // the sealed value the script gives is bound to this page, and the page
+  // sends the page id back beside its sealed value.
+  var SCRIPT_URL = "__SCRIPT__";
+  var PAGE = "__PAGE__";
   var PASS = "c-eg-status c-eg-status--pass";
   var FAIL = "c-eg-status c-eg-status--fail";
   var PART = "c-eg-status c-eg-status--part";
   var NONE = "c-eg-status c-eg-status--none";
-
   function show(id, text, cls) {
     var element = document.getElementById(id);
     element.textContent = text;
     element.className = cls;
   }
-
   function levelClass(level) {
     return level === "High" ? PASS : level === "Low" ? FAIL
       : level === "Medium" ? PART : NONE;
   }
-
   // A key without the property gets no level, so the page says so, links
   // to contact us, and asks the cloud for nothing.
   if (CARRIES === "no") {
@@ -116,63 +119,48 @@
     });
     return;
   }
-
   var started = Date.now();
   function seconds() {
     return ((Date.now() - started) / 1000).toFixed(1) + " s";
   }
-
-  // Step 1. The server asks the cloud from the request alone.
-  fetch("passive").then(function (r) { return r.json(); })
-    .then(function (answer) {
-      if (answer.error) {
-        show("passive-source", "failed", FAIL);
-        show("passive-level", answer.error, NONE);
-        return;
-      }
-      show("passive-source", answer.source || "not returned", NONE);
-      show("passive-level", answer.humanConfidence || "not returned",
-        levelClass(answer.humanConfidence));
-    })
-    .catch(function (error) { show("passive-level", String(error), FAIL); });
-
-  // Step 3. The server redeems the sealed result with its License Key.
-  function redeem(sealedResult) {
-    var body = new URLSearchParams();
-    body.set("sealedResult", sealedResult);
-    return fetch("redeem", { method: "POST", body: body })
+  // Asks the server for the two Properties of a request. With a sealed
+  // value, the request carries it as humanconfidence, with this page's id
+  // as humanconfidencepage, and the Cloud Request Engine redeems it with
+  // the transaction it kept for the page.
+  function properties(sealed) {
+    var options = { method: "POST" };
+    if (sealed) {
+      var body = new URLSearchParams();
+      body.set("humanconfidence", sealed);
+      body.set("humanconfidencepage", PAGE);
+      options.body = body;
+    }
+    return fetch("humanconfidence", options)
       .then(function (r) { return r.json(); });
   }
-
-  // What happened to the sealed result. The cloud says so in status, and
-  // earlier cloud releases said so in result, giving humanConfidence only
-  // on success. The cloud now gives humanConfidence on every answer, so
-  // status is read first.
-  function redeemed(answer) {
-    if (answer.status) {
-      return answer.status === "success";
-    }
-    return !!answer.humanConfidence && !answer.result;
-  }
-
+  // Step 1. The server's Pipeline asks the cloud from the request alone.
+  properties(null).then(function (answer) {
+    show("passive-source", answer.source || "no value", NONE);
+    show("passive-level", answer.humanConfidence || answer.reason
+      || "no value", levelClass(answer.humanConfidence));
+  }).catch(function (error) { show("passive-level", String(error), FAIL); });
+  // Step 3. The page sends the sealed value back, and shows the two
+  // Properties the server read. Where the server's Pipeline didn't redeem
+  // it, there is no source, and the reason is shown in its place.
   function showRedeemed(answer) {
-    if (redeemed(answer)) {
-      show("redeem-detail", "redeemed " + answer.secondsSinceVerified
-        + " s after the check", PASS);
-      show("redeem-level", answer.humanConfidence,
-        levelClass(answer.humanConfidence));
-    } else {
-      show("redeem-detail", answer.status || answer.result || answer.error
-        || "no answer", FAIL);
-      show("redeem-level", "no level", NONE);
-    }
+    show("redeem-detail", answer.source || answer.reason || "no value",
+      answer.source ? NONE : FAIL);
+    show("redeem-level", answer.humanConfidence || "no level",
+      levelClass(answer.humanConfidence));
   }
-
-  // Step 2. The client script runs the browser tests, sends the answers,
-  // and calls back through its complete function with the final result.
+  // Step 2. The cloud's client script runs the browser tests, sends the
+  // answers to the cloud, and calls back through its complete function
+  // with the final result. Through the browser, HumanConfidence is always
+  // a sealed value, so the page always sends it to the server with its
+  // page id, and never looks at the source to decide.
   var script = document.createElement("script");
   script.async = true;
-  script.src = API + RESOURCE + ".js";
+  script.src = SCRIPT_URL;
   script.onerror = function () {
     show("active-source", "the 51Degrees script didn't load", FAIL);
   };
@@ -183,33 +171,29 @@
     }
     window.fod.complete(function (data) {
       var derived = (data && data.derived) || {};
-      var source = derived.humanconfidencesource;
       var value = derived.humanconfidence;
-      if (source !== "Active") {
-        show("active-source", (source || "not returned") + " after "
-          + seconds(), NONE);
-        show("active-value", value || "not returned", levelClass(value));
-        show("redeem-detail", "nothing to redeem", NONE);
+      show("active-source", "sealed, complete after " + seconds(), NONE);
+      if (!value) {
+        show("active-value", "not returned", NONE);
+        show("redeem-detail", "nothing to send", NONE);
         show("redeem-level", "", NONE);
-        document.getElementById("note").textContent = "The browser tests "
-          + "didn't run, so the result stays passive. The cloud may not "
-          + "have this page's tests yet, or the Resource Key may not "
-          + "include HumanConfidenceSource.";
+        document.getElementById("note").textContent = "The client script "
+          + "gave no HumanConfidence, so there is nothing to send to the "
+          + "server. The Resource Key may not include HumanConfidence.";
         return;
       }
-      show("active-source", "Active after " + seconds(), PASS);
       show("active-value", "sealed value, " + String(value).length
         + " characters, unreadable here", NONE);
-      redeem(value).then(function (answer) {
+      properties(value).then(function (answer) {
         showRedeemed(answer);
+        // A sealed value redeems once, so sending it again gives Medium.
         var again = document.getElementById("again");
         again.style.display = "";
         again.onclick = function () {
-          redeem(value).then(function (second) {
+          properties(value).then(function (second) {
             document.getElementById("again-result").textContent =
-              " Second redeem: " + (redeemed(second)
-                ? second.humanConfidence
-                : second.status || second.result || second.error);
+              " Sent again: " + (second.humanConfidence || "no level")
+              + (second.reason ? ". " + second.reason : "");
           });
         };
       }).catch(function (error) {
