@@ -57,7 +57,7 @@ public class LiveCloudNameTests
     /// </summary>
     private static readonly string[] StagingTests =
     {
-        nameof(LiveCloudTests.AResourceKeyCallGetsASealedResult),
+        nameof(LiveCloudTests.ThePassiveCallAnswersASourceAndASealedResult),
         nameof(LiveCloudTests.AKeyOutsideBespokeGetsNoSource),
     };
 

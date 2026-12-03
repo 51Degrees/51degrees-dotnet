@@ -37,6 +37,15 @@
         <Project><PropertyGroup><_51DEGREES_REFERENCES>Project</_51DEGREES_REFERENCES></PropertyGroup></Project>
       the _51DEGREES_REFERENCES environment variable
   -->
+  <!--
+    The FiftyOne projects that are shared by the tests and examples and are
+    not published, being those ci/packages.json gives Publish false. A
+    FiftyOneReference to one of them is a reference to the project in either
+    mode, as there is no package to restore.
+  -->
+  <PropertyGroup>
+    <_FiftyOneSharedProjects>FiftyOne.Common.TestHelpers;FiftyOne.Pipeline.Engines.TestHelpers;FiftyOne.Pipeline.Examples.Shared</_FiftyOneSharedProjects>
+  </PropertyGroup>
   <PropertyGroup>
     <_51DEGREES_REFERENCES Condition="'$(_51DEGREES_REFERENCES)' == ''">Package</_51DEGREES_REFERENCES>
   </PropertyGroup>
@@ -51,17 +60,6 @@
   -->
   <PropertyGroup>
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
-  </PropertyGroup>
-
-  <!--
-    The .NET 10 SDK prunes package references that the framework already
-    provides, for every target framework of a project that targets net10.0.
-    On net8.0 that would drop System.Text.Json 8.0.6 from the
-    FiftyOne.Pipeline.Engines package, so the net8.0 builds restore without
-    pruning and their dependencies stay as they were.
-  -->
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
-    <RestoreEnablePackagePruning>false</RestoreEnablePackagePruning>
   </PropertyGroup>
 
   <!--

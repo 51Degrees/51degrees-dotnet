@@ -33,13 +33,13 @@ namespace FiftyOne.HumanConfidence.Examples.Tests;
 /// <summary>
 /// The calls the example's server makes to the live cloud, with keys from
 /// the environment. One test checks that the Bespoke key carries
-/// HumanConfidence. The call with a Resource Key alone gets a sealed
-/// result, and the call with a key outside Bespoke needs
-/// HumanConfidenceSource, which the production cloud does not serve
-/// yet, so those tests are in the
-/// <see cref="StagingCategory"/> category and call the staging cloud. A
-/// test without a name it needs skips and names it rather than pass
-/// without calling the cloud, and the key is never printed.
+/// HumanConfidence. The passive call and the call with a key outside
+/// Bespoke need HumanConfidenceSource, which the production cloud does not
+/// serve yet, so those tests are in the <see cref="StagingCategory"/>
+/// category and call the staging cloud. A level is High, Medium or Low, and
+/// Unknown is not one. A test without a name it needs skips and names it
+/// rather than pass without calling the cloud, and neither the key nor a
+/// sealed result is ever printed.
 /// </summary>
 [TestClass]
 public class LiveCloudTests
@@ -111,9 +111,9 @@ public class LiveCloudTests
         if (string.IsNullOrWhiteSpace(endpoint))
         {
             Assert.Inconclusive(
-                "This test needs a cloud that serves HumanConfidenceSource " +
-                "and a passive level, which the production cloud does not " +
-                $"yet. {StagingEndpointVariable} is not set. It names the " +
+                "This test needs a cloud that serves HumanConfidenceSource, " +
+                "which the production cloud does not yet. " +
+                $"{StagingEndpointVariable} is not set. It names the " +
                 "staging cloud, ending /api/v4/, and only CI holds it.");
         }
         return endpoint!.Trim().TrimEnd('/') + "/";
@@ -158,6 +158,43 @@ public class LiveCloudTests
     private static string Redact(string text, string key) =>
         text.Replace(key, "<key>", StringComparison.Ordinal);
 
+    /// <summary>
+    /// True for a sealed result, being text that is not blank and is none
+    /// of the levels in any letter case.
+    /// </summary>
+    internal static bool IsSealed(string? value) =>
+        string.IsNullOrWhiteSpace(value) == false &&
+        Levels.Contains(value, StringComparer.OrdinalIgnoreCase) == false;
+
+    /// <summary>
+    /// True for Unknown in any letter case, which is not a HumanConfidence
+    /// value.
+    /// </summary>
+    internal static bool IsUnknown(string? value) =>
+        string.Equals(
+            value?.Trim(), "Unknown", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The derived properties for a failure message, with the key taken out
+    /// and a sealed HumanConfidence shown by its length alone.
+    /// </summary>
+    internal static string Shown(JsonElement derived, string key)
+    {
+        var parts = new List<string>();
+        foreach (var property in derived.EnumerateObject())
+        {
+            var value = property.Value;
+            var text = value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+            parts.Add(property.Name + ": " + (
+                property.NameEquals("humanconfidence") && IsSealed(text)
+                    ? $"a sealed result of {text!.Length} characters"
+                    : Redact(value.GetRawText(), key)));
+        }
+        return "{ " + string.Join(", ", parts) + " }";
+    }
+
     [TestMethod]
     [Timeout(60_000)]
     public async Task TheKeyCarriesHumanConfidence()
@@ -200,7 +237,7 @@ public class LiveCloudTests
     [TestMethod]
     [TestCategory(StagingCategory)]
     [Timeout(60_000)]
-    public async Task AResourceKeyCallGetsASealedResult()
+    public async Task ThePassiveCallAnswersASourceAndASealedResult()
     {
         var endpoint = StagingEndpoint();
         var key = RequireStagingKey(StagingKeyName);
@@ -212,23 +249,25 @@ public class LiveCloudTests
             document.RootElement.TryGetProperty("derived", out var derived),
             "The answer has no derived object: " + Redact(body, key));
         Assert.IsTrue(
-            derived.TryGetProperty("humanconfidence", out var level),
-            "The answer has no humanconfidence: " +
-            Redact(derived.GetRawText(), key));
-        Assert.AreEqual(JsonValueKind.String, level.ValueKind,
-            "A call with a Resource Key alone gets a sealed result, but the " +
-            "answer has " + Redact(level.GetRawText(), key) + ".");
-        var value = level.GetString();
-        // A sealed result is a value that is not empty or only white
-        // space, and it is never one of the plain levels, whatever the
-        // source.
-        Assert.IsFalse(string.IsNullOrWhiteSpace(value),
-            "A call with a Resource Key alone gets a sealed result, which " +
-            "is not empty.");
-        CollectionAssert.DoesNotContain(Levels, value,
-            "A call with a Resource Key alone gets a sealed result, not a " +
-            "plain level.");
-        TestContext.WriteLine("The answer holds a sealed result.");
+            derived.TryGetProperty("humanconfidencesource", out var source),
+            "The answer has no humanconfidencesource: " +
+            Shown(derived, key));
+        Assert.AreEqual("Passive", source.GetString(),
+            "A request with no browser tests is passive: " +
+            Shown(derived, key));
+        Assert.IsTrue(
+            derived.TryGetProperty("humanconfidence", out var result),
+            "The answer has no humanconfidence: " + Shown(derived, key));
+        var text = result.ValueKind == JsonValueKind.String
+            ? result.GetString()
+            : null;
+        Assert.IsFalse(IsUnknown(text),
+            "Unknown is not a HumanConfidence value.");
+        Assert.IsTrue(IsSealed(text),
+            "The Bespoke key's passive call gets a sealed HumanConfidence: " +
+            Shown(derived, key));
+        TestContext.WriteLine(
+            $"A sealed result of {text!.Length} characters.");
     }
 
     [TestMethod]
@@ -248,8 +287,7 @@ public class LiveCloudTests
         Assert.IsTrue(
             derived.TryGetProperty("humanconfidencesource", out var source),
             "The answer has no humanconfidencesource at all, so this cloud " +
-            "does not serve HumanConfidenceSource: " +
-            Redact(derived.GetRawText(), key));
+            "does not serve HumanConfidenceSource: " + Shown(derived, key));
         Assert.AreEqual(JsonValueKind.Null, source.ValueKind,
             "A key outside the Bespoke product should get a null " +
             "humanconfidencesource, but the answer has " +
@@ -258,8 +296,7 @@ public class LiveCloudTests
             derived.TryGetProperty(
                 "humanconfidencesourcenullreason", out var reason),
             "The null humanconfidencesource has no " +
-            "humanconfidencesourcenullreason: " +
-            Redact(derived.GetRawText(), key));
+            "humanconfidencesourcenullreason: " + Shown(derived, key));
         Assert.AreEqual(JsonValueKind.String, reason.ValueKind,
             "humanconfidencesourcenullreason should be a string, but the " +
             "answer has " + Redact(reason.GetRawText(), key) + ".");
@@ -269,9 +306,8 @@ public class LiveCloudTests
 
     /// <summary>
     /// Posts the evidence a server passes on from a visitor's request to
-    /// the key's JSON path on the cloud given, as a server's Pipeline
-    /// does, naming the two properties, and returns the status and the
-    /// body.
+    /// the key's JSON path on the cloud given, as the example does, naming
+    /// the two properties, and returns the status and the body.
     /// </summary>
     private static async Task<(int Status, string Body)> PassiveAsync(
         string endpoint, string key)

@@ -23,6 +23,16 @@ foreach ($engine in $NativeEngines) {
     Write-Host "::group::Building $($engine.Library) for $os $Arch"
     # CMake's own developer and deprecation warnings are errors too.
     $extra = @(& "$PSScriptRoot/cmake-warning-args.ps1")
+    # This build compiles the cxx tests, so cxx fetches googletest. The
+    # provider keeps googletest's own CMake deprecations from failing the
+    # build, as googletest-provider.cmake says.
+    $provider = "$PSScriptRoot/googletest-provider.cmake".Replace('\', '/')
+    $extra += "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=$provider"
+    # The GoogleTest module of CMake 3.31 sets its policies to CMake 3.30,
+    # so the cxx tests' empty TEST_PREFIX raises the CMP0174 author warning
+    # in it. NEW keeps the empty prefix, which is what the tests ask for and
+    # what the module of CMake 4.4 does, as it sets its policies to 4.2.
+    $extra += "-DCMAKE_POLICY_DEFAULT_CMP0174=NEW"
     if ($Arch -eq "x86") {
         $extra += "-D_51DEGREES_32BIT=on"
     }

@@ -142,6 +142,22 @@ Describe 'packages.json' {
         }
     }
 
+    It 'references by path, in either mode, exactly the projects it does not publish' {
+        $props = Get-ProjectXml 'Directory.Build.props'
+        $shared = @(@($props.SelectNodes(
+            "//*[local-name()='_FiftyOneSharedProjects']"))[0].InnerText.Split(
+            ';', [StringSplitOptions]::RemoveEmptyEntries) | Sort-Object)
+        $unpublished = @($PackageList | Where-Object { $_.Publish -ne $true } |
+            ForEach-Object Name | Sort-Object)
+        $unpublished.Count | Should -BeGreaterThan 0
+        $shared | Should -Be $unpublished
+        foreach ($package in $PackageList | Where-Object { $_.Publish -ne $true }) {
+            $xml = Get-ProjectXml $package.Project
+            (Get-Items $xml 'IsPackable' | Select-Object -First 1).InnerText |
+                Should -Be 'false' -Because $package.Name
+        }
+    }
+
     It 'has each nuspec name the version of each FiftyOne package it depends on' {
         foreach ($package in $PackageList | Where-Object Nuspec) {
             $xml = Get-ProjectXml $package.Nuspec
@@ -153,6 +169,29 @@ Describe 'packages.json' {
                 $named | Should -Not -BeNullOrEmpty -Because $dependency.id
                 $dependency.version | Should -Be "`$$($named.Property)`$"
                 $package.DependsOn | Should -Contain $dependency.id
+            }
+        }
+    }
+
+    It 'has FiftyOne.Pipeline.Web bring in the Razor packages apps may use through it' {
+        # An app that uses these packages through FiftyOne.Pipeline.Web
+        # stops building if the package no longer depends on them.
+        $expected = @{
+            'net10.0' = '10.0.14'
+        }
+        $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
+        $xml = Get-ProjectXml $web.Nuspec
+        foreach ($framework in $expected.Keys) {
+            $group = @(Get-Items $xml 'group' |
+                Where-Object { $_.targetFramework -eq $framework })
+            $group.Count | Should -Be 1 -Because $framework
+            $ids = @{}
+            foreach ($dependency in $group[0].SelectNodes("*[local-name()='dependency']")) {
+                $ids[$dependency.id] = $dependency.version
+            }
+            foreach ($id in 'Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation',
+                    'Microsoft.Extensions.FileProviders.Embedded') {
+                $ids[$id] | Should -Be $expected[$framework] -Because "$id for $framework"
             }
         }
     }

@@ -500,6 +500,26 @@ public class TestExamples
     }
 
     /// <summary>
+    /// Test the UpdateDataFile Example against a stand-in that answers every
+    /// request with 429 (Too many requests). The update on start-up fails,
+    /// the pipeline is built from the data file the example starts from, and
+    /// the example ends without an exception.
+    /// </summary>
+    [TestMethod]
+    public void Example_OnPremise_UpdateDataFile_TooManyRequests()
+    {
+        var product = DataFileProduct();
+        var published = DataUpdateStandIn.ReadPublished(DataFile);
+        var requests = RunUpdateExample(product, product, 429);
+        Assert.AreEqual(new DataUpdateRequest(product, 429),
+            requests.FirstOrDefault(),
+            "The update on start-up should have asked the stand-in for the " +
+            "product given.");
+        Assert.AreEqual(published, DataUpdateStandIn.ReadPublished(DataFile),
+            "The example's data file should be unchanged.");
+    }
+
+    /// <summary>
     /// The license key the update example sends the stand-in, which answers
     /// whatever key it is sent.
     /// </summary>
@@ -543,8 +563,9 @@ public class TestExamples
     /// pointed at a stand-in for the Distributor. The data file is several
     /// gigabytes, so the stand-in answers a request for an offered product
     /// with 304 (Not modified) rather than serving a copy. The example
-    /// throws when its update on start-up fails, so the update has completed
-    /// when the example returns.
+    /// throws when its update on start-up fails with any status but 429
+    /// (Too many requests), so the update on start-up has ended when the
+    /// example returns.
     /// </summary>
     /// <param name="product">
     /// The product of the data file, which the stand-in lists.
@@ -552,11 +573,15 @@ public class TestExamples
     /// <param name="productArgument">
     /// The product to give the example, or null for none.
     /// </param>
+    /// <param name="refuseWith">
+    /// A status for the stand-in to answer every request with, or null for
+    /// it to answer as the Distributor does.
+    /// </param>
     /// <returns>
     /// The requests the stand-in received.
     /// </returns>
     private IReadOnlyList<DataUpdateRequest> RunUpdateExample(
-        string product, string productArgument)
+        string product, string productArgument, int? refuseWith = null)
     {
         // The example copies the data file beside itself before it starts.
         var copy = DataFile + ".bak";
@@ -564,7 +589,7 @@ public class TestExamples
         try
         {
             using var standIn = new DataUpdateStandIn(
-                new[] { product, OtherProduct }, null);
+                new[] { product, OtherProduct }, null, refuseWith);
             Examples.OnPremise.UpdateDataFile.Program.Initialize(
                 DataFile, StandInLicenseKey, standIn.Url, false,
                 productArgument);

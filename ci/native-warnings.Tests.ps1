@@ -279,6 +279,49 @@ Describe 'the package requirements build' {
             '\$extra\s*=\s*@\(&\s*"\$PSScriptRoot/cmake-warning-args\.ps1"\)')
         $code | Should -MatchExactly 'build-project\.ps1\s[^\n]*-ExtraArgs\s+\$extra\b'
     }
+
+    It 'configures with the googletest provider' {
+        $code = (Get-Code 'ci/build-package-requirements.ps1') -join "`n"
+        $code | Should -MatchExactly '"\$PSScriptRoot/googletest-provider\.cmake"'
+        $code | Should -MatchExactly '\$extra\s*\+=\s*"-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=\$provider"'
+    }
+
+    # The provider turns deprecation errors off for googletest alone, only on
+    # a CMake that does not read CMAKE_POLICY_VERSION_MINIMUM, and turns them
+    # back on straight after.
+    It 'relaxes deprecation errors for googletest alone' {
+        $code = (Get-Code 'ci/googletest-provider.cmake') -join "`n"
+        $block = '(?s)if \("\$\{name\}" STREQUAL "googletest" AND CMAKE_VERSION VERSION_LESS 4\.0\)\s*' +
+            'if \(CMAKE_ERROR_DEPRECATED\)\s*' +
+            'set\(CMAKE_ERROR_DEPRECATED FALSE CACHE INTERNAL ""\)\s*' +
+            'FetchContent_MakeAvailable\(googletest\)\s*' +
+            'set\(CMAKE_ERROR_DEPRECATED TRUE CACHE INTERNAL ""\)\s*' +
+            'endif\(\)\s*endif\(\)'
+        $code | Should -MatchExactly $block
+        ([regex]::Replace($code, $block, '')) | Should -Not -MatchExactly 'CMAKE_(ERROR|WARN)_DEPRECATED'
+    }
+
+    # On CMake 4.4 and later the provider demotes author diagnostics while
+    # googletest's directory alone is added, between a push and a pop of the
+    # diagnostic state, and then restores FetchContent's own step.
+    It 'demotes author diagnostics for googletest alone' {
+        $code = (Get-Code 'ci/googletest-provider.cmake') -join "`n"
+        $add = 'macro\(__FetchContent_MakeAvailable_add_subdirectory args_var\)\s*'
+        $block = '(?s)if \("\$\{name\}" STREQUAL "googletest" AND\s+CMAKE_VERSION VERSION_GREATER_EQUAL 4\.4\)\s*' +
+            $add +
+            'cmake_diagnostic\(PUSH\)\s*' +
+            'cmake_diagnostic\(DEMOTE CMD_AUTHOR WARN\)\s*' +
+            'add_subdirectory\(\$\{\$\{args_var\}\}\)\s*' +
+            'cmake_diagnostic\(POP\)\s*' +
+            'endmacro\(\)\s*' +
+            'FetchContent_MakeAvailable\(googletest\)\s*' +
+            $add +
+            'add_subdirectory\(\$\{\$\{args_var\}\}\)\s*' +
+            'endmacro\(\)\s*' +
+            'endif\(\)'
+        $code | Should -MatchExactly $block
+        ([regex]::Replace($code, $block, '')) | Should -Not -MatchExactly 'cmake_diagnostic'
+    }
 }
 
 Describe 'ci/cmake-warning-args.ps1' {

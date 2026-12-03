@@ -230,6 +230,29 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
             return engine;
         }
 
+        /// <summary>
+        /// The warnings that say the first product listed is taken.
+        /// </summary>
+        private List<string> FirstProductWarnings() =>
+            _logger.WarningEntries
+                .Where(w => w.Contains("so the first product listed"))
+                .ToList();
+
+        /// <summary>
+        /// Checks that one warning says the first product listed is taken,
+        /// names it, and says how to name a product.
+        /// </summary>
+        private void AssertOneFirstProductWarning(string taken)
+        {
+            var warnings = FirstProductWarnings();
+            Assert.AreEqual(1, warnings.Count,
+                "One warning should say the first product is taken.");
+            Assert.Contains($"'{taken}'", warnings[0]);
+            Assert.Contains("FiftyOneUrlFormatter", warnings[0]);
+            Assert.Contains("Product", warnings[0]);
+            Assert.DoesNotContain(Key, warnings[0]);
+        }
+
         private static IEnumerable<object[]> Products()
         {
             yield return new object[] { "HashV41", "TAC", "V4TAC" };
@@ -268,29 +291,46 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
 
         /// <summary>
         /// The key holds several products and none is the product of the
-        /// loaded data file. The update fails with an error that names the
-        /// products offered, and requests nothing more.
+        /// loaded data file. The update takes the first product listed,
+        /// gives the engine its data, and logs one warning that names the
+        /// product taken and the product of the loaded data file.
         /// </summary>
         [TestMethod]
-        public void CheckForUpdate_SeveralProducts_NoneMatches_NamesProductsOffered()
+        public void CheckForUpdate_SeveralProducts_NoneMatches_TakesFirstProduct()
         {
-            DistributorWith("HashV41", "IPIV4Enterprise", "V4TAC");
+            DistributorWith("HashV41", "V4TAC", "IPIV4Enterprise");
             var engine = Engine("HashV41", "Enterprise");
 
-            var ex = Assert.ThrowsExactly<DataUpdateException>(
-                () => _dataUpdate.CheckForUpdate(engine.Object));
+            var status = _dataUpdate.CheckForUpdate(engine.Object);
 
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            Assert.AreEqual(2, _requests.Count);
             Assert.AreEqual(
-                "Product 'V4Enterprise' is not offered by data update " +
-                $"service at '{Download}?LicenseKeys=****************7890" +
-                "&Download=True&Type=HashV41' for engine " +
-                "'IFiftyOneAspectEngine'. Products offered: " +
-                "'IPIV4Enterprise,V4TAC'",
-                ex.Message);
-            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, ex.Status);
-            Assert.DoesNotContain(Key, ex.ToString());
-            Assert.AreEqual(1, _requests.Count);
-            Assert.IsNull(_refreshedWith);
+                _requests[0].AbsoluteUri + "&Product=V4TAC",
+                _requests[1].AbsoluteUri);
+            CollectionAssert.AreEqual(NewData, _refreshedWith);
+            AssertOneFirstProductWarning("V4TAC");
+            Assert.Contains("'V4Enterprise'", FirstProductWarnings()[0]);
+        }
+
+        /// <summary>
+        /// The first product listed is taken on every check, and the
+        /// warning is logged on the first only.
+        /// </summary>
+        [TestMethod]
+        public void CheckForUpdate_SeveralProducts_FirstProductTaken_WarnsOnce()
+        {
+            DistributorWith("HashV41", "V4TAC", "IPIV4Enterprise");
+            var engine = Engine("HashV41", "Enterprise");
+
+            _dataUpdate.CheckForUpdate(engine.Object);
+            _dataUpdate.CheckForUpdate(engine.Object);
+            var status = _dataUpdate.CheckForUpdate(engine.Object);
+
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            Assert.AreEqual(6, _requests.Count);
+            Assert.AreEqual("V4TAC", ProductOf(_requests[5]));
+            AssertOneFirstProductWarning("V4TAC");
         }
 
         /// <summary>
@@ -628,27 +668,25 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
 
         /// <summary>
         /// The key holds several products and the engine cannot give its
-        /// tier. The update fails with the error that names the products
-        /// offered, with no product needed.
+        /// tier. The update takes the first product listed, with one
+        /// warning that says no product is known.
         /// </summary>
         [TestMethod]
-        public void CheckForUpdate_SeveralProducts_TierNotAvailable_NamesProductsOffered()
+        public void CheckForUpdate_SeveralProducts_TierNotAvailable_TakesFirstProduct()
         {
             DistributorWith("HashV41", "IPIV4Enterprise", "V4TAC");
             var engine = Engine("HashV41", "TAC");
             engine.Setup(e => e.DataSourceTier)
                 .Throws(new InvalidOperationException("No data"));
 
-            var ex = Assert.ThrowsExactly<DataUpdateException>(
-                () => _dataUpdate.CheckForUpdate(engine.Object));
+            var status = _dataUpdate.CheckForUpdate(engine.Object);
 
-            Assert.AreEqual(
-                "Product '' is not offered by data update service at '" +
-                ShownFirstRequest + "' for engine 'IFiftyOneAspectEngine'. " +
-                "Products offered: 'IPIV4Enterprise,V4TAC'",
-                ex.Message);
-            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, ex.Status);
-            Assert.AreEqual(1, _requests.Count);
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            Assert.AreEqual(2, _requests.Count);
+            Assert.AreEqual("IPIV4Enterprise", ProductOf(_requests[1]));
+            AssertOneFirstProductWarning("IPIV4Enterprise");
+            Assert.Contains(
+                "no product is known", FirstProductWarnings()[0]);
         }
 
         /// <summary>
@@ -733,26 +771,67 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         /// <summary>
         /// The HTTP client follows the distributor's redirect to the
         /// address of a product, and no product name is known for the
-        /// loaded data file. The update fails with the error that names
-        /// the product the redirect offered.
+        /// loaded data file. The update asks the update URL for the product
+        /// the redirect named, being the first listed, with one warning.
         /// </summary>
         [TestMethod]
-        public void CheckForUpdate_ClientFollowsRedirect_ProductNotKnown_NamesProductOffered()
+        public void CheckForUpdate_ClientFollowsRedirect_ProductNotKnown_TakesFirstProduct()
         {
-            RedirectingDistributorWith("HashV41", "IPIV4Enterprise", "V4TAC");
+            RedirectingDistributorWith("HashV41", "V4TAC", "V4Enterprise");
             var engine = Engine("HashV41", "");
 
-            var ex = Assert.ThrowsExactly<DataUpdateException>(
-                () => _dataUpdate.CheckForUpdate(engine.Object));
+            var status = _dataUpdate.CheckForUpdate(engine.Object);
 
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            Assert.AreEqual(2, _requests.Count);
+            Assert.IsNull(ProductOf(_requests[0]));
             Assert.AreEqual(
-                "Product '' is not offered by data update service at '" +
-                ShownFirstRequest + "' for engine 'IFiftyOneAspectEngine'. " +
-                "Products offered: 'IPIV4Enterprise'",
-                ex.Message);
-            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, ex.Status);
-            Assert.AreEqual(1, _requests.Count);
-            Assert.IsNull(_refreshedWith);
+                _requests[0].AbsoluteUri + "&Product=V4TAC",
+                _requests[1].AbsoluteUri);
+            CollectionAssert.AreEqual(NewData, _refreshedWith);
+            AssertOneFirstProductWarning("V4TAC");
+        }
+
+        /// <summary>
+        /// The HTTP client follows the distributor's redirect to the
+        /// address of the first product, and the key does not hold the
+        /// product of the loaded data file, so the request for it is
+        /// refused. The update then takes the first product, with one
+        /// warning.
+        /// </summary>
+        [TestMethod]
+        public void CheckForUpdate_ClientFollowsRedirect_ProductRefused_TakesFirstProduct()
+        {
+            _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
+                .Returns((HttpRequestMessage request) =>
+                {
+                    _requests.Add(request.RequestUri);
+                    var product = ProductOf(request.RequestUri);
+                    if (product == null)
+                    {
+                        // The client follows the redirect.
+                        product = "V4TAC";
+                        request.RequestUri =
+                            new Uri(Offered("HashV41", product));
+                    }
+                    return product == "V4TAC" ?
+                        Data() :
+                        new HttpResponseMessage(HttpStatusCode.Forbidden);
+                });
+            var engine = Engine("HashV41", "Lite");
+
+            var status = _dataUpdate.CheckForUpdate(engine.Object);
+
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            Assert.AreEqual(3, _requests.Count);
+            Assert.AreEqual("V4Lite", ProductOf(_requests[1]));
+            Assert.AreEqual(
+                _requests[0].AbsoluteUri + "&Product=V4TAC",
+                _requests[2].AbsoluteUri);
+            CollectionAssert.AreEqual(NewData, _refreshedWith);
+            AssertOneFirstProductWarning("V4TAC");
+            Assert.Contains("'V4Lite', was refused", FirstProductWarnings()[0]);
+            Assert.DoesNotContain("not offered", FirstProductWarnings()[0]);
         }
 
         /// <summary>
@@ -1187,11 +1266,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
 
         /// <summary>
         /// No URL formatter is used and no product name is known for the
-        /// loaded data file. The update fails with the error that names
-        /// the products offered, with no product needed.
+        /// loaded data file. The update adds the first product listed to
+        /// the data update URL, with one warning.
         /// </summary>
         [TestMethod]
-        public void CheckForUpdate_NoFormatter_ProductNotKnown_NamesProductsOffered()
+        public void CheckForUpdate_NoFormatter_ProductNotKnown_TakesFirstProduct()
         {
             DistributorWith("HashV41", "IPIV4Enterprise", "V4TAC");
             var engine = Engine("Other", "TAC");
@@ -1200,16 +1279,14 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
             configuration.UrlFormatter = null;
             configuration.DataUpdateUrl = "https://files.test/data";
 
-            var ex = Assert.ThrowsExactly<DataUpdateException>(
-                () => _dataUpdate.CheckForUpdate(engine.Object));
+            var status = _dataUpdate.CheckForUpdate(engine.Object);
 
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            Assert.AreEqual(2, _requests.Count);
             Assert.AreEqual(
-                "Product '' is not offered by data update service at " +
-                "'https://files.test/data' for engine " +
-                "'IFiftyOneAspectEngine'. Products offered: " +
-                "'IPIV4Enterprise,V4TAC'",
-                ex.Message);
-            Assert.AreEqual(1, _requests.Count);
+                "https://files.test/data?Product=IPIV4Enterprise",
+                _requests[1].AbsoluteUri);
+            AssertOneFirstProductWarning("IPIV4Enterprise");
         }
 
         /// <summary>
@@ -1549,12 +1626,15 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         /// <summary>
         /// The HTTP client follows the Location header of the 300 answer
         /// to the address of IPIV4Enterprise, which answers 404, and the
-        /// request for V4TAC is refused. The update fails with the error
-        /// for a refusal, naming the request for V4TAC.
+        /// request for V4TAC is refused. The update then asks the update
+        /// URL for IPIV4Enterprise, the first product listed, with one
+        /// warning, and fails with the error for the 404 that answers,
+        /// naming that request.
         /// </summary>
         [TestMethod]
-        public void CheckForUpdate_RedirectingClient_LocationNotFound_ProductRefused_ReportsForbidden()
+        public void CheckForUpdate_RedirectingClient_LocationNotFound_ProductRefused_RequestsFirstProduct()
         {
+            List<string> served = null;
             string path = null;
             var ex = Assert.ThrowsExactly<DataUpdateException>(
                 () => UpdateFromLocalServer(
@@ -1568,23 +1648,26 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
                                 address, requested,
                                 () => new LocalAnswer() { Status = 404 });
                     },
-                    out _));
+                    out served));
 
-            Assert.AreEqual(
-                AutoUpdateStatus.AUTO_UPDATE_ERR_403_FORBIDDEN, ex.Status);
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, ex.Status);
             Assert.IsTrue(
                 ex.Message.StartsWith(
-                    "Access denied to data update service at " +
-                    "'http://localhost:", StringComparison.Ordinal),
+                    "HTTP status code 'NotFound' from data update service " +
+                    "at 'http://localhost:", StringComparison.Ordinal),
                 ex.Message);
             Assert.IsTrue(
                 ex.Message.EndsWith(
                     path + "?LicenseKeys=****************7890" +
-                    "&Download=True&Type=HashV41&Product=V4TAC' for " +
-                    "engine 'IFiftyOneAspectEngine'",
+                    "&Download=True&Type=HashV41&Product=IPIV4Enterprise' " +
+                    "for engine 'IFiftyOneAspectEngine'",
                     StringComparison.Ordinal),
                 ex.Message);
+            Assert.AreEqual(
+                path + LocalFirstRequest + "&Product=IPIV4Enterprise",
+                served[served.Count - 1]);
             Assert.IsNull(_refreshedWith);
+            AssertOneFirstProductWarning("IPIV4Enterprise");
         }
 
         /// <summary>
@@ -1931,11 +2014,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         /// <summary>
         /// An update on start-up with a key that holds several products
         /// and no product named. No data file is loaded, so no product
-        /// name is known, and the update fails with the error that names
-        /// the products offered.
+        /// name is known, and the update takes the first product listed,
+        /// with one warning.
         /// </summary>
         [TestMethod]
-        public void UpdateOnStartup_SeveralProducts_NoProductNamed_NamesProductsOffered()
+        public void UpdateOnStartup_SeveralProducts_NoProductNamed_TakesFirstProduct()
         {
             DistributorWith("HashV41", "IPIV4Enterprise", "V4TAC");
             using (var file = new FiftyOneDataFile(typeof(IFiftyOneAspectEngine))
@@ -1958,16 +2041,17 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
                 },
             })
             {
-                var ex = Assert.ThrowsExactly<DataUpdateException>(
-                    () => _dataUpdate.RegisterDataFile(file));
+                _dataUpdate.RegisterDataFile(file);
 
+                Assert.AreEqual(2, _requests.Count);
                 Assert.AreEqual(
-                    "Product '' is not offered by data update service at '" +
-                    ShownFirstRequest + "' for engine " +
-                    "'IFiftyOneAspectEngine'. Products offered: " +
-                    "'IPIV4Enterprise,V4TAC'",
-                    ex.Message);
-                Assert.AreEqual(1, _requests.Count);
+                    "IPIV4Enterprise", ProductOf(_requests[1]));
+                using (var data = new MemoryStream())
+                {
+                    file.Configuration.DataStream.CopyTo(data);
+                    CollectionAssert.AreEqual(NewData, data.ToArray());
+                }
+                AssertOneFirstProductWarning("IPIV4Enterprise");
             }
         }
 

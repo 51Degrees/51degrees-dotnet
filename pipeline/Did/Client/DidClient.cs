@@ -26,6 +26,7 @@ using Owid.Client.Model;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -42,7 +43,7 @@ namespace FiftyOne.Did.Client
     /// fetch and cache the signing public keys, verify a signature offline
     /// against the key in force when the identifier was created, verify a
     /// signature through the cloud, and redeem a sealed creator context
-    /// result with the account's License Key.
+    /// result with the account's licence key.
     /// <para>
     /// Creating a 51Did is not part of this client. Creation is the cloud
     /// <c>json</c> endpoint through the cloud request engine and pipeline,
@@ -50,15 +51,12 @@ namespace FiftyOne.Did.Client
     /// the browser's own connection. The <c>verify-context</c> and
     /// <c>verify-full</c> endpoints are browser calls for the same reason,
     /// so they are not here either. This client is the server side, which
-    /// holds the License Key the browser never sees.
+    /// holds the licence key the browser never sees.
     /// </para>
     /// <para>
     /// Credentials never travel in a URL. The resource key is part of the
-    /// route, as the endpoints accept, and the License Key travels only in
+    /// route, as the endpoints accept, and the licence key travels only in
     /// a POST form body, because a query string is written to access logs.
-    /// No error the client raises holds the License Key, or on a redeem the
-    /// sealed result or the challenge: each is hidden whole, in each form
-    /// the cloud may repeat it in, before the message is cut short.
     /// </para>
     /// <para>
     /// The key list is kept, and each later answer is merged into it
@@ -96,6 +94,15 @@ namespace FiftyOne.Did.Client
             "_51DEGREES_CLOUD_ENDPOINT";
 
         /// <summary>
+        /// The environment variable read for the API base. The same name as
+        /// <see cref="CloudEndpointEnvironmentVariable"/>, so code that sets
+        /// the variable through this constant sets the one the client reads.
+        /// </summary>
+        [Obsolete("Use CloudEndpointEnvironmentVariable.")]
+        public const string EndpointEnvironmentVariable =
+            CloudEndpointEnvironmentVariable;
+
+        /// <summary>
         /// How old the whole key list may be before a lookup fetches all of
         /// it again. A key may be replaced before its scheduled end, and the
         /// client picks up the replacement on the first signature that fails
@@ -131,7 +138,7 @@ namespace FiftyOne.Did.Client
         private readonly bool _ownsHttp;
         private readonly TimeProvider _time;
         private readonly SemaphoreSlim _keyLock = new SemaphoreSlim(1, 1);
-        private readonly string? _licenseKey;
+        private readonly string? _licenceKey;
         private IReadOnlyList<DidPublicKey>? _keys;
         // When the whole list was last fetched, which sets its age.
         private DateTimeOffset _keysFetchedAt;
@@ -145,10 +152,12 @@ namespace FiftyOne.Did.Client
         /// <param name="resourceKey">
         /// The resource key, which is public by nature.
         /// </param>
-        /// <param name="licenseKey">
-        /// A License Key of the same account, server side only. Needed to
-        /// redeem where the account holds License Keys, and sent only in
-        /// the redeem form body.
+        /// <param name="licenceKey">
+        /// A licence key of the same account, server side only. Needed to
+        /// redeem where the account holds licence keys, and to be given the
+        /// Human Confidence Value a 51Did carries. Sent only in the form
+        /// body of a redeem or of
+        /// <see cref="VerifyDetailedAsync(FodId, CancellationToken)"/>.
         /// </param>
         /// <param name="endpoint">
         /// The API base including <c>/api/v4/</c>. When null the
@@ -160,10 +169,9 @@ namespace FiftyOne.Did.Client
         /// </param>
         /// <param name="httpClient">
         /// The transport to use, so a test can inject one. When null the
-        /// client creates and owns one whose handler does not follow a
-        /// redirect. A transport given here should not follow redirects
-        /// either: one that does has followed a redirect before this client
-        /// sees the answer.
+        /// client creates and owns one, which does not follow redirects, as
+        /// the specification asks of every call to the remote server. A
+        /// transport given here should not follow redirects either.
         /// </param>
         /// <param name="timeProvider">
         /// The clock the key cache ages against, so a test can inject one.
@@ -175,7 +183,7 @@ namespace FiftyOne.Did.Client
         /// </exception>
         public DidClient(
             string resourceKey,
-            string? licenseKey = null,
+            string? licenceKey = null,
             string? endpoint = null,
             HttpClient? httpClient = null,
             TimeProvider? timeProvider = null)
@@ -186,9 +194,9 @@ namespace FiftyOne.Did.Client
                     "A resource key is required.", nameof(resourceKey));
             }
             ResourceKey = resourceKey;
-            _licenseKey = string.IsNullOrEmpty(licenseKey) ? null : licenseKey;
+            _licenceKey = string.IsNullOrEmpty(licenceKey) ? null : licenceKey;
             Endpoint = NormaliseEndpoint(endpoint ?? EndpointFromEnvironment());
-            _http = httpClient ?? CloudCall.CreateHttpClient();
+            _http = httpClient ?? new HttpClient(NewHandler());
             _ownsHttp = httpClient is null;
             _time = timeProvider ?? TimeProvider.System;
         }
@@ -202,18 +210,9 @@ namespace FiftyOne.Did.Client
         public string Endpoint { get; }
 
         /// <summary>
-        /// Whether a License Key was given. The key itself is not exposed.
+        /// Whether a licence key was given. The key itself is not exposed.
         /// </summary>
-        public bool HasLicenseKey => _licenseKey is not null;
-
-        /// <summary>
-        /// Whether a License Key was given. The key itself is not exposed.
-        /// </summary>
-        /// <remarks>
-        /// Obsolete: use <see cref="HasLicenseKey"/>, which this gives.
-        /// </remarks>
-        [Obsolete("Use HasLicenseKey.")]
-        public bool HasLicenceKey => HasLicenseKey;
+        public bool HasLicenceKey => _licenceKey is not null;
 
         /// <summary>
         /// The signing public keys held, fetched on first use and then
@@ -383,7 +382,7 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// Verifies the identifier's signature through the cloud's verify
-        /// endpoint, which needs no License Key and counts as one use.
+        /// endpoint, which needs no licence key and counts as one use.
         /// </summary>
         /// <param name="fodId">The identifier.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
@@ -402,12 +401,13 @@ namespace FiftyOne.Did.Client
             ArgumentNullException.ThrowIfNull(fodId);
             // A parsed identifier is already known to be a 51Did, so the
             // string surface's local check is not repeated.
-            return VerifyEncodedAsync(fodId.AsBase64Url(), cancellationToken);
+            return ValidAsync(
+                VerifyEncodedAsync(fodId.AsBase64Url(), false, cancellationToken));
         }
 
         /// <summary>
         /// Verifies a 51Did string's signature through the cloud's verify
-        /// endpoint, which needs no License Key and counts as one use.
+        /// endpoint, which needs no licence key and counts as one use.
         /// Either base64 alphabet is accepted. The identifier is sent as
         /// <c>51did</c> and again as <c>owid</c>, the name the endpoint
         /// first went live under, so a service of either age answers.
@@ -430,54 +430,245 @@ namespace FiftyOne.Did.Client
             CancellationToken cancellationToken = default)
         {
             ValidateEncodedValue(fodId, nameof(fodId));
-            return VerifyEncodedAsync(fodId, cancellationToken);
+            return ValidAsync(VerifyEncodedAsync(fodId, false, cancellationToken));
         }
 
-        private async Task<bool> VerifyEncodedAsync(
+        private static async Task<bool> ValidAsync(
+            Task<DidVerification> verification)
+            => (await verification.ConfigureAwait(false)).Valid;
+
+        /// <summary>
+        /// Verifies the identifier's signature through the cloud's verify
+        /// endpoint, as <see cref="VerifyAsync(FodId, CancellationToken)"/>
+        /// does, and returns the whole answer, including the Human
+        /// Confidence Value the 51Did carries. The cloud returns the Value
+        /// only to a call that presents a License Key valid for Human
+        /// Confidence, so where the client was given a licence key it is
+        /// sent in a POST form body. Otherwise the call is the same as
+        /// <see cref="VerifyAsync(FodId, CancellationToken)"/> makes.
+        /// Counts as one use.
+        /// </summary>
+        /// <param name="fodId">The identifier.</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        /// <returns>
+        /// The typed answer. <see cref="DidVerification.HumanConfidence"/>
+        /// is present when the signature is valid and the client was given
+        /// a License Key valid for Human Confidence.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="fodId"/> is null.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the cloud cannot be reached or answers with an
+        /// unexpected status.
+        /// </exception>
+        public Task<DidVerification> VerifyDetailedAsync(
+            FodId fodId,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(fodId);
+            return VerifyEncodedAsync(fodId.AsBase64Url(), true, cancellationToken);
+        }
+
+        /// <summary>
+        /// Verifies a 51Did string's signature through the cloud's verify
+        /// endpoint, as <see cref="VerifyAsync(string, CancellationToken)"/>
+        /// does, and returns the whole answer, including the Human
+        /// Confidence Value the 51Did carries. See
+        /// <see cref="VerifyDetailedAsync(FodId, CancellationToken)"/>.
+        /// </summary>
+        /// <param name="fodId">The identifier as base64.</param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        /// <returns>
+        /// The typed answer. <see cref="DidVerification.HumanConfidence"/>
+        /// is present when the signature is valid and the client was given
+        /// a License Key valid for Human Confidence.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the value is not a 51Did, before any call is made,
+        /// or with the cloud's message when the cloud refused it.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the cloud cannot be reached or answers with an
+        /// unexpected status.
+        /// </exception>
+        public Task<DidVerification> VerifyDetailedAsync(
             string fodId,
+            CancellationToken cancellationToken = default)
+        {
+            ValidateEncodedValue(fodId, nameof(fodId));
+            return VerifyEncodedAsync(fodId, true, cancellationToken);
+        }
+
+        private async Task<DidVerification> VerifyEncodedAsync(
+            string fodId,
+            bool presentLicence,
             CancellationToken cancellationToken)
         {
             // The documented parameter is 51did. The same value is sent
             // again as owid, the name the verify endpoint first went live
             // under, which a service that predates the 51did name reads
             // and a current one accepts as an alias, so both answer.
-            var encoded = Uri.EscapeDataString(fodId);
-            var request = NewRequest(
-                HttpMethod.Get,
-                "id/verify/" + Uri.EscapeDataString(ResourceKey)
-                + "?51did=" + encoded + "&owid=" + encoded);
-            var (status, body) = await SendAsync(request, "id/verify", cancellationToken)
+            HttpRequestMessage request;
+            if (presentLicence && _licenceKey is not null)
+            {
+                // The cloud returns the Human Confidence Value only to a
+                // call that presents a License Key valid for it. The licence
+                // key never travels in a URL, so this call is a POST to the
+                // bare path with everything in the form body, as redeem is.
+                request = NewRequest(HttpMethod.Post, "id/verify");
+                request.Content = new FormUrlEncodedContent(
+                    new List<KeyValuePair<string, string>>
+                    {
+                        new KeyValuePair<string, string>("resource", ResourceKey),
+                        new KeyValuePair<string, string>("51did", fodId),
+                        new KeyValuePair<string, string>("owid", fodId),
+                        new KeyValuePair<string, string>("license", _licenceKey),
+                    });
+            }
+            else
+            {
+                var encoded = Uri.EscapeDataString(fodId);
+                request = NewRequest(
+                    HttpMethod.Get,
+                    "id/verify/" + Uri.EscapeDataString(ResourceKey)
+                    + "?51did=" + encoded + "&owid=" + encoded);
+            }
+            var (status, body) = await SendAsync(request, cancellationToken)
                 .ConfigureAwait(false);
             if (status == HttpStatusCode.OK || status == HttpStatusCode.BadRequest)
             {
-                if (TryReadValid(body, out var valid))
+                if (TryReadVerification(status, body, out var verification))
                 {
-                    return valid;
+                    return verification;
                 }
                 if (status == HttpStatusCode.BadRequest)
                 {
                     var errors = ReadErrors(body);
                     if (errors is not null)
                     {
-                        throw new ArgumentException(
-                            CloudCall.ForMessage(errors, Hidden()), "fodId");
+                        throw new ArgumentException(errors, "fodId");
                     }
                 }
             }
-            throw CloudCall.Unexpected("51Did verify", status, body, Hidden());
+            throw Unexpected("verify", status, body);
+        }
+
+        /// <summary>
+        /// Redeems a sealed result against the identifier it was made for,
+        /// sending the licence key where one was given. The sealed result
+        /// is sent as <c>sealedResult</c> and the transaction as
+        /// <c>transaction</c>, and each again under its obsolete name,
+        /// <c>result</c> and <c>challenge</c>, so a cloud release that reads
+        /// only those still answers. Counts as one use, the second of the
+        /// two a browser-based context check costs.
+        /// </summary>
+        /// <param name="fodId">The identifier the caller knows independently.</param>
+        /// <param name="sealedResult">
+        /// The sealed result the browser relayed, exactly as the
+        /// <c>verify-context</c> or <c>verify-full</c> endpoint returned it.
+        /// </param>
+        /// <param name="transaction">
+        /// The single-use transaction value given to the verify call, or
+        /// null where none was.
+        /// </param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        /// <returns>
+        /// The typed answer. <see cref="RedeemResult.Outcome"/> says what
+        /// happened, and on success <see cref="RedeemResult.Context"/>
+        /// holds the verdict and <see cref="RedeemResult.HumanConfidence"/>
+        /// the Human Confidence Value, for a client given a License Key
+        /// valid for Human Confidence.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="fodId"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown, with the cloud's message, when the cloud answered 400
+        /// because the identifier was malformed.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// Thrown when the host answered 404, meaning it does not offer the
+        /// creator context.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the cloud cannot be reached or answers with any
+        /// other unexpected status.
+        /// </exception>
+        public Task<RedeemResult> RedeemSealedResultAsync(
+            FodId fodId,
+            string sealedResult,
+            string? transaction = null,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(fodId);
+            // A parsed identifier is already known to be a 51Did, so the
+            // string surface's local check is not repeated.
+            return RedeemEncodedAsync(
+                fodId.AsBase64Url(), sealedResult, transaction,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Redeems a sealed result against a 51Did string, in either base64
+        /// alphabet. See
+        /// <see cref="RedeemSealedResultAsync(FodId, string, string, CancellationToken)"/>.
+        /// </summary>
+        /// <param name="fodId">The identifier as base64.</param>
+        /// <param name="sealedResult">
+        /// The sealed result the browser relayed, exactly as the
+        /// <c>verify-context</c> or <c>verify-full</c> endpoint returned it.
+        /// </param>
+        /// <param name="transaction">
+        /// The single-use transaction value given to the verify call, or
+        /// null where none was.
+        /// </param>
+        /// <param name="cancellationToken">Cancels the call.</param>
+        /// <returns>The typed answer.</returns>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <paramref name="fodId"/> is empty or does not parse
+        /// as a 51Did, naming the <see cref="FodIdParseStatus"/>, before
+        /// any call is made, or with the cloud's message when the cloud
+        /// answered 400.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// Thrown when the host answered 404, meaning it does not offer the
+        /// creator context.
+        /// </exception>
+        /// <exception cref="HttpRequestException">
+        /// Thrown when the cloud cannot be reached or answers with any
+        /// other unexpected status.
+        /// </exception>
+        public Task<RedeemResult> RedeemSealedResultAsync(
+            string fodId,
+            string sealedResult,
+            string? transaction = null,
+            CancellationToken cancellationToken = default)
+        {
+            ValidateEncodedValue(fodId, nameof(fodId));
+            return RedeemEncodedAsync(
+                fodId, sealedResult, transaction, cancellationToken);
         }
 
         /// <summary>
         /// Redeems a sealed creator context result against the identifier
-        /// it was made for, sending the License Key where one was given.
+        /// it was made for, sending the licence key where one was given.
         /// Counts as one use, the second of the two a browser-based context
         /// check costs.
+        /// <para>
+        /// Obsolete. Use
+        /// <see cref="RedeemSealedResultAsync(FodId, string, string, CancellationToken)"/>,
+        /// which takes <c>sealedResult</c> and <c>transaction</c>. This
+        /// method still works, and makes the same call.
+        /// </para>
         /// </summary>
         /// <param name="fodId">The identifier the caller knows independently.</param>
-        /// <param name="result">The sealed result the browser relayed.</param>
+        /// <param name="result">
+        /// Obsolete name for the sealed result the browser relayed.
+        /// </param>
         /// <param name="challenge">
-        /// The single-use challenge given to the verify call, or null where
-        /// none was.
+        /// Obsolete name for the single-use transaction value given to the
+        /// verify call, or null where none was.
         /// </param>
         /// <param name="cancellationToken">Cancels the call.</param>
         /// <returns>The typed verdict.</returns>
@@ -496,6 +687,7 @@ namespace FiftyOne.Did.Client
         /// Thrown when the cloud cannot be reached or answers with any
         /// other unexpected status.
         /// </exception>
+        [Obsolete("Use RedeemSealedResultAsync, which takes sealedResult and transaction.")]
         public Task<RedeemResult> RedeemAsync(
             FodId fodId,
             string result,
@@ -513,12 +705,20 @@ namespace FiftyOne.Did.Client
         /// Redeems a sealed creator context result against a 51Did string,
         /// in either base64 alphabet. See
         /// <see cref="RedeemAsync(FodId, string, string, CancellationToken)"/>.
+        /// <para>
+        /// Obsolete. Use
+        /// <see cref="RedeemSealedResultAsync(string, string, string, CancellationToken)"/>,
+        /// which takes <c>sealedResult</c> and <c>transaction</c>. This
+        /// method still works, and makes the same call.
+        /// </para>
         /// </summary>
         /// <param name="fodId">The identifier as base64.</param>
-        /// <param name="result">The sealed result the browser relayed.</param>
+        /// <param name="result">
+        /// Obsolete name for the sealed result the browser relayed.
+        /// </param>
         /// <param name="challenge">
-        /// The single-use challenge given to the verify call, or null where
-        /// none was.
+        /// Obsolete name for the single-use transaction value given to the
+        /// verify call, or null where none was.
         /// </param>
         /// <param name="cancellationToken">Cancels the call.</param>
         /// <returns>The typed verdict.</returns>
@@ -536,6 +736,7 @@ namespace FiftyOne.Did.Client
         /// Thrown when the cloud cannot be reached or answers with any
         /// other unexpected status.
         /// </exception>
+        [Obsolete("Use RedeemSealedResultAsync, which takes sealedResult and transaction.")]
         public Task<RedeemResult> RedeemAsync(
             string fodId,
             string result,
@@ -548,38 +749,53 @@ namespace FiftyOne.Did.Client
 
         private async Task<RedeemResult> RedeemEncodedAsync(
             string fodId,
-            string result,
-            string? challenge,
+            string sealedResult,
+            string? transaction,
             CancellationToken cancellationToken)
         {
             // Everything travels in the form body, the resource key
             // included, because the redeem endpoint's POST route is the bare
             // path and reads its parameters from the form. Nothing here is
             // written to an access log.
+            // The sealed result and the transaction are each sent under the
+            // current name and the obsolete one, with the same value. A
+            // cloud release that reads only the obsolete names (result and
+            // challenge) reads those, and one that takes the current names
+            // uses them and adds an obsolete field, which is ignored.
+            var sealedValue = sealedResult ?? string.Empty;
+            var transactionValue = transaction ?? string.Empty;
             var form = new List<KeyValuePair<string, string>>
             {
                 new KeyValuePair<string, string>("resource", ResourceKey),
                 new KeyValuePair<string, string>("51did", fodId),
-                new KeyValuePair<string, string>("result", result ?? string.Empty),
-                new KeyValuePair<string, string>("challenge", challenge ?? string.Empty),
+                new KeyValuePair<string, string>("sealedResult", sealedValue),
+                new KeyValuePair<string, string>("transaction", transactionValue),
+                new KeyValuePair<string, string>("result", sealedValue),
+                new KeyValuePair<string, string>("challenge", transactionValue),
             };
-            if (_licenseKey is not null)
+            if (_licenceKey is not null)
             {
-                form.Add(new KeyValuePair<string, string>("license", _licenseKey));
+                form.Add(new KeyValuePair<string, string>("license", _licenceKey));
             }
             var request = NewRequest(HttpMethod.Post, "id/redeem");
             request.Content = new FormUrlEncodedContent(form);
-            var (status, body) = await SendAsync(request, "id/redeem", cancellationToken)
+            var (status, body) = await SendAsync(request, cancellationToken)
                 .ConfigureAwait(false);
-            CloudCall.CheckRedeemAnswer(
-                status,
-                body,
-                "51Did redeem",
-                $"The service at {Endpoint} does not support the "
-                    + "51Did creator context.",
-                "fodId",
-                Hidden(result, challenge));
-            return RedeemResult.FromResponse((int)status, body);
+            switch (status)
+            {
+                case HttpStatusCode.OK:
+                case HttpStatusCode.ServiceUnavailable:
+                    return RedeemResult.FromResponse((int)status, body);
+                case HttpStatusCode.BadRequest:
+                    throw new ArgumentException(
+                        ReadErrors(body) ?? body, "fodId");
+                case HttpStatusCode.NotFound:
+                    throw new NotSupportedException(
+                        $"The service at {Endpoint} does not support the "
+                        + "51Did creator context.");
+                default:
+                    throw Unexpected("redeem", status, body);
+            }
         }
 
         /// <summary>
@@ -668,16 +884,6 @@ namespace FiftyOne.Did.Client
         /// Thrown when the body is not JSON.
         /// </exception>
         public static IReadOnlyList<DidPublicKey> ParseKeys(string json)
-            => ParseKeys(json, Array.Empty<string?>());
-
-        /// <summary>
-        /// Reads the key endpoint's answer as <see cref="ParseKeys(string)"/>
-        /// does, with the values given hidden in any error message before
-        /// it is cut short.
-        /// </summary>
-        internal static IReadOnlyList<DidPublicKey> ParseKeys(
-            string json,
-            IEnumerable<string?> hidden)
         {
             using (var document = JsonDocument.Parse(json ?? string.Empty))
             {
@@ -685,7 +891,7 @@ namespace FiftyOne.Did.Client
                 {
                     throw new FormatException(
                         "The 51Did key endpoint did not answer with a JSON "
-                        + "array: " + CloudCall.ForMessage(json, hidden));
+                        + "array: " + Truncate(json));
                 }
                 var keys = new List<DidPublicKey>();
                 foreach (var element in document.RootElement.EnumerateArray())
@@ -697,30 +903,16 @@ namespace FiftyOne.Did.Client
                     {
                         throw new FormatException(
                             "A 51Did key entry lacks its start or public "
-                            + "key: " + CloudCall.ForMessage(
-                                element.GetRawText(), hidden));
+                            + "key: " + Truncate(element.GetRawText()));
                     }
-                    DateTime starts;
-                    DateTime? ends;
-                    try
-                    {
-                        starts = ParseUtc(start);
-                        var end = ReadString(element, "endsAt");
-                        ends = end is null ? (DateTime?)null : ParseUtc(end);
-                    }
-                    catch (FormatException)
-                    {
-                        throw new FormatException(
-                            "A 51Did key entry holds a time that cannot be read: "
-                            + CloudCall.ForMessage(
-                                element.GetRawText(), hidden));
-                    }
+                    var starts = ParseUtc(start);
+                    var end = ReadString(element, "endsAt");
+                    var ends = end is null ? (DateTime?)null : ParseUtc(end);
                     if (ends <= starts)
                     {
                         throw new FormatException(
                             "A 51Did key entry does not end after it starts: "
-                            + CloudCall.ForMessage(
-                                element.GetRawText(), hidden));
+                            + Truncate(element.GetRawText()));
                     }
                     keys.Add(new DidPublicKey(starts, pem, ends));
                 }
@@ -835,13 +1027,13 @@ namespace FiftyOne.Did.Client
                     from.ToString("o", CultureInfo.InvariantCulture));
             }
             var request = NewRequest(HttpMethod.Get, path);
-            var (status, body) = await SendAsync(request, "id/key", cancellationToken)
+            var (status, body) = await SendAsync(request, cancellationToken)
                 .ConfigureAwait(false);
             if (status != HttpStatusCode.OK)
             {
-                throw CloudCall.Unexpected("51Did key", status, body, Hidden());
+                throw Unexpected("key", status, body);
             }
-            _keys = Merge(_keys, ParseKeys(body, Hidden()));
+            _keys = Merge(_keys, ParseKeys(body));
             if (since is null)
             {
                 _keysFetchedAt = _time.GetUtcNow();
@@ -914,31 +1106,42 @@ namespace FiftyOne.Did.Client
         }
 
         private HttpRequestMessage NewRequest(HttpMethod method, string path)
-            => CloudCall.NewRequest(Endpoint, method, path);
-
-        /// <summary>
-        /// Sends the request, which never follows a redirect: an answer
-        /// from 300 to 399 is an error that names the endpoint and the
-        /// status code.
-        /// </summary>
-        private Task<(HttpStatusCode Status, string Body)> SendAsync(
-            HttpRequestMessage request,
-            string endpoint,
-            CancellationToken cancellationToken)
-            => CloudCall.SendAsync(
-                _http, request, endpoint, Endpoint, cancellationToken);
-
-        /// <summary>
-        /// The values a call's errors hide: the License Key on every call,
-        /// and on a redeem the sealed result and the challenge it sent.
-        /// </summary>
-        private string?[] Hidden(params string?[] sent)
         {
-            var values = new string?[sent.Length + 1];
-            values[0] = _licenseKey;
-            sent.CopyTo(values, 1);
-            return values;
+            var request = new HttpRequestMessage(method, new Uri(Endpoint + path));
+            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            return request;
         }
+
+        /// <summary>
+        /// The handler of the transport the client creates. A redirect
+        /// answer is not followed, so it reaches the caller as a failure.
+        /// </summary>
+        private static HttpMessageHandler NewHandler()
+            => new HttpClientHandler { AllowAutoRedirect = false };
+
+        private async Task<(HttpStatusCode Status, string Body)> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            using (request)
+            using (var response = await _http
+                .SendAsync(request, cancellationToken).ConfigureAwait(false))
+            {
+                var body = await response.Content
+                    .ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                return (response.StatusCode, body);
+            }
+        }
+
+        private static HttpRequestException Unexpected(
+            string endpoint,
+            HttpStatusCode status,
+            string body)
+            => new HttpRequestException(
+                $"The 51Did {endpoint} endpoint answered {(int)status} "
+                + $"({status}): {Truncate(body)}",
+                null,
+                status);
 
         private static int BaseLength(FodId fodId)
             => FodId.HeaderLength + (fodId.Type == IdType.Random
@@ -1000,11 +1203,11 @@ namespace FiftyOne.Did.Client
 
         // The API base the environment gives, or null when the variable is
         // unset.
-        internal static string? EndpointFromEnvironment() =>
+        private static string? EndpointFromEnvironment() =>
             Environment.GetEnvironmentVariable(
                 CloudEndpointEnvironmentVariable);
 
-        internal static string NormaliseEndpoint(string? endpoint)
+        private static string NormaliseEndpoint(string? endpoint)
         {
             var value = string.IsNullOrWhiteSpace(endpoint)
                 ? DefaultEndpoint
@@ -1025,9 +1228,20 @@ namespace FiftyOne.Did.Client
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
 
-        private static bool TryReadValid(string body, out bool valid)
+        /// <summary>
+        /// Reads a verify answer, which carries <c>valid</c> and, from a
+        /// cloud release that returns it, the Human Confidence fields.
+        /// Other fields are ignored and kept in the raw body. Only a 200 can
+        /// be valid. A 400 is invalid whatever <c>valid</c> says and carries
+        /// no Human Confidence fields, because the cloud answers a 51Did
+        /// that does not verify with 400 and <c>valid</c> false.
+        /// </summary>
+        private static bool TryReadVerification(
+            HttpStatusCode status,
+            string body,
+            [NotNullWhen(true)] out DidVerification? verification)
         {
-            valid = false;
+            verification = null;
             try
             {
                 using (var document = JsonDocument.Parse(body ?? string.Empty))
@@ -1038,7 +1252,17 @@ namespace FiftyOne.Did.Client
                         && (element.ValueKind == JsonValueKind.True
                             || element.ValueKind == JsonValueKind.False))
                     {
-                        valid = element.GetBoolean();
+                        var ok = status == HttpStatusCode.OK;
+                        var valid = ok && element.GetBoolean();
+                        verification = new DidVerification(
+                            valid,
+                            ok ? HumanConfidenceFields.ReadValue(root) : null,
+                            ok ? HumanConfidenceFields.ReadRaw(root) : null,
+                            ok
+                                ? HumanConfidenceFields.ReadNullReason(root, valid)
+                                : null,
+                            (int)status,
+                            body ?? string.Empty);
                         return true;
                     }
                 }
@@ -1053,7 +1277,7 @@ namespace FiftyOne.Did.Client
         /// The cloud's <c>errors</c> array joined into one message, or null
         /// when the body carries none.
         /// </summary>
-        internal static string? ReadErrors(string body)
+        private static string? ReadErrors(string body)
         {
             try
             {
@@ -1088,7 +1312,7 @@ namespace FiftyOne.Did.Client
                 ? value.GetString()
                 : null;
 
-        internal static string Truncate(string? value)
+        private static string Truncate(string? value)
         {
             const int Limit = 500;
             if (value is null)

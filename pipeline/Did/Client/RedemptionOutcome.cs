@@ -24,10 +24,7 @@ namespace FiftyOne.Did.Client
 {
     /// <summary>
     /// What happened to a sealed result at redemption, mapped from the
-    /// <c>status</c> string in the redeem endpoint's answer, the same for
-    /// <see cref="RedeemResult.Redemption"/> from the 51Did client and
-    /// <see cref="HumanConfidenceRedeemResult.Redemption"/> from the Human
-    /// Confidence client. Only
+    /// <c>status</c> string in the redeem endpoint's answer. Only
     /// <see cref="Success"/> carries an unsealed result. The other four
     /// say why there is none this time.
     /// <para>
@@ -41,22 +38,17 @@ namespace FiftyOne.Did.Client
         /// The sealed result could not be read. Every cryptographic failure
         /// (tampered, made for another identifier or transaction, sealed
         /// under a key the service does not hold, or presented without a
-        /// License Key the account requires) gives this one answer by
+        /// licence key the account requires) gives this one answer by
         /// design, so nothing finer is available. A <c>status</c> string
         /// this client does not recognise also maps here, with the raw
-        /// string kept in the result's <c>StatusValue</c>.
+        /// string kept in <see cref="RedeemResult.StatusValue"/>.
         /// </summary>
         Unreadable = 0,
 
         /// <summary>
-        /// The sealed result was redeemed. For a 51Did,
-        /// <see cref="RedeemResult.Context"/> holds the creator context
-        /// verdict, and <see cref="RedeemResult.Signature"/> the signature
-        /// outcome. For Human Confidence,
-        /// <see cref="HumanConfidenceRedeemResult.HumanConfidence"/> holds
-        /// the Value and
-        /// <see cref="HumanConfidenceRedeemResult.HumanConfidenceSource"/>
-        /// its source.
+        /// The sealed result was redeemed. <see cref="RedeemResult.Context"/>
+        /// holds the creator context verdict, and
+        /// <see cref="RedeemResult.Signature"/> the signature outcome.
         /// </summary>
         Success = 1,
 

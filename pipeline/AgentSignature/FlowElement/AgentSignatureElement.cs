@@ -56,6 +56,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         private readonly IEvidenceKeyFilter _evidenceKeyFilter;
         private readonly IList<IElementPropertyMetaData> _properties;
         private readonly AgentSignatureConfiguration _configuration;
+        // The registries the element reads, leaving out any address it does
+        // not fetch.
+        private readonly IReadOnlyList<string> _registries;
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHttpClient;
         private readonly DirectoryCache _cache;
@@ -107,14 +110,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// <exception cref="ArgumentNullException">
         /// Thrown when the configuration is null.
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// Thrown when a period in the configuration is negative or longer
-        /// than a year.
-        /// </exception>
-        /// <exception cref="ArgumentException">
-        /// Thrown when a registry address in the configuration is not HTTPS,
-        /// carries user information or is written as a private address.
-        /// </exception>
+        /// <remarks>
+        /// A period the element cannot work with is replaced, for the
+        /// element only, with one warning. A WaitBudget or FetchTimeout
+        /// below -1 ms, counted in whole milliseconds as .NET counts it,
+        /// becomes its default, and a WaitBudget, FetchTimeout, CacheLifetime or
+        /// ClockSkew beyond what .NET can work with becomes the furthest
+        /// it can. A registry address that is not HTTPS, carries user
+        /// information or is written as a private address is ignored with
+        /// one warning. The configuration itself is not changed.
+        /// </remarks>
         public AgentSignatureElement(
             ILogger<AgentSignatureElement> logger,
             Func<IPipeline,
@@ -127,8 +132,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 throw new ArgumentNullException(nameof(configuration));
             }
-            configuration.Check(nameof(configuration));
+            configuration.WarnOfPeriodsReplaced(Logger);
             _configuration = configuration;
+            _registries = configuration.RegistriesToRead(Logger);
 
             _evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
                 configuration.TrustForwardedEvidence);
@@ -170,10 +176,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 _fetcher,
                 configuration.Clock,
                 configuration.CacheSize,
-                configuration.CacheLifetime,
+                configuration.CacheLifetimeUsed,
                 configuration.NegativeCacheLifetime,
-                configuration.WaitBudget,
-                configuration.FetchTimeout,
+                configuration.WaitBudgetUsed,
+                configuration.FetchTimeoutUsed,
                 configuration.Concurrency);
             // The read is queued on the thread pool. Lazy runs this inside
             // its lock, and starting a network request can block, so the
@@ -201,8 +207,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// nothing. Nothing is awaited, nothing is thrown and no request
         /// waits for it, because an element that reached the network
         /// whilst being built would stop a site starting at all when the
-        /// network was down, which is the fault this repository already
-        /// fixed once in issues 44 and 312.
+        /// network was down.
         /// </para>
         /// </remarks>
         private void StartReachabilityCheck()
@@ -217,7 +222,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 try
                 {
                     using (var source = new CancellationTokenSource(
-                        _configuration.FetchTimeout))
+                        _configuration.FetchTimeoutUsed))
                     {
                         var entry = await _fetcher.FetchAsync(
                             url,
@@ -808,11 +813,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // an 'expires' far outside the range the framework can hold,
             // which arrives here as the smallest or largest value it can
             // hold, and adding or subtracting the skew from either of
-            // those throws. The builder holds the skew and the maximum
-            // lifetime to a range that keeps the arithmetic below inside
-            // what a long can carry.
+            // those throws. The skew used is held to a range that keeps
+            // the arithmetic below inside what a long can carry, and the
+            // difference of two times always fits.
             var now = _configuration.Clock().UtcTicks;
-            var skew = _configuration.ClockSkew.Ticks;
+            var skew = _configuration.ClockSkewUsed.Ticks;
             var created = outcome.Created.Value.UtcTicks;
             var expires = outcome.Expires.Value.UtcTicks;
             if (created - skew > now)
@@ -925,7 +930,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             string keyUrl,
             CancellationToken stopToken)
         {
-            if (_configuration.Registries.Count == 0 || keyUrl == null)
+            if (_registries.Count == 0 || keyUrl == null)
             {
                 return null;
             }
@@ -939,9 +944,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // it is on the directory wait, so a request whose caller
                 // has already gone does not sit out the budget.
                 if (task.Wait(
-                    (int)Math.Min(
-                        _configuration.WaitBudget.TotalMilliseconds,
-                        int.MaxValue),
+                    (int)_configuration.WaitBudgetUsed.TotalMilliseconds,
                     stopToken) == false)
                 {
                     return null;
@@ -969,7 +972,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             try
             {
                 using (var source = new CancellationTokenSource(
-                    _configuration.FetchTimeout))
+                    _configuration.FetchTimeoutUsed))
                 {
                     // The whole load shares one time limit, and the cards
                     // are fetched one after another, so both loops stop
@@ -977,7 +980,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     // in a long registry would still be asked for with a
                     // token that has already fired, throwing and being
                     // logged once each for no result.
-                    foreach (var registry in _configuration.Registries)
+                    foreach (var registry in _registries)
                     {
                         if (source.Token.IsCancellationRequested)
                         {
@@ -1016,7 +1019,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Logger.LogWarning(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
-                    string.Join(", ", _configuration.Registries),
+                    string.Join(", ", _registries),
                     exception.Message));
             }
             return result;
@@ -1109,7 +1112,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
                     keyUrl,
-                    _configuration.WaitBudget.TotalMilliseconds));
+                    _configuration.WaitBudgetUsed.TotalMilliseconds));
                 return;
             }
             if (Logger.IsEnabled(LogLevel.Debug))
@@ -1118,7 +1121,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
                     keyUrl,
-                    _configuration.WaitBudget.TotalMilliseconds));
+                    _configuration.WaitBudgetUsed.TotalMilliseconds));
             }
         }
 
@@ -1427,7 +1430,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // Telling the two apart needs the evidence to carry the
                 // '?' where the request had one, which is a change to the
                 // Pipeline specification and so to every language, not
-                // something to do here alone. Raised as issue #391.
+                // something to do here alone.
                 value = scheme.Trim().ToLowerInvariant() + "://" +
                     authority +
                     (path.Length == 0 ? "/" : path) +

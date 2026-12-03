@@ -39,6 +39,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine
             "_51DEGREES_CLOUD_ENDPOINT";
 
         /// <summary>
+        /// The environment variable that names the URL of the cloud
+        /// service. The same name as <see cref="CLOUD_ENDPOINT_ENV_VAR"/>,
+        /// so code that sets the variable through this constant sets the
+        /// one the engine reads.
+        /// </summary>
+        [System.Obsolete("Use CLOUD_ENDPOINT_ENV_VAR.")]
+        public const string FOD_CLOUD_API_URL = CLOUD_ENDPOINT_ENV_VAR;
+
+        /// <summary>
         /// Default URL and API path for the cloud service.
         /// </summary>
         public const string CLOUD_URI_DEFAULT = "https://cloud.51degrees.com/api/v4/";

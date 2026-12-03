@@ -133,20 +133,20 @@ namespace FiftyOne.Pipeline.Core {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The usage sharing element must be the last Flow Element in the Pipeline and outside any parallel group, so that it shares the evidence every other Flow Element adds. Add it after every other Flow Element, on its own..
-        /// </summary>
-        internal static string ExceptionUsageSharingNotLast {
-            get {
-                return ResourceManager.GetString("ExceptionUsageSharingNotLast", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Problem with pipeline configuration, failed to create pipeline.
         /// </summary>
         internal static string MessagePipelineCreationFailed {
             get {
                 return ResourceManager.GetString("MessagePipelineCreationFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The usage sharing element is not the last Flow Element in the Pipeline, or is in a parallel group, so it shares only the evidence present when it runs. Add it after every other Flow Element, on its own, so that it shares the evidence every other Flow Element adds..
+        /// </summary>
+        internal static string MessageUsageSharingNotLast {
+            get {
+                return ResourceManager.GetString("MessageUsageSharingNotLast", resourceCulture);
             }
         }
     }

@@ -316,20 +316,17 @@ else
 `FiftyOne.Did.Client.DidClient` is the supported way to check a 51Did
 from server code. Create one for the process and reuse it, because it
 caches the signing public keys. The resource key is the page's key and
-is public by nature. The License Key is server side only and is needed
-to redeem where the account holds License Keys. The endpoint defaults
+is public by nature. The licence key is server side only and is needed
+to redeem where the account holds licence keys. The endpoint defaults
 to `https://cloud.51degrees.com/api/v4/`, or to the `_51DEGREES_CLOUD_ENDPOINT`
 environment variable when that is set, which is the same variable the
-cloud request engine honours, and a trailing slash is optional. No
-error the client raises holds the License Key, or on a redeem the sealed
-result or the challenge, as they are or in any encoded form the cloud
-repeats them in.
+cloud request engine honours, and a trailing slash is optional.
 
 ```csharp
 using FiftyOne.Did.Client;
 using FiftyOne.Did.Model;
 
-using var client = new DidClient(resourceKey, licenseKey);
+using var client = new DidClient(resourceKey, licenceKey);
 ```
 
 The four steps, in the order a server takes them.
@@ -372,7 +369,7 @@ The four steps, in the order a server takes them.
    ```
 
 3. **Verify the signature through the cloud.** The same answer from the
-   cloud's verify endpoint, which needs no License Key and counts as one
+   cloud's verify endpoint, which needs no licence key and counts as one
    use. The string overload parses the value locally first, so a value
    that is not a 51Did raises `ArgumentException` naming the parse
    status before any call is made and costs nothing. A value the cloud
@@ -382,16 +379,45 @@ The four steps, in the order a server takes them.
    bool genuine = await client.VerifyAsync(fodId);
    ```
 
-4. **Redeem a sealed creator context result.** The page's call to
-   `verify-full` (or `verify-context`) returns the verdict only inside
-   an encrypted `result` the page cannot read or forge. The page hands
-   that to your server, which redeems it with the License Key and reads
-   the true verdict. The `challenge` is the single-use value your server
-   gave the page for that verification, or null where none was.
+   `VerifyDetailedAsync` makes the same check and returns a
+   `DidVerification` with `Valid` and the Human Confidence Value the
+   51Did carries in `HumanConfidence`: `High`, `Medium`, `Low` or
+   `Absent`. `Absent` means the 51Did carries no Value, as every 51Did
+   made before the cloud added it does. The cloud returns the Value only
+   to a call that presents a License Key valid for Human Confidence, so
+   where the client holds a licence key the call is a POST with the key
+   in the form body. Any other call gets `HumanConfidence` null and the
+   cloud's reason in `HumanConfidenceNullReason`. Where a valid signature
+   comes back with neither, as from a cloud release that predates the
+   Value, `HumanConfidenceNullReason` says the cloud returned no Value.
+   A word the client does not know reads as `Absent`, and
+   `HumanConfidenceRaw` keeps the word as the cloud sent it.
 
    ```csharp
-   RedeemResult redeemed = await client.RedeemAsync(fodId, result, challenge);
-   if (redeemed.Signature == SignatureOutcome.Verified
+   DidVerification verification = await client.VerifyDetailedAsync(fodId);
+   if (verification.Valid
+       && verification.HumanConfidence == HumanConfidenceValue.High)
+   {
+       // Genuine, and made with high confidence that a human was present.
+   }
+   ```
+
+4. **Redeem a sealed result.** The page's call to `verify-full` (or
+   `verify-context`) returns the creator context verdict only inside a
+   sealed result the page cannot read or forge, as `sealedResult`. The
+   page hands that to your server, which redeems it with the licence key
+   and reads the unsealed result. The `transaction` is the single-use
+   value your server gave the page for that verification, or null where
+   none was.
+
+   ```csharp
+   RedeemResult redeemed = await client.RedeemSealedResultAsync(
+       fodId, sealedResult, transaction);
+   if (redeemed.Outcome != RedemptionOutcome.Success)
+   {
+       // No verdict this time. redeemed.Outcome says why.
+   }
+   else if (redeemed.Signature == SignatureOutcome.Verified
        && redeemed.Context == ContextOutcome.Verified)
    {
        // Genuine, and presented from the browser and connection it was
@@ -403,17 +429,46 @@ The four steps, in the order a server takes them.
    }
    ```
 
+   `Outcome` says what happened to the sealed result, from the cloud's
+   `status`: `Success`, `Expired`, `Replayed`, `Unconfirmed` or
+   `Unreadable`. Only `Success` carries a verdict. A `status` the client
+   does not know reads as `Unreadable`, and `StatusValue` keeps the word.
+   Against a cloud release that predates `status`, `Outcome` is read
+   from `context`, which then holds the same word for a failure. A
+   verdict the check reached is `Success`, and any other word,
+   `notcheckable` included, is `Unreadable`. A 200 whose body holds
+   neither `status` nor `context` is `Unreadable`, with `Signature`
+   `Unknown`, and nothing else is read from it. On success
    `Context` is one of `Verified`, `Mismatch`, `NoContext`,
-   `Misconfigured`, `InvalidDate`, `NotCheckable`, `Expired`, `Replayed`,
-   `Unreadable` or `Unconfirmed`,
+   `Misconfigured`, `InvalidDate` or `NotCheckable`, or `Unreadable` for a
+   word this client does not know,
    `Signature` is `Verified`, `Invalid` or `Unknown`, and `VerifiedAt`
    and `SecondsSinceVerified` say when the verification happened.
-   `Unconfirmed` arrives with status 503 and may be retried. A host that
+   `HumanConfidence` is the Human Confidence Value the 51Did carries,
+   whatever the verdict, for a client holding a License Key valid for
+   Human Confidence, and `HumanConfidenceNullReason` gives the cloud's
+   reason otherwise, or says the cloud returned no Value where a success
+   holds neither. A word the client does not know reads as `Absent`, and
+   `HumanConfidenceRaw` keeps the word.
+   `Unconfirmed` arrives with status 503 and may be retried. A 503 is
+   always `Unconfirmed`, whatever its body says. A host that
    does not offer the creator context answers 404, which raises
    `NotSupportedException`, and a 400 for a malformed identifier raises
    `ArgumentException` with the cloud's message. Every cryptographic
    failure is reported as the one word `Unreadable` by design, so the
    client does not try to tell them apart either.
+
+   Both redeem methods send the sealed result as `sealedResult` and the
+   transaction as `transaction`, and each again under its obsolete name,
+   `result` and `challenge`, so a cloud release that reads only those
+   still answers. A release that takes the new names uses them and adds
+   an `obsolete` field to its answer, which the client ignores.
+   `RedeemAsync`, which takes `result` and `challenge`, is obsolete and
+   still works. Use `RedeemSealedResultAsync` in its place. The
+   `Expired`, `Replayed`, `Unreadable` and `Unconfirmed` members of
+   `ContextOutcome` are obsolete too, because `Outcome` replaces them.
+   They keep their values, and `Context` still reads them, because the
+   cloud still writes the reason to `context`.
 
    `Factors` maps each creator context factor to `Verified`, `Mismatch`,
    `Misconfigured` or `NotRecorded`, and is present on a mismatch, on a
@@ -434,7 +489,8 @@ The four steps, in the order a server takes them.
    upgrade, whilst a mismatched name means a different operating system
    or browser.
 
-The string overloads of `VerifyAsync` and `RedeemAsync` also refuse a
+The string overloads of `VerifyAsync`, `VerifyDetailedAsync`,
+`RedeemSealedResultAsync` and `RedeemAsync` also refuse a
 value longer than 4096 characters before parsing it. That figure is
 the client's own policy, deliberately arbitrary and generous, so that
 the client does no work for a value that cannot be an identifier. It
@@ -455,54 +511,6 @@ against the cloud. Use `DidClient` instead. The `Verify(ECDsa)`,
 `VerifyAsync(ECDsa)` and `SignatureStatus` overloads, which take a key
 you already hold, still work, and `Verify(ECDsa)` is the check
 `DidClient` makes underneath with the key it picked.
-
-## Redeeming a sealed Human Confidence result
-
-A page that uses the 51Degrees client script gets Human Confidence as a
-sealed result, and hands it to its server with the page id, as it hands
-a sealed creator context result. A server that uses a Pipeline needs
-nothing more: the Pipeline redeems the sealed result itself and gives
-`HumanConfidence` and `HumanConfidenceSource`. A server that does not
-use a Pipeline redeems it with `HumanConfidenceClient`, beside
-`DidClient` in this package, which makes one POST to the cloud's
-`hc/redeem` endpoint with the sealed result, the transaction the server
-gave the page, and the License Key, all in the form body.
-
-```csharp
-using var humanConfidence = new HumanConfidenceClient(licenseKey);
-HumanConfidenceRedeemResult redeemed =
-    await humanConfidence.RedeemSealedResultAsync(sealedResult, transaction);
-if (redeemed.Redemption == RedemptionOutcome.Success)
-{
-    // redeemed.HumanConfidence is High, Medium or Low, and
-    // redeemed.HumanConfidenceSource is Passive or Active.
-}
-else
-{
-    // Not redeemed: HumanConfidence is Medium, HumanConfidenceSource is
-    // null, and Redemption says why (Expired, Replayed, Unreadable or
-    // Unconfirmed).
-}
-```
-
-`HumanConfidenceClient` shares `DidClient`'s transport, error handling
-and `RedemptionOutcome`, so `Redemption` takes the same values as
-`RedeemResult.Redemption` from a 51Did redemption. A 503 is
-`Unconfirmed` whatever its body holds, and an answer the client cannot
-read is `Unreadable`. Any other status, and a request that does not
-complete, raise an error and report no outcome, as `DidClient` does. The
-client makes one request for each sealed result and never repeats it,
-because a sealed result redeems once. No error holds the License Key,
-the sealed result or the transaction.
-
-Neither `DidClient` nor `HumanConfidenceClient` follows a redirect, on
-any call. Made without an `HttpClient`, each uses one whose handler does
-not follow redirects, and an answer from 300 to 399 is an error that
-names the endpoint and the status and shows no key. An `HttpClient` you
-give either should not follow redirects either, as in
-`new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })`,
-because one that does has followed the redirect before the client sees
-the answer.
 
 ## Breaking change in 4.5.110
 

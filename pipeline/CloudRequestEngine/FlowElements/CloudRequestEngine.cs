@@ -39,6 +39,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -530,11 +531,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// returning, so an engine created through the builder is ready
         /// to serve as soon as it is returned.
         /// A definitive configuration error from the cloud service (a 4xx
-        /// response such as an invalid resource key) is thrown, as retrying
-        /// would never succeed. A transient failure (the service being
-        /// unreachable, a timeout or a 5xx response) is only logged as a
-        /// warning, so a temporary cloud outage does not prevent the engine
-        /// from being constructed - the discovery requests will be retried
+        /// response other than 429, such as an invalid resource key) is
+        /// thrown, as retrying would never succeed. A transient failure (the
+        /// service being unreachable, a timeout, a 429 or a 5xx response) is
+        /// only logged as a warning, so a temporary cloud outage or rate
+        /// limit does not prevent the engine from being constructed - the
+        /// discovery requests will be retried
         /// on first use, subject to the configured
         /// <see cref="IRecoveryStrategy"/>. Note that the failed warmup
         /// attempts count towards the failures-to-enter-recovery threshold,
@@ -544,8 +546,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <exception cref="CloudRequestException">
         /// Thrown if the cloud service definitively rejected a discovery
-        /// request (4xx response), for example because the resource key
-        /// is invalid.
+        /// request (a 4xx response other than 429), for example because the
+        /// resource key is invalid.
         /// </exception>
         public void WarmUp()
         {
@@ -648,7 +650,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     "endpoints, so the engine cannot use them.");
             }
             IEvidenceKeyFilter filter =
-                new EvidenceKeyFilterWhitelist(results.EvidenceKeys);
+                new CloudEvidenceKeyFilter(results.EvidenceKeys);
             IReadOnlyDictionary<string, ProductMetaData> properties =
                 results.AccessibleProperties;
             _lazyEvidenceKeyFilter = new Lazy<IEvidenceKeyFilter>(
@@ -708,16 +710,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// True if the exception indicates that the cloud service received
         /// the discovery request and definitively rejected it (4xx), so
         /// retrying with the same configuration can never succeed.
-        /// Network failures, timeouts and 5xx responses are not definitive -
-        /// they can resolve themselves, so the caller should fall back to
-        /// retrying lazily rather than failing.
+        /// Network failures, timeouts, 429 and 5xx responses are not
+        /// definitive - they can resolve themselves, so the caller should
+        /// fall back to retrying lazily rather than failing. A 429 means the
+        /// service is limiting the rate of requests for now (RFC 6585
+        /// section 4).
         /// </summary>
         private static bool IsDefinitiveConfigurationError(Exception ex)
         {
             return ex is CloudRequestException cloudEx &&
                 cloudEx.HttpStatusCode >= 400 &&
-                cloudEx.HttpStatusCode < 500;
+                cloudEx.HttpStatusCode < 500 &&
+                cloudEx.HttpStatusCode != TooManyRequestsStatusCode;
         }
+
+        /// <summary>
+        /// The status of a response that limits the rate of requests.
+        /// </summary>
+        private const int TooManyRequestsStatusCode = 429;
 
         /// <summary>
         /// Send evidence to the cloud and get back a JSON result.
@@ -912,7 +922,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             return !(exception is CloudRequestException cloudException &&
                 cloudException.HttpStatusCode >= 400 &&
                 cloudException.HttpStatusCode <= 499 &&
-                cloudException.HttpStatusCode != 429);
+                cloudException.HttpStatusCode != TooManyRequestsStatusCode);
         }
 
         private CloudRequestException ResurfaceCloudException(
@@ -965,6 +975,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             bool checkForErrorMessages = true,
             HumanConfidenceCall call = null)
         {
+            // HttpClient reads the whole body into memory before SendAsync's
+            // task completes, so this task has already completed.
             var jsonResult = response.Content.ReadAsStringAsync().Result;
             var hasData = string.IsNullOrEmpty(jsonResult) == false;
             List<string> messages = new List<string>();
@@ -1064,35 +1076,140 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// A response with a top-level fodid member, in any letter case,
-        /// holds a 51Did that the cloud service created for the one request,
-        /// so it is never stored in the results cache or served from it.
-        /// Every other response is cached. The response is read without
-        /// waiting, because under lazy loading this runs inside the
-        /// processing task.
+        /// Sets the results cache, which never serves or stores the answer
+        /// to a request carrying a session id, a sequence, a JA4 or HTTP/2
+        /// settings, because that answer is made for one visitor, or a
+        /// <c>51D_</c> query or cookie value the cloud service does not
+        /// list, whose name changes each time the page script is served. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request a session id and a
+        /// sequence, so there every request goes to the cloud service. See
+        /// <see cref="PageIterationAwareCache"/>.
         /// </summary>
-        protected override bool CanCache(CloudRequestData aspectData)
+        /// <param name="cache">The cache.</param>
+        public override void SetCache(IFlowCache cache)
         {
-            var json = aspectData?.JsonResponseIfSet;
+            base.SetCache(new PageIterationAwareCache(
+                cache ?? throw new ArgumentNullException(nameof(cache)),
+                IsListed));
+        }
+
+        /// <summary>
+        /// True when the cloud service listed the evidence key.
+        /// </summary>
+        /// <param name="key">The evidence key.</param>
+        /// <returns>True for a listed key.</returns>
+        private bool IsListed(string key)
+            => EvidenceKeyFilter is CloudEvidenceKeyFilter cloud &&
+                cloud.Listed.Include(key);
+
+        /// <summary>
+        /// A response made for one visitor is never stored in the results
+        /// cache or served from it, as <see cref="MadeForOneVisitor"/>
+        /// decides. Every other response is cached. The response is read
+        /// without waiting, because under lazy loading this runs inside
+        /// the processing task.
+        /// </summary>
+        protected override bool CanCache(CloudRequestData aspectData) =>
+            MadeForOneVisitor(aspectData?.JsonResponseIfSet) == false;
+
+        /// <summary>
+        /// The top-level member that holds a 51Did.
+        /// </summary>
+        private const string FodIdMember = "fodid";
+
+        /// <summary>
+        /// The member, in any element, that holds the browser tests' script.
+        /// </summary>
+        private const string BrowserTestsScriptMember =
+            "browsertestsjavascript";
+
+        /// <summary>
+        /// The member, in any element, that holds the HumanConfidence value.
+        /// </summary>
+        private const string HumanConfidenceMember = "humanconfidence";
+
+        /// <summary>
+        /// The HumanConfidence values that are not sealed. Any other text in
+        /// the HumanConfidence member is a sealed result.
+        /// </summary>
+        private static readonly string[] UnsealedHumanConfidence =
+        {
+            "High",
+            "Medium",
+            "Low",
+        };
+
+        /// <summary>
+        /// True when the response carries something made for one visitor,
+        /// being a top-level fodid member, which holds a 51Did, the browser
+        /// tests' script, or a sealed Human Confidence result. A sealed
+        /// result is HumanConfidence text other than High, Medium or Low,
+        /// whatever HumanConfidenceSource says, because a sealed result can
+        /// be Passive or Active. Member names ignore letter case.
+        /// </summary>
+        /// <param name="json">The response, or null.</param>
+        /// <returns>True if the response must not be cached.</returns>
+        internal static bool MadeForOneVisitor(string json)
+        {
             if (string.IsNullOrEmpty(json) ||
-                json.IndexOf(
-                    "fodid", StringComparison.OrdinalIgnoreCase) < 0)
+                (Mentions(json, FodIdMember) == false &&
+                Mentions(json, BrowserTestsScriptMember) == false &&
+                Mentions(json, HumanConfidenceMember) == false))
             {
-                return true;
+                return false;
             }
+            JObject response;
             try
             {
-                return JObject.Parse(json).Properties().Any(p =>
-                    string.Equals(
-                        p.Name,
-                        "fodid",
-                        StringComparison.OrdinalIgnoreCase)) == false;
+                response = JObject.Parse(json);
             }
             catch (JsonReaderException)
             {
-                return true;
+                return false;
             }
+            foreach (var member in response.Properties())
+            {
+                if (Named(member, FodIdMember))
+                {
+                    return true;
+                }
+                if (member.Value is JObject element &&
+                    element.Properties().Any(p =>
+                        (Named(p, BrowserTestsScriptMember) &&
+                            IsText(p.Value)) ||
+                        (Named(p, HumanConfidenceMember) &&
+                            IsSealed(p.Value))))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
+
+        private static bool Mentions(string json, string name) =>
+            json.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static bool Named(JProperty property, string name) =>
+            string.Equals(
+                property.Name, name, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// True for a string that is not blank.
+        /// </summary>
+        private static bool IsText(JToken value) =>
+            value.Type == JTokenType.String &&
+            string.IsNullOrWhiteSpace(value.Value<string>()) == false;
+
+        /// <summary>
+        /// True for HumanConfidence text other than High, Medium or Low.
+        /// </summary>
+        private static bool IsSealed(JToken value) =>
+            IsText(value) &&
+            UnsealedHumanConfidence.Any(u => string.Equals(
+                u,
+                value.Value<string>().Trim(),
+                StringComparison.OrdinalIgnoreCase)) == false;
 
         /// <summary>
         /// Issues a page for a page the server is about to render, and
@@ -1564,7 +1681,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 var evidenceKeys = JsonConvert
                     .DeserializeObject<List<string>>(jsonResult);
-                return new EvidenceKeyFilterWhitelist(evidenceKeys);
+                return new CloudEvidenceKeyFilter(evidenceKeys);
             }
             else
             {
@@ -1593,15 +1710,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 request.Headers.Add(Constants.ORIGIN_HEADER_NAME, _endpointsAndKeys.CloudRequestOrigin);
             }
-            return SendRequestAsync(request);
+            return Send(request);
         }
 
         /// <summary>
-        /// Send a request and handle any exception if one is thrown. A
-        /// redirect is never followed: an answer from 300 to 399 is a
-        /// failure whose message names the endpoint, without its query
-        /// string, and the status code, and holds nothing else from the
-        /// request or the answer.
+        /// Send a request and wait for the response. A failure is thrown as
+        /// a <see cref="CloudRequestException"/> whose inner exception is an
+        /// <see cref="AggregateException"/> holding the cause. A redirect is
+        /// never followed: an answer from 300 to 399 is a failure whose
+        /// message names the endpoint, without its query string, and the
+        /// status code, and holds nothing else from the request or the
+        /// answer.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#http-requests">Specification</see>
         /// </summary>
         /// <param name="request">
@@ -1614,13 +1733,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Thrown where the request does not complete, or the answer is a
         /// redirect.
         /// </exception>
-        private HttpResponseMessage SendRequestAsync(
-            HttpRequestMessage request)
+        private HttpResponseMessage Send(HttpRequestMessage request)
         {
             HttpResponseMessage response;
+            Task<HttpResponseMessage> task;
             try
             {
-                var task = Task.Run(() => _httpClient.SendAsync(request));
+                task = StartSend(request);
+            }
+#pragma warning disable CA1031 // Reported through the task, as Task.Run did.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                // SendAsync can throw before it returns a task, for
+                // example when the HttpClient has been disposed.
+                task = Task.FromException<HttpResponseMessage>(ex);
+            }
+            try
+            {
                 task.Wait();
                 response = task.Result;
             }
@@ -1643,6 +1773,53 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     new Dictionary<string, string>());
             }
             return response;
+        }
+
+        /// <summary>
+        /// True on .NET 5 or later on Windows, where starting the request on
+        /// the calling thread lets a burst of requests on a busy thread pool
+        /// finish sooner. Elsewhere the request starts on a thread-pool
+        /// thread. On Linux and macOS the end of a request waits behind
+        /// work already queued to the thread pool whichever thread starts
+        /// it, so starting it sooner would only start HttpClient's timeout
+        /// sooner. On .NET Framework, HttpClientHandler starts the request
+        /// on the thread pool itself.
+        /// </summary>
+        private static readonly bool StartOnCallingThread =
+            Environment.Version.Major >= 5 &&
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+
+        /// <summary>
+        /// Start the request. Where <see cref="StartOnCallingThread"/>
+        /// allows, it starts on the calling thread, so the engine queues no
+        /// work of its own to the thread pool while this thread waits. The
+        /// synchronization context is removed while the request starts, so
+        /// a handler's continuations never wait for the thread that is
+        /// blocked on the response. Inside a task on a scheduler other than
+        /// the default, the request starts on the thread pool for the same
+        /// reason.
+        /// </summary>
+        private Task<HttpResponseMessage> StartSend(HttpRequestMessage request)
+        {
+            if (StartOnCallingThread == false ||
+                TaskScheduler.Current != TaskScheduler.Default)
+            {
+                return Task.Run(() => _httpClient.SendAsync(request));
+            }
+            var context = SynchronizationContext.Current;
+            if (context == null)
+            {
+                return _httpClient.SendAsync(request);
+            }
+            SynchronizationContext.SetSynchronizationContext(null);
+            try
+            {
+                return _httpClient.SendAsync(request);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(context);
+            }
         }
     }
 }

@@ -33,7 +33,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
     /// The specification requires rsa-pss-sha512 to be verified. On .NET
     /// Framework, which loads the netstandard2.0 build, RSA.Create() gives
     /// an RSA that cannot verify PSS padding, so these tests run on .NET
-    /// Framework as well as on net8.0.
+    /// Framework as well as on net10.0.
     /// </summary>
     [TestClass]
     public class RsaPssTests

@@ -35,6 +35,11 @@ using System.Threading.Tasks;
 using System.Web;
 using static FiftyOne.Did.Tests.FodIdTestFactory;
 
+// These tests pin the obsolete RedeemAsync and the obsolete failure
+// members of ContextOutcome, which keep working. The current names
+// are tested in DidClientSealedResultTests.
+#pragma warning disable CS0618
+
 namespace FiftyOne.Did.Tests
 {
     /// <summary>
@@ -170,6 +175,37 @@ namespace FiftyOne.Did.Tests
                 using var fromDefault = new DidClient(
                     Resource, null, null, _handler.Client);
                 Assert.AreEqual(DidClient.DefaultEndpoint, fromDefault.Endpoint);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(
+                    DidClient.CloudEndpointEnvironmentVariable, previous);
+            }
+        }
+
+        /// <summary>
+        /// The obsolete constant names the variable the client reads, so
+        /// code that sets the API base through it still reaches the client.
+        /// </summary>
+        [TestMethod]
+        public void Endpoint_ObsoleteConstant_NamesTheVariableRead()
+        {
+            var previous = Environment.GetEnvironmentVariable(
+                DidClient.CloudEndpointEnvironmentVariable);
+            try
+            {
+#pragma warning disable CS0618 // The obsolete name is what is tested.
+                Assert.AreEqual(
+                    DidClient.CloudEndpointEnvironmentVariable,
+                    DidClient.EndpointEnvironmentVariable);
+                Environment.SetEnvironmentVariable(
+                    DidClient.EndpointEnvironmentVariable,
+                    "https://private.example/api/v4");
+#pragma warning restore CS0618
+                using var client = new DidClient(
+                    Resource, null, null, _handler.Client);
+                Assert.AreEqual(
+                    "https://private.example/api/v4/", client.Endpoint);
             }
             finally
             {
@@ -1695,7 +1731,7 @@ namespace FiftyOne.Did.Tests
             Assert.IsNull(form["license"]);
             Assert.AreEqual(Resource, form["resource"]);
             CollectionAssert.AreEquivalent(
-                new[] { "resource", "51did", "result", "challenge" },
+                new[] { "resource", "51did", "sealedResult", "transaction", "result", "challenge" },
                 form.AllKeys);
         }
 

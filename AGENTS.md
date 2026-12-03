@@ -305,13 +305,15 @@ at the top. `git log --follow -m` traces a file back through the import.
 
 ## Frameworks
 
-Every package targets `net10.0` as well as the targets it had before, such as
-`netstandard2.0` or `net8.0`, so an application on .NET 10 gets a .NET 10
-build of each package. The library test projects target `net8.0` and
-`net10.0`, apart from `AgentSignatureStandardTests`, which tests the
-`netstandard2.0` build of the agent signature element on `net8.0`, and on
-Windows on .NET Framework 4.6.2 as well. Running every test therefore needs
-the .NET 8 runtime as well as the .NET 10 SDK.
+Every package targets `net10.0`, and most also target `netstandard2.0` (or
+`netstandard2.1`) for .NET Framework and other .NET Standard consumers. No
+project targets .NET 8 or .NET 9, which are out of Microsoft support, so a
+package with no .NET Standard target (`FiftyOne.Did`, `FiftyOne.Pipeline.Web`
+and the two robots.txt packages) needs .NET 10. The test projects and the
+examples target `net10.0`, and on Windows some also target .NET Framework.
+`AgentSignatureStandardTests` tests the `netstandard2.0` build of the agent
+signature element on `net10.0`, and on Windows on .NET Framework 4.6.2 as
+well. Running every test needs the .NET 10 SDK only.
 No `global.json` pins the SDK, so `dotnet` uses the newest SDK installed, and
 CI builds with whatever SDK the runner has. The .NET Framework projects, which
 are the `Web.Framework` integration and the `Framework-Web` examples, are

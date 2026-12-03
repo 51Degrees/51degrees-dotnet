@@ -20,8 +20,8 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.Core.Configuration;
-using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using FiftyOne.Pipeline.Engines.TestHelpers;
@@ -37,28 +37,29 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements;
 /// <summary>
 /// The usage sharing element is the last Flow Element of a Pipeline and is
 /// never in a parallel group. A builder that adds it adds it last, and a
-/// Pipeline that puts it anywhere else is refused, whether it is built in
-/// code or from a configuration.
+/// Pipeline that puts it anywhere else is built with one warning, whether it
+/// is built in code or from a configuration.
 /// See the <see href="https://github.com/51Degrees/specifications/blob/a90ba516a3bfadc58dd7a51535d83af6bdaed291/pipeline-specification/pipeline-elements/usage-sharing-element.md#position-in-the-pipeline">Specification</see>
 /// </summary>
 [TestClass]
 public class ShareUsagePositionTests
 {
     /// <summary>
-    /// Words the refusal must carry, as the specification asks for an
-    /// error saying both.
+    /// Words the warning carries, saying where the element is and where
+    /// it belongs.
     /// </summary>
-    private const string MustBeLast =
-        "usage sharing element must be the last Flow Element";
-    private const string OutsideGroups = "outside any parallel group";
+    private const string NotLast =
+        "usage sharing element is not the last Flow Element";
+    private const string InGroup = "or is in a parallel group";
+    private const string AddItLast = "Add it after every other Flow Element";
 
-    private LoggerFactory _loggerFactory;
+    private TestLoggerFactory _loggerFactory;
     private HttpClient _http;
 
     [TestInitialize]
     public void Init()
     {
-        _loggerFactory = new LoggerFactory();
+        _loggerFactory = new TestLoggerFactory();
         _http = new HttpClient(new UsageMessageCapture());
     }
 
@@ -90,11 +91,29 @@ public class ShareUsagePositionTests
             .AddSingleton<SetHeadersElementBuilder>()
             .BuildServiceProvider();
 
-    private static void AssertRefused(Action build)
+    /// <summary>
+    /// The usage sharing position warnings logged so far, by any logger.
+    /// </summary>
+    private string[] PositionWarnings() =>
+        _loggerFactory.Loggers
+            .SelectMany(l => l.WarningEntries)
+            .Where(w => w.Contains(NotLast))
+            .ToArray();
+
+    /// <summary>
+    /// The Pipeline is built, with one warning that says where the usage
+    /// sharing element is and where it belongs.
+    /// </summary>
+    private void AssertBuiltWithOneWarning(Func<IPipeline> build)
     {
-        var ex = Assert.ThrowsExactly<PipelineConfigurationException>(build);
-        Assert.Contains(MustBeLast, ex.Message);
-        Assert.Contains(OutsideGroups, ex.Message);
+        using var pipeline = build();
+
+        Assert.IsNotNull(pipeline);
+        var warnings = PositionWarnings();
+        Assert.AreEqual(1, warnings.Length,
+            "One warning should say where the usage sharing element is.");
+        Assert.Contains(InGroup, warnings[0]);
+        Assert.Contains(AddItLast, warnings[0]);
     }
 
     private static void AssertLast(IPipeline pipeline)
@@ -155,13 +174,15 @@ public class ShareUsagePositionTests
             .Build();
 
         AssertLast(pipeline);
+        Assert.AreEqual(0, PositionWarnings().Length);
     }
 
     /// <summary>
-    /// A usage sharing element added before another element is refused.
+    /// A usage sharing element added before another element is built,
+    /// with one warning.
     /// </summary>
     [TestMethod]
-    public void PipelineBuilder_InCode_UsageSharingBeforeAnotherElement_Refused()
+    public void PipelineBuilder_InCode_UsageSharingBeforeAnotherElement_BuiltWithWarning()
     {
         using var shareUsage = NewShareUsage();
         using var engine = NewEngine();
@@ -169,15 +190,15 @@ public class ShareUsagePositionTests
             .AddFlowElement(shareUsage)
             .AddFlowElement(engine);
 
-        AssertRefused(() => builder.Build());
+        AssertBuiltWithOneWarning(() => builder.Build());
     }
 
     /// <summary>
-    /// A usage sharing element in a parallel group is refused, even when
-    /// the group is the last element.
+    /// A usage sharing element in a parallel group is built, with one
+    /// warning, even when the group is the last element.
     /// </summary>
     [TestMethod]
-    public void PipelineBuilder_InCode_UsageSharingInParallelGroup_Refused()
+    public void PipelineBuilder_InCode_UsageSharingInParallelGroup_BuiltWithWarning()
     {
         using var engine = NewEngine();
         using var shareUsage = NewShareUsage();
@@ -186,15 +207,15 @@ public class ShareUsagePositionTests
             .AddFlowElement(engine)
             .AddFlowElementsParallel(shareUsage, setHeaders);
 
-        AssertRefused(() => builder.Build());
+        AssertBuiltWithOneWarning(() => builder.Build());
     }
 
     /// <summary>
     /// A configuration that names usage sharing before another element is
-    /// refused.
+    /// built, with one warning.
     /// </summary>
     [TestMethod]
-    public void PipelineBuilder_FromConfiguration_UsageSharingBeforeAnotherElement_Refused()
+    public void PipelineBuilder_FromConfiguration_UsageSharingBeforeAnotherElement_BuiltWithWarning()
     {
         var options = new PipelineOptions();
         options.Elements.Add(new ElementOptions() { BuilderName = "ShareUsage" });
@@ -202,15 +223,15 @@ public class ShareUsagePositionTests
         using var services = NewServices();
         var builder = new PipelineBuilder(_loggerFactory, services);
 
-        AssertRefused(() => builder.BuildFromConfiguration(options));
+        AssertBuiltWithOneWarning(() => builder.BuildFromConfiguration(options));
     }
 
     /// <summary>
     /// A configuration that puts usage sharing in a parallel group is
-    /// refused, even when the group is the last element.
+    /// built, with one warning, even when the group is the last element.
     /// </summary>
     [TestMethod]
-    public void PipelineBuilder_FromConfiguration_UsageSharingInParallelGroup_Refused()
+    public void PipelineBuilder_FromConfiguration_UsageSharingInParallelGroup_BuiltWithWarning()
     {
         var options = new PipelineOptions();
         options.Elements.Add(new ElementOptions() { BuilderName = "EmptyEngine" });
@@ -221,16 +242,16 @@ public class ShareUsagePositionTests
         using var services = NewServices();
         var builder = new PipelineBuilder(_loggerFactory, services);
 
-        AssertRefused(() => builder.BuildFromConfiguration(options));
+        AssertBuiltWithOneWarning(() => builder.BuildFromConfiguration(options));
     }
 
     /// <summary>
     /// The builder that adds usage sharing does not move one that a
-    /// configuration names before another element. It refuses the
-    /// Pipeline instead.
+    /// configuration names before another element. It builds the Pipeline
+    /// with one warning instead.
     /// </summary>
     [TestMethod]
-    public void FiftyOnePipelineBuilder_FromConfiguration_UsageSharingFirst_Refused()
+    public void FiftyOnePipelineBuilder_FromConfiguration_UsageSharingFirst_BuiltWithWarning()
     {
         var options = new PipelineOptions();
         options.BuildParameters.Add("ShareUsage", true);
@@ -239,6 +260,6 @@ public class ShareUsagePositionTests
         using var services = NewServices();
         var builder = new FiftyOnePipelineBuilder(_loggerFactory, services);
 
-        AssertRefused(() => builder.BuildFromConfiguration(options));
+        AssertBuiltWithOneWarning(() => builder.BuildFromConfiguration(options));
     }
 }

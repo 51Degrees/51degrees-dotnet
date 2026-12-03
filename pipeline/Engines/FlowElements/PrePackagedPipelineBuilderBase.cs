@@ -89,8 +89,14 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// Enable lazy loading of results.
         /// </summary>
+        /// <remarks>
+        /// The number is read as seconds. The parameter keeps its name so
+        /// that a call that names it still compiles. Use
+        /// <see cref="UseLazyLoading(TimeSpan)"/> to give the timeout in any
+        /// other unit.
+        /// </remarks>
         /// <param name="timeoutMilliseconds">
-        /// The timeout in milliseconds to use when attempting to access
+        /// The timeout in seconds to use when attempting to access
         /// lazy-loaded values. Default is 5 seconds.
         /// </param>
         /// <returns>
@@ -99,7 +105,7 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         public TBuilder UseLazyLoading(int timeoutMilliseconds)
         {
             LazyLoading = true;
-            LazyLoadingTimeout = TimeSpan.FromMilliseconds(timeoutMilliseconds);
+            LazyLoadingTimeout = TimeSpan.FromSeconds(timeoutMilliseconds);
             return this as TBuilder;
         }
 
@@ -163,6 +169,11 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// Enable caching of results.
         /// Uses a default cache size of 1000.
+        /// For a cloud Pipeline the cache is the Cloud Request Engine's, which
+        /// never answers a request carrying a session id or a sequence. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request both, so there every request
+        /// goes to the cloud service.
         /// </summary>
         /// <returns>
         /// This builder instance.
@@ -175,6 +186,11 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
 
         /// <summary>
         /// Enable caching of results.
+        /// For a cloud Pipeline the cache is the Cloud Request Engine's, which
+        /// never answers a request carrying a session id or a sequence. A
+        /// Pipeline with the sequence element, which the web integration
+        /// adds by default, gives every request both, so there every request
+        /// goes to the cloud service.
         /// </summary>
         /// <param name="size">
         /// The maximum number of results to hold in the device 

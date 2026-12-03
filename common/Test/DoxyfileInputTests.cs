@@ -60,8 +60,6 @@ public class DoxyfileInputTests
             "pipeline/Did",
             "pipeline/Did.Cloud",
             "pipeline/Did.Core",
-            "pipeline/Engines.TestHelpers",
-            "pipeline/Examples.Shared",
             "pipeline/Web.Framework",
         };
 

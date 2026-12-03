@@ -448,9 +448,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// This calls <see cref="CloudRequestEngine.WarmUp"/> before
         /// returning, so the first call to Process does not pay the cost
         /// of the discovery requests. See that method's documentation for
-        /// the failure semantics: a definitive configuration error (4xx)
-        /// throws, while a transient failure falls back to retrying on
-        /// first use. With discovery results set by
+        /// the failure semantics: a definitive configuration error (a 4xx
+        /// other than 429) throws, while a transient failure, a 429
+        /// included, falls back to retrying on first use. With discovery results set by
         /// <see cref="SetDiscoveryResults"/>, the engine uses them and asks
         /// the cloud service for nothing.
         /// </summary>
@@ -459,8 +459,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </returns>
         /// <exception cref="CloudRequestException">
         /// Thrown if the cloud service definitively rejected a discovery
-        /// request (4xx response), for example because the resource key
-        /// is invalid.
+        /// request (a 4xx response other than 429), for example because the
+        /// resource key is invalid.
         /// </exception>
         /// <exception cref="PipelineConfigurationException">
         /// Thrown if the discovery results set are not what
