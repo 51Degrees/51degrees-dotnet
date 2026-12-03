@@ -129,11 +129,14 @@ public class CloudRequestEngineThreadPoolTests
     }
 
     /// <summary>
-    /// The control for the test above. Starting each request on another
-    /// thread-pool thread and waiting for it does not finish the same
-    /// burst, which shows that the burst test would fail if the engine
-    /// needed a thread-pool thread of its own. The thread pool is held the
-    /// same way on every system, so the control runs on all of them.
+    /// The control for the test above. Sends that each start a request on
+    /// another thread-pool thread, behind the sends still to start, and
+    /// wait for it do not finish the same burst. That shows the pool is
+    /// held, so the burst test would fail if Process waited for work queued
+    /// behind the burst. The test that the handler sees the request on the
+    /// calling thread checks the engine's own route. The thread pool is
+    /// held the same way on every system, so the control runs on all of
+    /// them.
     /// </summary>
     [TestMethod]
     public void SendOnAnotherPoolThread_BurstOnThrottledThreadPool_DoesNotFinish()
@@ -337,19 +340,23 @@ public class CloudRequestEngineThreadPoolTests
 
     /// <summary>
     /// Start a data request on another thread-pool thread and wait for it.
-    /// The request goes on the pool's shared queue, behind the sends still
-    /// to start, rather than on this thread's own queue, which .NET 10 moves
-    /// ahead of all other queued work when this thread waits.
+    /// The request is queued from a thread outside the pool, which always
+    /// puts it on the pool's shared queue, behind the sends still to start.
+    /// Queued from a pool thread it can go on a queue that pool threads
+    /// read before the shared queue, as .NET 10 does with this thread's
+    /// own queue when this thread waits, and as .NET does where it sees
+    /// more than 32 processors.
     /// </summary>
     private static void SendOnAnotherPoolThread(HttpClient http)
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Post, "http://localhost/api/v4/json");
-        var task = Task.Factory.StartNew(
-            () => http.SendAsync(request),
-            CancellationToken.None,
-            TaskCreationOptions.PreferFairness,
-            TaskScheduler.Default).Unwrap();
+        Task<HttpResponseMessage> task = null;
+        var starter = new Thread(
+            () => task = Task.Run(() => http.SendAsync(request)))
+        { IsBackground = true };
+        starter.Start();
+        starter.Join();
         task.Wait();
         using var response = task.Result;
         _ = response.Content.ReadAsStringAsync().Result;
@@ -429,7 +436,7 @@ public class CloudRequestEngineThreadPoolTests
         // Neither is disposed if a send could still use it.
         var done = new CountdownEvent(Burst);
         var allQueued = new ManualResetEventSlim(false);
-        var queued = false;
+        var queued = 0;
         var running = 0;
         var mostAtOnce = 0;
         var result = new BurstResult();
@@ -439,9 +446,6 @@ public class CloudRequestEngineThreadPoolTests
         {
             Assert.IsTrue(ThreadPool.SetMinThreads(PoolThreads, minIo));
             Assert.IsTrue(ThreadPool.SetMaxThreads(PoolThreads, maxIo));
-            // Set before the first send is queued, so that the events are
-            // kept for any send queued before queuing failed part way.
-            queued = true;
             for (var i = 0; i < Burst; i++)
             {
                 ThreadPool.UnsafeQueueUserWorkItem(_ =>
@@ -462,6 +466,7 @@ public class CloudRequestEngineThreadPoolTests
                         done.Signal();
                     }
                 }, null);
+                queued++;
             }
             allQueued.Set();
             var timer = Stopwatch.StartNew();
@@ -475,13 +480,17 @@ public class CloudRequestEngineThreadPoolTests
         }
         finally
         {
-            // Lets any queued send go, even if queuing failed part way.
+            // Lets any queued send go, even if queuing failed part way, and
+            // counts the sends never queued as done.
             allQueued.Set();
+            if (queued < Burst)
+            {
+                done.Signal(Burst - queued);
+            }
             result.Restored =
                 ThreadPool.SetMaxThreads(maxWorkers, maxIo) &&
                 ThreadPool.SetMinThreads(minWorkers, minIo);
-            result.Recovered =
-                queued == false || done.Wait(RecoveryMilliseconds);
+            result.Recovered = done.Wait(RecoveryMilliseconds);
             if (result.Recovered)
             {
                 done.Dispose();
