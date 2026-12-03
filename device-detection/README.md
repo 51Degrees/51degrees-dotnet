@@ -26,7 +26,9 @@ engines are written in C\# and target .NET Standard 2.0 and .NET 10.
 `FiftyOne.DeviceDetection.PropertyKeyed` targets .NET Standard 2.1 and .NET 10,
 and the two robots.txt packages target .NET 10 only. The examples target .NET
 10, apart from the two `Framework-Web` examples, which target .NET Framework
-4.6.2. The tests run under .NET 10.
+4.6.2. The tests run under .NET 10. On Windows the Hash tests also run under
+.NET Framework 4.6.2, and the package consumption tests under .NET Framework
+4.8.
 
 For the .NET versions we test against, see the
 [tested versions](https://51degrees.com/documentation/_product_summaries__tested_versions.html?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.devicedetection&utm_term=dependencies)

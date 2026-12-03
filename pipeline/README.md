@@ -30,7 +30,8 @@ The Web integration targets the following:
     - .NET 10, in `FiftyOne.Pipeline.Web`
     - .NET Framework 4.6.2, in `FiftyOne.Pipeline.Web.Framework`
 
-The tests run under .NET 10.
+The tests run under .NET 10. On Windows the agent signature tests for .NET
+Standard also run under .NET Framework 4.6.2.
 
 The [tested versions](https://51degrees.com/documentation/_product_summaries__tested_versions.html?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.pipeline&utm_term=dependencies) page shows the .NET versions that we currently test against. The software may run fine against other versions, but additional caution should be applied.
 
