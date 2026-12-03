@@ -2,9 +2,9 @@
 <!-- Human Confidence demo page.
      Served by the small server beside this file, which puts in whether
      the key carries Human Confidence, the client script's address, and
-     the page id. The 51Degrees Pipeline on that server asks the cloud and
-     redeems the sealed value, and holds the License Key, which is not in
-     this page. Styling is the 51Degrees example design
+     the page id. The Cloud Request Engine in that server's 51Degrees
+     Pipeline asks the cloud and redeems the sealed value. The server holds
+     the License Key, which is not in this page. Styling is the 51Degrees example design
      system, vendored beside this page as the 51Did demo vendors it. -->
 <html lang="en">
 <head>
@@ -145,8 +145,9 @@
       || "no value", levelClass(answer.humanConfidence));
   }).catch(function (error) { show("passive-level", String(error), FAIL); });
   // Step 3. The page sends the sealed value back, and shows the two
-  // Properties the server read. Where the server's Pipeline didn't redeem
-  // it, there is no source, and the reason is shown in its place.
+  // Properties the server read. Where the server's Cloud Request Engine
+  // didn't redeem it, there is no source, and the reason is shown in its
+  // place.
   function showRedeemed(answer) {
     show("redeem-detail", answer.source || answer.reason || "no value",
       answer.source ? NONE : FAIL);

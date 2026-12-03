@@ -88,8 +88,8 @@ document.head.appendChild(script);
 
 The server's Pipeline adds `humanconfidence` and `humanconfidencepage`
 to the Evidence as `query.humanconfidence` and
-`query.humanconfidencepage`, redeems the sealed value, and gives the two
-Properties.
+`query.humanconfidencepage`. Its Cloud Request Engine redeems the sealed
+value, and the Pipeline gives the two Properties.
 
 ## What you need
 
@@ -206,7 +206,8 @@ the number of pages your site serves within the lifetime.
 Every call to the cloud is one use against the subscription behind the
 keys. A page load makes several: the passive call from the server's
 Pipeline, the client script and each request it makes from the browser,
-and the call that redeems, from the server's Pipeline. The Pipeline's check of the key at start-up is one
+and the call that redeems, from the Cloud Request Engine in the server's
+Pipeline. The Pipeline's check of the key at start-up is one
 more, made once.
 
 ## Tests

@@ -141,8 +141,8 @@ public class PipelineReadTests
     /// page's transaction to the cloud, and the sealed value sent back with
     /// the page id redeems with that transaction. Each request's Evidence
     /// is only what the Pipeline's Evidence filter takes from the request,
-    /// as the web integration takes it, and no call the Pipeline makes
-    /// carries a transaction except the one that redeems.
+    /// as the web integration takes it, and no call the Cloud Request
+    /// Engine makes carries a transaction except the one that redeems.
     /// </summary>
     [TestMethod]
     public void WholePath_ThroughTheEvidenceFilter_Redeems()
