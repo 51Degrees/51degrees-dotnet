@@ -38,7 +38,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// </summary>
     /// <remarks>
     /// The engines project this element builds on carries System.Text.Json
-    /// on net8.0 and Newtonsoft.Json on netstandard2.0, because
+    /// on net10.0 and Newtonsoft.Json on netstandard2.0, because
     /// System.Text.Json does not load reliably on the .NET Framework
     /// consumers of the netstandard2.0 build. This class follows the same
     /// split so that the element itself needs no JSON package of its own.

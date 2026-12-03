@@ -177,7 +177,6 @@ Describe 'packages.json' {
         # An app that uses these packages through FiftyOne.Pipeline.Web
         # stops building if the package no longer depends on them.
         $expected = @{
-            'net8.0'  = '6.0.15'
             'net10.0' = '10.0.14'
         }
         $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'

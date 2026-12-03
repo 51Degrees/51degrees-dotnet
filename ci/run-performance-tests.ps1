@@ -96,7 +96,7 @@ dotnet build $webProject -c $Configuration "-p:Platform=$Arch" @references
 $userAgents = Join-Path ([IO.Path]::GetTempPath()) "user-agents-$([Guid]::NewGuid()).txt"
 & "$PSScriptRoot/evidence-user-agents.ps1" -EvidencePath $evidence -OutputPath $userAgents
 try {
-    $server = dotnet "$webProject/bin/$Arch/$Configuration/net8.0/performance_tests.dll" &
+    $server = dotnet "$webProject/bin/$Arch/$Configuration/net10.0/performance_tests.dll" &
     $results = ./scripts/httpbench.ps1 -HostPort '127.0.0.1:5000' -Endpoint '/process' -CalibrateEndpoint '/calibrate' -UaFile $userAgents
 } finally {
     Receive-Job $server
