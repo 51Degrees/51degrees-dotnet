@@ -115,9 +115,10 @@ public class CloudRequestEngineThreadPoolTests
         TestContext.WriteLine(
             $"{Environment.Version}: {burst.Completed} of {Burst} Process " +
             $"calls on {PoolThreads} threads finished in " +
-            $"{burst.Milliseconds} ms.");
+            $"{burst.Milliseconds} ms. {burst.Describe()}");
         Assert.IsEmpty(burst.Failures,
             string.Join(Environment.NewLine, burst.Failures));
+        AssertPoolHeld(burst);
         Assert.IsTrue(burst.Finished,
             $"{burst.Completed} of {Burst} Process calls finished within " +
             $"{BurstLimitMilliseconds} ms on a thread pool of " +
@@ -128,9 +129,14 @@ public class CloudRequestEngineThreadPoolTests
     }
 
     /// <summary>
-    /// The control for the test above. Starting each request on another
-    /// thread-pool thread and waiting for it does not finish the same
-    /// burst, which shows the thread pool really is held to a few threads.
+    /// The control for the test above. Sends that each start a request on
+    /// another thread-pool thread, behind the sends still to start, and
+    /// wait for it do not finish the same burst. That shows the pool is
+    /// held, so the burst test would fail if Process waited for work queued
+    /// behind the burst. The test that the handler sees the request on the
+    /// calling thread checks the engine's own route. The thread pool is
+    /// held the same way on every system, so the control runs on all of
+    /// them.
     /// </summary>
     [TestMethod]
     public void SendOnAnotherPoolThread_BurstOnThrottledThreadPool_DoesNotFinish()
@@ -143,7 +149,10 @@ public class CloudRequestEngineThreadPoolTests
         TestContext.WriteLine(
             $"{Environment.Version}: {burst.Completed} of {Burst} requests " +
             $"started on another thread finished within " +
-            $"{ControlMilliseconds} ms.");
+            $"{ControlMilliseconds} ms. {burst.Describe()}");
+        AssertPoolHeld(burst);
+        Assert.IsGreaterThanOrEqualTo(1, burst.MostAtOnce,
+            "No send started, so the control shows nothing.");
         Assert.IsFalse(burst.Finished,
             "The requests should wait for thread-pool threads that are " +
             "all busy waiting for them.");
@@ -330,14 +339,24 @@ public class CloudRequestEngineThreadPoolTests
     }
 
     /// <summary>
-    /// Start a data request on another thread-pool thread with Task.Run and
-    /// wait for it.
+    /// Start a data request on another thread-pool thread and wait for it.
+    /// The request is queued from a thread outside the pool, which always
+    /// puts it on the pool's shared queue, behind the sends still to start.
+    /// Queued from a pool thread it can go on a queue that pool threads
+    /// read before the shared queue, as .NET 10 does with this thread's
+    /// own queue when this thread waits, and as .NET does where it sees
+    /// more than 32 processors.
     /// </summary>
     private static void SendOnAnotherPoolThread(HttpClient http)
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Post, "http://localhost/api/v4/json");
-        var task = Task.Run(() => http.SendAsync(request));
+        Task<HttpResponseMessage> task = null;
+        var starter = new Thread(
+            () => task = Task.Run(() => http.SendAsync(request)))
+        { IsBackground = true };
+        starter.Start();
+        starter.Join();
         task.Wait();
         using var response = task.Result;
         _ = response.Content.ReadAsStringAsync().Result;
@@ -354,22 +373,72 @@ public class CloudRequestEngineThreadPoolTests
         public bool Recovered;
         public bool Restored;
         public List<Exception> Failures;
+
+        /// <summary>
+        /// The most sends that were running at once while the thread pool
+        /// was held to PoolThreads threads.
+        /// </summary>
+        public int MostAtOnce;
+
+        /// <summary>
+        /// The thread pool's threads, busy or idle, when the wait for the
+        /// burst ended.
+        /// </summary>
+        public int ThreadCount;
+
+        public string Describe() =>
+            $"At most {MostAtOnce} sends ran at once, and {ThreadCount} " +
+            "thread-pool threads existed, busy or idle, when the wait ended.";
+    }
+
+    /// <summary>
+    /// A burst only shows something if the thread pool ran no more sends
+    /// at once than the threads it was held to.
+    /// </summary>
+    private static void AssertPoolHeld(BurstResult burst)
+    {
+        Assert.IsLessThanOrEqualTo(PoolThreads, burst.MostAtOnce,
+            $"The thread pool ran {burst.MostAtOnce} sends at once while " +
+            $"it was held to {PoolThreads} threads.");
+    }
+
+    /// <summary>
+    /// Raise the highest value seen to the value given, if that is higher.
+    /// </summary>
+    private static void RaiseTo(ref int highest, int value)
+    {
+        var seen = Volatile.Read(ref highest);
+        while (value > seen)
+        {
+            var was = Interlocked.CompareExchange(ref highest, value, seen);
+            if (was == seen)
+            {
+                return;
+            }
+            seen = was;
+        }
     }
 
     /// <summary>
     /// Run Burst sends at once on the thread pool while it is held to
-    /// PoolThreads threads, and wait up to the time given for them. The
-    /// pool is then set back, and any sends still waiting are given time
-    /// to finish, so that nothing carries on into the next test.
+    /// PoolThreads threads, and wait up to the time given for them. No send
+    /// starts until all are queued, so work that a send puts on the pool's
+    /// shared queue waits behind every send still to start, however fast
+    /// the sends are queued. The pool is then set back, and any sends
+    /// still waiting are given time to finish, so that nothing carries on
+    /// into the next test.
     /// </summary>
     private static BurstResult RunThrottledBurst(
         Action send,
         int milliseconds)
     {
         var failures = new ConcurrentQueue<Exception>();
-        // Not disposed if a send could still signal it.
+        // Neither is disposed if a send could still use it.
         var done = new CountdownEvent(Burst);
-        var queued = false;
+        var allQueued = new ManualResetEventSlim(false);
+        var queued = 0;
+        var running = 0;
+        var mostAtOnce = 0;
         var result = new BurstResult();
         ThreadPool.GetMinThreads(out var minWorkers, out var minIo);
         ThreadPool.GetMaxThreads(out var maxWorkers, out var maxIo);
@@ -377,11 +446,12 @@ public class CloudRequestEngineThreadPoolTests
         {
             Assert.IsTrue(ThreadPool.SetMinThreads(PoolThreads, minIo));
             Assert.IsTrue(ThreadPool.SetMaxThreads(PoolThreads, maxIo));
-            var timer = Stopwatch.StartNew();
             for (var i = 0; i < Burst; i++)
             {
                 ThreadPool.UnsafeQueueUserWorkItem(_ =>
                 {
+                    allQueued.Wait();
+                    RaiseTo(ref mostAtOnce, Interlocked.Increment(ref running));
                     try
                     {
                         send();
@@ -392,25 +462,39 @@ public class CloudRequestEngineThreadPoolTests
                     }
                     finally
                     {
+                        Interlocked.Decrement(ref running);
                         done.Signal();
                     }
                 }, null);
+                queued++;
             }
-            queued = true;
+            allQueued.Set();
+            var timer = Stopwatch.StartNew();
             result.Finished = done.Wait(milliseconds);
             result.Milliseconds = timer.ElapsedMilliseconds;
             result.Completed = Burst - done.CurrentCount;
+            // Read before the thread pool is set back, after which the
+            // sends still waiting can run on more threads.
+            result.MostAtOnce = Volatile.Read(ref mostAtOnce);
+            result.ThreadCount = ThreadPool.ThreadCount;
         }
         finally
         {
+            // Lets any queued send go, even if queuing failed part way, and
+            // counts the sends never queued as done.
+            allQueued.Set();
+            if (queued < Burst)
+            {
+                done.Signal(Burst - queued);
+            }
             result.Restored =
                 ThreadPool.SetMaxThreads(maxWorkers, maxIo) &&
                 ThreadPool.SetMinThreads(minWorkers, minIo);
-            result.Recovered =
-                queued == false || done.Wait(RecoveryMilliseconds);
+            result.Recovered = done.Wait(RecoveryMilliseconds);
             if (result.Recovered)
             {
                 done.Dispose();
+                allQueued.Dispose();
             }
         }
         result.Failures = failures.ToList();
