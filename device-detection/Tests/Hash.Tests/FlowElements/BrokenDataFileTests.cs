@@ -48,10 +48,11 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
     /// The broken file is the Lite data file with a version the native code
     /// does not support in its first 16 bytes. Each change is one write of those
     /// bytes in place, so the file watcher sees each change once and never a
-    /// partial file.
+    /// partial file. Each test holds two copies of the data file beside its
+    /// engine, so in a 32 bit process it takes the base class's turn.
     /// </remarks>
     [TestClass]
-    public class BrokenDataFileTests
+    public class BrokenDataFileTests : TestsBase
     {
         // The version is four 32 bit numbers at the start of the file.
         private const int VersionEnd = 4 * sizeof(int);
@@ -69,8 +70,9 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
         private byte[] _broken;
 
         [TestInitialize]
-        public void Init()
+        public override void Init()
         {
+            base.Init();
             var source = Utils.GetFilePath(Constants.LITE_HASH_DATA_FILE_NAME);
             _directory = Directory.CreateDirectory(Path.Combine(
                 Path.GetTempPath(),
@@ -87,7 +89,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
         }
 
         [TestCleanup]
-        public void Cleanup()
+        public override void Cleanup()
         {
             try
             {
@@ -96,6 +98,12 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             catch (IOException)
             {
                 // The native code can still hold a temporary copy for a moment.
+            }
+            finally
+            {
+                _good = null;
+                _broken = null;
+                base.Cleanup();
             }
         }
 
