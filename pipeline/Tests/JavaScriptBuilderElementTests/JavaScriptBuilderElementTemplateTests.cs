@@ -111,6 +111,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             Driver.Manage().Cookies.DeleteAllCookies();
             // Navigate to the client site.
             Driver.Navigate().GoToUrl(ClientServerUrl);
+            ClearSessionStorage();
         }
 
         private static string BuildXHRJS(string dstUrl, string method = "POST", string postData = "dummy", bool acceptJson = false)
