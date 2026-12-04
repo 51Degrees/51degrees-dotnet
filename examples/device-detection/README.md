@@ -65,7 +65,7 @@ results of the change.
 By default, the examples use the packages published to NuGet. To build them
 against the projects in this repository instead, set `_51DEGREES_REFERENCES`
 to `Project`, as the
-[root README](../../README.md#package-and-project-references) describes,
+[root README](https://github.com/51Degrees/51degrees-dotnet/blob/main/README.md#package-and-project-references) describes,
 for example from the root of the repository:
 
 ```
@@ -115,4 +115,4 @@ that hands work from a request to another thread or task reads the values that
 work needs from the Flow Data on the request's thread, into its own variables,
 and passes those values, not the Flow Data. The Flow Data is disposed of when
 the request ends, so work that outlives the request must not keep it either.
-The [pipeline README](../../pipeline/README.md#flow-data-and-threads) shows such a hand-off.
+The [pipeline README](https://github.com/51Degrees/51degrees-dotnet/blob/main/pipeline/README.md#flow-data-and-threads) shows such a hand-off.
