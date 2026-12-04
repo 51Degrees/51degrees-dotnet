@@ -5,9 +5,10 @@ name: Examples against published packages
 # that does not work for a customer who installs it is found. Nothing is
 # built from the package projects in this tree, which
 # ci/build-examples-against-published.ps1 checks from what the restores
-# resolved. The tests run on the free data files, with the keys the
-# organization secrets hold, and a missing key or free data file fails the
-# run rather than letting the tests that need it skip.
+# resolved. The tests run on the free data files, and the enterprise TAC
+# data file for the on-premise update example tests, with the keys the
+# organization secrets hold, and a missing key or data file fails the run
+# rather than letting the tests that need it skip.
 #
 # It runs by hand, nightly, from another workflow once a release is on
 # nuget.org, and on a pull request that changes it. An example that needs a
@@ -57,24 +58,29 @@ jobs:
             10.0.x
 
       # common-ci's fetch-assets step, which the other builds use, restores
-      # the free files from common-ci's shared daily copy.
-      - name: Fetch the free data files
+      # the free files, and the enterprise TAC data file for the on-premise
+      # update example tests, from common-ci's shared daily copy.
+      - name: Fetch the data files
         uses: 51Degrees/common-ci/actions/fetch-assets@main
+        env:
+          _51DEGREES_LICENSE_KEY: ${{ secrets._51DEGREES_LICENSE_KEY }}
         with:
           assets: |
             51Degrees-LiteV4.1.hash
             20000 Evidence Records.yml
             51Degrees-LiteIpiV41.ipi
             51Degrees-IPIV4AsnIpiV41.ipi
+            TAC-HashV41.hash
 
       # Where ci/fetch-assets.ps1 puts them for the other builds, with the
       # IP Intelligence evidence generated the same way.
-      - name: Put the free data files in place
+      - name: Put the data files in place
         shell: pwsh
         run: |
           $deviceDetection = 'cxx/data/device-detection'
           $ipIntelligence = 'cxx/data/ip-intelligence'
           Copy-Item 'assets/51Degrees-LiteV4.1.hash' $deviceDetection
+          Copy-Item 'assets/TAC-HashV41.hash' $deviceDetection
           Copy-Item 'assets/20000 Evidence Records.yml' $deviceDetection
           Copy-Item 'assets/51Degrees-IPIV4AsnIpiV41.ipi' $ipIntelligence
           Copy-Item 'assets/51Degrees-LiteIpiV41.ipi' "$ipIntelligence/51Degrees-LiteV41.ipi"
@@ -100,6 +106,8 @@ jobs:
           _51DEGREES_RESOURCE_KEY_BESPOKE: ${{ secrets._51DEGREES_RESOURCE_KEY_BESPOKE }}
           _51DEGREES_RESOURCE_KEY_BASIC: ${{ secrets._51DEGREES_RESOURCE_KEY_BASIC }}
           _51DEGREES_LICENSE_KEY_BESPOKE: ${{ secrets._51DEGREES_LICENSE_KEY_BESPOKE }}
+          _51DEGREES_LICENSE_KEY: ${{ secrets._51DEGREES_LICENSE_KEY }}
+          _51DEGREES_DD_PATH: ${{ github.workspace }}/cxx/data/device-detection/TAC-HashV41.hash
           _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
         run: |
           if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {

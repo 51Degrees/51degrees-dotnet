@@ -207,8 +207,11 @@ foreach ($file in $assetsFiles) {
     }
 }
 # A package project that was built has an obj folder, which a fresh checkout
-# does not.
+# does not. The packages marked Publish false in packages.json are never on
+# nuget.org, so the examples build them from the tree, and only a published
+# package built from the tree is a problem.
 foreach ($project in $projects.Keys) {
+    if ($projects[$project].Publish -eq $false) { continue }
     if (Test-Path -LiteralPath (Join-Path (Split-Path $project) 'obj')) {
         $problems += "$(Get-RelativePath $project) was built from this tree."
     }
