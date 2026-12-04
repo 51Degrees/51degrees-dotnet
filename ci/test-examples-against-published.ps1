@@ -2,8 +2,9 @@
 # against the packages on nuget.org, on the free data files, with the keys
 # the organization secrets hold. A test that skips proves nothing, so a
 # missing key or free data file fails the run here, before any test, rather
-# than letting the tests that need it skip. The tests that need a data file
-# other than the free ones are left out, because this run has none. Every
+# than letting the tests that need it skip. The on-premise update example tests
+# need a data file other than the free Lite one, so the job restores the
+# enterprise TAC file from the shared daily copy and they run on it. Every
 # test that did not pass is listed in the job summary with its reason.
 param (
     # The folder under test-results the results files are written to.
@@ -26,6 +27,7 @@ $Keys = @(
 # examples look for them.
 $Files = @(
     'device-detection/51Degrees-LiteV4.1.hash'
+    'device-detection/TAC-HashV41.hash'
     'device-detection/20000 Evidence Records.yml'
     'ip-intelligence/51Degrees-LiteV41.ipi'
     'ip-intelligence/51Degrees-IPIV4AsnIpiV41.ipi'
@@ -43,8 +45,10 @@ if ($missing -or $absent) {
     exit 1
 }
 
-# The tests given a data file read these names, which name the free files.
-$env:_51DEGREES_DD_PATH = Join-Path $Data 'device-detection' '51Degrees-LiteV4.1.hash'
+# The tests given a data file read these names. Device detection uses the
+# enterprise TAC file, so the on-premise update example tests run on it, and
+# IP intelligence the free file.
+$env:_51DEGREES_DD_PATH = Join-Path $Data 'device-detection' 'TAC-HashV41.hash'
 $env:_51DEGREES_IPI_PATH = Join-Path $Data 'ip-intelligence' '51Degrees-LiteV41.ipi'
 
 # The web examples and their tests run over https, and the browser tests

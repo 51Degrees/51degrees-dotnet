@@ -194,7 +194,15 @@ foreach ($file in $assetsFiles) {
         $id, $version = $key -split '/', 2
         if ($library.type -eq 'project') {
             $target = [IO.Path]::GetFullPath((Join-Path (Split-Path $owner) $library.path))
-            if ($projects.ContainsKey($target) -or -not (Test-ExampleOrTest $target)) {
+            # The packages marked Publish false in packages.json are never on
+            # nuget.org, so the examples build them from the tree. A published
+            # package, or a project that is neither a package nor an example or
+            # test, built from the tree is the problem.
+            if ($projects.ContainsKey($target)) {
+                if ($projects[$target].Publish -ne $false) {
+                    $problems += "$(Get-RelativePath $owner) builds $(Get-RelativePath $target) from this tree."
+                }
+            } elseif (-not (Test-ExampleOrTest $target)) {
                 $problems += "$(Get-RelativePath $owner) builds $(Get-RelativePath $target) from this tree."
             }
         } elseif ($versions.Contains($id)) {

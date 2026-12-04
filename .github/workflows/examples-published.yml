@@ -107,7 +107,6 @@ jobs:
           _51DEGREES_RESOURCE_KEY_BASIC: ${{ secrets._51DEGREES_RESOURCE_KEY_BASIC }}
           _51DEGREES_LICENSE_KEY_BESPOKE: ${{ secrets._51DEGREES_LICENSE_KEY_BESPOKE }}
           _51DEGREES_LICENSE_KEY: ${{ secrets._51DEGREES_LICENSE_KEY }}
-          _51DEGREES_DD_PATH: ${{ github.workspace }}/cxx/data/device-detection/TAC-HashV41.hash
           _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
         run: |
           if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {
