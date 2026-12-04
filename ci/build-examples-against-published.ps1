@@ -194,10 +194,10 @@ foreach ($file in $assetsFiles) {
         $id, $version = $key -split '/', 2
         if ($library.type -eq 'project') {
             $target = [IO.Path]::GetFullPath((Join-Path (Split-Path $owner) $library.path))
-            # The packages marked Publish false in packages.json are never on
-            # nuget.org, so the examples build them from the tree. A published
-            # package, or a project that is neither a package nor an example or
-            # test, built from the tree is the problem.
+            # The packages marked Publish false in packages.json are the
+            # helpers the examples build from the tree, not packages a customer
+            # restores. A published package, or a project that is neither a
+            # package nor an example or test, built from the tree is the problem.
             if ($projects.ContainsKey($target)) {
                 if ($projects[$target].Publish -ne $false) {
                     $problems += "$(Get-RelativePath $owner) builds $(Get-RelativePath $target) from this tree."
@@ -215,9 +215,9 @@ foreach ($file in $assetsFiles) {
     }
 }
 # A package project that was built has an obj folder, which a fresh checkout
-# does not. The packages marked Publish false in packages.json are never on
-# nuget.org, so the examples build them from the tree, and only a published
-# package built from the tree is a problem.
+# does not. The packages marked Publish false in packages.json are the helpers
+# the examples build from the tree, not packages a customer restores, so only a
+# published package built from the tree is a problem.
 foreach ($project in $projects.Keys) {
     if ($projects[$project].Publish -eq $false) { continue }
     if (Test-Path -LiteralPath (Join-Path (Split-Path $project) 'obj')) {
