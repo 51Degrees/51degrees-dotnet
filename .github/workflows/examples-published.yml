@@ -63,7 +63,7 @@ jobs:
       - name: Fetch the data files
         uses: 51Degrees/common-ci/actions/fetch-assets@main
         env:
-          _51DEGREES_LICENSE_KEY: ${{ secrets._51DEGREES_LICENSE_KEY }}
+          CACHE_ENCRYPTION_KEY: ${{ secrets.CACHE_ENCRYPTION_KEY }}
         with:
           assets: |
             51Degrees-LiteV4.1.hash
