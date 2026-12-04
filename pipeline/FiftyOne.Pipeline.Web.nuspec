@@ -16,15 +16,19 @@
 		<projectUrl>https://51degrees.com/build-your-own?utm_source=nuget&amp;utm_medium=package&amp;utm_campaign=51degrees-dotnet&amp;utm_content=fiftyone.pipeline.web&amp;utm_term=projecturl</projectUrl>
 		<readme>docs\README.md</readme>
 		<dependencies>
-			<group targetFramework="net8.0">
-				<dependency id="FiftyOne.Pipeline.Engines.FiftyOne" version="$_51DEGREES_PIPELINE_ENGINES_FIFTYONE_VERSION$" />
-				<dependency id="FiftyOne.Pipeline.Web.Shared" version="$_51DEGREES_PIPELINE_WEB_SHARED_VERSION$" />
-				<dependency id="FiftyOne.Pipeline.JavaScriptBuilder" version="$_51DEGREES_PIPELINE_JAVASCRIPT_BUILDER_VERSION$" />
-			</group>
+			<!-- FiftyOneStartup turns on Razor runtime compilation for the
+			     app's views, which needs
+			     Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation, at the
+			     version the project builds against. The package does not use
+			     Microsoft.Extensions.FileProviders.Embedded, which stays as a
+			     dependency so that an app that uses it through this package
+			     still builds. -->
 			<group targetFramework="net10.0">
 				<dependency id="FiftyOne.Pipeline.Engines.FiftyOne" version="$_51DEGREES_PIPELINE_ENGINES_FIFTYONE_VERSION$" />
 				<dependency id="FiftyOne.Pipeline.Web.Shared" version="$_51DEGREES_PIPELINE_WEB_SHARED_VERSION$" />
 				<dependency id="FiftyOne.Pipeline.JavaScriptBuilder" version="$_51DEGREES_PIPELINE_JAVASCRIPT_BUILDER_VERSION$" />
+				<dependency id="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" version="10.0.14" />
+				<dependency id="Microsoft.Extensions.FileProviders.Embedded" version="10.0.14" />
 			</group>
 			<group targetFramework="net462">
 				<dependency id="FiftyOne.Pipeline.Engines.FiftyOne" version="$_51DEGREES_PIPELINE_ENGINES_FIFTYONE_VERSION$" />
@@ -36,14 +40,12 @@
 			</group>
 		</dependencies>
         <frameworkAssemblies>
-            <frameworkAssembly assemblyName="Microsoft.AspNetCore.App" targetFramework="net8.0"/>
             <frameworkAssembly assemblyName="Microsoft.AspNetCore.App" targetFramework="net10.0"/>
         </frameworkAssemblies>
     </metadata>
 	<files>
 		<file src="images\51d-logo.png" target="images\" />
 		<file src="README.md" target="docs\" />
-    <file src="Web\bin\$config$\net8.0\FiftyOne.Pipeline.Web.dll" target="lib\net8.0" />
     <file src="Web\bin\$config$\net10.0\FiftyOne.Pipeline.Web.dll" target="lib\net10.0" />
 		<file src="Web.Framework\bin\$config$\FiftyOne.Pipeline.Web.Framework.dll" target="lib\net462" />
 		<file src="Web.Framework\Web.config.transform" target="content/net462/Web.config.transform" />

@@ -34,7 +34,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
     /// directory loads that file, and keeps the full path it resolves to.
     /// </summary>
     [TestClass]
-    public class RelativeDataFilePathTests
+    public class RelativeDataFilePathTests : TestsBase
     {
         [TestMethod]
         public void Build_RelativePath_LoadsTheFileItNames()

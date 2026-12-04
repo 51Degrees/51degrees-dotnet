@@ -73,6 +73,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private double _exponentialBackoffInitialDelay = Constants.CLOUD_REQUEST_EXPONENTIAL_BACKOFF_INITIAL_DELAY_SECONDS_DEFAULT;
         private double _exponentialBackoffMaxDelay = Constants.CLOUD_REQUEST_EXPONENTIAL_BACKOFF_MAX_DELAY_SECONDS_DEFAULT;
         private double _exponentialBackoffMultiplier = Constants.CLOUD_REQUEST_EXPONENTIAL_BACKOFF_MULTIPLIER_DEFAULT;
+        private int _humanConfidencePageCapacity = Constants.HUMAN_CONFIDENCE_PAGE_CAPACITY_DEFAULT;
+        private int _humanConfidencePageLifetimeSeconds = Constants.HUMAN_CONFIDENCE_PAGE_LIFETIME_SECONDS_DEFAULT;
 
         #endregion
 
@@ -85,7 +87,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Factory used to create loggers for the engine
         /// </param>
         /// <param name="httpClient">
-        /// HttpClient instance used to make http requests
+        /// HttpClient instance used to make http requests. The engine never
+        /// follows a redirect, and an answer from 300 to 399 is a failure.
+        /// Give a client whose handler does not follow redirects, as
+        /// <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
+        /// does, because one that follows them has done so before the
+        /// engine sees the answer.
         /// </param>
         public CloudRequestEngineBuilder(
             ILoggerFactory loggerFactory,
@@ -287,6 +294,49 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
+        /// The most pages a Human Confidence transaction is kept for at
+        /// once. When every place is taken, the oldest page gives way, and
+        /// a sealed result from it then gives Medium.
+        /// </summary>
+        /// <param name="capacity">The number of pages, at least 1.</param>
+        /// <returns>This builder instance</returns>
+        [DefaultValue(Constants.HUMAN_CONFIDENCE_PAGE_CAPACITY_DEFAULT)]
+        public CloudRequestEngineBuilder SetHumanConfidencePageCapacity(
+            int capacity)
+        {
+            if (capacity <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(capacity),
+                    $"{nameof(capacity)} must be positive,"
+                    + $" Received: {capacity}.");
+            }
+            _humanConfidencePageCapacity = capacity;
+            return this;
+        }
+
+        /// <summary>
+        /// How long, in seconds, a page's Human Confidence transaction is
+        /// kept. A sealed result sent after that gives Medium.
+        /// </summary>
+        /// <param name="lifetimeSeconds">The number of seconds, at least 1.</param>
+        /// <returns>This builder instance</returns>
+        [DefaultValue(Constants.HUMAN_CONFIDENCE_PAGE_LIFETIME_SECONDS_DEFAULT)]
+        public CloudRequestEngineBuilder SetHumanConfidencePageLifetimeSeconds(
+            int lifetimeSeconds)
+        {
+            if (lifetimeSeconds <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(lifetimeSeconds),
+                    $"{nameof(lifetimeSeconds)} must be positive,"
+                    + $" Received: {lifetimeSeconds}.");
+            }
+            _humanConfidencePageLifetimeSeconds = lifetimeSeconds;
+            return this;
+        }
+
+        /// <summary>
         /// For how long to disallow server calls after failure.
         /// </summary>
         /// <param name="recoverySeconds"></param>
@@ -398,9 +448,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// This calls <see cref="CloudRequestEngine.WarmUp"/> before
         /// returning, so the first call to Process does not pay the cost
         /// of the discovery requests. See that method's documentation for
-        /// the failure semantics: a definitive configuration error (4xx)
-        /// throws, while a transient failure falls back to retrying on
-        /// first use. With discovery results set by
+        /// the failure semantics: a definitive configuration error (a 4xx
+        /// other than 429) throws, while a transient failure, a 429
+        /// included, falls back to retrying on first use. With discovery results set by
         /// <see cref="SetDiscoveryResults"/>, the engine uses them and asks
         /// the cloud service for nothing.
         /// </summary>
@@ -409,8 +459,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </returns>
         /// <exception cref="CloudRequestException">
         /// Thrown if the cloud service definitively rejected a discovery
-        /// request (4xx response), for example because the resource key
-        /// is invalid.
+        /// request (a 4xx response other than 429), for example because the
+        /// resource key is invalid.
         /// </exception>
         /// <exception cref="PipelineConfigurationException">
         /// Thrown if the discovery results set are not what
@@ -585,7 +635,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             var logger = _loggerFactory.CreateLogger<CloudRequestEngine>();
 
-            return new CloudRequestEngine(
+            var engine = new CloudRequestEngine(
                 logger,
                 CreateAspectData,
                 _httpClient,
@@ -607,6 +657,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     TimeSpan.FromSeconds(_failuresWindowSeconds),
                     logger,
                     nameof(CloudRequestEngine)));
+            engine.SetHumanConfidencePages(
+                _humanConfidencePageCapacity,
+                TimeSpan.FromSeconds(_humanConfidencePageLifetimeSeconds));
+            return engine;
         }
     }
 }

@@ -29,8 +29,16 @@ $runConfiguration = $Configuration.Contains("Release") ? "Release" : "Debug"
 # write the same file at once and the build fails.
 $console = @("-p:OutDir=output", "-p:_51DEGREES_BUILT_ON_CI=true", "-m:1")
 
+# The figures of both console examples go in the one results file of this
+# configuration, results_<Name>.json, because the shared performance
+# comparison reads no other. Each figure's name names its graph, so IP
+# Intelligence gives lookups where device detection gives detections, as the
+# Go, Rust and C graphs do.
+$higher = [ordered]@{}
+$lower = [ordered]@{}
+
 # The device detection console example, with the TAC file and the evidence
-# records. Its result is the one the shared performance comparison reads.
+# records.
 $tacFile = "$RepoPath/cxx/data/device-detection/TAC-HashV41.hash"
 $evidence = "$RepoPath/cxx/data/device-detection/20000 Evidence Records.yml"
 if (Test-Path $tacFile) {
@@ -41,10 +49,8 @@ if (Test-Path $tacFile) {
     try {
         dotnet FiftyOne.DeviceDetection.Examples.OnPremise.Performance.dll -d $tacFile -u $evidence -j summary.json
         $results = Get-Content summary.json | ConvertFrom-Json
-        ConvertTo-Json @{
-            'HigherIsBetter' = @{ 'DetectionsPerSecond' = $results.MaxPerformance.DetectionsPerSecond }
-            'LowerIsBetter' = @{ 'MsPerDetection' = $results.MaxPerformance.MsPerDetection }
-        } | Set-Content "$summary/results_$Name.json"
+        $higher.DetectionsPerSecond = $results.MaxPerformance.DetectionsPerSecond
+        $lower.MsPerDetection = $results.MaxPerformance.MsPerDetection
     } finally {
         Pop-Location
     }
@@ -64,16 +70,19 @@ if (Test-Path $ipiFile) {
     try {
         dotnet FiftyOne.IpIntelligence.Examples.OnPremise.Performance.dll -d $ipiFile -a $ipiEvidence -j summary.json
         $results = Get-Content summary.json | ConvertFrom-Json
-        ConvertTo-Json @{
-            'HigherIsBetter' = @{ 'DetectionsPerSecond' = $results.MaxPerformance.DetectionsPerSecond }
-            'LowerIsBetter' = @{ 'MsPerDetection' = $results.MaxPerformance.MsPerDetection }
-        } | Set-Content "$summary/results_${Name}_ipi.json"
+        $higher.LookupsPerSecond = $results.MaxPerformance.DetectionsPerSecond
+        $lower.AvgMillisecsPerLookup = $results.MaxPerformance.MsPerDetection
     } finally {
         Pop-Location
     }
     Write-Host "::endgroup::"
 } else {
     Write-Host "::warning title=No IP Intelligence data file::The IP Intelligence performance example needs the Enterprise file, so it was not run."
+}
+
+if ($higher.Count -gt 0) {
+    ConvertTo-Json -Depth 3 @{ HigherIsBetter = $higher; LowerIsBetter = $lower } |
+        Set-Content "$summary/results_$Name.json"
 }
 
 # The web overhead of the pipeline, measured with the shared httpbench script
@@ -87,7 +96,7 @@ dotnet build $webProject -c $Configuration "-p:Platform=$Arch" @references
 $userAgents = Join-Path ([IO.Path]::GetTempPath()) "user-agents-$([Guid]::NewGuid()).txt"
 & "$PSScriptRoot/evidence-user-agents.ps1" -EvidencePath $evidence -OutputPath $userAgents
 try {
-    $server = dotnet "$webProject/bin/$Arch/$Configuration/net8.0/performance_tests.dll" &
+    $server = dotnet "$webProject/bin/$Arch/$Configuration/net10.0/performance_tests.dll" &
     $results = ./scripts/httpbench.ps1 -HostPort '127.0.0.1:5000' -Endpoint '/process' -CalibrateEndpoint '/calibrate' -UaFile $userAgents
 } finally {
     Receive-Job $server

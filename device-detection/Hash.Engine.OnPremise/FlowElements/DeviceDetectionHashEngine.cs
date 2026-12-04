@@ -328,18 +328,26 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// it had, and the caller, usually the data update service, reports
         /// the failure.
         /// </exception>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time. <see cref="RefreshCompleted"/> is raised once the refresh
+        /// has finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier)
         {
-            var dataFile = DataFiles.Single();
-            if (_engine == null)
+            lock (RefreshLock)
             {
-                _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                var dataFile = DataFiles.Single();
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                }
+                else
+                {
+                    _engine.refreshData();
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData();
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -357,19 +365,28 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// The <see cref="Stream"/> containing the data to refresh the
         /// engine with.
         /// </param>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time, and the stream is read once the refresh has started.
+        /// <see cref="RefreshCompleted"/> is raised once the refresh has
+        /// finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier, Stream stream)
         {
-            var data = ReadBytesFromStream(stream);
+            lock (RefreshLock)
+            {
+                var data = ReadBytesFromStream(stream);
 
-            if (_engine == null)
-            {
-                _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                }
+                else
+                {
+                    _engine.refreshData(data, data.Length);
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData(data, data.Length);
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 

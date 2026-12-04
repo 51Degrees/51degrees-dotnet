@@ -233,7 +233,13 @@ namespace FiftyOne.Pipeline.Web.Framework
 
             // Set up common services.
             var loggerFactory = new LoggerFactory();
-            var httpClient = new System.Net.Http.HttpClient();
+            // The HTTP client the Pipeline's elements call the cloud with,
+            // which does not follow redirects.
+            var httpClient = new System.Net.Http.HttpClient(
+                new System.Net.Http.HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                });
             // The data update service makes its own HTTP client, which
             // does not follow redirects.
             var updateService = new DataUpdateService(

@@ -145,6 +145,45 @@ public class OverrideTests
     }
 
     /// <summary>
+    /// A script that runs after an override and compares the replaced
+    /// property with a boolean or with text reads the value the override
+    /// wrote, as every other caller does. The owning element stored "True"
+    /// before the override replaced it with false, so a script that read
+    /// the stored string would still see a crawler.
+    /// </summary>
+    [TestMethod]
+    public void Override_ALaterScriptReadsTheReplacedValue()
+    {
+        using (var replacing = new DerivedPropertyElementBuilder(_loggerFactory)
+            .AddScript("CrawlerProof", OverrideScript)
+            .Build())
+        using (var reading = new DerivedPropertyElementBuilder(_loggerFactory)
+            .AddScript("CrawlerAsBool", ReadAsBoolScript)
+            .AddScript("CrawlerAsText", ReadAsTextScript)
+            .Build())
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
+            .AddFlowElement(Source("signature", Values("Verified", true)))
+            .AddFlowElement(StoringDevice(
+                new AspectPropertyValue<bool>(true), "True"))
+            .AddFlowElement(replacing)
+            .AddFlowElement(reading)
+            .Build())
+        using (var data = pipeline.CreateFlowData())
+        {
+            data.Process();
+
+            var derived = data.Get(
+                DerivedPropertyElement.DerivedElementDataKey);
+            var asBool = (IAspectPropertyValue)derived["CrawlerAsBool"];
+            Assert.IsTrue(asBool.HasValue, asBool.NoValueMessage);
+            Assert.AreEqual("Person", asBool.Value);
+            var asText = (IAspectPropertyValue)derived["CrawlerAsText"];
+            Assert.IsTrue(asText.HasValue, asText.NoValueMessage);
+            Assert.AreEqual("Person", asText.Value);
+        }
+    }
+
+    /// <summary>
     /// A request on which the owning element wrote no element data at all
     /// leaves the script with nothing to replace, which is not a fault. The
     /// script is run against flow data holding no element data under the
@@ -534,6 +573,42 @@ public class OverrideTests
         "    Then: true\n" +
         "  - Else: false\n";
 
+    /// <summary>
+    /// Reads device.IsCrawler as a boolean, after
+    /// <see cref="OverrideScript"/> may have replaced it.
+    /// </summary>
+    private const string ReadAsBoolScript =
+        "Format: 1\n" +
+        "Name: CrawlerAsBool\n" +
+        "Version: 1.0.0\n" +
+        "Output:\n" +
+        "  Name: CrawlerAsBool\n" +
+        "  Description: What device.IsCrawler reads as.\n" +
+        "  ValueType: string\n" +
+        "  IsList: false\n" +
+        "Rules:\n" +
+        "  - When: { Property: device.IsCrawler, Eq: true }\n" +
+        "    Then: Crawler\n" +
+        "  - Else: Person\n";
+
+    /// <summary>
+    /// Reads device.IsCrawler as text, after <see cref="OverrideScript"/>
+    /// may have replaced it.
+    /// </summary>
+    private const string ReadAsTextScript =
+        "Format: 1\n" +
+        "Name: CrawlerAsText\n" +
+        "Version: 1.0.0\n" +
+        "Output:\n" +
+        "  Name: CrawlerAsText\n" +
+        "  Description: What device.IsCrawler reads as.\n" +
+        "  ValueType: string\n" +
+        "  IsList: false\n" +
+        "Rules:\n" +
+        "  - When: { Property: device.IsCrawler, Eq: \"True\" }\n" +
+        "    Then: Crawler\n" +
+        "  - Else: Person\n";
+
     // -----------------------------------------------------------------
     // Helpers.
     // -----------------------------------------------------------------
@@ -562,6 +637,27 @@ public class OverrideTests
             "device",
             new Dictionary<string, object> { { "IsCrawler", produced } },
             null,
+            new Dictionary<string, Type> { { "IsCrawler", typeof(bool) } });
+    }
+
+    /// <summary>
+    /// The element that owns IsCrawler, declared as a boolean, offering the
+    /// string it stored as well as the typed value, as device detection
+    /// does.
+    /// </summary>
+    private StubStringSourceElement StoringDevice(
+        IAspectPropertyValue<bool> produced,
+        string stored)
+    {
+        return new StubStringSourceElement(
+            _loggerFactory.CreateLogger<FlowElementBase<
+                StubStringSourceData, ElementPropertyMetaData>>(),
+            "device",
+            new Dictionary<string, object> { { "IsCrawler", produced } },
+            new Dictionary<string, IAspectPropertyValue<string>>
+            {
+                { "IsCrawler", new AspectPropertyValue<string>(stored) }
+            },
             new Dictionary<string, Type> { { "IsCrawler", typeof(bool) } });
     }
 

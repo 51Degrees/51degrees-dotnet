@@ -57,7 +57,12 @@ namespace FiftyOne.GeoLocation
         /// </param>
         public GeoLocationPipelineBuilder(
             ILoggerFactory loggerFactory) :
-            this(loggerFactory, new HttpClient())
+            // The cloud request engine's HTTP client does not follow
+            // redirects.
+            this(loggerFactory, new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            }))
         { }
 
         /// <summary>

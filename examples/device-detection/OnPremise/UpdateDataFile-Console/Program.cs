@@ -376,6 +376,14 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.UpdateDataFile
                                 Logger.LogError("Timeout waiting for engine to refresh data.");
                             }
                         }
+                        else if (startup ==
+                            AutoUpdateStatus.AUTO_UPDATE_ERR_429_TOO_MANY_ATTEMPTS)
+                        {
+                            // The pipeline was built from the existing data
+                            // file, as a failed update on start-up leaves it.
+                            Logger.LogWarning("Auto update failed with 429 status code, " +
+                                              "abandoning example");
+                        }
                         else
                         {
                             Logger.LogError("Auto update was not successful, abandoning example");

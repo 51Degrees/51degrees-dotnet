@@ -2,9 +2,10 @@ name: Cloud Human Confidence Tests
 
 # Runs the Human Confidence tests that need the staging cloud, which are
 # those in the CloudStaging category of
-# pipeline/Tests/HumanConfidence.Examples.Tests. They check what the
-# production cloud does not serve yet, HumanConfidenceSource and a passive
-# level, so they call the staging cloud in CLOUD_STAGING_ENDPOINT with the
+# pipeline/Tests/HumanConfidence.Examples.Tests. They check
+# HumanConfidenceSource, which the production cloud does not serve yet, and
+# that the Bespoke key's passive call gets a sealed HumanConfidence, so they
+# call the staging cloud in CLOUD_STAGING_ENDPOINT with the
 # Bespoke key in RESOURCE_KEY_BESPOKE_STAGING and the Basic key in
 # _51DEGREES_RESOURCE_KEY_BASIC. CLOUD_STAGING_ENDPOINT is an organization
 # variable and RESOURCE_KEY_BESPOKE_STAGING an organization secret, and only
@@ -46,13 +47,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # The test project targets net8.0 and net10.0, and dotnet test runs
-      # both, so both runtimes are needed.
+          # The example builds the Pipeline projects from source, and
+          # FiftyOne.Pipeline.Core copies its schema from the
+          # configuration validation submodule.
+          submodules: recursive
+      # The test project targets net10.0 only.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
+          dotnet-version: 10.0.x
       - name: Human Confidence tests against the staging cloud
         shell: pwsh
         env:

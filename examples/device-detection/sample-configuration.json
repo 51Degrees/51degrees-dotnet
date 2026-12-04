@@ -89,8 +89,6 @@ Each property value is set to the default for that property.*/
         "BuildParameters": {
           /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetLazyLoadingTimeout(Int32)*/
           "SetLazyLoadingTimeout": 1000
-          /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetCacheSize(Int32)*/,
-          "SetCacheSize": 1000
           /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetCacheHitOrMiss(Boolean)*/,
           "SetCacheHitOrMiss": false
           /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetProperties(List`1)*/,
@@ -104,8 +102,6 @@ Each property value is set to the default for that property.*/
         "BuildParameters": {
           /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetLazyLoadingTimeout(Int32)*/
           "SetLazyLoadingTimeout": 1000
-          /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetCacheSize(Int32)*/,
-          "SetCacheSize": 1000
           /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetCacheHitOrMiss(Boolean)*/,
           "SetCacheHitOrMiss": false
           /*See FiftyOne.Pipeline.Engines.FlowElements.AspectEngineBuilderBase`2.SetProperties(List`1)*/,
