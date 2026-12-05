@@ -98,7 +98,9 @@ namespace FiftyOne.Did.Client
         /// <see cref="RedemptionOutcome.Unreadable"/>, so an unexpected
         /// answer never reads as a success. An HTTP 503 is
         /// <see cref="RedemptionOutcome.Unconfirmed"/> whatever the body
-        /// says.
+        /// says. Where it is not <see cref="RedemptionOutcome.Success"/>,
+        /// HumanConfidence is <c>Medium</c> and HumanConfidenceSource has no
+        /// value.
         /// </summary>
         public RedemptionOutcome Redemption { get; }
 
@@ -110,15 +112,12 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// HumanConfidence, being <c>High</c>, <c>Medium</c> or <c>Low</c>.
-        /// It is <c>Medium</c> wherever <see cref="Redemption"/> is not
-        /// <see cref="RedemptionOutcome.Success"/>.
         /// </summary>
         public string HumanConfidence { get; }
 
         /// <summary>
         /// HumanConfidenceSource, being <c>Passive</c> or <c>Active</c> as
-        /// the sealed result carries it, where <see cref="Redemption"/> is
-        /// <see cref="RedemptionOutcome.Success"/>, and null otherwise.
+        /// the sealed result carries it.
         /// </summary>
         public string? HumanConfidenceSource { get; }
 
