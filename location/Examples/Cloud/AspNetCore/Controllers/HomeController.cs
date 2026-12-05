@@ -33,6 +33,12 @@ namespace AspNetCore.Controllers
 {
     public class HomeController : Controller
     {
+        /// <summary>
+        /// The view data entry that is true when the resource key does not
+        /// include Road, which needs a paid key.
+        /// </summary>
+        public const string PaidPropertyMissing = "PaidPropertyMissing";
+
         private IFlowDataProvider _flow;
 
         public HomeController(IFlowDataProvider flow)
@@ -45,7 +51,16 @@ namespace AspNetCore.Controllers
             // A Flow Data cannot be used by two threads at once. Work handed to
             // another thread or task gets the values it needs, read here on the
             // request's thread, not the Flow Data.
-            var data = _flow.GetFlowData().Get<IGeoData>();
+            var flowData = _flow.GetFlowData();
+            // Road needs a paid resource key, and reading a property the key
+            // does not include throws, so the page is told whether the key
+            // has it.
+            ViewData[PaidPropertyMissing] =
+                flowData.Pipeline.ElementAvailableProperties.TryGetValue(
+                    "location", out var properties) == false ||
+                properties.Keys.Any(k => string.Equals(
+                    k, "Road", StringComparison.OrdinalIgnoreCase)) == false;
+            var data = flowData.Get<IGeoData>();
             return View(data);
         }
     }

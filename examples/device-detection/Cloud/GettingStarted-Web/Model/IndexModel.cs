@@ -45,11 +45,11 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
         public string PriceBand { get; private set; }
 
         /// <summary>
-        /// True if any of the properties displayed by this example did not
-        /// have a value. This usually means the resource key does not
-        /// include them.
+        /// True when the resource key in use does not include the
+        /// properties that need a paid key, such as HardwareVendor, so the
+        /// page says how to get them.
         /// </summary>
-        public bool AnyValueMissing { get; private set; }
+        public bool PaidPropertyMissing { get; private set; }
 
         public IFlowData FlowData { get; private set; }
 
@@ -96,16 +96,11 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
             DeviceId = deviceData.TryGetValue(d => d.DeviceId.GetHumanReadable());
             PriceBand = deviceData.TryGetValue(d => d.PriceBand.GetHumanReadable());
 
-            // The helper functions above return a string starting with
-            // 'Unknown' when a property does not have a value. Track this so
-            // that the page can show a message about the properties included
-            // in the resource key being used.
-            AnyValueMissing = new[]
-            {
-                HardwareVendor, HardwareName, DeviceType, PlatformVendor,
-                PlatformName, PlatformVersion, BrowserVendor, BrowserName,
-                BrowserVersion, ScreenWidth, ScreenHeight, DeviceId, PriceBand
-            }.Any(v => v.StartsWith("Unknown ("));
+            // HardwareVendor and HardwareName need a paid
+            // resource key. When the key in use lacks them, the page says
+            // how to get them.
+            PaidPropertyMissing =
+                ExampleUtils.LacksPaidProperties(FlowData.Pipeline);
         }
     }
 }

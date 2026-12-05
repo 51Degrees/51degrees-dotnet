@@ -97,6 +97,18 @@ namespace FiftyOne.Examples.Cloud.PmpWeb
             "created at https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-pmp-web-settings.cs&utm_term=resource-key-required";
 
         /// <summary>
+        /// What the demo writes when the resource key does not include the
+        /// 51Did properties, which leaves every page without a 51Did.
+        /// </summary>
+        public const string No51DidMessage =
+            "The resource key does not include the 51Did properties, so " +
+            "the pages will get no 51Did. Add them to the key on the " +
+            "configuration page at " +
+            "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-pmp-web-settings.cs&utm_term=51did-not-in-key" +
+            ", or contact us about them at " +
+            "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-pmp-web-settings.cs&utm_term=51did-not-in-key";
+
+        /// <summary>
         /// Reads both values from the environment.
         /// </summary>
         /// <returns>

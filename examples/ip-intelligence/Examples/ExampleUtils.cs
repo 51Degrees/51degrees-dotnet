@@ -20,11 +20,14 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -578,10 +581,138 @@ public static class ExampleUtils
     /// </param>
     public static string FindOutMoreLink(string page, string content)
     {
+        return TaggedLink(page, content, "find-out-more");
+    }
+
+    /// <summary>
+    /// A link to a 51degrees.com page, tagged with the example's file and
+    /// the place in its output, so that a visit can be traced to both.
+    /// </summary>
+    /// <param name="page">
+    /// The page's path, without a leading slash.
+    /// </param>
+    /// <param name="content">
+    /// The example's file as a lower case slug.
+    /// </param>
+    /// <param name="term">
+    /// The place in the output as a lower case slug.
+    /// </param>
+    public static string TaggedLink(string page, string content, string term)
+    {
         return "https://51degrees.com/" +
             page + "?utm_source=code&utm_medium=example" +
             "&utm_campaign=51degrees-dotnet" +
-            "&utm_content=" + content + "&utm_term=find-out-more";
+            "&utm_content=" + content + "&utm_term=" + term;
+    }
+
+    /// <summary>
+    /// The term that tags a link shown because the resource key in use
+    /// leaves some of the properties an example asks for without values.
+    /// </summary>
+    public const string PAID_PROPERTIES_TERM = "paid-properties";
+
+    /// <summary>
+    /// A property that needs a paid resource key, which the cloud examples
+    /// look for to tell whether the key has the paid properties. A free key
+    /// locates an IP address to its country only.
+    /// </summary>
+    public const string PAID_PROPERTY = "Town";
+
+    /// <summary>
+    /// The message shown when the resource key in use leaves properties an
+    /// example asks for without values. The key may be a free one, or a
+    /// paid one set up without those properties, so the message says what
+    /// to do in each case, ending with the link to ask for a paid key.
+    /// </summary>
+    /// <param name="content">
+    /// The example's file as a lower case slug, which tags the links.
+    /// </param>
+    /// <param name="property">
+    /// The one property that is missing, or null for some of those the
+    /// example uses.
+    /// </param>
+    public static string PaidKeyMessage(string content, string property = null)
+    {
+        var missing = property == null ?
+            "Some of the properties this example uses need" :
+            $"{property} needs";
+        var them = property == null ? "them" : "it";
+        return $"{missing} a paid Resource Key. If yours is paid, add " +
+            $"{them} on the configuration page at " +
+            TaggedLink("configure", content, PAID_PROPERTIES_TERM) +
+            ". If it is free, contact us about a paid one at " +
+            TaggedLink("contact-us", content, PAID_PROPERTIES_TERM);
+    }
+
+    /// <summary>
+    /// <see cref="PaidKeyMessage"/> as HTML for a web example's page, with
+    /// the links as anchors.
+    /// </summary>
+    /// <param name="content">
+    /// The page's file as a lower case slug, which tags the links.
+    /// </param>
+    public static string PaidKeyMessageHtml(string content)
+    {
+        var configure = WebUtility.HtmlEncode(
+            TaggedLink("configure", content, PAID_PROPERTIES_TERM));
+        var contactUs = WebUtility.HtmlEncode(
+            TaggedLink("contact-us", content, PAID_PROPERTIES_TERM));
+        return "Some of the properties this example uses need a paid " +
+            "Resource Key. If yours is paid, add them on the " +
+            $"<a href=\"{configure}\">configuration page</a>. If it is " +
+            $"free, <a href=\"{contactUs}\">contact us</a> about a paid one.";
+    }
+
+    /// <summary>
+    /// Writes <see cref="PaidKeyMessage"/> after an example's results.
+    /// </summary>
+    /// <param name="output">
+    /// Where to write the message.
+    /// </param>
+    /// <param name="content">
+    /// The example's file as a lower case slug, which tags the links.
+    /// </param>
+    /// <param name="property">
+    /// The one property that is missing, or null for some of those the
+    /// example uses.
+    /// </param>
+    public static void WritePaidKeyNote(
+        TextWriter output,
+        string content,
+        string property = null)
+    {
+        output.WriteLine();
+        output.WriteLine(PaidKeyMessage(content, property));
+    }
+
+    /// <summary>
+    /// True when the pipeline's IP Intelligence properties do not include
+    /// <see cref="PAID_PROPERTY"/>, so the resource key in use is missing
+    /// the properties a paid key has. A cloud pipeline knows its
+    /// properties once it has asked the cloud service for them, which it
+    /// does by the first time it processes evidence.
+    /// </summary>
+    public static bool LacksPaidProperties(IPipeline pipeline)
+    {
+        return LacksProperty(pipeline, "ip", PAID_PROPERTY);
+    }
+
+    /// <summary>
+    /// True when the pipeline's properties for an element do not include
+    /// the property, as for a resource key without it.
+    /// </summary>
+    /// <param name="pipeline">The pipeline to look in.</param>
+    /// <param name="elementDataKey">The element's key, as "device".</param>
+    /// <param name="property">The property's name.</param>
+    public static bool LacksProperty(
+        IPipeline pipeline,
+        string elementDataKey,
+        string property)
+    {
+        return pipeline.ElementAvailableProperties.TryGetValue(
+                elementDataKey, out var properties) == false ||
+            properties.Keys.Any(k => string.Equals(
+                k, property, StringComparison.OrdinalIgnoreCase)) == false;
     }
 
     /// <summary>

@@ -75,15 +75,24 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
                 using (var pipeline = new FiftyOnePipelineBuilder(loggerFactory, serviceProvider)
                     .BuildFromConfiguration(pipelineOptions))
                 {
+                    // Track whether any of the requested properties are left
+                    // without a value.
+                    bool anyValueMissing = false;
                     // Carry out some sample detections
                     foreach (var values in ExampleUtils.EvidenceValues)
                     {
-                        AnalyseEvidence(values, pipeline, output);
+                        anyValueMissing |= AnalyseEvidence(values, pipeline, output);
+                    }
+                    // A missing value usually means the resource key does not
+                    // include the property, so say how to get a key with it.
+                    if (anyValueMissing)
+                    {
+                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
                     }
                 }
             }
 
-            private void AnalyseEvidence(
+            private bool AnalyseEvidence(
                 Dictionary<string, object> evidence,
                 IPipeline pipeline,
                 TextWriter output)
@@ -122,28 +131,32 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
                     // can get by asking for a result matching the `IIpIntelligenceData` interface.
                     var ipData = data.Get<IIpIntelligenceData>();
 
-                    // Output all the properties
-                    OutputProperty(nameof(ipData.RegisteredName), ipData.RegisteredName, message);
-                    OutputProperty(nameof(ipData.RegisteredOwner), ipData.RegisteredOwner, message);
-                    OutputProperty(nameof(ipData.RegisteredCountry), ipData.RegisteredCountry, message);
-                    OutputProperty(nameof(ipData.IpRangeStart), ipData.IpRangeStart, message);
-                    OutputProperty(nameof(ipData.IpRangeEnd), ipData.IpRangeEnd, message);
-                    OutputProperty(nameof(ipData.Country), ipData.Country, message);
-                    OutputProperty(nameof(ipData.CountryCode), ipData.CountryCode, message);
-                    OutputProperty(nameof(ipData.CountryCode3), ipData.CountryCode3, message);
-                    OutputProperty(nameof(ipData.Region), ipData.Region, message);
-                    OutputProperty(nameof(ipData.State), ipData.State, message);
-                    OutputProperty(nameof(ipData.Town), ipData.Town, message);
-                    OutputProperty(nameof(ipData.Latitude), ipData.Latitude, message);
-                    OutputProperty(nameof(ipData.Longitude), ipData.Longitude, message);
-                    OutputProperty(nameof(ipData.Areas), ipData.Areas, message);
-                    OutputProperty(nameof(ipData.AccuracyRadiusMin), ipData.AccuracyRadiusMin, message);
-                    OutputProperty(nameof(ipData.TimeZoneOffset), ipData.TimeZoneOffset, message);
+                    // Output all the properties. A free resource key locates
+                    // an IP address to its country only, so the others need a
+                    // paid one.
+                    bool anyValueMissing = false;
+                    anyValueMissing |= OutputProperty(nameof(ipData.RegisteredName), ipData.RegisteredName, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.RegisteredOwner), ipData.RegisteredOwner, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.RegisteredCountry), ipData.RegisteredCountry, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.IpRangeStart), ipData.IpRangeStart, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.IpRangeEnd), ipData.IpRangeEnd, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.Country), ipData.Country, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.CountryCode), ipData.CountryCode, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.CountryCode3), ipData.CountryCode3, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.Region), ipData.Region, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.State), ipData.State, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.Town), ipData.Town, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.Latitude), ipData.Latitude, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.Longitude), ipData.Longitude, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.Areas), ipData.Areas, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.AccuracyRadiusMin), ipData.AccuracyRadiusMin, message);
+                    anyValueMissing |= OutputProperty(nameof(ipData.TimeZoneOffset), ipData.TimeZoneOffset, message);
                     output.WriteLine(message.ToString());
+                    return anyValueMissing;
                 }
             }
 
-            private void OutputProperty<T>(string name,
+            private bool OutputProperty<T>(string name,
                 IAspectPropertyValue<T> property,
                 StringBuilder message)
             {
@@ -159,6 +172,9 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
                 {
                     message.AppendLine($"\t{name}: {property.Value}");
                 }
+                // Tell the caller whether the property was left without a
+                // value.
+                return property == null || property.HasValue == false;
             }
 
             /// <summary>

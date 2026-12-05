@@ -80,6 +80,13 @@ public enum StandInAnswer
     /// name and list type the SDK does not know.
     /// </summary>
     UnknownProfileProperty,
+
+    /// <summary>
+    /// As for a free resource key, which includes IsMobile and none of
+    /// the properties a paid key has, answering every lookup with a
+    /// mobile device.
+    /// </summary>
+    FreeKey,
 }
 
 /// <summary>
@@ -132,6 +139,11 @@ internal sealed class CloudStandIn : IDisposable
         "\"Category\":\"Name\",\"DelayExecution\":false}," +
         "{\"Name\":\"NoSuchListProperty\",\"Type\":\"Array\"," +
         "\"Category\":\"Name\",\"DelayExecution\":false}]}]}}}";
+
+    /// <summary>
+    /// The service's answer to a lookup for <see cref="StandInAnswer.FreeKey"/>.
+    /// </summary>
+    private const string MobileDevice = "{\"device\":{\"ismobile\":true}}";
 
     /// <summary>
     /// The service's answer to a lookup that matches no device.
@@ -266,6 +278,7 @@ internal sealed class CloudStandIn : IDisposable
             path.EndsWith("/evidencekeys",
                 StringComparison.Ordinal) ? EvidenceKeys :
             isLookup && noDevices ? NoDevices :
+            isLookup && _answer == StandInAnswer.FreeKey ? MobileDevice :
             null;
         if (body == null)
         {

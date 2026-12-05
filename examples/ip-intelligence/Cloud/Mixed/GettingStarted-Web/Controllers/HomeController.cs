@@ -74,6 +74,13 @@ namespace FiftyOne.IpIntelligence.Examples.Mixed.Cloud.GettingStartedWeb.Control
             // translation engine. These power the country dropdown in the view.
             model.Countries = flowData.Get<ICountriesTranslationData>();
 
+            // Town and HardwareVendor need a paid resource key. When the key
+            // in use lacks either, the page says how to get them.
+            model.PaidPropertyMissing =
+                ExampleUtils.LacksPaidProperties(flowData.Pipeline) ||
+                ExampleUtils.LacksProperty(
+                    flowData.Pipeline, "device", "HardwareVendor");
+
             // Check if a custom IP was provided via query parameter
             var clientIp = Request.Query["client-ip"].FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(clientIp))

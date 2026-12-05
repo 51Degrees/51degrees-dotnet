@@ -24,8 +24,12 @@
 @{
     ViewData["Title"] = "User Agent Client Hints Example";
     var deviceData = Model.Get<FiftyOne.DeviceDetection.IDeviceData>();
-    var hardwareVendor = deviceData.HardwareVendor;
-    var hardwareName = deviceData.HardwareName;
+    // HardwareVendor and HardwareName need a paid resource key. Reading a
+    // property the key does not include throws, so they are only read when
+    // the key has them, and the page otherwise says how to get them.
+    var paidPropertyMissing = FiftyOne.DeviceDetection.Examples.ExampleUtils.LacksPaidProperties(Model.Pipeline);
+    var hardwareVendor = paidPropertyMissing ? null : deviceData.HardwareVendor;
+    var hardwareName = paidPropertyMissing ? null : deviceData.HardwareName;
     var deviceType = deviceData.DeviceType;
     var platformVendor = deviceData.PlatformVendor;
     var platformName = deviceData.PlatformName;
@@ -126,8 +130,8 @@
             </tr>
         </thead>
         <tbody>
-            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Vendor:</td><td class="c-eg-table__cell">@(hardwareVendor.HasValue ? hardwareVendor.Value : $"Unknown ({hardwareVendor.NoValueMessage})")</td></tr>
-            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Name:</td><td class="c-eg-table__cell">@(hardwareName.HasValue ? string.Join(", ", hardwareName.Value) : $"Unknown ({hardwareName.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Vendor:</td><td class="c-eg-table__cell">@(hardwareVendor == null ? "Needs a paid Resource Key" : hardwareVendor.HasValue ? hardwareVendor.Value : $"Unknown ({hardwareVendor.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Name:</td><td class="c-eg-table__cell">@(hardwareName == null ? "Needs a paid Resource Key" : hardwareName.HasValue ? string.Join(", ", hardwareName.Value) : $"Unknown ({hardwareName.NoValueMessage})")</td></tr>
             <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Device Type:</td><td class="c-eg-table__cell">@(deviceType.HasValue ? deviceType.Value : $"Unknown ({deviceType.NoValueMessage})")</td></tr>
             <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Vendor:</td><td class="c-eg-table__cell">@(platformVendor.HasValue ? platformVendor.Value : $"Unknown ({platformVendor.NoValueMessage})")</td></tr>
             <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Name:</td><td class="c-eg-table__cell">@(platformName.HasValue ? platformName.Value : $"Unknown ({platformName.NoValueMessage})")</td></tr>
@@ -138,6 +142,13 @@
         </tbody>
     </table>
 </div>
+
+@if (paidPropertyMissing)
+{
+    <div class="c-eg-message" id="paid-properties">
+        <p class="c-eg-message__text">@Html.Raw(FiftyOne.DeviceDetection.Examples.ExampleUtils.PaidKeyMessageHtml("examples-legacy-web-cloud-uach-manual-views-home-index.cshtml"))</p>
+    </div>
+}
 
 <div class="c-eg-message">
   <p class="c-eg-message__text">Want to try on-premise? <a href="https://51degrees.com/contact-us?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-legacy-web-cloud-uach-manual-views-home-index.cshtml&amp;utm_term=try-on-premise">Contact us</a> to discuss requirements.</p>

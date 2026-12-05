@@ -64,6 +64,13 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
     {
         public class Example
         {
+            /// <summary>
+            /// Set when any property the example shows is left without a
+            /// value, which usually means the resource key does not
+            /// include it.
+            /// </summary>
+            private bool _anyValueMissing;
+
             public void Run(IServiceProvider serviceProvider, TextWriter output)
             {
                 var pipelineOptions = serviceProvider.GetRequiredService<PipelineOptions>();
@@ -81,6 +88,11 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
                     foreach (var values in CombinedEvidence)
                     {
                         AnalyseEvidence(values, pipeline, output);
+                    }
+                    // Say how to get a key with the missing properties.
+                    if (_anyValueMissing)
+                    {
+                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
                     }
                 }
             }
@@ -226,6 +238,7 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
                 {
                     message.AppendLine($"\t{name}: {property.Value}");
                 }
+                _anyValueMissing |= property == null || property.HasValue == false;
             }
 
             /// <summary>

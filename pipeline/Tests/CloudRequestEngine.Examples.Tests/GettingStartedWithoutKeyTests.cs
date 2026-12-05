@@ -102,4 +102,55 @@ public class GettingStartedWithoutKeyTests
             "The example should link to where a resource key is created. " +
             $"It wrote: {output}");
     }
+
+    [TestMethod]
+    public void Main_NoKeySet_EndsWithFindOutMore()
+    {
+        Method("Main").Invoke(null, new object[] { Array.Empty<string>() });
+
+        var output = _out.ToString();
+        Assert.IsTrue(
+            output.IndexOf("Find out more", StringComparison.Ordinal) >
+                output.IndexOf(ResourceKeyName, StringComparison.Ordinal),
+            "The example should end with the Find out more section. " +
+            $"It wrote: {output}");
+    }
+
+    /// <summary>
+    /// An answer without HardwareVendor, as for a free key or a paid one
+    /// set up without it, gets the line saying how to get it, ending with
+    /// the contact link tagged with the five parameters in order.
+    /// </summary>
+    [TestMethod]
+    public void WriteHardwareVendor_KeyWithoutIt_SaysHowToGetIt()
+    {
+        var output = new StringWriter();
+
+        Method("WriteHardwareVendor").Invoke(
+            null, new object[] { "{\"device\":{\"ismobile\":true}}", output });
+
+        var line = output.ToString().Trim();
+        StringAssert.StartsWith(line,
+            "HardwareVendor needs a paid Resource Key. If yours is paid, " +
+            "add it on the configuration page at https://51degrees.com/configure?");
+        StringAssert.Contains(line,
+            ". If it is free, contact us about a paid one at ");
+        StringAssert.EndsWith(line,
+            "https://51degrees.com/contact-us?utm_source=code" +
+            "&utm_medium=example&utm_campaign=51degrees-dotnet" +
+            "&utm_content=examples-cloudrequestengine-gettingstarted-program.cs" +
+            "&utm_term=paid-properties");
+    }
+
+    [TestMethod]
+    public void WriteHardwareVendor_KeyWithIt_WritesTheValue()
+    {
+        var output = new StringWriter();
+
+        Method("WriteHardwareVendor").Invoke(
+            null,
+            new object[] { "{\"device\":{\"hardwarevendor\":\"Apple\"}}", output });
+
+        Assert.AreEqual("Hardware vendor: Apple", output.ToString().Trim());
+    }
 }

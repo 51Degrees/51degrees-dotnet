@@ -27,6 +27,9 @@
     var state = Model.State;
     var county = Model.County;
     var town = Model.Town;
+    var paidPropertyMissing =
+        (bool)ViewData[AspNetCore.Controllers.HomeController.PaidPropertyMissing];
+    var road = paidPropertyMissing ? null : Model.Road;
 }
 
 <h2>Example</h2>
@@ -46,7 +49,17 @@
         <dv>@(county.HasValue ? county.Value : $"Unknown ({county.NoValueMessage})")</dv>
         <dt><strong>Town/City</strong></dt>
         <dv>@(town.HasValue ? town.Value : $"Unknown ({town.NoValueMessage})")</dv>
+        <dt><strong>Road</strong></dt>
+        <dv>@(road == null ? "Needs a paid Resource Key" : road.HasValue ? road.Value : $"Unknown ({road.NoValueMessage})")</dv>
     </dl>
+    @if (paidPropertyMissing)
+    {
+        <p id="paid-properties">
+            Road needs a paid Resource Key. If yours is paid, add it on the
+            <a href="https://51degrees.com/configure?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-aspnetcore-views-home-index.cshtml&amp;utm_term=paid-properties">configuration page</a>.
+            If it is free, <a href="https://51degrees.com/contact-us?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-aspnetcore-views-home-index.cshtml&amp;utm_term=paid-properties">contact us</a> about a paid one.
+        </p>
+    }
     <p>
         When the button below is clicked, JavaScript running on the client-side will be used to obtain additional evidence (i.e. the location information from the device). If no additional information appears then it may indicate an external problem such as JavaScript being disabled in your browser.
     </p>
@@ -76,6 +89,9 @@
                 fieldValues.push(["State", data.location.state]);
                 fieldValues.push(["County", data.location.country]);
                 fieldValues.push(["Town/City", data.location.town]);
+                // A key without Road leaves it out of the results.
+                fieldValues.push(["Road", data.location.road === undefined ?
+                    "Needs a paid Resource Key" : data.location.road]);
             }
             else {
                 fieldValue.push(["Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.", ""])
