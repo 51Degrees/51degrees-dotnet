@@ -1,8 +1,8 @@
 name: Nightly Pipeline
 
-# Package and submodule updates, then every open pull request, then a
-# publish of every NuGet package that changed since its last tag, and of
-# every package depending on one of them.
+# Data file, package and submodule updates, then every open pull request,
+# then a publish of every NuGet package that changed since its last tag, and
+# of every package depending on one of them.
 
 on:
   workflow_dispatch:
@@ -38,6 +38,18 @@ jobs:
       skip-compare-performance: true
     secrets: inherit
 
+  # Regenerates both products' property accessors from the latest data
+  # files, in one pull request when they changed.
+  DataFileChange:
+    name: Nightly Data File Change
+    uses: 51Degrees/common-ci/.github/workflows/nightly-data-file-change.yml@main
+    with:
+      repo-name: ${{ github.event.repository.name }}
+      org-name: ${{ github.event.repository.owner.login }}
+      dryrun: ${{ inputs.dryrun || false }}
+      common-ci-ref: ${{ inputs.common-ci-ref || '' }}
+    secrets: inherit
+
   PackageUpdate:
     name: Nightly Package Update
     uses: 51Degrees/common-ci/.github/workflows/nightly-package-update.yml@main
@@ -60,7 +72,7 @@ jobs:
 
   PullRequests:
     if: ${{ !cancelled() }}
-    needs: [Publish, PackageUpdate, SubmoduleUpdate]
+    needs: [Publish, DataFileChange, PackageUpdate, SubmoduleUpdate]
     name: Nightly Pull Requests
     uses: 51Degrees/common-ci/.github/workflows/nightly-pull-requests.yml@main
     with:
