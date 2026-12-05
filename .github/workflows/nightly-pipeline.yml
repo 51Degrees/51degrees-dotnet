@@ -10,10 +10,16 @@ on:
       dryrun:
         type: boolean
         default: false
-  # 01:30 UTC, so it starts apart from the other language repositories'
-  # nightlies.
+      # The common-ci branch or commit the steps run from, empty for main, so
+      # a dry run can show what a common-ci change does before it reaches
+      # main.
+      common-ci-ref:
+        type: string
+        default: ''
+  # The language repositories' nightlies start 20 minutes apart in one
+  # order, from 00:35 UTC: cxx, dotnet, java, node, php, python, go, rust.
   schedule:
-    - cron: '30 1 * * *'
+    - cron: '55 0 * * *'
 
 jobs:
   # The publish builds main, which the pull requests into rc do not change, so
@@ -25,6 +31,7 @@ jobs:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
+      common-ci-ref: ${{ inputs.common-ci-ref || '' }}
       build-platform: windows-latest
       cache-assets: true
       # Nightly Performance draws the graphs from rc.
@@ -38,6 +45,7 @@ jobs:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
+      common-ci-ref: ${{ inputs.common-ci-ref || '' }}
     secrets: inherit
 
   SubmoduleUpdate:
@@ -47,6 +55,7 @@ jobs:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
+      common-ci-ref: ${{ inputs.common-ci-ref || '' }}
     secrets: inherit
 
   PullRequests:
@@ -58,6 +67,7 @@ jobs:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
       dryrun: ${{ inputs.dryrun || false }}
+      common-ci-ref: ${{ inputs.common-ci-ref || '' }}
       cache-assets: true
       # One configuration that fails does not cancel the others.
       fail-fast: false
