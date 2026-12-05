@@ -30,6 +30,8 @@ jobs:
       build-platform: windows-latest
       cache-assets: true
       package-in-caller: true
+      # Nightly Performance draws the graphs from rc.
+      skip-compare-performance: true
     secrets: inherit
 
   # nuget.org's trusted publishing issues a key only to a job in this
