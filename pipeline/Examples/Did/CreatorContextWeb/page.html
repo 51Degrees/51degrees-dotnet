@@ -56,6 +56,14 @@
     </tbody>
   </table>
 
+  <div class="c-eg-message" id="no-51did" style="display: none">
+    <p class="c-eg-message__text">The Resource Key does not include 51Did,
+    so no identifier was created. Add it to the key on the
+    <a href="https://51degrees.com/configure?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-did-creatorcontextweb-page.html&amp;utm_term=51did-not-in-key">configuration page</a>,
+    or <a href="https://51degrees.com/contact-us?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-did-creatorcontextweb-page.html&amp;utm_term=51did-not-in-key">contact us</a>
+    about it.</p>
+  </div>
+
   <div id="detail" style="display: none">
     <h3 class="c-eg-page__heading">Why</h3>
     <p class="c-eg-page__lead"><span id="s-detail"></span></p>
@@ -376,8 +384,11 @@
           // page checking an identifier from another browser still wants
           // the script for its snippet values and does not need one of
           // its own.
-          throw new Error("the client script completed with no 51Did "
-            + "section, so this resource key is not entitled to one");
+          var notInKey = new Error("the client script completed with "
+            + "no 51Did section, so this resource key is not entitled "
+            + "to one");
+          notInKey.notInKey = true;
+          throw notInKey;
         }
         var families = [
           ["Probabilistic", "Global", "idprobglobal"],
@@ -423,6 +434,9 @@
         // Without this, a creation failure would leave step 1 spinning
         // and mark step 3 instead, the row furthest from the cause.
         fail("s-create", error);
+        if (error && error.notInKey) {
+          reveal("no-51did");
+        }
         throw error;
       });
 

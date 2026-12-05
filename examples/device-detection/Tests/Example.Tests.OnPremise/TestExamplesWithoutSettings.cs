@@ -192,6 +192,11 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
                 "The example should say what the Enterprise data file adds.");
             StringAssert.Contains(output, ContactUs,
                 "The example should link to the contact page.");
+            StringAssert.Contains(output,
+                "https://51degrees.com/documentation/_device_detection__hash.html?",
+                "The example should link to the current documentation.");
+            Assert.IsFalse(output.Contains("/documentation/4."),
+                "The example should not link to an old documentation version.");
         }
 
         [TestMethod]

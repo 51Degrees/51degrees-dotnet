@@ -84,6 +84,13 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GetAllProperties
                 {
                     // Output details for a mobile User-Agent.
                     AnalyseUserAgent(mobileUserAgent, pipeline);
+                    // HardwareVendor needs a paid resource key. When the key
+                    // in use lacks it, say how to get it.
+                    if (ExampleUtils.LacksPaidProperties(pipeline))
+                    {
+                        ExampleUtils.WritePaidKeyNote(
+                            Console.Out, ContentSlug, ExampleUtils.PAID_PROPERTY);
+                    }
                 }
             }
 
