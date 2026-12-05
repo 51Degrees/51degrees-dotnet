@@ -97,10 +97,6 @@ public class PaidPropertiesTests
             "examples-cloud-gettingstarted-program.cs");
     }
 
-    /// <summary>
-    /// One run, because the example shares one HttpClient across runs and
-    /// a client's timeout cannot be set again once it has sent a request.
-    /// </summary>
     [TestMethod]
     public void CombiningServices_FreeKey_SaysHowToGetRoadAndNotTheKey()
     {
@@ -117,5 +113,25 @@ public class PaidPropertiesTests
             CombiningServices.Program.Example.KeyIsSet);
         Assert.IsFalse(output.Contains(StandInKey, StringComparison.Ordinal),
             "The example must never print the resource key.");
+    }
+
+    /// <summary>
+    /// The other tests in this process run the example too, so a run must
+    /// not leave anything behind that stops the next one.
+    /// </summary>
+    [TestMethod]
+    public void CombiningServices_RunsTwiceInOneProcess()
+    {
+        using var standIn = new FreeKeyStandIn();
+
+        for (var run = 1; run <= 2; run++)
+        {
+            var output = Capture(() =>
+                new CombiningServices.Program.Example().Run(
+                    StandInKey, standIn.EndPoint, CloudRequestTimeoutSeconds));
+
+            StringAssert.Contains(output, "IsMobile: True",
+                $"Run {run} gave no result.");
+        }
     }
 }

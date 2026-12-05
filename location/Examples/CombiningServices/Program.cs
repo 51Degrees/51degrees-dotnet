@@ -93,8 +93,6 @@ namespace CombiningServices
 
             private static ILoggerFactory _loggerFactory = new LoggerFactory();
 
-            private static HttpClient _httpClient = new HttpClient();
-
             private static string mobileUserAgent =
                 "Mozilla/5.0 (Linux; Android 9; SAMSUNG SM-G960U) " +
                 "AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/10.1 " +
@@ -121,8 +119,12 @@ namespace CombiningServices
             {
                 Console.WriteLine(KeyIsSet);
 
+                // Each run has its own HttpClient, because the cloud request
+                // engine sets the client's timeout, which a client allows
+                // only before it sends its first request.
+                using var httpClient = new HttpClient();
                 var cloudRequestEngineBuilder =
-                    new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                    new CloudRequestEngineBuilder(_loggerFactory, httpClient)
                     .SetResourceKey(resourceKey);
 
                 if (string.IsNullOrWhiteSpace(cloudEndPoint) == false)
