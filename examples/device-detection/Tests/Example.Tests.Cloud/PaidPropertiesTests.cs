@@ -20,10 +20,16 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.DeviceDetection.Cloud.FlowElements;
 using FiftyOne.DeviceDetection.Examples;
+using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
+using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 
 namespace FiftyOne.DeviceDetection.Example.Tests.Cloud;
@@ -153,6 +159,85 @@ public class PaidPropertiesTests
             output.IndexOf("Find out more", at, StringComparison.Ordinal) > at,
             $"{assemblyName} should end with the Find out more section.");
     }
+
+    /// <summary>
+    /// Runs each example against a stand-in that answers as for a paid key
+    /// whose lookup leaves HardwareVendor empty for the device. The key has
+    /// the paid properties, so the example must not say it needs them.
+    /// </summary>
+    [TestMethod]
+    [DataRow("examples/device-detection/Cloud/GettingStarted-Console",
+        "FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole")]
+    [DataRow("examples/device-detection/Cloud/Configurator-Console",
+        "FiftyOne.DeviceDetection.Examples.Cloud.Configurator")]
+    [DataRow("examples/device-detection/Cloud/GetAllProperties-Console",
+        "FiftyOne.DeviceDetection.Examples.Cloud.GetAllProperties")]
+    [DataRow("examples/device-detection/Cloud/Metadata-Console",
+        "Examples.Cloud.Metadata")]
+    public void Example_PaidKeyWithAnEmptyValue_SaysNothingAboutPaidKeys(
+        string projectFolder,
+        string assemblyName)
+    {
+        using var standIn = new CloudStandIn(StandInAnswer.PaidKey);
+
+        var (exitCode, output) = ExampleWithoutKey.Run(
+            projectFolder,
+            assemblyName,
+            new Dictionary<string, string>
+            {
+                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
+                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
+            });
+
+        Console.WriteLine(output);
+        Assert.AreEqual(0, exitCode,
+            $"{assemblyName} should end with exit code 0.");
+        Assert.IsFalse(output.Contains("a paid Resource Key",
+                StringComparison.Ordinal),
+            $"{assemblyName} should not ask a paid key to get a paid key.");
+        StringAssert.Contains(output, "Find out more");
+    }
+
+    /// <summary>
+    /// The check behind every message and box. A free key lacks the paid
+    /// properties, a paid key has them, and a key whose property list
+    /// could not be fetched is unknown, which must not count as lacking
+    /// them.
+    /// </summary>
+    [TestMethod]
+    [DataRow(StandInAnswer.FreeKey, true)]
+    [DataRow(StandInAnswer.PaidKey, false)]
+    [DataRow(StandInAnswer.Failing, false)]
+    public void LacksPaidProperties_ByWhatTheCloudSays(
+        StandInAnswer answer,
+        bool expected)
+    {
+        using var standIn = new CloudStandIn(answer);
+        using var loggerFactory = new LoggerFactory();
+        using var http = new HttpClient();
+        // Lazy loading lets the pipeline be built when the cloud fails,
+        // as a web example's pipeline is.
+        var cloud = new CloudRequestEngineBuilder(loggerFactory, http)
+            .SetEndPoint(standIn.EndPoint)
+            .SetResourceKey(StandInKey)
+            .SetLazyLoading(new LazyLoadingConfiguration(
+                LazyLoadingTimeoutMilliseconds))
+            .Build();
+        var device = new DeviceDetectionCloudEngineBuilder(loggerFactory)
+            .Build();
+        using var pipeline = new PipelineBuilder(loggerFactory)
+            .AddFlowElement(cloud)
+            .AddFlowElement(device)
+            .Build();
+
+        Assert.AreEqual(expected, ExampleUtils.LacksPaidProperties(pipeline));
+    }
+
+    /// <summary>
+    /// How long the pipeline in <see cref="LacksPaidProperties_ByWhatTheCloudSays"/>
+    /// waits for the stand-in.
+    /// </summary>
+    private const int LazyLoadingTimeoutMilliseconds = 10000;
 
     /// <summary>
     /// The PMP demo says at start-up when the resource key has no 51Did

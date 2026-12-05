@@ -39,6 +39,12 @@ namespace AspNetCore.Controllers
         /// </summary>
         public const string PaidPropertyMissing = "PaidPropertyMissing";
 
+        /// <summary>
+        /// The view data entry that is true when the resource key is known
+        /// to include Road, so the page can read it.
+        /// </summary>
+        public const string RoadAvailable = "RoadAvailable";
+
         private IFlowDataProvider _flow;
 
         public HomeController(IFlowDataProvider flow)
@@ -54,12 +60,14 @@ namespace AspNetCore.Controllers
             var flowData = _flow.GetFlowData();
             // Road needs a paid resource key, and reading a property the key
             // does not include throws, so the page is told whether the key
-            // has it.
-            ViewData[PaidPropertyMissing] =
-                flowData.Pipeline.ElementAvailableProperties.TryGetValue(
-                    "location", out var properties) == false ||
-                properties.Keys.Any(k => string.Equals(
-                    k, "Road", StringComparison.OrdinalIgnoreCase)) == false;
+            // has it. A property list that could not be fetched has no
+            // entry, which says nothing about the key either way.
+            var known = flowData.Pipeline.ElementAvailableProperties
+                .TryGetValue("location", out var properties);
+            var hasRoad = known && properties.Keys.Any(k => string.Equals(
+                k, "Road", StringComparison.OrdinalIgnoreCase));
+            ViewData[PaidPropertyMissing] = known && hasRoad == false;
+            ViewData[RoadAvailable] = hasRoad;
             var data = flowData.Get<IGeoData>();
             return View(data);
         }

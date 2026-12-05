@@ -112,8 +112,9 @@ namespace GettingStarted
 
         /// <summary>
         /// Print the device's HardwareVendor from the cloud service's JSON
-        /// answer, or, when the resource key does not return it, say so and
-        /// where to ask for a paid subscription.
+        /// answer. A key without it leaves it out of the answer, so the
+        /// paid key line is printed then. A key with it gives null and a
+        /// reason when the vendor is not known, so the reason is printed.
         /// </summary>
         internal static void WriteHardwareVendor(
             string jsonResponse,
@@ -121,10 +122,15 @@ namespace GettingStarted
         {
             using var json = JsonDocument.Parse(jsonResponse);
             if (json.RootElement.TryGetProperty("device", out var device) &&
-                device.TryGetProperty("hardwarevendor", out var vendor) &&
-                vendor.ValueKind == JsonValueKind.String)
+                device.TryGetProperty("hardwarevendor", out var vendor))
             {
-                output.WriteLine($"Hardware vendor: {vendor.GetString()}");
+                output.WriteLine("Hardware vendor: " +
+                    (vendor.ValueKind == JsonValueKind.String ?
+                        vendor.GetString() :
+                    device.TryGetProperty(
+                        "hardwarevendornullreason", out var reason) ?
+                        reason.ToString() :
+                        "no value"));
             }
             else
             {

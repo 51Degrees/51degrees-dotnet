@@ -172,7 +172,8 @@ In PowerShell, set `$env:_51DEGREES_RESOURCE_KEY = '<key>'` first. The output
 has the same `Input values:` and `Results:` blocks for seven properties.
 `Hardware Vendor` and `Hardware Name` need a paid resource key, so a free key
 shows them as `not in the resource key in use`, and the example ends by saying
-that a paid key has them and how to add them or ask for one. The IP Intelligence cloud example reads its key from
+that a paid key has them and how to add them or ask for one. The IP
+Intelligence cloud example reads its key from
 `_51DEGREES_RESOURCE_KEY` instead (`examples/ip-intelligence/README.md`).
 
 ### Pitfalls

@@ -108,7 +108,14 @@ public static class ExampleUtils
     /// The one property that is missing, or null for some of those the
     /// example uses.
     /// </param>
-    public static string PaidKeyMessage(string content, string property = null)
+    /// <param name="configureUrl">
+    /// The configurator link for the properties the example needs, or null
+    /// for the configuration page.
+    /// </param>
+    public static string PaidKeyMessage(
+        string content,
+        string property = null,
+        string configureUrl = null)
     {
         var missing = property == null ?
             "Some of the properties this example uses need" :
@@ -116,7 +123,8 @@ public static class ExampleUtils
         var them = property == null ? "them" : "it";
         return $"{missing} a paid Resource Key. If yours is paid, add " +
             $"{them} on the configuration page at " +
-            TaggedLink("configure", content, PAID_PROPERTIES_TERM) +
+            (configureUrl ??
+                TaggedLink("configure", content, PAID_PROPERTIES_TERM)) +
             ". If it is free, contact us about a paid one at " +
             TaggedLink("contact-us", content, PAID_PROPERTIES_TERM);
     }
@@ -163,16 +171,17 @@ public static class ExampleUtils
     }
 
     /// <summary>
-    /// True when the pipeline's device properties do not include
-    /// <see cref="PAID_PROPERTY"/>, so the resource key in use is missing
-    /// the properties a paid key has. A cloud pipeline knows
-    /// its properties once it has asked the cloud service for them, which
-    /// it does by the first time it processes evidence.
+    /// True when the pipeline's device properties are known and do not
+    /// include <see cref="PAID_PROPERTY"/>, so the resource key in use is
+    /// missing the properties a paid key has. A cloud pipeline knows its
+    /// properties once it has asked the cloud service for them. When it
+    /// could not, the device element has no entry, which is unknown rather
+    /// than missing, so the result is false.
     /// </summary>
     public static bool LacksPaidProperties(IPipeline pipeline)
     {
         return pipeline.ElementAvailableProperties.TryGetValue(
-                "device", out var properties) == false ||
+                "device", out var properties) &&
             properties.Keys.Any(k => string.Equals(
                 k, PAID_PROPERTY, StringComparison.OrdinalIgnoreCase)) == false;
     }
@@ -307,12 +316,11 @@ public static class ExampleUtils
         output.WriteLine("The service reported:");
         output.WriteLine($"  {exception.Message}");
         output.WriteLine();
-        output.WriteLine(PaidKeyMessage(content));
         output.WriteLine(
-            "Once subscribed, create a resource key including the " +
-            $"properties this example needs at {configureUrl}, then " +
-            "supply it as the first command line argument or in the " +
-            $"environment variable '{CLOUD_RESOURCE_KEY_ENV_VAR}'.");
+            "A key with them is supplied as the first command line " +
+            $"argument or in the environment variable " +
+            $"'{CLOUD_RESOURCE_KEY_ENV_VAR}'.");
+        output.WriteLine(PaidKeyMessage(content, configureUrl: configureUrl));
     }
 
 

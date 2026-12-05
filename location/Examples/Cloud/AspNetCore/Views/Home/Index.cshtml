@@ -29,7 +29,8 @@
     var town = Model.Town;
     var paidPropertyMissing =
         (bool)ViewData[AspNetCore.Controllers.HomeController.PaidPropertyMissing];
-    var road = paidPropertyMissing ? null : Model.Road;
+    var road = (bool)ViewData[AspNetCore.Controllers.HomeController.RoadAvailable] ?
+        Model.Road : null;
 }
 
 <h2>Example</h2>
@@ -50,7 +51,7 @@
         <dt><strong>Town/City</strong></dt>
         <dv>@(town.HasValue ? town.Value : $"Unknown ({town.NoValueMessage})")</dv>
         <dt><strong>Road</strong></dt>
-        <dv>@(road == null ? "Needs a paid Resource Key" : road.HasValue ? road.Value : $"Unknown ({road.NoValueMessage})")</dv>
+        <dv>@(road == null ? (paidPropertyMissing ? "Needs a paid Resource Key" : "Unknown (the resource key's properties could not be fetched)") : road.HasValue ? road.Value : $"Unknown ({road.NoValueMessage})")</dv>
     </dl>
     @if (paidPropertyMissing)
     {

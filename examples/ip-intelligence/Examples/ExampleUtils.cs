@@ -686,11 +686,10 @@ public static class ExampleUtils
     }
 
     /// <summary>
-    /// True when the pipeline's IP Intelligence properties do not include
-    /// <see cref="PAID_PROPERTY"/>, so the resource key in use is missing
-    /// the properties a paid key has. A cloud pipeline knows its
-    /// properties once it has asked the cloud service for them, which it
-    /// does by the first time it processes evidence.
+    /// True when the pipeline's IP Intelligence properties are known and
+    /// do not include <see cref="PAID_PROPERTY"/>, so the resource key in
+    /// use is missing the properties a paid key has. See
+    /// <see cref="LacksProperty"/>.
     /// </summary>
     public static bool LacksPaidProperties(IPipeline pipeline)
     {
@@ -698,8 +697,10 @@ public static class ExampleUtils
     }
 
     /// <summary>
-    /// True when the pipeline's properties for an element do not include
-    /// the property, as for a resource key without it.
+    /// True when the pipeline's properties for an element are known and do
+    /// not include the property, as for a resource key without it. When the
+    /// properties could not be fetched, the element has no entry, which is
+    /// unknown rather than missing, so the result is false.
     /// </summary>
     /// <param name="pipeline">The pipeline to look in.</param>
     /// <param name="elementDataKey">The element's key, as "device".</param>
@@ -710,7 +711,7 @@ public static class ExampleUtils
         string property)
     {
         return pipeline.ElementAvailableProperties.TryGetValue(
-                elementDataKey, out var properties) == false ||
+                elementDataKey, out var properties) &&
             properties.Keys.Any(k => string.Equals(
                 k, property, StringComparison.OrdinalIgnoreCase)) == false;
     }

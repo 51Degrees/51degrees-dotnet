@@ -76,25 +76,22 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                 using (var pipeline = new FiftyOnePipelineBuilder(loggerFactory, serviceProvider)
                     .BuildFromConfiguration(pipelineOptions))
                 {
-                    // Track whether any of the requested properties are left
-                    // without a value.
-                    bool anyValueMissing = false;
                     // Carry out some sample detections
                     foreach (var values in ExampleUtils.EvidenceValues)
                     {
-                        anyValueMissing |= AnalyseEvidence(values, pipeline, output);
+                        AnalyseEvidence(values, pipeline, output);
                     }
-                    // A missing value usually means the resource key does not
-                    // include the property, so show the common message
-                    // saying where to ask for a key with more properties.
-                    if (anyValueMissing)
+                    // Only a key that lacks the paid properties gets the
+                    // message. A value that is empty for some evidence, or a
+                    // property list that could not be fetched, does not.
+                    if (ExampleUtils.LacksPaidProperties(pipeline))
                     {
                         ExampleUtils.WritePaidKeyNote(output, ContentSlug);
                     }
                 }
             }
 
-            private bool AnalyseEvidence(
+            private void AnalyseEvidence(
                 Dictionary<string, object> evidence,
                 IPipeline pipeline,
                 TextWriter output)
@@ -138,20 +135,18 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                     // for details of all available properties.
                     // HardwareVendor and HardwareName need a paid resource
                     // key, so a free one leaves them out.
-                    bool anyValueMissing = false;
-                    anyValueMissing |= OutputValue("Mobile Device", () => device.IsMobile, message);
-                    anyValueMissing |= OutputValue("Platform Name", () => device.PlatformName, message);
-                    anyValueMissing |= OutputValue("Platform Version", () => device.PlatformVersion, message);
-                    anyValueMissing |= OutputValue("Browser Name", () => device.BrowserName, message);
-                    anyValueMissing |= OutputValue("Browser Version", () => device.BrowserVersion, message);
-                    anyValueMissing |= OutputValue("Hardware Vendor", () => device.HardwareVendor, message);
-                    anyValueMissing |= OutputValue("Hardware Name", () => device.HardwareName, message);
+                    OutputValue("Mobile Device", () => device.IsMobile, message);
+                    OutputValue("Platform Name", () => device.PlatformName, message);
+                    OutputValue("Platform Version", () => device.PlatformVersion, message);
+                    OutputValue("Browser Name", () => device.BrowserName, message);
+                    OutputValue("Browser Version", () => device.BrowserVersion, message);
+                    OutputValue("Hardware Vendor", () => device.HardwareVendor, message);
+                    OutputValue("Hardware Name", () => device.HardwareName, message);
                     output.WriteLine(message.ToString());
-                    return anyValueMissing;
                 }
             }
 
-            private bool OutputValue(string name,
+            private void OutputValue(string name,
                 Func<IAspectPropertyValue> property,
                 StringBuilder message)
             {
@@ -165,7 +160,7 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                 catch (PropertyMissingException)
                 {
                     message.AppendLine($"\t{name}: {NotInKey}");
-                    return true;
+                    return;
                 }
                 // Individual result values have a wrapper called `AspectPropertyValue`.
                 // This functions similarly to a null-able type. If the value has not been set
@@ -175,9 +170,6 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                 message.AppendLine(value.HasValue ?
                     $"\t{name}: " + value.Value :
                     $"\t{name}: " + value.NoValueMessage);
-                // Tell the caller whether the property was left without a
-                // value.
-                return value.HasValue == false;
             }
 
             /// <summary>
