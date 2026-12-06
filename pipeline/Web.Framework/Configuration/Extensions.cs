@@ -22,11 +22,13 @@
 
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Web.Shared;
+using Json.Schema;
 using Microsoft.Extensions.Configuration;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Schema;
 using System;
 using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Web;
 
 namespace FiftyOne.Pipeline.Web.Framework.Configuration
@@ -66,6 +68,9 @@ namespace FiftyOne.Pipeline.Web.Framework.Configuration
         /// </exception>
         public static IConfigurationBuilder AddPipelineConfig(this IConfigurationBuilder config)
         {
+            // For a program that builds its configuration outside a site,
+            // before the configuration is validated.
+            BindingFallback.Register();
             var basePath = BaseDirectory();
             // Try possible XML files.
             foreach (var fileName in Constants.ConfigFileNames)
@@ -113,33 +118,62 @@ namespace FiftyOne.Pipeline.Web.Framework.Configuration
         /// <exception cref="PipelineConfigurationException">
         /// Thrown if the json file is not valid.
         /// </exception>
+        /// <remarks>
+        /// Kept out of line, so that JsonSchema.Net is loaded only when this
+        /// runs, once the binding fallback is registered.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ValidateJson(string jsonFile)
         {            
             // In some cases, the schema file is not going to be where we expect it to be.
             // We don't want to crash the user's system and we don't have a logger in here,
             // so just handle it by skipping validation.
-            if (File.Exists(JsonSchemaFullPath))
+            var schemaPath = JsonSchemaFullPath;
+            if (File.Exists(schemaPath))
             {
-                JSchema schema = JSchema.Parse(File.ReadAllText(JsonSchemaFullPath));
+                // The schema is built with a registry of its own, so that
+                // building it again does not clash with the copy registered
+                // before, and nothing it names is fetched from the file
+                // system or the network.
+                var schema = JsonSchema.FromText(
+                    File.ReadAllText(schemaPath),
+                    new BuildOptions { SchemaRegistry = new SchemaRegistry() });
 
-                // Prepare the reader
-                JsonTextReader reader = new JsonTextReader(new StringReader(File.ReadAllText(jsonFile)));
-
-                // Add the schema validation
-                JSchemaValidatingReader validatingReader = new JSchemaValidatingReader(reader);
-                validatingReader.Schema = schema;
-
-                JsonSerializer serializer = new JsonSerializer();
-                // Try reading the content. Catch validation exceptions and rethrow with a 
-                // more friendly error message.
-                try
+                // Comments and trailing commas are accepted, as they are
+                // by the configuration provider that reads the file.
+                using (var document = JsonDocument.Parse(
+                    File.ReadAllText(jsonFile),
+                    new JsonDocumentOptions
+                    {
+                        AllowTrailingCommas = true,
+                        CommentHandling = JsonCommentHandling.Skip,
+                    }))
                 {
-                    dynamic temp = serializer.Deserialize<dynamic>(validatingReader);
-                }
-                catch (JSchemaValidationException ex)
-                {
-                    throw new PipelineConfigurationException(
-                        string.Format(Messages.ExceptionInvalidConfiguration, jsonFile), ex);
+                    var results = schema.Evaluate(
+                        document.RootElement,
+                        new EvaluationOptions
+                        {
+                            OutputFormat = OutputFormat.List
+                        });
+                    if (results.IsValid == false)
+                    {
+                        // Throw with a more friendly error message, and the
+                        // schema's findings as the inner exception.
+                        var details = string.Join(
+                            Environment.NewLine,
+                            new[] { results }
+                                .Concat(results.Details ??
+                                    Enumerable.Empty<EvaluationResults>())
+                                .Where(r => r.Errors != null)
+                                .SelectMany(r => r.Errors.Select(e =>
+                                    "#" + r.InstanceLocation + " " +
+                                    e.Key + ": " + e.Value)));
+                        throw new PipelineConfigurationException(
+                            string.Format(
+                                Messages.ExceptionInvalidConfiguration,
+                                jsonFile),
+                            new InvalidDataException(details));
+                    }
                 }
             }
         }
