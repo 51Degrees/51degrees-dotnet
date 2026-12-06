@@ -24,6 +24,7 @@ using FiftyOne.IpIntelligence.TestHelpers;
 using FiftyOne.Pipeline.Engines;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Constants = FiftyOne.IpIntelligence.TestHelpers.Constants;
@@ -35,6 +36,8 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests
     public class TestsBase
     {
         private static readonly object _lock = new object();
+        private const string ASN_DATA_FILE_NAME =
+            "51Degrees-IPIV4AsnIpiV41.ipi";
         protected WrapperOnPremise Wrapper { get; private set; } = null;
         protected IpAddressGenerator IpAddresses { get; private set; }
 
@@ -65,9 +68,41 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests
 
         protected void TestInitialize(PerformanceProfiles profile)
         {
-            Wrapper = new WrapperOnPremise(
-                TestHelpers.Utils.GetPaidFilePath(Constants.IPI_DATA_FILE_NAME),
-                profile);
+            TestInitialize(
+                profile,
+                TestHelpers.Utils.GetPaidFilePath(Constants.IPI_DATA_FILE_NAME));
+        }
+
+        /// <summary>
+        /// The same as <see cref="TestInitialize(PerformanceProfiles)"/>, for
+        /// a test that refreshes the data. A refresh holds the data set it
+        /// loaded and the new one at once. Off Windows, the profiles that
+        /// hold the whole file in memory would need two copies of the
+        /// Enterprise file, more than a 16 GB runner has, so there the test
+        /// loads the ASN file, which is refreshed the same way.
+        /// </summary>
+        protected void TestInitializeForRefresh(PerformanceProfiles profile)
+        {
+            var inMemory = profile == PerformanceProfiles.MaxPerformance ||
+                profile == PerformanceProfiles.HighPerformance;
+            if (inMemory &&
+                !RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                TestInitialize(
+                    profile,
+                    TestHelpers.Utils.GetFilePath(ASN_DATA_FILE_NAME));
+            }
+            else
+            {
+                TestInitialize(profile);
+            }
+        }
+
+        private void TestInitialize(
+            PerformanceProfiles profile,
+            FileInfo dataFile)
+        {
+            Wrapper = new WrapperOnPremise(dataFile, profile);
             IpAddresses = new IpAddressGenerator(
                 TestHelpers.Utils.GetFilePath(Constants.IP_FILE_NAME));
         }
