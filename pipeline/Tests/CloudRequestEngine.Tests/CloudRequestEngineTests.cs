@@ -1894,10 +1894,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         /// with the same Evidence each go to the cloud service.
         /// </summary>
         [TestMethod]
-        [DataRow("'browserderived':{{'browsertestsjavascript':'run {0}'}}",
-            DisplayName = "Browser tests' script")]
-        [DataRow("'BrowserDerived':{{'BrowserTestsJavaScript':'run {0}'}}",
-            DisplayName = "Browser tests' script, other letter case")]
+        [DataRow("'browserderived':{{'SomeCheckJavaScript':'run {0}'}}",
+            DisplayName = "A browserderived Property, no list or metadata")]
+        [DataRow("'BrowserDerived':{{'AnotherCheckJavaScript':'run {0}'}}",
+            DisplayName = "A browserderived Property, other element case")]
         [DataRow("'derived':{{'humanconfidence':'sealed-{0}'," +
             "'humanconfidencesource':'Passive'}}",
             DisplayName = "Sealed Passive result")]
@@ -1970,10 +1970,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             DisplayName = "Blank value")]
         [DataRow("{'derived':{'humanconfidence':'   '}}",
             DisplayName = "White space value")]
-        [DataRow("{'browserderived':{'browsertestsjavascript':null}}",
-            DisplayName = "No browser tests' script")]
-        [DataRow("{'browserderived':{'browsertestsjavascript':''}}",
-            DisplayName = "Empty browser tests' script")]
+        [DataRow("{'browserderived':{'SomeCheckJavaScript':null}}",
+            DisplayName = "A browserderived Property with no value")]
+        [DataRow("{'browserderived':{'SomeCheckJavaScript':''}}",
+            DisplayName = "A browserderived Property that is empty")]
         public void Cache_ResponseForAnyVisitor_Cached(string response)
         {
             ConfigureMockedClient(r => true);
@@ -1997,6 +1997,224 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             }
 
             VerifyJsonRequests(Times.Once());
+        }
+
+        /// <summary>
+        /// A browserderived Property the response's javascriptProperties list
+        /// names, as browserderived.&lt;name&gt; in any letter case, holds a
+        /// JavaScript value, so the response is made for one visitor and is
+        /// not stored. The made-up name is not written into the package. This
+        /// covers the list route and its letter case.
+        /// </summary>
+        [TestMethod]
+        [DataRow("browserderived.SomeCheckJavaScript",
+            DisplayName = "list route")]
+        [DataRow("BROWSERDERIVED.somecheckjavascript",
+            DisplayName = "list route, other letter case")]
+        public void Cache_ListedJavaScriptProperty_NeverStored(string entry)
+        {
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            foreach (var marker in new[] { "first", "second" })
+            {
+                _jsonResponse = "{'device':{'ismobile':true}," +
+                    "'browserderived':{'SomeCheckJavaScript':'run " +
+                    marker + "'}," +
+                    "'javascriptProperties':['" + entry + "']}";
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                data.Process();
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit,
+                    "A listed JavaScript Property must not be served from " +
+                    "the cache.");
+                StringAssert.Contains(
+                    data.GetFromElement(engine).JsonResponse, marker);
+            }
+
+            VerifyJsonRequests(Times.Exactly(2));
+        }
+
+        /// <summary>
+        /// A browserderived Property the accessible Properties give the
+        /// JavaScript type, its name matched in a different letter case and
+        /// the list not naming it, holds a JavaScript value, so the response
+        /// is made for one visitor and is not stored.
+        /// </summary>
+        [TestMethod]
+        public void Cache_AccessibleJavaScriptProperty_NeverStored()
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}]}," +
+                "'device': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'ismobile','Type': 'Boolean'," +
+                "'Category': 'Device'}]}}}";
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            foreach (var marker in new[] { "first", "second" })
+            {
+                _jsonResponse = "{'device':{'ismobile':true}," +
+                    "'browserderived':{'somecheckjavascript':'run " +
+                    marker + "'}}";
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                data.Process();
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit,
+                    "An accessible JavaScript Property must not be served " +
+                    "from the cache.");
+                StringAssert.Contains(
+                    data.GetFromElement(engine).JsonResponse, marker);
+            }
+
+            VerifyJsonRequests(Times.Exactly(2));
+        }
+
+        /// <summary>
+        /// A browserderived Property the accessible Properties give another
+        /// type, and which the list does not name, is not JavaScript, so a
+        /// response that holds only it is cached.
+        /// </summary>
+        [TestMethod]
+        public void Cache_NonJavaScriptBrowserDerivedProperty_Cached()
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeLabel','Type': 'String'," +
+                "'Category': 'Browser'}]}," +
+                "'device': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'ismobile','Type': 'Boolean'," +
+                "'Category': 'Device'}]}}}";
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            _jsonResponse = "{'device':{'ismobile':true}," +
+                "'browserderived':{'SomeLabel':'a label'}}";
+            for (int i = 0; i < 2; i++)
+            {
+                using (var data = pipeline.CreateFlowData())
+                {
+                    data.AddEvidence("query.User-Agent", "iPhone");
+                    data.Process();
+                    Assert.AreEqual(i == 1,
+                        data.GetFromElement(engine).CacheHit,
+                        "A non-JavaScript browserderived Property must not " +
+                        "stop caching.");
+                }
+            }
+
+            VerifyJsonRequests(Times.Once());
+        }
+
+        /// <summary>
+        /// Only Properties of the browserderived element count. The same name
+        /// under another element, even listed in javascriptProperties under
+        /// that element, does not stop caching.
+        /// </summary>
+        [TestMethod]
+        public void Cache_JavaScriptNameUnderAnotherElement_Cached()
+        {
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            _jsonResponse = "{'device':{'ismobile':true," +
+                "'SomeCheckJavaScript':'run first'}," +
+                "'javascriptProperties':['device.SomeCheckJavaScript']}";
+            for (int i = 0; i < 2; i++)
+            {
+                using (var data = pipeline.CreateFlowData())
+                {
+                    data.AddEvidence("query.User-Agent", "iPhone");
+                    data.Process();
+                    Assert.AreEqual(i == 1,
+                        data.GetFromElement(engine).CacheHit,
+                        "A JavaScript Property under another element must " +
+                        "not stop caching.");
+                }
+            }
+
+            VerifyJsonRequests(Times.Once());
+        }
+
+        /// <summary>
+        /// The generic pass-through engine reads every Property of its
+        /// element, with the type the accessible Properties give it, so more
+        /// than one JavaScript Property reaches the Flow Data, and the engine
+        /// names none of them. The made-up names stand for any browser test.
+        /// </summary>
+        [TestMethod]
+        public void PassThrough_ReadsEveryJavaScriptProperty()
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}," +
+                "{'Name': 'AnotherCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}]}}}";
+            _jsonResponse = "{'browserderived':{" +
+                "'somecheckjavascript':'window.__tests={token:1};'," +
+                "'anothercheckjavascript':'window.__more={token:2};'}," +
+                "'javascriptProperties':[" +
+                "'browserderived.somecheckjavascript'," +
+                "'browserderived.anothercheckjavascript']}";
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .Build();
+            var passThrough = new CloudPassThroughEngineBuilder(
+                _loggerFactory, "browserderived").Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine)
+                .AddFlowElement(passThrough)
+                .Build();
+
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            var values = data.GetFromElement(passThrough).AsDictionary();
+            foreach (var expected in new[]
+            {
+                ("somecheckjavascript", "window.__tests"),
+                ("anothercheckjavascript", "window.__more"),
+            })
+            {
+                Assert.IsTrue(values.ContainsKey(expected.Item1),
+                    $"'{expected.Item1}' did not reach the Flow Data.");
+                var value = values[expected.Item1]
+                    as FiftyOne.Pipeline.Engines.Data.IAspectPropertyValue;
+                Assert.IsTrue(value.HasValue,
+                    $"'{expected.Item1}' had no value.");
+                Assert.IsInstanceOfType(value.Value,
+                    typeof(FiftyOne.Pipeline.Core.Data.Types.JavaScript));
+                StringAssert.Contains(value.Value.ToString(), expected.Item2);
+            }
         }
 
         /// <summary>

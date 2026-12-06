@@ -1120,13 +1120,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// A response made for one visitor is never stored in the results
-        /// cache or served from it, as <see cref="MadeForOneVisitor"/>
+        /// cache or served from it, as <see cref="MadeForOneVisitor(string, IReadOnlyDictionary{string, string})"/>
         /// decides. Every other response is cached. The response is read
         /// without waiting, because under lazy loading this runs inside
         /// the processing task.
         /// </summary>
         protected override bool CanCache(CloudRequestData aspectData) =>
-            MadeForOneVisitor(aspectData?.JsonResponseIfSet) == false;
+            MadeForOneVisitor(
+                aspectData?.JsonResponseIfSet,
+                BrowserDerivedPropertyTypes()) == false;
 
         /// <summary>
         /// The top-level member that holds a 51Did.
@@ -1134,10 +1136,19 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private const string FodIdMember = "fodid";
 
         /// <summary>
-        /// The member, in any element, that holds the browser tests' script.
+        /// The element whose JavaScript Properties the browser runs, such as
+        /// the browser tests. The specification names no Property of it: the
+        /// response's javascriptProperties list, or the accessible
+        /// Properties' metadata type, says which are JavaScript.
         /// </summary>
-        private const string BrowserTestsScriptMember =
-            "browsertestsjavascript";
+        private const string BrowserDerivedMember = "browserderived";
+
+        /// <summary>
+        /// The top-level member that lists the response's JavaScript
+        /// Properties, each as element.property.
+        /// </summary>
+        private const string JavaScriptPropertiesMember =
+            "javascriptProperties";
 
         /// <summary>
         /// The member, in any element, that holds the HumanConfidence value.
@@ -1165,11 +1176,32 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <param name="json">The response, or null.</param>
         /// <returns>True if the response must not be cached.</returns>
-        internal static bool MadeForOneVisitor(string json)
+        internal static bool MadeForOneVisitor(string json) =>
+            MadeForOneVisitor(
+                json,
+                new Dictionary<string, string>());
+
+        /// <summary>
+        /// True when the response carries something made for one visitor,
+        /// being a top-level fodid member, which holds a 51Did, a JavaScript
+        /// Property of the browserderived element that holds a value, such as
+        /// the browser tests' script, or a sealed Human Confidence result.
+        /// A sealed result is HumanConfidence text other than High, Medium or
+        /// Low, whatever HumanConfidenceSource says, because a sealed result
+        /// can be Passive or Active. Member names ignore letter case.
+        /// </summary>
+        /// <param name="json">The response, or null.</param>
+        /// <param name="browserDerivedTypes">The type of each browserderived
+        /// Property the accessible Properties give, by lower case name, empty
+        /// where they are not known.</param>
+        /// <returns>True if the response must not be cached.</returns>
+        internal static bool MadeForOneVisitor(
+            string json,
+            IReadOnlyDictionary<string, string> browserDerivedTypes)
         {
             if (string.IsNullOrEmpty(json) ||
                 (Mentions(json, FodIdMember) == false &&
-                Mentions(json, BrowserTestsScriptMember) == false &&
+                Mentions(json, BrowserDerivedMember) == false &&
                 Mentions(json, HumanConfidenceMember) == false))
             {
                 return false;
@@ -1189,17 +1221,158 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 {
                     return true;
                 }
-                if (member.Value is JObject element &&
-                    element.Properties().Any(p =>
-                        (Named(p, BrowserTestsScriptMember) &&
-                            IsText(p.Value)) ||
-                        (Named(p, HumanConfidenceMember) &&
-                            IsSealed(p.Value))))
+                if (member.Value is JObject element)
+                {
+                    if (Named(member, BrowserDerivedMember) &&
+                        HoldsJavaScriptValue(
+                            element, response, browserDerivedTypes))
+                    {
+                        return true;
+                    }
+                    if (element.Properties().Any(p =>
+                        Named(p, HumanConfidenceMember) &&
+                            IsSealed(p.Value)))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// True where the browserderived element holds a value under a
+        /// JavaScript Property. A Property is JavaScript where the response's
+        /// javascriptProperties list names it as browserderived.&lt;name&gt;,
+        /// in any letter case, or the accessible Properties give it the
+        /// JavaScript type, the name matched in any letter case. Where
+        /// neither names it, any non-empty browserderived Property counts,
+        /// which can only refuse to cache. A Property the accessible
+        /// Properties give another type, and which the list does not name, is
+        /// not JavaScript, so it does not stop caching.
+        /// </summary>
+        private static bool HoldsJavaScriptValue(
+            JObject browserDerived,
+            JObject response,
+            IReadOnlyDictionary<string, string> accessible)
+        {
+            var listed = JavaScriptPropertyNames(response);
+            foreach (var property in browserDerived.Properties())
+            {
+                if (HasValue(property.Value) == false)
+                {
+                    continue;
+                }
+                var lower = property.Name.ToLowerInvariant();
+                var knownOtherType =
+                    accessible.TryGetValue(lower, out var type) &&
+                    string.Equals(
+                        type,
+                        "JavaScript",
+                        StringComparison.OrdinalIgnoreCase) == false;
+                if (listed.Contains(lower) || knownOtherType == false)
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// The browserderived Property names the response's
+        /// javascriptProperties list names, each lower case. An entry is
+        /// browserderived.&lt;name&gt;, the element matched in any letter
+        /// case.
+        /// </summary>
+        private static ISet<string> JavaScriptPropertyNames(JObject response)
+        {
+            var names = new HashSet<string>();
+            if (response.TryGetValue(
+                    JavaScriptPropertiesMember,
+                    StringComparison.OrdinalIgnoreCase,
+                    out var token) &&
+                token is JArray array)
+            {
+                foreach (var entry in array)
+                {
+                    if (entry.Type == JTokenType.String)
+                    {
+                        var text = entry.Value<string>();
+                        var dot = text.IndexOf('.');
+                        if (dot > 0 && string.Equals(
+                                text.Substring(0, dot),
+                                BrowserDerivedMember,
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            names.Add(text.Substring(dot + 1)
+                                .ToLowerInvariant());
+                        }
+                    }
+                }
+            }
+            return names;
+        }
+
+        /// <summary>
+        /// True where a response value is present and not an empty or blank
+        /// string.
+        /// </summary>
+        private static bool HasValue(JToken value)
+        {
+            if (value == null || value.Type == JTokenType.Null)
+            {
+                return false;
+            }
+            if (value.Type == JTokenType.String)
+            {
+                return string.IsNullOrWhiteSpace(
+                    value.Value<string>()) == false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The type of each browserderived Property the accessible Properties
+        /// give, by the Property's lower case name. Empty where the
+        /// accessible Properties are not known yet or name no browserderived
+        /// element.
+        /// </summary>
+        private IReadOnlyDictionary<string, string>
+            BrowserDerivedPropertyTypes()
+        {
+            var types = new Dictionary<string, string>();
+            IReadOnlyDictionary<string, ProductMetaData> products;
+            try
+            {
+                products = PublicProperties;
+            }
+            catch
+            {
+                return types;
+            }
+            if (products != null)
+            {
+                foreach (var product in products)
+                {
+                    if (string.Equals(
+                            product.Key,
+                            BrowserDerivedMember,
+                            StringComparison.OrdinalIgnoreCase) &&
+                        product.Value?.Properties != null)
+                    {
+                        foreach (var property in product.Value.Properties)
+                        {
+                            if (property.Name != null &&
+                                property.Type != null)
+                            {
+                                types[property.Name.ToLowerInvariant()] =
+                                    property.Type;
+                            }
+                        }
+                    }
+                }
+            }
+            return types;
         }
 
         private static bool Mentions(string json, string name) =>
