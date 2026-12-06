@@ -176,24 +176,57 @@ Describe 'packages.json' {
     It 'has FiftyOne.Pipeline.Web bring in the Razor packages apps may use through it' {
         # An app that uses these packages through FiftyOne.Pipeline.Web
         # stops building if the package no longer depends on them.
-        $expected = @{
-            'net10.0' = '10.0.14'
-        }
         $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
         $xml = Get-ProjectXml $web.Nuspec
-        foreach ($framework in $expected.Keys) {
-            $group = @(Get-Items $xml 'group' |
-                Where-Object { $_.targetFramework -eq $framework })
-            $group.Count | Should -Be 1 -Because $framework
-            $ids = @{}
-            foreach ($dependency in $group[0].SelectNodes("*[local-name()='dependency']")) {
-                $ids[$dependency.id] = $dependency.version
-            }
-            foreach ($id in 'Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation',
-                    'Microsoft.Extensions.FileProviders.Embedded') {
-                $ids[$id] | Should -Be $expected[$framework] -Because "$id for $framework"
+        $group = @(Get-Items $xml 'group' |
+            Where-Object { $_.targetFramework -eq 'net10.0' })
+        $group.Count | Should -Be 1
+        $ids = @($group[0].SelectNodes("*[local-name()='dependency']") | ForEach-Object id)
+        foreach ($id in 'Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation',
+                'Microsoft.Extensions.FileProviders.Embedded') {
+            $ids | Should -Contain $id
+        }
+    }
+
+    It 'has each nuspec depend on each third party package at the version its projects reference' {
+        # A package that depends on an older version than its assembly was
+        # built against fails to load in an app that uses it.
+        @(Get-NuspecDependencyDrift -Root $Root) | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Update-NuspecDependencies' {
+    BeforeAll {
+        # A copy of each nuspec and the projects it packs, with one
+        # dependency moved back to a version its project does not reference.
+        $script:Copy = Join-Path $TestDrive 'repo'
+        foreach ($package in $PackageList | Where-Object Nuspec) {
+            foreach ($file in @($package.Nuspec) + $package.Projects) {
+                $target = Join-Path $Copy $file
+                New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
+                Copy-Item (Join-Path $Root $file) $target
             }
         }
+        $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
+        $script:Nuspec = Join-Path $Copy $web.Nuspec
+        $script:Before = [IO.File]::ReadAllText($Nuspec)
+        $script:Id = 'Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation'
+        $script:Moved = $Before -replace "(<dependency id=""$Id"" version="")[^""]*", '${1}1.0.0'
+        [IO.File]::WriteAllText($Nuspec, $Moved)
+    }
+
+    It 'moves the dependency back to the version its project references, and nothing else' {
+        $changes = @(Update-NuspecDependencies -Root $Copy)
+        $changes.Count | Should -Be 1
+        $changes[0].Id | Should -Be $Id
+        $changes[0].Version | Should -Be '1.0.0'
+        [IO.File]::ReadAllText($Nuspec) | Should -BeExactly $Before
+    }
+
+    It 'changes nothing when no dependency has moved' {
+        [IO.File]::WriteAllText($Nuspec, $Before)
+        @(Update-NuspecDependencies -Root $Copy) | Should -BeNullOrEmpty
+        [IO.File]::ReadAllText($Nuspec) | Should -BeExactly $Before
     }
 }
 
