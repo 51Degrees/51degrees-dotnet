@@ -95,6 +95,14 @@ $webProject = "$RepoPath/device-detection/performance-tests"
 dotnet build $webProject -c $Configuration "-p:Platform=$Arch" @references
 $userAgents = Join-Path ([IO.Path]::GetTempPath()) "user-agents-$([Guid]::NewGuid()).txt"
 & "$PSScriptRoot/evidence-user-agents.ps1" -EvidencePath $evidence -OutputPath $userAgents
+# Measure the overhead against the Enterprise data file, the one customers
+# run, as the console runs above do. The site reads _51DEGREES_DD_PATH in
+# place of its Lite appsettings default. Without the TAC file (no licence)
+# the variable is left unset and the site keeps the Lite default rather than
+# failing to start.
+if (Test-Path $tacFile) {
+    $env:_51DEGREES_DD_PATH = $tacFile
+}
 try {
     $server = dotnet "$webProject/bin/$Arch/$Configuration/net10.0/performance_tests.dll" &
     $results = ./scripts/httpbench.ps1 -HostPort '127.0.0.1:5000' -Endpoint '/process' -CalibrateEndpoint '/calibrate' -UaFile $userAgents
@@ -102,6 +110,7 @@ try {
     Receive-Job $server
     Stop-Job $server
     Remove-Item -LiteralPath $userAgents -ErrorAction SilentlyContinue
+    Remove-Item Env:_51DEGREES_DD_PATH -ErrorAction SilentlyContinue
 }
 if ($results.overhead_ms -gt 200) {
     throw "Unacceptable request overhead: $($results.overhead_ms) ms"
