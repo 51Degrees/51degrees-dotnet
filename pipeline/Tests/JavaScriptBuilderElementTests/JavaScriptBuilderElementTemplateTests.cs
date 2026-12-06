@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Core.TypedMap;
+using FiftyOne.Pipeline.Engines.TestHelpers;
 using FiftyOne.Pipeline.JavaScriptBuilder.Data;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -62,51 +63,66 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         {
             await base.Init();
 
-            var builder = WebApplication.CreateBuilder();
-            webApp = builder.Build();
-
-            webApp.MapGet("/51dpipeline/js", () => Results.Content(fullJS, "text/javascript"));
-            webApp.MapGet("/{*rest}", (string rest) =>
-            Results.Content(
-            """
-            <!DOCTYPE html>
-            <html>
-              <head>
-                <title>Test Page</title>
-              </head>
-              <script src="/51dpipeline/js">
-              </script>
-              <body>
-                Did the script already finish??
-              </body>
-            </html>
-            """
-            , "text/html"));
-            webApp.MapPost("/51dpipeline/json", async (HttpContext ctx) =>
-            {
-                using var reader = new StreamReader(ctx.Request.Body);
-                var body = await reader.ReadToEndAsync();
-                capturedPostData = body;
-                Console.WriteLine($"[POST DATA] > {body}");
-                return Results.Content(jsonData.ToString(), "application/json");
-            });
-            webApp.MapPost("/51dpipeline/completed", () =>
-            {
-                capturedCompleted = true;
-                return Results.Empty;
-            });
-
-            webApp.Use((ctx, next) =>
-            {
-                ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
-                ctx.Response.Headers["Cache-Control"] = "no-store";
-                return next();
-            });
-
-            webApp.Urls.Add(ClientServerUrl);
-
+            // The web application is started on a free loopback port, and
+            // on another if that one is taken before it starts.
             webAppKillSwitch = new CancellationTokenSource();
-            await webApp.StartAsync(webAppKillSwitch.Token);
+            await LoopbackPorts.StartAsync(async port =>
+            {
+                ClientServerUrl = $"http://localhost:{port}/";
+                var builder = WebApplication.CreateBuilder();
+                webApp = builder.Build();
+
+                webApp.MapGet("/51dpipeline/js", () => Results.Content(fullJS, "text/javascript"));
+                webApp.MapGet("/{*rest}", (string rest) =>
+                Results.Content(
+                """
+                <!DOCTYPE html>
+                <html>
+                  <head>
+                    <title>Test Page</title>
+                  </head>
+                  <script src="/51dpipeline/js">
+                  </script>
+                  <body>
+                    Did the script already finish??
+                  </body>
+                </html>
+                """
+                , "text/html"));
+                webApp.MapPost("/51dpipeline/json", async (HttpContext ctx) =>
+                {
+                    using var reader = new StreamReader(ctx.Request.Body);
+                    var body = await reader.ReadToEndAsync();
+                    capturedPostData = body;
+                    Console.WriteLine($"[POST DATA] > {body}");
+                    return Results.Content(jsonData.ToString(), "application/json");
+                });
+                webApp.MapPost("/51dpipeline/completed", () =>
+                {
+                    capturedCompleted = true;
+                    return Results.Empty;
+                });
+
+                webApp.Use((ctx, next) =>
+                {
+                    ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
+                    ctx.Response.Headers["Cache-Control"] = "no-store";
+                    return next();
+                });
+
+                webApp.Urls.Add(ClientServerUrl);
+
+                try
+                {
+                    await webApp.StartAsync(webAppKillSwitch.Token);
+                }
+                catch
+                {
+                    await webApp.DisposeAsync();
+                    throw;
+                }
+                return port;
+            });
 
             Driver.Manage().Cookies.DeleteAllCookies();
             // Navigate to the client site.

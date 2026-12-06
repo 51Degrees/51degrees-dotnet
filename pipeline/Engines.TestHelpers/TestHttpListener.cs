@@ -21,7 +21,6 @@
  * ********************************************************************* */
 
 using System.Net;
-using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -40,9 +39,7 @@ namespace FiftyOne.Pipeline.Engines.TestHelpers
         /// <param name="token"></param>
         public static HttpListener SimpleListener(string url, CancellationToken token)
         {
-            var listener = new HttpListener();
-            listener.Prefixes.Add(url);
-            listener.Start();
+            var listener = Start(url);
 
             // Handle requests
             Task listenTask = new TestHttpServer(listener).HandleIncomingConnections(token);
@@ -58,9 +55,7 @@ namespace FiftyOne.Pipeline.Engines.TestHelpers
         /// <param name="token"></param>
         public static HttpListener SimpleListener(string url, string pageData, CancellationToken token)
         {
-            var listener = new HttpListener();
-            listener.Prefixes.Add(url);
-            listener.Start();
+            var listener = Start(url);
 
             // Handle requests
             Task listenTask = new TestHttpServer(listener, pageData).HandleIncomingConnections(token);
@@ -69,18 +64,33 @@ namespace FiftyOne.Pipeline.Engines.TestHelpers
         }
 
         /// <summary>
-        /// Start a new TcpListener with the port as 0 so that the OS assigns an
-        /// available port. Record this then close the listener. This ensures 
-        /// that a 'randomly' generated port number is free.
+        /// A started listener for the url. A listener that fails to start,
+        /// for example because its port is in use, is closed.
         /// </summary>
-        /// <returns></returns>
-        public static int GetRandomUnusedPort()
+        private static HttpListener Start(string url)
         {
-            var listener = new TcpListener(IPAddress.Any, 0);
-            listener.Start();
-            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
+            var listener = new HttpListener();
+            listener.Prefixes.Add(url);
+            try
+            {
+                listener.Start();
+                return listener;
+            }
+            catch
+            {
+                listener.Close();
+                throw;
+            }
         }
+
+        /// <summary>
+        /// A port that is free on both loopback addresses when it is asked
+        /// for, from <see cref="LoopbackPorts.Find"/>. Another process can
+        /// take it before it is used, so a test starts its server with
+        /// <see cref="LoopbackPorts"/>, which tries another port when that
+        /// happens.
+        /// </summary>
+        /// <returns>The port.</returns>
+        public static int GetRandomUnusedPort() => LoopbackPorts.Find();
     }
 }

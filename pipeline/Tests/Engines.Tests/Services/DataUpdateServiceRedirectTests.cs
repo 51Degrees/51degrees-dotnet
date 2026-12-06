@@ -164,8 +164,8 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         /// </param>
         private static void CheckLocationIsNotFollowed(bool serviceMakesClient)
         {
-            var root =
-                $"http://localhost:{TestHttpListener.GetRandomUnusedPort()}/";
+            var listener = LoopbackPorts.StartHttpListener(out var port);
+            var root = $"http://localhost:{port}/";
             var download = root + "download";
             var requests = new List<string>();
             var fileSystem = new Mock<IFileSystem>();
@@ -193,9 +193,6 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
             engine.Setup(e => e.GetDataFileMetaData(It.IsAny<string>()))
                 .Returns(file);
 
-            var listener = new HttpListener();
-            listener.Prefixes.Add(root);
-            listener.Start();
             try
             {
                 var serving = Serve(listener, download, requests);

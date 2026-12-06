@@ -641,33 +641,33 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         public async Task SessionStorageCache_SecondPageIsServedFromCache(
             bool enableCookies, bool modernBrowser)
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             int jsonPostCount = 0;
-
-            using var pipeline = BuildPipeline(enableCookies, port, modernBrowser);
 
             string servedJavaScript = null;
 
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                Interlocked.Increment(ref jsonPostCount);
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => PageHtml,
-            javaScript =>
-            {
-                servedJavaScript = javaScript;
-                return javaScript;
-            });
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies, port, modernBrowser),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
+                {
+                    Interlocked.Increment(ref jsonPostCount);
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => PageHtml,
+                javaScript =>
+                {
+                    servedJavaScript = javaScript;
+                    return javaScript;
+                }));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -729,36 +729,40 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_BadJsonResponseClearsCache()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             int jsonPostCount = 0;
 
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var builder = WebApplication.CreateBuilder();
-            var app = builder.Build();
-            app.Use((ctx, next) =>
-            {
-                ctx.Response.Headers["Cache-Control"] = "no-store";
-                return next();
-            });
-            app.MapGet("/51dpipeline/js", (HttpContext ctx) =>
-                Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJavaScriptBuilderElementData>().JavaScript),
-                    "text/javascript"));
-            app.MapPost("/51dpipeline/json", () =>
-            {
-                Interlocked.Increment(ref jsonPostCount);
-                return Results.Content("not json", "application/json");
-            });
-            app.MapGet("/{page}", (string page) => Results.Content(PageHtml, "text/html"));
-            app.Urls.Add(url);
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) =>
+                {
+                    var builder = WebApplication.CreateBuilder();
+                    var app = builder.Build();
+                    app.Use((ctx, next) =>
+                    {
+                        ctx.Response.Headers["Cache-Control"] = "no-store";
+                        return next();
+                    });
+                    app.MapGet("/51dpipeline/js", (HttpContext ctx) =>
+                        Results.Content(
+                            BuildContent(pipeline, ctx,
+                                d => d.Get<IJavaScriptBuilderElementData>().JavaScript),
+                            "text/javascript"));
+                    app.MapPost("/51dpipeline/json", () =>
+                    {
+                        Interlocked.Increment(ref jsonPostCount);
+                        return Results.Content("not json", "application/json");
+                    });
+                    app.MapGet("/{page}", (string page) => Results.Content(PageHtml, "text/html"));
+                    app.Urls.Add(url);
+                    return app;
+                });
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -792,41 +796,45 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_DelayedEvidenceReachesTheEndpoint()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             string postBody = null;
 
-            using var pipeline = BuildDelayedPipeline(port);
-
-            var builder = WebApplication.CreateBuilder();
-            var app = builder.Build();
-            app.Use((ctx, next) =>
-            {
-                ctx.Response.Headers["Cache-Control"] = "no-store";
-                return next();
-            });
-            app.MapGet("/51dpipeline/js", (HttpContext ctx) =>
-                Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJavaScriptBuilderElementData>().JavaScript),
-                    "text/javascript"));
-            app.MapPost("/51dpipeline/json", async (HttpContext ctx) =>
-            {
-                var form = await ctx.Request.ReadFormAsync();
-                postBody = string.Join("&",
-                    form.Select(f => $"{f.Key}={f.Value}"));
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            });
-            app.MapGet("/{page}", (string page) => Results.Content(DelayedPageHtml, "text/html"));
-            app.Urls.Add(url);
+            var server = await StartServer(
+                port => BuildDelayedPipeline(port),
+                (pipeline, url) =>
+                {
+                    var builder = WebApplication.CreateBuilder();
+                    var app = builder.Build();
+                    app.Use((ctx, next) =>
+                    {
+                        ctx.Response.Headers["Cache-Control"] = "no-store";
+                        return next();
+                    });
+                    app.MapGet("/51dpipeline/js", (HttpContext ctx) =>
+                        Results.Content(
+                            BuildContent(pipeline, ctx,
+                                d => d.Get<IJavaScriptBuilderElementData>().JavaScript),
+                            "text/javascript"));
+                    app.MapPost("/51dpipeline/json", async (HttpContext ctx) =>
+                    {
+                        var form = await ctx.Request.ReadFormAsync();
+                        postBody = string.Join("&",
+                            form.Select(f => $"{f.Key}={f.Value}"));
+                        return Results.Content(
+                            BuildContent(pipeline, ctx,
+                                d => d.Get<IJsonBuilderElementData>().Json, form),
+                            "application/json");
+                    });
+                    app.MapGet("/{page}", (string page) => Results.Content(DelayedPageHtml, "text/html"));
+                    app.Urls.Add(url);
+                    return app;
+                });
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -866,38 +874,41 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task Complete_DoesNotReplaceEarlierCallbacks()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
-
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var builder = WebApplication.CreateBuilder();
-            var app = builder.Build();
-            app.Use((ctx, next) =>
-            {
-                ctx.Response.Headers["Cache-Control"] = "no-store";
-                return next();
-            });
-            app.MapGet("/51dpipeline/js", (HttpContext ctx) =>
-                Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJavaScriptBuilderElementData>().JavaScript),
-                    "text/javascript"));
-            app.MapPost("/51dpipeline/json", async (HttpContext ctx) =>
-            {
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            });
-            app.MapGet("/{page}", (string page) => Results.Content(MultiCallbackPageHtml, "text/html"));
-            app.Urls.Add(url);
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) =>
+                {
+                    var builder = WebApplication.CreateBuilder();
+                    var app = builder.Build();
+                    app.Use((ctx, next) =>
+                    {
+                        ctx.Response.Headers["Cache-Control"] = "no-store";
+                        return next();
+                    });
+                    app.MapGet("/51dpipeline/js", (HttpContext ctx) =>
+                        Results.Content(
+                            BuildContent(pipeline, ctx,
+                                d => d.Get<IJavaScriptBuilderElementData>().JavaScript),
+                            "text/javascript"));
+                    app.MapPost("/51dpipeline/json", async (HttpContext ctx) =>
+                    {
+                        var form = await ctx.Request.ReadFormAsync();
+                        return Results.Content(
+                            BuildContent(pipeline, ctx,
+                                d => d.Get<IJsonBuilderElementData>().Json, form),
+                            "application/json");
+                    });
+                    app.MapGet("/{page}", (string page) => Results.Content(MultiCallbackPageHtml, "text/html"));
+                    app.Urls.Add(url);
+                    return app;
+                });
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -951,32 +962,32 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_ErrorStatusIsNotCached()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var failing = true;
             int healthyPosts = 0;
 
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                if (failing)
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
                 {
-                    return Results.Content("{\"errors\":[\"boom\"]}",
-                        "application/json", null, 500);
-                }
-                Interlocked.Increment(ref healthyPosts);
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => PageHtml);
+                    if (failing)
+                    {
+                        return Results.Content("{\"errors\":[\"boom\"]}",
+                            "application/json", null, 500);
+                    }
+                    Interlocked.Increment(ref healthyPosts);
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => PageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1011,40 +1022,40 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_AbandonedRefreshSelfHeals()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var hang = true;
             int posts = 0;
             int hungPosts = 0;
 
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                if (hang)
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
                 {
-                    Interlocked.Increment(ref hungPosts);
-                    try
+                    if (hang)
                     {
-                        await Task.Delay(Timeout.Infinite, ctx.RequestAborted);
+                        Interlocked.Increment(ref hungPosts);
+                        try
+                        {
+                            await Task.Delay(Timeout.Infinite, ctx.RequestAborted);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                        return Results.StatusCode(500);
                     }
-                    catch (OperationCanceledException)
-                    {
-                    }
-                    return Results.StatusCode(500);
-                }
-                Interlocked.Increment(ref posts);
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => PageHtml);
+                    Interlocked.Increment(ref posts);
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => PageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1088,24 +1099,23 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_CachedResponseDoesNotHideFreshPayload()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
-
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => MergePageHtml);
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
+                {
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => MergePageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1140,39 +1150,39 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_RefreshSendsOnlyThisPageViewsQueryEvidence()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var hang = true;
             string postBody = null;
 
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                if (hang)
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
                 {
-                    try
+                    if (hang)
                     {
-                        await Task.Delay(Timeout.Infinite, ctx.RequestAborted);
+                        try
+                        {
+                            await Task.Delay(Timeout.Infinite, ctx.RequestAborted);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                        return Results.StatusCode(500);
                     }
-                    catch (OperationCanceledException)
-                    {
-                    }
-                    return Results.StatusCode(500);
-                }
-                var form = await ctx.Request.ReadFormAsync();
-                postBody = string.Join("&",
-                    form.Select(f => $"{f.Key}={f.Value}"));
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, page => page == "page1" ? ParamsFirstPageHtml : ParamsSecondPageHtml);
+                    var form = await ctx.Request.ReadFormAsync();
+                    postBody = string.Join("&",
+                        form.Select(f => $"{f.Key}={f.Value}"));
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, page => page == "page1" ? ParamsFirstPageHtml : ParamsSecondPageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1221,26 +1231,26 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_CacheHitFiresOnChange()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             int posts = 0;
 
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                Interlocked.Increment(ref posts);
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => OnChangePageHtml);
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
+                {
+                    Interlocked.Increment(ref posts);
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => OnChangePageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1278,11 +1288,6 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_CachedPayloadShapeDoesNotLeak()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
-
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
             // A success response that still reports an error and lists a
             // snippet the next page view is not given.
             const string ResponseJson =
@@ -1291,19 +1296,23 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 "\"device.ghostjavascript\"]," +
                 "\"errors\":[\"transient upstream problem\"]}";
 
-            var app = BuildTestApp(pipeline, url,
-                _ => Task.FromResult(Results.Content(ResponseJson, "application/json")),
-                _ => PayloadPageHtml,
-                // The second page renders with a null errors entry, which the
-                // old merge read straight through.
-                javaScript => javaScript.Replace(
-                    "var json = {", "var json = {\"errors\":null,",
-                    StringComparison.Ordinal));
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url,
+                    _ => Task.FromResult(Results.Content(ResponseJson, "application/json")),
+                    _ => PayloadPageHtml,
+                    // The second page renders with a null errors entry,
+                    // which the old merge read straight through.
+                    javaScript => javaScript.Replace(
+                        "var json = {", "var json = {\"errors\":null,",
+                        StringComparison.Ordinal)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1344,26 +1353,26 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         public async Task SessionStorageCache_UnusableEntryFallsBackToRequest(
             string cachedText)
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             int posts = 0;
 
-            using var pipeline = BuildPipeline(enableCookies: false, port);
-
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                Interlocked.Increment(ref posts);
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => PageHtml);
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
+                {
+                    Interlocked.Increment(ref posts);
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => PageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1408,36 +1417,35 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_SnippetThatSavesNothingIsRetried()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
-
-            using var pipeline = new PipelineBuilder(_loggerFactory)
-                .AddFlowElement(new TestHardwareProfileElement(_loggerFactory))
-                .AddFlowElement(new BrowserCapabilityElement(_loggerFactory))
-                .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
-                .AddFlowElement(new JsonBuilderElementBuilder(_loggerFactory).Build())
-                .AddFlowElement(new JavaScriptBuilderElementBuilder(_loggerFactory)
-                    .SetMinify(false)
-                    .SetProtocol("http")
-                    .SetHost($"localhost:{port}")
-                    .SetEndpoint("/51dpipeline/json")
-                    .SetEnableCookies(false)
-                    .Build())
-                .Build();
-
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => PageHtml);
+            var server = await StartServer(
+                port => new PipelineBuilder(_loggerFactory)
+                    .AddFlowElement(new TestHardwareProfileElement(_loggerFactory))
+                    .AddFlowElement(new BrowserCapabilityElement(_loggerFactory))
+                    .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
+                    .AddFlowElement(new JsonBuilderElementBuilder(_loggerFactory).Build())
+                    .AddFlowElement(new JavaScriptBuilderElementBuilder(_loggerFactory)
+                        .SetMinify(false)
+                        .SetProtocol("http")
+                        .SetHost($"localhost:{port}")
+                        .SetEndpoint("/51dpipeline/json")
+                        .SetEnableCookies(false)
+                        .Build())
+                    .Build(),
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
+                {
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => PageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1470,11 +1478,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_SnippetArrivingInARefreshIsExecuted()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             int posts = 0;
-
-            using var pipeline = BuildPipeline(enableCookies: false, port);
 
             const string WithFollowUpJson =
                 "{\"device\":{\"testvalue\":\"purple\"," +
@@ -1485,18 +1489,22 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 "{\"device\":{\"testvalue\":\"purple\"}," +
                 "\"javascriptProperties\":[]}";
 
-            var app = BuildTestApp(pipeline, url,
-                _ => Task.FromResult(Results.Content(
-                    Interlocked.Increment(ref posts) == 1
-                        ? WithFollowUpJson
-                        : SettledJson,
-                    "application/json")),
-                _ => PageHtml);
+            var server = await StartServer(
+                port => BuildPipeline(enableCookies: false, port),
+                (pipeline, url) => BuildTestApp(pipeline, url,
+                    _ => Task.FromResult(Results.Content(
+                        Interlocked.Increment(ref posts) == 1
+                            ? WithFollowUpJson
+                            : SettledJson,
+                        "application/json")),
+                    _ => PageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1530,31 +1538,38 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_RunningSnippetIsNotCompletedFromCache()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             int posts = 0;
 
-            var element = new TestTwoStageElement(_loggerFactory);
-            // Cookies carry the first value back to the server on the next page
-            // view, which is what makes it resolve it and stop giving the
-            // property anything to run.
-            using var pipeline = BuildTwoStagePipeline(
-                enableCookies: true, port, element);
+            // Made with each pipeline, because a pipeline that fails to start
+            // disposes its elements.
+            TestTwoStageElement element = null;
 
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                Interlocked.Increment(ref posts);
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => TwoStagePageHtml);
+            var server = await StartServer(
+                // Cookies carry the first value back to the server on the
+                // next page view, which is what makes it resolve it and stop
+                // giving the property anything to run.
+                port =>
+                {
+                    element = new TestTwoStageElement(_loggerFactory);
+                    return BuildTwoStagePipeline(
+                        enableCookies: true, port, element);
+                },
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
+                {
+                    Interlocked.Increment(ref posts);
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => TwoStagePageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1593,45 +1608,52 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task SessionStorageCache_FlagFromAnAbandonedPageViewDoesNotCount()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var hang = false;
             int posts = 0;
             int hungPosts = 0;
 
-            var element = new TestTwoStageElement(_loggerFactory);
-            // Without cookies the snippet values only travel in the refresh
-            // body, so a page view whose refresh never lands leaves the server
-            // knowing nothing about them.
-            using var pipeline = BuildTwoStagePipeline(
-                enableCookies: false, port, element);
+            // Made with each pipeline, because a pipeline that fails to start
+            // disposes its elements.
+            TestTwoStageElement element = null;
 
-            var app = BuildTestApp(pipeline, url, async (ctx) =>
-            {
-                if (hang)
+            var server = await StartServer(
+                // Without cookies the snippet values only travel in the
+                // refresh body, so a page view whose refresh never lands
+                // leaves the server knowing nothing about them.
+                port =>
                 {
-                    Interlocked.Increment(ref hungPosts);
-                    try
+                    element = new TestTwoStageElement(_loggerFactory);
+                    return BuildTwoStagePipeline(
+                        enableCookies: false, port, element);
+                },
+                (pipeline, url) => BuildTestApp(pipeline, url, async (ctx) =>
+                {
+                    if (hang)
                     {
-                        await Task.Delay(Timeout.Infinite, ctx.RequestAborted);
+                        Interlocked.Increment(ref hungPosts);
+                        try
+                        {
+                            await Task.Delay(Timeout.Infinite, ctx.RequestAborted);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                        }
+                        return Results.StatusCode(500);
                     }
-                    catch (OperationCanceledException)
-                    {
-                    }
-                    return Results.StatusCode(500);
-                }
-                Interlocked.Increment(ref posts);
-                var form = await ctx.Request.ReadFormAsync();
-                return Results.Content(
-                    BuildContent(pipeline, ctx,
-                        d => d.Get<IJsonBuilderElementData>().Json, form),
-                    "application/json");
-            }, _ => TwoStagePageHtml);
+                    Interlocked.Increment(ref posts);
+                    var form = await ctx.Request.ReadFormAsync();
+                    return Results.Content(
+                        BuildContent(pipeline, ctx,
+                            d => d.Get<IJsonBuilderElementData>().Json, form),
+                        "application/json");
+                }, _ => TwoStagePageHtml));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -1749,6 +1771,45 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                     .SetEnableCookies(enableCookies)
                     .Build())
                 .Build();
+        }
+
+        /// <summary>
+        /// A started web application, the pipeline it serves and its address.
+        /// </summary>
+        private sealed record StartedServer(
+            string Url, IPipeline Pipeline, WebApplication App);
+
+        /// <summary>
+        /// Builds a pipeline and a web application for a free loopback port
+        /// and starts the application, building both again for another port
+        /// if the first is taken before the application binds it. A failed
+        /// attempt disposes what it built.
+        /// </summary>
+        private static Task<StartedServer> StartServer(
+            Func<int, IPipeline> buildPipeline,
+            Func<IPipeline, string, WebApplication> buildApp)
+        {
+            return LoopbackPorts.StartAsync(async port =>
+            {
+                var url = $"http://localhost:{port}/";
+                var pipeline = buildPipeline(port);
+                WebApplication app = null;
+                try
+                {
+                    app = buildApp(pipeline, url);
+                    await app.StartAsync();
+                    return new StartedServer(url, pipeline, app);
+                }
+                catch
+                {
+                    if (app != null)
+                    {
+                        await app.DisposeAsync();
+                    }
+                    pipeline.Dispose();
+                    throw;
+                }
+            });
         }
 
         private static WebApplication BuildTestApp(

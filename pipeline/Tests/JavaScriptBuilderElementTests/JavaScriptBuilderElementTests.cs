@@ -72,8 +72,13 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             var token = clientServerTokenSource.Token;
             // We need the context of a page to be able to test the JavaScript 
             // correctly so create a simple HttpListener which serves some 
-            // static HTML.
-            _clientServer = TestHttpListener.SimpleListener(ClientServerUrl, token);
+            // static HTML. The listener is started on a free loopback port,
+            // and on another if that one is taken before it starts.
+            _clientServer = LoopbackPorts.Start(port =>
+            {
+                ClientServerUrl = $"http://localhost:{port}/";
+                return TestHttpListener.SimpleListener(ClientServerUrl, token);
+            });
 
             // Navigate to the client site.
             Driver.Navigate().GoToUrl(ClientServerUrl);

@@ -23,7 +23,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenQA.Selenium.Chrome;
 using OpenQA.Selenium;
-using FiftyOne.Pipeline.Engines.TestHelpers;
 using FiftyOne.Pipeline.Core.Data;
 using Moq;
 using Newtonsoft.Json.Linq;
@@ -34,7 +33,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 {
     public class JavaScriptBuilderElementTestsBase
     {
-        public string ClientServerUrl { get; private set; }
+        /// <summary>
+        /// The address of the client server, set by the test class that
+        /// starts it.
+        /// </summary>
+        public string ClientServerUrl { get; protected set; }
 
         public static ChromeDriver Driver { get; private set; }
 
@@ -139,8 +142,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
         public virtual Task Init() {
             EnsureDriverAlive();
-            ClientServerUrl = $"http://localhost:{TestHttpListener.GetRandomUnusedPort()}/";
-            
+
             _mockjsonBuilderElement = new Mock<IJsonBuilderElement>();
 
             _elementPropertyMetaDatas = new List<IElementPropertyMetaData>() {
