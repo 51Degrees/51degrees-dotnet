@@ -2,9 +2,11 @@ name: Cloud 51Did Tests
 
 # Runs the live cloud 51Did tests with every key under its own name. Each
 # test reads the key it needs by that name and skips, naming it, when the
-# key is empty. The step fails when no resource key reached it at
-# all, because a cloud test that passes without calling the cloud has proved
-# nothing.
+# key is empty. The step fails when a key is missing, and when no test
+# passed, because a cloud test that passes without calling the cloud has
+# proved nothing. With every key set, a test that still skips does so by
+# design, and is shown as a warning. A pull request from a fork gets no
+# secrets, so it passes with a warning.
 #
 # Two projects run. Tests/FiftyOne.Did.Tests, CloudFodIdTests, obtains a real
 # 51Did and parses it, once with _51DEGREES_RESOURCE_KEY_51DID and once with
@@ -70,18 +72,28 @@ jobs:
           _51DEGREES_LICENSE_KEY_51DID: ${{ secrets._51DEGREES_LICENSE_KEY_51DID }}
           _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
         run: |
-          $resourceKeys = '_51DEGREES_RESOURCE_KEY_BASIC',
-            '_51DEGREES_RESOURCE_KEY_BESPOKE', '_51DEGREES_RESOURCE_KEY_51DID'
-          if (-not ($resourceKeys | Where-Object {
-              [Environment]::GetEnvironmentVariable($_) })) {
-            Write-Host "::error::None of $($resourceKeys -join ', ') reached this job, so no test would call the cloud."
-            exit 1
+          # The tests call the public cloud when the variable is not set.
+          if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {
+            Remove-Item -Path 'Env:_51DEGREES_CLOUD_ENDPOINT' -ErrorAction SilentlyContinue
           }
-          # The redeem test reads only a result sealed with the 51Did resource
-          # key, so without that key the license key would go untested.
-          if ($env:_51DEGREES_LICENSE_KEY_51DID -and
-              -not $env:_51DEGREES_RESOURCE_KEY_51DID) {
-            Write-Host '::error::_51DEGREES_LICENSE_KEY_51DID has a value but _51DEGREES_RESOURCE_KEY_51DID is empty, so the redeem test would not run. Add the organization secret _51DEGREES_RESOURCE_KEY_51DID.'
+          # Each key, with the organization secret it comes from.
+          $names = [ordered]@{
+            _51DEGREES_RESOURCE_KEY_BASIC = 'organization secret _51DEGREES_RESOURCE_KEY_BASIC'
+            _51DEGREES_RESOURCE_KEY_BESPOKE = 'organization secret _51DEGREES_RESOURCE_KEY_BESPOKE'
+            _51DEGREES_RESOURCE_KEY_51DID = 'organization secret _51DEGREES_RESOURCE_KEY_51DID'
+            _51DEGREES_LICENSE_KEY_51DID = 'organization secret _51DEGREES_LICENSE_KEY_51DID'
+          }
+          $missing = @($names.Keys |
+            Where-Object { -not [Environment]::GetEnvironmentVariable($_) })
+          if ($missing) {
+            if ('${{ github.event.pull_request.head.repo.fork == true }}' -eq 'true') {
+              Write-Host ('::warning title=No keys::A fork has no secrets, so ' +
+                'the cloud 51Did tests did not run.')
+              exit 0
+            }
+            foreach ($name in $missing) {
+              Write-Host "::error::$name is empty or missing. It comes from the $($names[$name])."
+            }
             exit 1
           }
           $runs = @(
@@ -90,15 +102,38 @@ jobs:
             @{ Project = 'pipeline/Tests/Did.Cloud.Tests/FiftyOne.Did.Cloud.Tests.csproj'
                Filter  = 'FullyQualifiedName~DidCloudEngineLiveEntitlementTests' }
           )
+          $results = Join-Path '${{ runner.temp }}' 'cloud-51did'
           $failed = $false
           foreach ($run in $runs) {
             dotnet build $run.Project -c Release --nologo
             if ($LASTEXITCODE -ne 0) { exit 1 }
-            Write-Host "::group::$(Split-Path $run.Project -Leaf)"
+            $name = [IO.Path]::GetFileNameWithoutExtension($run.Project)
+            Write-Host "::group::$name"
             dotnet test $run.Project -c Release --no-build --nologo `
               --filter $run.Filter `
-              --logger 'console;verbosity=normal'
+              --logger 'console;verbosity=normal' `
+              --logger "trx;LogFileName=$name.trx" `
+              --results-directory $results
             if ($LASTEXITCODE -ne 0) { $failed = $true }
             Write-Host '::endgroup::'
+            # Every key is set, so a test that skips does so by design, such
+            # as a key not entitled to a usage, and each is shown. A filter
+            # that matches nothing passes, so at least one test must have
+            # passed. A cloud test that passes without calling the cloud has
+            # proved nothing.
+            $trx = Join-Path $results "$name.trx"
+            if (-not (Test-Path $trx)) {
+              Write-Host "::error::$name wrote no results, so its tests did not run."
+              $failed = $true
+              continue
+            }
+            $outcomes = ([xml](Get-Content -Raw $trx)).TestRun.Results.UnitTestResult
+            foreach ($skipped in @($outcomes | Where-Object outcome -eq 'NotExecuted')) {
+              Write-Host "::warning::$($skipped.testName) skipped."
+            }
+            if (-not @($outcomes | Where-Object outcome -eq 'Passed')) {
+              Write-Host "::error::No test in $name passed."
+              $failed = $true
+            }
           }
           if ($failed) { exit 1 }
