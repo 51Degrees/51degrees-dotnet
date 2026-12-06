@@ -21,10 +21,12 @@ name: Cloud Human Confidence Tests
 on:
   workflow_dispatch:
   # Nightly as well, so a change in what the staging cloud answers is found
-  # the next morning. The Cloud 51Did Tests run at 05:00 UTC, so these run
-  # half an hour later.
+  # the next morning.
+  # The language repositories' Human Confidence tests start 10 minutes apart,
+  # in one order from 06:10 UTC, after the Cloud 51Did Tests: dotnet, java,
+  # node, php, python, go, rust.
   schedule:
-    - cron: '30 5 * * *'
+    - cron: '10 6 * * *'
   pull_request:
     branches: [main, rc]
     paths:
