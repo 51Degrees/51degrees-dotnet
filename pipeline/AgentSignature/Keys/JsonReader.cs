@@ -23,12 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-#if NET8_0_OR_GREATER
 using System.Text.Json;
-#else
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
-#endif
 
 namespace FiftyOne.Pipeline.AgentSignature.Keys
 {
@@ -37,15 +32,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// lists.
     /// </summary>
     /// <remarks>
-    /// The engines project this element builds on carries System.Text.Json
-    /// on net10.0 and Newtonsoft.Json on netstandard2.0, because
-    /// System.Text.Json does not load reliably on the .NET Framework
-    /// consumers of the netstandard2.0 build. This class follows the same
-    /// split so that the element itself needs no JSON package of its own.
     /// Reading into dictionaries rather than into declared classes keeps the
-    /// two libraries behind one door, because the field names the drafts use
+    /// JSON library behind one door, because the field names the drafts use
     /// (for example 'signature_agent' and 'rfc9309-product-token') would
-    /// otherwise need a naming attribute from each library on every field.
+    /// otherwise need a naming attribute on every field.
     /// </remarks>
     internal static class JsonReader
     {
@@ -69,24 +59,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             try
             {
-#if NET8_0_OR_GREATER
                 using (var document = JsonDocument.Parse(json))
                 {
                     value = Convert(document.RootElement);
                 }
-#else
-                using (var reader = new JsonTextReader(
-                    new System.IO.StringReader(json)))
-                {
-                    reader.DateParseHandling = DateParseHandling.None;
-                    value = Convert(JToken.ReadFrom(reader));
-                }
-#endif
                 return true;
             }
-            // 'JsonException' names the exception of whichever library the
-            // using directives above brought in, so the one catch covers
-            // both target frameworks.
             catch (JsonException)
             {
                 return false;
@@ -97,7 +75,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
         }
 
-#if NET8_0_OR_GREATER
         private static object Convert(JsonElement element)
         {
             switch (element.ValueKind)
@@ -133,39 +110,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     return null;
             }
         }
-#else
-        private static object Convert(JToken token)
-        {
-            switch (token.Type)
-            {
-                case JTokenType.Object:
-                    var map = new Dictionary<string, object>(
-                        StringComparer.Ordinal);
-                    foreach (var property in (JObject)token)
-                    {
-                        map[property.Key] = Convert(property.Value);
-                    }
-                    return map;
-                case JTokenType.Array:
-                    var list = new List<object>();
-                    foreach (var item in (JArray)token)
-                    {
-                        list.Add(Convert(item));
-                    }
-                    return list;
-                case JTokenType.String:
-                    return token.Value<string>();
-                case JTokenType.Integer:
-                    return token.Value<long>();
-                case JTokenType.Float:
-                    return token.Value<double>();
-                case JTokenType.Boolean:
-                    return token.Value<bool>();
-                default:
-                    return null;
-            }
-        }
-#endif
 
         /// <summary>
         /// Read a JSON document that is expected to be an object.
