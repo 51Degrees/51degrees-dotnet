@@ -36,14 +36,15 @@ using FiftyOne.Pipeline.JsonBuilder.FlowElement;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace FiftyOne.Pipeline.JsonBuilderElementTests
 {
@@ -186,8 +187,8 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                });
 
             Assert.IsTrue(IsExpectedJson(json));
-            JObject obj = JObject.Parse(json);
-            Assert.AreEqual(1, obj.Children().Count(),
+            var obj = JsonNode.Parse(json).AsObject();
+            Assert.AreEqual(1, obj.Count,
                 $"There should only be the 'test' key at the top level as " +
                 $"the other elements should have been ignored. Complete JSON: " +
                 Environment.NewLine + json);
@@ -241,33 +242,32 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
             var json = TestIteration(1);
 
-            JObject obj = JObject.Parse(json);
-            Assert.IsTrue(obj.Children().Count() == 1 &&
-                (obj.Children().Single() as JProperty)?.Name == "test",
+            var obj = JsonNode.Parse(json).AsObject();
+            Assert.IsTrue(obj.Count == 1 &&
+                obj["test"] is JsonObject,
                 $"There should only be the 'test' key at the top level. " +
                 $"Complete JSON: " + Environment.NewLine + json);
-            var element = obj.Children().Single();
-            var x = element.Children().Single().Children().Single();
-            Assert.IsTrue(element.Children().Children().Single().Count() == 1 &&
-                (element.Children().Single().Children().Single() as JProperty)?.Name == "property",
+            var element = obj["test"].AsObject();
+            Assert.IsTrue(element.Count == 1 &&
+                element["property"] is JsonArray,
                 $"There should only be one property, named 'property'," +
                 $" under the 'test' element. " +
                 $"Complete JSON: " + Environment.NewLine + json);
-            element = element.Children().Single().Children().Single();
-            Assert.AreEqual(2, element.Children().Single().Children().Count(),
+            var entries = element["property"].AsArray();
+            Assert.AreEqual(2, entries.Count,
                 $"There should be two entries under the 'test.property' property. " +
                 $"Complete JSON: " + Environment.NewLine + json);
-            var v1 = element.Children().Single().Children().ElementAt(0);
-            var v2 = element.Children().Single().Children().ElementAt(1);
-            Assert.IsTrue(v1.Children().Count() == 2 &&
-                v1.Children().Any(t => (t as JProperty)?.Name == "value1") &&
-                v1.Children().Any(t => (t as JProperty)?.Name == "value2"),
+            var v1 = entries[0] as JsonObject;
+            var v2 = entries[1] as JsonObject;
+            Assert.IsTrue(v1 != null && v1.Count == 2 &&
+                v1.ContainsKey("value1") &&
+                v1.ContainsKey("value2"),
                 $"There should be two properties, 'value1' and 'value2', " +
                 $"under the 'test.property[0]' entry. " +
                 $"Complete JSON: " + Environment.NewLine + json);
-            Assert.IsTrue(v2.Children().Count() == 2 &&
-                v2.Children().Any(t => (t as JProperty)?.Name == "value1") &&
-                v2.Children().Any(t => (t as JProperty)?.Name == "value2"),
+            Assert.IsTrue(v2 != null && v2.Count == 2 &&
+                v2.ContainsKey("value1") &&
+                v2.ContainsKey("value2"),
                 $"There should be two properties, 'value1' and 'value2', " +
                 $"under the 'test.property[0]' entry. " +
                 $"Complete JSON: " + Environment.NewLine + json);
@@ -293,13 +293,13 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
             var json = TestIteration(1);
 
-            var area = JObject.Parse(json)["test"]?["area"] as JObject;
+            var area = JsonNode.Parse(json)["test"]?["area"] as JsonObject;
             Assert.IsNotNull(area,
                 $"The WKT value is not an object. Complete JSON: {json}");
             var members = area.Count;
             Assert.AreEqual(1, members,
                 $"The WKT object has more than one member. Complete JSON: {json}");
-            Assert.AreEqual("POINT(2 4)", area["value"]?.ToString(),
+            Assert.AreEqual("POINT(2 4)", area["value"]?.GetValue<string>(),
                 $"The WKT object's value is not the WKT text. Complete JSON: {json}");
         }
 
@@ -326,12 +326,12 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
             var json = TestIteration(1);
 
-            var test = (JObject)JObject.Parse(json)["test"];
+            var test = JsonNode.Parse(json)["test"].AsObject();
             Assert.IsFalse(test.ContainsKey("property"),
                 $"A plain null has an entry. Complete JSON: {json}");
             Assert.IsFalse(test.ContainsKey("propertynullreason"),
                 $"A plain null has a nullreason. Complete JSON: {json}");
-            Assert.AreEqual("value", test["other"]?.ToString(),
+            Assert.AreEqual("value", test["other"]?.GetValue<string>(),
                 $"The property with a value is missing. Complete JSON: {json}");
         }
 
@@ -373,17 +373,17 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
             var json = TestIteration(1);
 
-            var written = (JObject)((JArray)JObject.Parse(json)["test"]["items"])
-                .Single();
+            var written = JsonNode.Parse(json)["test"]["items"].AsArray()
+                .Single().AsObject();
             Assert.IsTrue(written.ContainsKey("novalue") &&
-                written["novalue"].Type == JTokenType.Null,
+                written["novalue"] == null,
                 $"A property with no value is not null. Complete JSON: {json}");
             Assert.AreEqual("The reason.",
-                written["novaluenullreason"]?.ToString(),
+                written["novaluenullreason"]?.GetValue<string>(),
                 $"The nullreason is missing. Complete JSON: {json}");
             Assert.IsFalse(written.ContainsKey("plainnull"),
                 $"A plain null has an entry. Complete JSON: {json}");
-            Assert.AreEqual("value", written["text"]?.ToString(),
+            Assert.AreEqual("value", written["text"]?.GetValue<string>(),
                 $"The property with a value is missing. Complete JSON: {json}");
         }
 
@@ -436,11 +436,10 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
             // Verify that the *delayexecution and *evidenceproperties
             // values are populated as expected.
-            JObject obj = JObject.Parse(json);
-            var results = obj["test"].Children().ToList();
+            var results = JsonNode.Parse(json)["test"].AsObject().ToList();
 
-            bool hasEvidenceProperties = results.Any(t => t.ToString().Contains("propertyevidenceproperties"));
-            bool hasDelayedExecution = results.Any(t => t.ToString().Contains("jspropertydelayexecution"));
+            bool hasEvidenceProperties = results.Any(t => PropertyText(t).Contains("propertyevidenceproperties"));
+            bool hasDelayedExecution = results.Any(t => PropertyText(t).Contains("jspropertydelayexecution"));
 
             Assert.AreEqual(delayExecution ? true : false, hasEvidenceProperties,
                 $"The JSON data does {(delayExecution ? "not" : "")} " +
@@ -452,9 +451,9 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 $"Complete JSON: {json}");
             if (delayExecution)
             {
-                var evidenceProperties = results.Single(t => (t as JProperty)?.Name.Equals("propertyevidenceproperties") ?? false) as JProperty;
-                Assert.IsInstanceOfType(evidenceProperties.Value, typeof(JArray));
-                Assert.AreEqual("test.jsproperty", (evidenceProperties.Value as JArray).Single().ToString());
+                var evidenceProperties = results.Single(t => t.Key == "propertyevidenceproperties");
+                Assert.IsInstanceOfType(evidenceProperties.Value, typeof(JsonArray));
+                Assert.AreEqual("test.jsproperty", evidenceProperties.Value.AsArray().Single().GetValue<string>());
             }
         }
         
@@ -493,23 +492,22 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
             // Verify that the *delayexecution and *evidenceproperties
             // values are populated as expected.
-            JObject obj = JObject.Parse(json);
-            var results = obj["test"].Children().ToList();
+            var results = JsonNode.Parse(json)["test"].AsObject().ToList();
 
-            Assert.IsTrue(results.Any(t => t.ToString().Contains("propertyevidenceproperties")),
+            Assert.IsTrue(results.Any(t => PropertyText(t).Contains("propertyevidenceproperties")),
                 $"Expected the JSON to contain a 'propertyevidenceproperties' " +
                 $"item." +
                 $"Complete JSON: {json}");
-            var pep = results.Where(t => t.ToString().Contains("propertyevidenceproperties")).Single();
-            Assert.AreEqual("test.jsproperty", pep.Values().Single().ToString(),
+            var pep = results.Where(t => PropertyText(t).Contains("propertyevidenceproperties")).Single();
+            Assert.AreEqual("test.jsproperty", pep.Value.AsArray().Single().GetValue<string>(),
                 $"Expected the JSON to contain a 'propertyevidenceproperties' " +
                 $"item where the value is an array with one item, 'test.jsproperty'." +
                 $"Complete JSON: {json}");
-            Assert.IsTrue(results.Any(t => t.ToString().Contains("jspropertydelayexecution")),
+            Assert.IsTrue(results.Any(t => PropertyText(t).Contains("jspropertydelayexecution")),
                 $"Expected the JSON to contain a 'jspropertydelayexecution' " +
                 $"item." +
                 $"Complete JSON: {json}");
-            Assert.IsFalse(results.Any(t => t.ToString().Contains("jsproperty2delayexecution")),
+            Assert.IsFalse(results.Any(t => PropertyText(t).Contains("jsproperty2delayexecution")),
                 $"Expected the JSON not to contain a 'jsproperty2delayexecution' " +
                 $"item." +
                 $"Complete JSON: {json}");
@@ -546,7 +544,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 Assert.IsNotNull(jsonResult);
                 Assert.IsNotNull(jsonResult.Json);
 
-                var jsonData = JsonConvert.DeserializeObject<JsonData>(jsonResult.Json);
+                var jsonData = JsonSerializer.Deserialize<JsonData>(jsonResult.Json);
                 Assert.AreEqual(1, jsonData.EmptyAspect.Valueone);
                 Assert.AreEqual(2, jsonData.EmptyAspect.Valuetwo);
                 Trace.WriteLine("Data validated");
@@ -566,13 +564,13 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 new JsonBuilderElementBuilder(_loggerFactory).Build(),
                 message);
 
-            var warnings = JObject.Parse(json)["warnings"];
+            var warnings = JsonNode.Parse(json)["warnings"] as JsonArray;
             Assert.IsNotNull(warnings, "expected a warnings array");
             CollectionAssert.AreEqual(
                 new[] { message },
-                warnings.Select(w => w.ToString()).ToArray());
+                warnings.Select(w => w.GetValue<string>()).ToArray());
             // The data must still be there. A warning is not an error.
-            Assert.IsNotNull(JObject.Parse(json)["empty-aspect"]);
+            Assert.IsNotNull(JsonNode.Parse(json)["empty-aspect"]);
         }
 
         /// <summary>
@@ -614,11 +612,11 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             var json = ProcessWithWarnings(
                 new JsonBuilderElementBuilder(_loggerFactory).Build());
 
-            var sequence = JObject.Parse(json)["sequence"];
+            var sequence = JsonNode.Parse(json)["sequence"];
             Assert.IsNotNull(sequence, "expected a sequence entry");
             Assert.IsTrue(Guid.TryParse(
-                sequence["session-id"].ToString(), out _));
-            Assert.AreEqual(1, (int)sequence["sequence"]);
+                sequence["session-id"].GetValue<string>(), out _));
+            Assert.AreEqual(1, sequence["sequence"].GetValue<int>());
         }
 
         /// <summary>
@@ -631,7 +629,8 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             var json = ProcessWithWarnings(
                 new JsonBuilderElementBuilder(_loggerFactory).Build());
 
-            Assert.IsNull(JObject.Parse(json)["warnings"]);
+            Assert.IsFalse(
+                JsonNode.Parse(json).AsObject().ContainsKey("warnings"));
         }
 
         /// <summary>
@@ -646,8 +645,8 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 new SubclassWarningJsonBuilderElement(_loggerFactory),
                 "from the flow data");
 
-            var warnings = JObject.Parse(json)["warnings"]
-                .Select(w => w.ToString())
+            var warnings = JsonNode.Parse(json)["warnings"].AsArray()
+                .Select(w => w.GetValue<string>())
                 .ToArray();
             CollectionAssert.AreEqual(
                 new[]
@@ -740,7 +739,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             {
                 if (_throwExceptionOnSerialize)
                 {
-                    throw new JsonWriterException("Error");
+                    throw new JsonException("Error");
                 }
                 else
                 {
@@ -799,7 +798,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             Assert.IsTrue(IsExpectedJson(json),
                 "The standard property values should still be present. " +
                 "Complete JSON: " + Environment.NewLine + json);
-            JObject obj = JObject.Parse(json);
+            var obj = JsonNode.Parse(json);
             Assert.IsNotNull(obj["test"]["propertyoverridden"],
                 "The entry added by the override through the IDictionary " +
                 "parameter is missing from the JSON. " +
@@ -1145,19 +1144,19 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
         public class JsonData
         {
-            [JsonProperty("empty-aspect")]
+            [JsonPropertyName("empty-aspect")]
             public EmptyAspect EmptyAspect { get; set; }
 
-            [JsonProperty(JsonBuilderElement.DEFAULT_ELEMENT_DATA_KEY)]
+            [JsonPropertyName(JsonBuilderElement.DEFAULT_ELEMENT_DATA_KEY)]
             public JsonBuilder JsonBuilder { get; set; }
         }
 
         public class EmptyAspect
         {
-            [JsonProperty("valueone")]
+            [JsonPropertyName("valueone")]
             public long Valueone { get; set; }
 
-            [JsonProperty("valuetwo")]
+            [JsonPropertyName("valuetwo")]
             public long Valuetwo { get; set; }
         }
 
@@ -1216,12 +1215,11 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
         private bool IsExpectedJson(string json)
         {
-            JObject obj = JObject.Parse(json);
-            var results = obj["test"].Children().ToList();
+            var results = JsonNode.Parse(json)["test"].AsObject().ToList();
 
             foreach (var result in results)
             {
-                var res = result.ToString();
+                var res = PropertyText(result);
                 if (res.Contains("property") && res.Contains("thisIsAValue"))
                 {
                     return true;
@@ -1232,18 +1230,31 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
         private bool ContainsJavaScriptProperties(string json)
         {
-            JObject obj = JObject.Parse(json);
-            var results = obj.Children().ToList();
+            var results = JsonNode.Parse(json).AsObject().ToList();
 
             foreach (var result in results)
             {
-                var res = result.ToString();
+                var res = PropertyText(result);
                 if (res.Contains("javascriptProperties"))
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Writes a member of a JSON object as text, its quoted name, a
+        /// colon and its value, so a test can search the name and the value
+        /// together.
+        /// </summary>
+        /// <param name="property">The member to write.</param>
+        /// <returns>The member as text.</returns>
+        private static string PropertyText(
+            KeyValuePair<string, JsonNode> property)
+        {
+            return JsonSerializer.Serialize(property.Key) + ": " +
+                (property.Value?.ToJsonString() ?? "null");
         }
 
         private Type GetTypeFromEnum(JsPropertyType type)

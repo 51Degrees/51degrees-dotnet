@@ -24,7 +24,6 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.TypedMap;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json.Linq;
 using FiftyOne.Pipeline.JsonBuilder.Data;
 using FiftyOne.Pipeline.JavaScriptBuilder.Data;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
@@ -35,6 +34,8 @@ using FiftyOne.Pipeline.Core.Exceptions;
 using OpenQA.Selenium;
 using FiftyOne.Pipeline.Engines.TestHelpers;
 using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
@@ -106,15 +107,15 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 .SetMinify(minify)
                 .Build();
 
-            dynamic json = new JObject();
+            var json = new JsonObject();
 
             if (value == null)
             {
-                json[key] = new JObject(new JProperty(property, value), new JProperty(property + "nullreason", "No value set"));
+                json[key] = new JsonObject { [property] = null, [property + "nullreason"] = "No value set" };
                 value = "No value set";
             } else
             {
-                json[key] = new JObject(new JProperty(property, value));
+                json[key] = new JsonObject { [property] = JsonSerializer.SerializeToNode(value) };
             }
 
             var flowData = new Mock<IFlowData>();
@@ -375,15 +376,15 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 .SetMinify(minify)
                 .Build();
             
-            dynamic json = new JObject();
+            var json = new JsonObject();
 
-            var locationData = new JObject();
-            locationData.Add(new JProperty("postcode", null));
-            locationData.Add(new JProperty("postcodenullreason", 
-                "Evidence for this property has not been retrieved. Ensure the 'complete' method is called, passing the name of this property in the second parameter."));
-            locationData.Add(new JProperty("postcodeevidenceproperties", new[] { "location.javascript" }));
-            locationData.Add(new JProperty("javascript", "if (navigator.geolocation) { navigator.geolocation.getCurrentPosition(function() { // 51D replace this comment with callback function. }); }"));
-            locationData.Add(new JProperty("javascriptdelayexecution", true));
+            var locationData = new JsonObject();
+            locationData.Add("postcode", null);
+            locationData.Add("postcodenullreason", 
+                "Evidence for this property has not been retrieved. Ensure the 'complete' method is called, passing the name of this property in the second parameter.");
+            locationData.Add("postcodeevidenceproperties", new JsonArray("location.javascript"));
+            locationData.Add("javascript", "if (navigator.geolocation) { navigator.geolocation.getCurrentPosition(function() { // 51D replace this comment with callback function. }); }");
+            locationData.Add("javascriptdelayexecution", true);
             json["location"] = locationData;
 
             var flowData = new Mock<IFlowData>();

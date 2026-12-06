@@ -25,7 +25,6 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using System;
 using System.Linq;
 using System.Collections;
@@ -35,7 +34,8 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.JsonBuilder.Converters;
 using FiftyOne.Pipeline.Core.Exceptions;
 using System.Collections.Concurrent;
-using Newtonsoft.Json.Serialization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using FiftyOne.Pipeline.Engines;
 
@@ -62,17 +62,14 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
 #pragma warning restore CA1707 // Identifiers should not contain underscores
 
         /// <summary>
-        /// This contract resolver ensurers that property names 
-        /// are always converted to lowercase.
+        /// The name written for a property name or dictionary key, being
+        /// the name in lower case, apart from the JavaScript properties
+        /// list.
         /// </summary>
-        private class LowercaseContractResolver : DefaultContractResolver
+        private static string ResolvePropertyName(string propertyName)
         {
-            protected override string ResolvePropertyName(string propertyName)
-            {
-
-                return JAVASCRIPT_PROPERTIES_NAME == propertyName ? 
-                    propertyName : propertyName.ToLowerInvariant();
-            }
+            return JAVASCRIPT_PROPERTIES_NAME == propertyName ? 
+                propertyName : propertyName.ToLowerInvariant();
         }
 
         private const string JAVASCRIPT_PROPERTIES_NAME = "javascriptProperties";
@@ -123,16 +120,10 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
             = new ConcurrentDictionary<IPipeline, PipelineConfig>();
 
 
-        // An array of custom converters to use when serializing 
-        // the property values.
-        private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
-        {
-            new LazyValueConverter(),
-            new JavaScriptConverter(),
-            new AspectPropertyValueConverter(),
-            new IPAddressValueConverter(),
-            new WeightedValueConverter(),
-        };
+        // The converters added for values of other types. Lazy values,
+        // JavaScript, aspect property values, IP addresses and weighted
+        // values are written by JsonText itself.
+        private static JsonConverter[] JSON_CONVERTERS = Array.Empty<JsonConverter>();
 
         /// <summary>
         /// Constructor
@@ -328,7 +319,7 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
             {
                 return BuildJson(allProperties);
             }
-            catch (JsonWriterException jsonEx)
+            catch (JsonException jsonEx)
             {
                 StringBuilder msg = new StringBuilder();
                 msg.AppendLine("Error converting data to json string");
@@ -415,24 +406,6 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
         }
 
         /// <summary>
-        /// Shared contract resolver. A single instance is used because
-        /// Json.NET caches the contracts it builds inside the resolver, so
-        /// creating one per request would force it to re-reflect over every
-        /// type on every request. The resolver is thread-safe.
-        /// </summary>
-        private static readonly LowercaseContractResolver CONTRACT_RESOLVER =
-            new LowercaseContractResolver();
-
-        /// <summary>
-        /// Cache for the serializer settings. Item1 is the converter array
-        /// the settings were built from, Item2 the settings. Rebuilt if the
-        /// converter array is replaced (which happens when a new element
-        /// instance is constructed with extra converters).
-        /// </summary>
-        private Tuple<JsonConverter[], JsonSerializerSettings>
-            _serializerSettings;
-
-        /// <summary>
         /// Build the JSON
         /// </summary>
         /// <param name="allProperties">
@@ -444,25 +417,13 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
         /// <returns></returns>
         protected virtual string BuildJson(Dictionary<string, object> allProperties)
         {
-            var converters = JSON_CONVERTERS;
-            var cached = _serializerSettings;
-            if (cached == null ||
-                ReferenceEquals(cached.Item1, converters) == false)
-            {
-                cached = Tuple.Create(converters,
-                    new JsonSerializerSettings
-                    {
-                        ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-                        Converters = converters,
-                        ContractResolver = CONTRACT_RESOLVER
-                    });
-                _serializerSettings = cached;
-            }
             // Build the JSON object from the property list containing property
             // values and errors.
-            return JsonConvert.SerializeObject(allProperties,
-                Formatting.Indented,
-                cached.Item2);
+            return JsonText.Write(
+                allProperties,
+                true,
+                ResolvePropertyName,
+                JSON_CONVERTERS);
         }
 
         /// <summary>
