@@ -26,10 +26,53 @@ These changes can break an application on .NET 8 or .NET 9:
 - `FiftyOne.Pipeline.Engines`, `FiftyOne.Pipeline.AgentSignature` and
   `FiftyOne.DeviceDetection.PropertyKeyed` give a .NET 8 or .NET 9 application
   their .NET Standard build, the one .NET Framework applications use. In that
-  build `FiftyOne.Pipeline.Engines` reads JSON with Newtonsoft.Json and
-  decompresses data files with SharpZipLib, which it brings as dependencies,
-  and the agent signature element reads JSON with Newtonsoft.Json and verifies
-  RSA-PSS signatures with BouncyCastle.
+  build `FiftyOne.Pipeline.Engines` reads JSON with the System.Text.Json
+  package and decompresses data files with SharpZipLib, which it brings as
+  dependencies, and the agent signature element reads JSON with the
+  System.Text.Json package and verifies RSA-PSS signatures with BouncyCastle.
+
+### System.Text.Json in place of Newtonsoft.Json
+
+The packages, examples and tests no longer use Newtonsoft.Json or
+Newtonsoft.Json.Schema. They read and write JSON with System.Text.Json, which
+is part of .NET 10 and comes as a package for the .NET Standard builds.
+
+These changes can affect an application on .NET Framework:
+
+- A .NET Framework application needs binding redirects for System.Text.Json
+  and System.Runtime.CompilerServices.Unsafe, and for the other packages
+  System.Text.Json depends on where their versions differ. SDK-style projects
+  generate them by default. Other projects generate them with
+  `AutoGenerateBindingRedirects` set to `true`, or list them in `Web.config`
+  or `App.config`. The redirects for Newtonsoft.Json and
+  Newtonsoft.Json.Schema that the examples carried are no longer needed.
+- `FiftyOne.Pipeline.Web` validates a JSON configuration file with
+  JsonSchema.Net, which it brings as a dependency, in place of
+  Newtonsoft.Json.Schema, which the application had to add itself. A file
+  the schema refuses still throws `PipelineConfigurationException`, with
+  every finding in the inner exception's message rather than only the first.
+  JsonSchema.Net brings System.Text.Json 10, so an application's binding
+  redirects for System.Text.Json and the packages it depends on move to the
+  versions it then has. The examples' `Web.config` files show the set.
+
+These changes can break an application on any platform:
+
+- `CloudJsonConverter`, the converters in `FiftyOne.Pipeline.JsonBuilder.Converters`,
+  the `JsonBuilderElement` constructor and
+  `JsonBuilderElementBuilder.SetJsonConverters` use System.Text.Json's
+  `JsonConverter`. A converter written for Newtonsoft.Json must be rewritten
+  for System.Text.Json. A converter added to the JSON builder is used for any
+  type it converts, and the builder copies the JSON it writes into its own
+  text.
+- A cloud engine's values that are JSON objects are
+  `Dictionary<string, object>` where they were Newtonsoft.Json's `JObject`. A
+  string that looks like a date stays a string, and an integer too large for
+  `Int32` is an `Int64`.
+- A response from the cloud service, or a configuration file, that is not
+  valid JSON throws System.Text.Json's `JsonException` where it threw
+  Newtonsoft.Json's `JsonReaderException`. JSON with single quotes is not
+  valid.
+- The JSON builder's text is the same as before.
 
 ### Changes carried from the C and C++ code
 

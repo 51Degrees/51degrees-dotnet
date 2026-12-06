@@ -37,6 +37,7 @@
 				<dependency id="Microsoft.Extensions.Configuration.FileExtensions" version="8.0.1" />
 				<dependency id="Microsoft.Extensions.Configuration.Xml" version="8.0.1" />
 				<dependency id="Microsoft.Extensions.Configuration.Json" version="8.0.1" />
+				<dependency id="JsonSchema.Net" version="[8.0.5,9.0)" />
 			</group>
 		</dependencies>
         <frameworkAssemblies>

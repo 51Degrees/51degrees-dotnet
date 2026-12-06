@@ -17,9 +17,12 @@ $ErrorActionPreference = "Stop"
 # dotnet-outdated's --exclude leaves out every package whose name contains the
 # text anywhere, ignoring case.
 $OwnPackageNameText = 'FiftyOne.'
+# JsonSchema.Net is held below 9.0, which is not MIT licensed, so it is moved
+# by hand.
+$HeldPackageNameText = 'JsonSchema.Net'
 $solutions = @($Families | ForEach-Object { $_.Solutions + $_.Framework }) + ($ExampleSolutions | ForEach-Object { $_.Framework })
 foreach ($solution in $solutions | Where-Object { $_ } | Sort-Object -Unique) {
-    ./dotnet/outdated.ps1 -RepoName:$RepoName -Target $solution -ExtraArgs '--exclude', $OwnPackageNameText
+    ./dotnet/outdated.ps1 -RepoName:$RepoName -Target $solution -ExtraArgs '--exclude', $OwnPackageNameText, '--exclude', $HeldPackageNameText
 }
 
 # dotnet-outdated moves only the project files, so each nuspec's third party
