@@ -21,7 +21,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.1" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.1" />
     <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
     <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
   </ItemGroup>
@@ -44,14 +44,12 @@
     is checking.
   -->
   <ItemGroup>
-    <Compile Include="..\Shared\TestDiscoveryGuard.cs"
-             Link="TestDiscoveryGuard.cs" />
+    <Compile Include="..\Shared\TestDiscoveryGuard.cs" Link="TestDiscoveryGuard.cs" />
   </ItemGroup>
 
   <!-- The stand-in for the Distributor that the update example tests use. -->
   <ItemGroup>
-    <Compile Include="..\Shared\DataUpdateStandIn.cs"
-             Link="DataUpdateStandIn.cs" />
+    <Compile Include="..\Shared\DataUpdateStandIn.cs" Link="DataUpdateStandIn.cs" />
   </ItemGroup>
 
 </Project>
