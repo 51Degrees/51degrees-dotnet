@@ -188,6 +188,19 @@ Describe 'packages.json' {
         }
     }
 
+    It 'has FiftyOne.Pipeline.Web on .NET Framework bring in Microsoft.Web.Infrastructure' {
+        # PipelineModule needs Microsoft.Web.Infrastructure to register. If the
+        # net462 group drops that dependency, a site silently loses the 51Degrees
+        # JavaScript and its end of request handling.
+        $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
+        $xml = Get-ProjectXml $web.Nuspec
+        $group = @(Get-Items $xml 'group' |
+            Where-Object { $_.targetFramework -eq 'net462' })
+        $group.Count | Should -Be 1
+        $ids = @($group[0].SelectNodes("*[local-name()='dependency']") | ForEach-Object id)
+        $ids | Should -Contain 'Microsoft.Web.Infrastructure'
+    }
+
     It 'has each nuspec depend on each third party package at the version its projects reference' {
         # A package that depends on an older version than its assembly was
         # built against fails to load in an app that uses it.
