@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+# Every warning is an error in the builds 51Degrees runs.
+env:
+  _51DEGREES_WARNINGS_AS_ERRORS: "true"
+
 jobs:
   environment-variable-names:
     name: Every variable has a 51Degrees name
