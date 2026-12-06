@@ -21,3 +21,9 @@ $solutions = @($Families | ForEach-Object { $_.Solutions + $_.Framework }) + ($E
 foreach ($solution in $solutions | Where-Object { $_ } | Sort-Object -Unique) {
     ./dotnet/outdated.ps1 -RepoName:$RepoName -Target $solution -ExtraArgs '--exclude', $OwnPackageNameText
 }
+
+# dotnet-outdated moves only the project files, so each nuspec's third party
+# dependencies are then moved to the versions its projects now reference.
+foreach ($change in Update-NuspecDependencies -Root ([IO.Path]::Combine($pwd, $RepoName))) {
+    Write-Output "$($change.Nuspec) $($change.Framework): $($change.Id) $($change.Version) -> $($change.Expected)"
+}

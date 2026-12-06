@@ -193,3 +193,85 @@ function Get-PackableProjects {
         Where-Object { "/$_" -notmatch '/(Tests|Examples|examples|Tools|performance-tests)/' -and $_ -notmatch '\.Tests?\.csproj$' } |
         Sort-Object -Unique
 }
+
+# The target frameworks of a project as a nuspec group names them, net10.0
+# for an SDK project and net462 for a .NET Framework one.
+function Get-ProjectFrameworks {
+    param ([Parameter(Mandatory)][xml]$Xml)
+    $sdk = @($Xml.SelectNodes("//*[local-name()='TargetFramework' or local-name()='TargetFrameworks']"))
+    if ($sdk.Count -gt 0) {
+        return @($sdk | ForEach-Object { $_.InnerText.Split(';', [StringSplitOptions]::RemoveEmptyEntries) } | Sort-Object -Unique)
+    }
+    return @($Xml.SelectNodes("//*[local-name()='TargetFrameworkVersion']") |
+        ForEach-Object { 'net' + $_.InnerText.TrimStart('v').Replace('.', '') })
+}
+
+# The version of each third party package a project references, by name,
+# whether the version is an attribute or a child element. A version taken
+# from a property is left out, as only MSBuild can say what it is.
+function Get-PackageReferenceVersions {
+    param ([Parameter(Mandatory)][xml]$Xml)
+    $versions = @{}
+    foreach ($item in $Xml.SelectNodes("//*[local-name()='PackageReference']")) {
+        $version = $item.GetAttribute('Version')
+        if (-not $version) {
+            $version = @($item.SelectNodes("*[local-name()='Version']"))[0].InnerText
+        }
+        if ($item.Include -and $item.Include -notlike 'FiftyOne.*' -and $version -and $version -notlike '*$(*') {
+            $versions[$item.Include] = $version
+        }
+    }
+    return $versions
+}
+
+# Each third party dependency a nuspec lists at a version other than the one
+# its projects reference for that framework. dotnet-outdated moves only the
+# project files, and a package that depends on an older version than its
+# assembly was built against fails to load in an app that uses it.
+function Get-NuspecDependencyDrift {
+    param ([Parameter(Mandatory)][string]$Root)
+    foreach ($package in $PackageList | Where-Object Nuspec) {
+        $nuspec = [xml](Get-Content -Raw (Join-Path $Root $package.Nuspec))
+        foreach ($project in $package.Projects) {
+            $xml = [xml](Get-Content -Raw (Join-Path $Root $project))
+            $versions = Get-PackageReferenceVersions $xml
+            foreach ($framework in Get-ProjectFrameworks $xml) {
+                $dependencies = $nuspec.SelectNodes(
+                    "//*[local-name()='group'][@targetFramework='$framework']/*[local-name()='dependency']")
+                foreach ($dependency in $dependencies) {
+                    $expected = $versions[$dependency.id]
+                    if ($expected -and $dependency.version -ne $expected) {
+                        [pscustomobject]@{
+                            Nuspec    = $package.Nuspec
+                            Framework = $framework
+                            Id        = $dependency.id
+                            Version   = $dependency.version
+                            Expected  = $expected
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Moves each dependency Get-NuspecDependencyDrift finds to the version its
+# projects reference, changing only that version's text in the nuspec.
+function Update-NuspecDependencies {
+    param ([Parameter(Mandatory)][string]$Root)
+    $drift = @(Get-NuspecDependencyDrift -Root $Root)
+    foreach ($nuspec in $drift | Group-Object Nuspec) {
+        $path = Join-Path $Root $nuspec.Name
+        $text = [IO.File]::ReadAllText($path)
+        foreach ($change in $nuspec.Group) {
+            $group = "(?s)(<group targetFramework=""$([regex]::Escape($change.Framework))"">.*?)(</group>)"
+            $text = [regex]::Replace($text, $group, {
+                param($match)
+                $dependency = "(<dependency id=""$([regex]::Escape($change.Id))"" version="")[^""]*("")"
+                [regex]::Replace($match.Groups[1].Value, $dependency, "`${1}$($change.Expected)`${2}") + $match.Groups[2].Value
+            })
+        }
+        [IO.File]::WriteAllText($path, $text)
+    }
+    return $drift
+}
