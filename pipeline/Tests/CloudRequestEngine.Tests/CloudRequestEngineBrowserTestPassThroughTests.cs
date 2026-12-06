@@ -86,25 +86,25 @@ public class CloudRequestEngineBrowserTestPassThroughTests
             string body;
             if (path.EndsWith("evidencekeys"))
             {
-                body = "['query.user-agent', 'header.user-agent', " +
-                    "'query.51D_ScreenPixelsWidth', " +
-                    "'query.51D_ScreenPixelsHeight', " +
-                    "'cookie.51D_ScreenPixelsWidth', 'query.client-ip', " +
-                    "'header.client-ip', 'server.client-ip', " +
-                    "'query.ja4', 'header.ja4', 'server.ja4', " +
-                    "'query.h2', 'header.h2', 'server.h2']";
+                body = "[\"query.user-agent\", \"header.user-agent\", " +
+                    "\"query.51D_ScreenPixelsWidth\", " +
+                    "\"query.51D_ScreenPixelsHeight\", " +
+                    "\"cookie.51D_ScreenPixelsWidth\", \"query.client-ip\", " +
+                    "\"header.client-ip\", \"server.client-ip\", " +
+                    "\"query.ja4\", \"header.ja4\", \"server.ja4\", " +
+                    "\"query.h2\", \"header.h2\", \"server.h2\"]";
             }
             else if (path.EndsWith("accessibleproperties"))
             {
-                body = "{'Products': {'device': {'DataTier': 'tier'," +
-                    "'Properties': [{'Name': 'value','Type': 'String'," +
-                    "'Category': 'Device'}]}}}";
+                body = "{\"Products\": {\"device\": {\"DataTier\": \"tier\"," +
+                    "\"Properties\": [{\"Name\": \"value\",\"Type\": \"String\"," +
+                    "\"Category\": \"Device\"}]}}}";
             }
             else
             {
                 JsonBodies.Enqueue(await request.Content.ReadAsStringAsync(
                     cancellationToken));
-                body = "{'device':{'value':'1'}}";
+                body = "{\"device\":{\"value\":\"1\"}}";
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

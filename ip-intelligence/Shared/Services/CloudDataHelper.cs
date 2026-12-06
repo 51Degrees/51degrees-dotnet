@@ -24,7 +24,6 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -53,10 +52,7 @@ namespace FiftyOne.IpIntelligence.Shared.Services
             }
             if (valueType == typeof(WktString))
             {
-                object rawValue2 = rawValue is JObject jObj
-                    ? jObj.ToObject<Dictionary<string, object>>()
-                    : rawValue;
-                if (rawValue2 is IDictionary<string, object> rawWktValueDic)
+                if (rawValue is IDictionary<string, object> rawWktValueDic)
                 {
                     var value = rawWktValueDic.FirstOrDefault(
                         p => p.Key.Equals("value",
@@ -215,11 +211,51 @@ namespace FiftyOne.IpIntelligence.Shared.Services
                 return new JavaScript(rawValue.ToString());
             }
             if (valueType == typeof(Dictionary<string, string>) && 
-                rawValue is Newtonsoft.Json.Linq.JObject jObj)
+                rawValue is Dictionary<string, object> values)
             {
-                return jObj.ToObject<Dictionary<string, string>>();
+                return ToStringDictionary(values);
             }
             return rawValue;
+        }
+
+        /// <summary>
+        /// The values of a JSON object as text: a string as it is, a number
+        /// in the invariant culture, true or false as True or False, and
+        /// null as null.
+        /// </summary>
+        /// <exception cref="InvalidCastException">
+        /// A value is an object or an array.
+        /// </exception>
+        private static Dictionary<string, string> ToStringDictionary(
+            Dictionary<string, object> values)
+        {
+            var result = new Dictionary<string, string>(values.Count);
+            foreach (var value in values)
+            {
+                switch (value.Value)
+                {
+                    case null:
+                        result.Add(value.Key, null);
+                        break;
+                    case string text:
+                        result.Add(value.Key, text);
+                        break;
+                    case IFormattable number:
+                        result.Add(value.Key, number.ToString(
+                            null, CultureInfo.InvariantCulture));
+                        break;
+                    case bool flag:
+                        result.Add(value.Key, flag.ToString());
+                        break;
+                    default:
+                        throw new InvalidCastException(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "The value of '{0}' is not a string, number, " +
+                            "true, false or null.",
+                            value.Key));
+                }
+            }
+            return result;
         }
 
         /// <summary>

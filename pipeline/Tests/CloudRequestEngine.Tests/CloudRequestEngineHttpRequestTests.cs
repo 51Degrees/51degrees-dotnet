@@ -69,19 +69,19 @@ public class CloudRequestEngineHttpRequestTests
             string body;
             if (path.EndsWith("evidencekeys"))
             {
-                body = "['query.user-agent', 'header.user-agent']";
+                body = "[\"query.user-agent\", \"header.user-agent\"]";
             }
             else if (path.EndsWith("accessibleproperties"))
             {
-                body = "{'Products': {'device': {'DataTier': 'tier'," +
-                    "'Properties': [{'Name': 'value','Type': 'String'," +
-                    "'Category': 'Device'}]}}}";
+                body = "{\"Products\": {\"device\": {\"DataTier\": \"tier\"," +
+                    "\"Properties\": [{\"Name\": \"value\",\"Type\": \"String\"," +
+                    "\"Category\": \"Device\"}]}}}";
             }
             else
             {
                 JsonBodies.Enqueue(await request.Content.ReadAsStringAsync(
                     cancellationToken));
-                body = "{'device':{'value':'1'}}";
+                body = "{\"device\":{\"value\":\"1\"}}";
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

@@ -30,10 +30,10 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Did.Cloud.FlowElements
 {
@@ -71,9 +71,11 @@ namespace FiftyOne.Did.Cloud.FlowElements
         /// </remarks>
         private readonly List<IAspectPropertyMetaData> _propertyTypes;
 
-        private static readonly JsonConverter[] JsonConverters = {
-            new CloudJsonConverter()
-        };
+        private static readonly JsonSerializerOptions JsonOptions =
+            new JsonSerializerOptions
+            {
+                Converters = { new CloudJsonConverter() },
+            };
         private ComponentMetaDataDefault _componentMetaData;
 
         /// <summary>
@@ -109,7 +111,8 @@ namespace FiftyOne.Did.Cloud.FlowElements
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
 
             // Extract data from JSON to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
+                json, JsonOptions);
             var fodidEntry = dictionary
                 .FirstOrDefault(kvp => 0 == string.Compare(
                     ElementDataKey, kvp.Key,
@@ -121,12 +124,7 @@ namespace FiftyOne.Did.Cloud.FlowElements
                 // there is nothing to populate.
                 return;
             }
-            var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(
-                fodidEntry.Value.ToString(),
-                new JsonSerializerSettings()
-                {
-                    Converters = JsonConverters,
-                });
+            var propertyValues = (Dictionary<string, object>)fodidEntry.Value;
 
             var device = CreateAPVDictionary(propertyValues, _propertyTypes);
             aspectData.PopulateFrom(device);

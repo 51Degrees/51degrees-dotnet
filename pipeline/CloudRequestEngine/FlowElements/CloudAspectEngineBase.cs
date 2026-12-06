@@ -706,7 +706,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                             }
                             else if (valueType == typeof(Dictionary<string, string>))
                             {
-                                newValue = ((Newtonsoft.Json.Linq.JObject)newValue).ToObject<Dictionary<string, string>>();
+                                newValue = ToStringDictionary(
+                                    (Dictionary<string, object>)newValue);
                             }
                             apv.Value = newValue;
                         }
@@ -739,6 +740,50 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 }
 
                 result.Add(property.Key, outputValue);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// The values of a JSON object as text: a string as it is, a number
+        /// in the invariant culture, true or false as True or False, and
+        /// null as null.
+        /// </summary>
+        /// <param name="values">
+        /// The values the <see cref="CloudJsonConverter"/> read, by name.
+        /// </param>
+        /// <returns>The text of each value, by name.</returns>
+        /// <exception cref="InvalidCastException">
+        /// A value is an object or an array.
+        /// </exception>
+        private static Dictionary<string, string> ToStringDictionary(
+            Dictionary<string, object> values)
+        {
+            var result = new Dictionary<string, string>(values.Count);
+            foreach (var value in values)
+            {
+                switch (value.Value)
+                {
+                    case null:
+                        result.Add(value.Key, null);
+                        break;
+                    case string text:
+                        result.Add(value.Key, text);
+                        break;
+                    case IFormattable number:
+                        result.Add(value.Key, number.ToString(
+                            null, CultureInfo.InvariantCulture));
+                        break;
+                    case bool flag:
+                        result.Add(value.Key, flag.ToString());
+                        break;
+                    default:
+                        throw new InvalidCastException(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "The value of '{0}' is not a string, number, " +
+                            "true, false or null.",
+                            value.Key));
+                }
             }
             return result;
         }

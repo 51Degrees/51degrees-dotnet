@@ -28,10 +28,10 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging.Abstractions;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.Benchmarks;
 
@@ -79,7 +79,7 @@ public class CloudAspectEngineBenchmarks
             DataTier = "benchmark",
             Properties = properties,
         };
-        var json = JsonConvert.SerializeObject(
+        var json = JsonSerializer.Serialize(
             new Dictionary<string, object>() { { ElementKey, values } });
 
         _engine = new CannedEngine();
@@ -177,10 +177,10 @@ public class CloudAspectEngineBenchmarks
     /// </summary>
     public class CannedEngine : CloudAspectEngineBase<CannedData>
     {
-        private static readonly JsonSerializerSettings Settings =
-            new JsonSerializerSettings()
+        private static readonly JsonSerializerOptions Options =
+            new JsonSerializerOptions()
             {
-                Converters = new JsonConverter[] { new CloudJsonConverter() },
+                Converters = { new CloudJsonConverter() },
             };
 
         private readonly IEvidenceKeyFilter _filter =
@@ -204,11 +204,9 @@ public class CloudAspectEngineBenchmarks
             CannedData aspectData,
             string json)
         {
-            var answer = JsonConvert
-                .DeserializeObject<Dictionary<string, object>>(json);
-            var values = JsonConvert
-                .DeserializeObject<Dictionary<string, object>>(
-                    answer[ElementKey].ToString(), Settings);
+            var answer = JsonSerializer
+                .Deserialize<Dictionary<string, object>>(json, Options);
+            var values = (Dictionary<string, object>)answer[ElementKey];
             aspectData.PopulateFrom(
                 CreateAPVDictionary(values, Properties.ToList()));
         }
