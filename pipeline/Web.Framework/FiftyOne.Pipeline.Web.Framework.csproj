@@ -66,6 +66,7 @@
     <Compile Include="Adapters\RequestAdapter.cs" />
     <Compile Include="Adapters\ResponseAdapter.cs" />
     <Compile Include="AspFrameworkSession.cs" />
+    <Compile Include="BindingFallback.cs" />
     <Compile Include="Configuration\Extensions.cs" />
     <Compile Include="Constants.cs" />
     <Compile Include="PipelineModule.cs" />

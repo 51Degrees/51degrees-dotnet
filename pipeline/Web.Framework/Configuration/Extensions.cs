@@ -27,6 +27,7 @@ using Microsoft.Extensions.Configuration;
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Web;
 
@@ -67,6 +68,9 @@ namespace FiftyOne.Pipeline.Web.Framework.Configuration
         /// </exception>
         public static IConfigurationBuilder AddPipelineConfig(this IConfigurationBuilder config)
         {
+            // For a program that builds its configuration outside a site,
+            // before the configuration is validated.
+            BindingFallback.Register();
             var basePath = BaseDirectory();
             // Try possible XML files.
             foreach (var fileName in Constants.ConfigFileNames)
@@ -114,6 +118,11 @@ namespace FiftyOne.Pipeline.Web.Framework.Configuration
         /// <exception cref="PipelineConfigurationException">
         /// Thrown if the json file is not valid.
         /// </exception>
+        /// <remarks>
+        /// Kept out of line, so that JsonSchema.Net is loaded only when this
+        /// runs, once the binding fallback is registered.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ValidateJson(string jsonFile)
         {            
             // In some cases, the schema file is not going to be where we expect it to be.
