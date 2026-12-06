@@ -188,17 +188,22 @@ Describe 'packages.json' {
         }
     }
 
-    It 'has FiftyOne.Pipeline.Web on .NET Framework bring in Microsoft.Web.Infrastructure' {
+    It 'has FiftyOne.Pipeline.Web on .NET Framework bring in Microsoft.Web.Infrastructure and Microsoft.Extensions.Logging.Abstractions' {
         # PipelineModule needs Microsoft.Web.Infrastructure to register. If the
         # net462 group drops that dependency, a site silently loses the 51Degrees
-        # JavaScript and its end of request handling.
+        # JavaScript and its end of request handling. The assembly is built
+        # against Microsoft.Extensions.Logging.Abstractions 8.0.3, and the
+        # packages it comes through otherwise bring an older version.
         $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
         $xml = Get-ProjectXml $web.Nuspec
         $group = @(Get-Items $xml 'group' |
             Where-Object { $_.targetFramework -eq 'net462' })
         $group.Count | Should -Be 1
         $ids = @($group[0].SelectNodes("*[local-name()='dependency']") | ForEach-Object id)
-        $ids | Should -Contain 'Microsoft.Web.Infrastructure'
+        foreach ($id in 'Microsoft.Web.Infrastructure',
+                'Microsoft.Extensions.Logging.Abstractions') {
+            $ids | Should -Contain $id
+        }
     }
 
     It 'has each nuspec depend on each third party package at the version its projects reference' {

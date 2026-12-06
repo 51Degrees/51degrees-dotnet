@@ -38,6 +38,7 @@
 				<dependency id="Microsoft.Extensions.Configuration.Xml" version="8.0.1" />
 				<dependency id="Microsoft.Extensions.Configuration.Json" version="8.0.1" />
 				<dependency id="Microsoft.Web.Infrastructure" version="1.0.0" />
+				<dependency id="Microsoft.Extensions.Logging.Abstractions" version="8.0.3" />
 			</group>
 		</dependencies>
         <frameworkAssemblies>
