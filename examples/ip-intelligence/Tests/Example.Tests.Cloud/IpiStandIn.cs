@@ -20,9 +20,9 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Example.Tests.Shared;
 using System;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -77,7 +77,7 @@ internal sealed class IpiStandIn : IDisposable
     private const string EvidenceKeys =
         "[\"query.client-ip\",\"header.user-agent\"]";
 
-    private readonly HttpListener _listener = new HttpListener();
+    private readonly HttpListener _listener;
 
     private readonly Task _serving;
 
@@ -89,10 +89,8 @@ internal sealed class IpiStandIn : IDisposable
     public IpiStandIn(bool paid)
     {
         _paid = paid;
-        var port = FreePort();
+        _listener = LoopbackHttpListener.Start(out var port);
         EndPoint = $"http://localhost:{port}/api/v4/";
-        _listener.Prefixes.Add($"http://localhost:{port}/");
-        _listener.Start();
         _serving = Task.Run(Serve);
     }
 
@@ -157,14 +155,5 @@ internal sealed class IpiStandIn : IDisposable
                 // only this answer.
             }
         }
-    }
-
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

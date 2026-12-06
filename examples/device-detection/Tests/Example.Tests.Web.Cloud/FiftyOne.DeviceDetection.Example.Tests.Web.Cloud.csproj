@@ -47,6 +47,7 @@
     <Compile Include="..\Shared\SeleniumProcessCleanup.cs" Link="SeleniumProcessCleanup.cs" />
     <Compile Include="..\Example.Tests.Cloud\ExampleWithoutKey.cs" Link="ExampleWithoutKey.cs" />
     <Compile Include="..\Example.Tests.Cloud\CloudStandIn.cs" Link="CloudStandIn.cs" />
+    <Compile Include="..\Shared\LoopbackHttpListener.cs" Link="LoopbackHttpListener.cs" />
   </ItemGroup>
 
 </Project>
