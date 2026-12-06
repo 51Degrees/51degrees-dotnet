@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
+using FiftyOne.Pipeline.Engines.TestHelpers;
 using FiftyOne.Pipeline.JavaScriptBuilder.Data;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
 using FiftyOne.Pipeline.JsonBuilder.Data;
@@ -392,6 +393,45 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
             public string Describe()
                 => "bodies: [" + string.Join(" | ", All) + "]";
+        }
+
+        /// <summary>
+        /// A started web application, the pipeline it serves and its address.
+        /// </summary>
+        private sealed record StartedServer(
+            string Url, IPipeline Pipeline, WebApplication App);
+
+        /// <summary>
+        /// Builds a pipeline and a web application for a free loopback port
+        /// and starts the application, building both again for another port
+        /// if the first is taken before the application binds it. A failed
+        /// attempt disposes what it built.
+        /// </summary>
+        private static Task<StartedServer> StartServer(
+            Func<int, IPipeline> buildPipeline,
+            Func<IPipeline, string, WebApplication> buildApp)
+        {
+            return LoopbackPorts.StartAsync(async port =>
+            {
+                var url = $"http://localhost:{port}/";
+                var pipeline = buildPipeline(port);
+                WebApplication app = null;
+                try
+                {
+                    app = buildApp(pipeline, url);
+                    await app.StartAsync();
+                    return new StartedServer(url, pipeline, app);
+                }
+                catch
+                {
+                    if (app != null)
+                    {
+                        await app.DisposeAsync();
+                    }
+                    pipeline.Dispose();
+                    throw;
+                }
+            });
         }
 
         private static WebApplication BuildApp(
