@@ -1,7 +1,8 @@
-name: Data File Change (device-detection)
+name: Data File Change
 
-# Regenerates the device-detection property accessors from the latest data file and
-# opens a pull request when they changed.
+# ci/generate-accessors.ps1 generates the accessors of both Device Detection
+# and IP Intelligence in one run, so one job covers both products and their
+# changes arrive in one pull request.
 
 on:
   workflow_dispatch:
@@ -9,6 +10,9 @@ on:
       dryrun:
         type: boolean
         default: false
+      common-ci-ref:
+        type: string
+        default: ''
 
 jobs:
   DataFileChange:
@@ -17,8 +21,6 @@ jobs:
     with:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
-      data-type: HashV41
-      data-product: V4TAC
-      data-filename: TAC-HashV41.hash.gz
       dryrun: ${{ inputs.dryrun || false }}
+      common-ci-ref: ${{ inputs.common-ci-ref || '' }}
     secrets: inherit
