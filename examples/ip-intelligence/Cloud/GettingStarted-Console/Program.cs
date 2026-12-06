@@ -24,6 +24,7 @@ using FiftyOne.IpIntelligence.Cloud.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Configuration;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using Microsoft.Extensions.Configuration;
@@ -62,6 +63,12 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
     {
         public class Example
         {
+            /// <summary>
+            /// Shown in place of the value of a property the resource key
+            /// does not include.
+            /// </summary>
+            public const string NotInKey = "not in the resource key in use";
+
             public void Run(IServiceProvider serviceProvider, TextWriter output)
             {
                 var pipelineOptions = serviceProvider.GetRequiredService<PipelineOptions>();
@@ -79,6 +86,13 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
                     foreach (var values in ExampleUtils.EvidenceValues)
                     {
                         AnalyseEvidence(values, pipeline, output);
+                    }
+                    // Only a key that lacks the paid properties gets the
+                    // message. A value that is empty for some evidence, or a
+                    // property list that could not be fetched, does not.
+                    if (ExampleUtils.LacksPaidProperties(pipeline))
+                    {
+                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
                     }
                 }
             }
@@ -122,31 +136,44 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
                     // can get by asking for a result matching the `IIpIntelligenceData` interface.
                     var ipData = data.Get<IIpIntelligenceData>();
 
-                    // Output all the properties
-                    OutputProperty(nameof(ipData.RegisteredName), ipData.RegisteredName, message);
-                    OutputProperty(nameof(ipData.RegisteredOwner), ipData.RegisteredOwner, message);
-                    OutputProperty(nameof(ipData.RegisteredCountry), ipData.RegisteredCountry, message);
-                    OutputProperty(nameof(ipData.IpRangeStart), ipData.IpRangeStart, message);
-                    OutputProperty(nameof(ipData.IpRangeEnd), ipData.IpRangeEnd, message);
-                    OutputProperty(nameof(ipData.Country), ipData.Country, message);
-                    OutputProperty(nameof(ipData.CountryCode), ipData.CountryCode, message);
-                    OutputProperty(nameof(ipData.CountryCode3), ipData.CountryCode3, message);
-                    OutputProperty(nameof(ipData.Region), ipData.Region, message);
-                    OutputProperty(nameof(ipData.State), ipData.State, message);
-                    OutputProperty(nameof(ipData.Town), ipData.Town, message);
-                    OutputProperty(nameof(ipData.Latitude), ipData.Latitude, message);
-                    OutputProperty(nameof(ipData.Longitude), ipData.Longitude, message);
-                    OutputProperty(nameof(ipData.Areas), ipData.Areas, message);
-                    OutputProperty(nameof(ipData.AccuracyRadiusMin), ipData.AccuracyRadiusMin, message);
-                    OutputProperty(nameof(ipData.TimeZoneOffset), ipData.TimeZoneOffset, message);
+                    // Output all the properties. A free resource key locates
+                    // an IP address to its country only, so the others need a
+                    // paid one, and reading a property the key does not
+                    // include throws. So each is read inside OutputProperty.
+                    OutputProperty(nameof(ipData.RegisteredName), () => ipData.RegisteredName, message);
+                    OutputProperty(nameof(ipData.RegisteredOwner), () => ipData.RegisteredOwner, message);
+                    OutputProperty(nameof(ipData.RegisteredCountry), () => ipData.RegisteredCountry, message);
+                    OutputProperty(nameof(ipData.IpRangeStart), () => ipData.IpRangeStart, message);
+                    OutputProperty(nameof(ipData.IpRangeEnd), () => ipData.IpRangeEnd, message);
+                    OutputProperty(nameof(ipData.Country), () => ipData.Country, message);
+                    OutputProperty(nameof(ipData.CountryCode), () => ipData.CountryCode, message);
+                    OutputProperty(nameof(ipData.CountryCode3), () => ipData.CountryCode3, message);
+                    OutputProperty(nameof(ipData.Region), () => ipData.Region, message);
+                    OutputProperty(nameof(ipData.State), () => ipData.State, message);
+                    OutputProperty(nameof(ipData.Town), () => ipData.Town, message);
+                    OutputProperty(nameof(ipData.Latitude), () => ipData.Latitude, message);
+                    OutputProperty(nameof(ipData.Longitude), () => ipData.Longitude, message);
+                    OutputProperty(nameof(ipData.Areas), () => ipData.Areas, message);
+                    OutputProperty(nameof(ipData.AccuracyRadiusMin), () => ipData.AccuracyRadiusMin, message);
+                    OutputProperty(nameof(ipData.TimeZoneOffset), () => ipData.TimeZoneOffset, message);
                     output.WriteLine(message.ToString());
                 }
             }
 
             private void OutputProperty<T>(string name,
-                IAspectPropertyValue<T> property,
+                Func<IAspectPropertyValue<T>> read,
                 StringBuilder message)
             {
+                IAspectPropertyValue<T> property;
+                try
+                {
+                    property = read();
+                }
+                catch (PropertyMissingException)
+                {
+                    message.AppendLine($"\t{name}: {NotInKey}");
+                    return;
+                }
                 if (property == null)
                 {
                     message.AppendLine($"\t{name}: (not available)");

@@ -247,7 +247,8 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.NativeModelLookup
                         Console.Out,
                         "every 'hardware' property this example displays, " +
                         "which needs a paid subscription",
-                        "https://51degrees.com/configure/QKyYH5XT?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-nativemodel-console-program.cs&utm_term=resource-key-required");
+                        "https://51degrees.com/configure/QKyYH5XT?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-nativemodel-console-program.cs&utm_term=resource-key-required",
+                        ContentSlug);
                     Environment.ExitCode = 1;
                 }
             }

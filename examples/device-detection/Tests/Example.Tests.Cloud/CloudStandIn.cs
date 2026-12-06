@@ -80,6 +80,20 @@ public enum StandInAnswer
     /// name and list type the SDK does not know.
     /// </summary>
     UnknownProfileProperty,
+
+    /// <summary>
+    /// As for a free resource key, which includes the free properties the
+    /// examples show and none of those a paid key has, answering every
+    /// lookup with a mobile device.
+    /// </summary>
+    FreeKey,
+
+    /// <summary>
+    /// As for a paid resource key, which also includes HardwareVendor and
+    /// HardwareName, answering every lookup with no HardwareVendor, as for
+    /// a device the data cannot name.
+    /// </summary>
+    PaidKey,
 }
 
 /// <summary>
@@ -132,6 +146,64 @@ internal sealed class CloudStandIn : IDisposable
         "\"Category\":\"Name\",\"DelayExecution\":false}," +
         "{\"Name\":\"NoSuchListProperty\",\"Type\":\"Array\"," +
         "\"Category\":\"Name\",\"DelayExecution\":false}]}]}}}";
+
+    /// <summary>
+    /// The service's answer for <see cref="StandInAnswer.PaidKey"/>.
+    /// </summary>
+    private const string AccessiblePropertiesPaid =
+        "{\"Products\":{\"device\":{\"DataTier\":\"CloudV5Pro\",\"Properties\":[{\"Name\":\"IsMobile\"," +
+        "\"Type\":\"Boolean\",\"Category\":\"Device\",\"DelayExecution\":false}," +
+        "{\"Name\":\"DeviceType\",\"Type\":\"String\",\"Category\":\"Device\"," +
+        "\"DelayExecution\":false},{\"Name\":\"PlatformVendor\",\"Type\":\"String\"," +
+        "\"Category\":\"Operating System\",\"DelayExecution\":false}," +
+        "{\"Name\":\"PlatformName\",\"Type\":\"String\",\"Category\":\"Operating System\"," +
+        "\"DelayExecution\":false},{\"Name\":\"PlatformVersion\",\"Type\":\"String\"," +
+        "\"Category\":\"Operating System\",\"DelayExecution\":false}," +
+        "{\"Name\":\"BrowserVendor\",\"Type\":\"String\",\"Category\":\"Browser\"," +
+        "\"DelayExecution\":false},{\"Name\":\"BrowserName\",\"Type\":\"String\"," +
+        "\"Category\":\"Browser\",\"DelayExecution\":false},{\"Name\":\"BrowserVersion\"," +
+        "\"Type\":\"String\",\"Category\":\"Browser\",\"DelayExecution\":false}," +
+        "{\"Name\":\"HardwareVendor\",\"Type\":\"String\",\"Category\":\"Name\"," +
+        "\"DelayExecution\":false},{\"Name\":\"HardwareName\",\"Type\":\"Array\"," +
+        "\"Category\":\"Name\",\"DelayExecution\":false}]}}}";
+
+    /// <summary>
+    /// The service's answer to a lookup for <see cref="StandInAnswer.PaidKey"/>.
+    /// </summary>
+    private const string MobileDeviceNoVendor =
+        "{\"device\":{" + FreeValues + ",\"hardwarevendor\":null," +
+        "\"hardwarevendornullreason\":\"No matching profiles could be " +
+        "found.\",\"hardwarename\":[\"Galaxy S9\"]}}";
+
+    /// <summary>
+    /// The service's answer to a lookup for <see cref="StandInAnswer.FreeKey"/>.
+    /// </summary>
+    private const string MobileDevice =
+        "{\"device\":{" + FreeValues + "}}";
+
+    /// <summary>
+    /// The values of the free properties in a lookup's answer.
+    /// </summary>
+    private const string FreeValues =
+        "\"ismobile\":true,\"devicetype\":\"SmartPhone\",\"platformvendor\":\"Google\",\"platformname\":\"Android\",\"platformversion\":\"9.0\",\"browservendor\":\"Samsung\",\"browsername\":\"Samsung Browser\",\"browserversion\":\"10.1\"";
+
+    /// <summary>
+    /// The service's answer for <see cref="StandInAnswer.FreeKey"/>, being
+    /// the free properties the examples show.
+    /// </summary>
+    private const string AccessiblePropertiesFree =
+        "{\"Products\":{\"device\":{\"DataTier\":\"CloudV5Basic\",\"Properties\":[{\"Name\":\"IsMobile\"," +
+        "\"Type\":\"Boolean\",\"Category\":\"Device\",\"DelayExecution\":false}," +
+        "{\"Name\":\"DeviceType\",\"Type\":\"String\",\"Category\":\"Device\"," +
+        "\"DelayExecution\":false},{\"Name\":\"PlatformVendor\",\"Type\":\"String\"," +
+        "\"Category\":\"Operating System\",\"DelayExecution\":false}," +
+        "{\"Name\":\"PlatformName\",\"Type\":\"String\",\"Category\":\"Operating System\"," +
+        "\"DelayExecution\":false},{\"Name\":\"PlatformVersion\",\"Type\":\"String\"," +
+        "\"Category\":\"Operating System\",\"DelayExecution\":false}," +
+        "{\"Name\":\"BrowserVendor\",\"Type\":\"String\",\"Category\":\"Browser\"," +
+        "\"DelayExecution\":false},{\"Name\":\"BrowserName\",\"Type\":\"String\"," +
+        "\"Category\":\"Browser\",\"DelayExecution\":false},{\"Name\":\"BrowserVersion\"," +
+        "\"Type\":\"String\",\"Category\":\"Browser\",\"DelayExecution\":false}]}}}";
 
     /// <summary>
     /// The service's answer to a lookup that matches no device.
@@ -258,7 +330,11 @@ internal sealed class CloudStandIn : IDisposable
         var body =
             fail || refused ? Failure :
             isProperties ?
-                (_answer == StandInAnswer.UnknownProfileProperty ?
+                (_answer == StandInAnswer.PaidKey ?
+                    AccessiblePropertiesPaid :
+                _answer == StandInAnswer.FreeKey ?
+                    AccessiblePropertiesFree :
+                _answer == StandInAnswer.UnknownProfileProperty ?
                     AccessiblePropertiesWithUnknownProperty :
                 noDevices ?
                     AccessiblePropertiesWithHardware :
@@ -266,6 +342,8 @@ internal sealed class CloudStandIn : IDisposable
             path.EndsWith("/evidencekeys",
                 StringComparison.Ordinal) ? EvidenceKeys :
             isLookup && noDevices ? NoDevices :
+            isLookup && _answer == StandInAnswer.FreeKey ? MobileDevice :
+            isLookup && _answer == StandInAnswer.PaidKey ? MobileDeviceNoVendor :
             null;
         if (body == null)
         {

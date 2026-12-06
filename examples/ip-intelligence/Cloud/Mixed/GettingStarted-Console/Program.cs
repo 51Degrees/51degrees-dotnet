@@ -24,6 +24,7 @@ using FiftyOne.IpIntelligence.Cloud.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Configuration;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using Microsoft.Extensions.Configuration;
@@ -64,6 +65,12 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
     {
         public class Example
         {
+            /// <summary>
+            /// Shown in place of the value of a property the resource key
+            /// does not include.
+            /// </summary>
+            public const string NotInKey = "not in the resource key in use";
+
             public void Run(IServiceProvider serviceProvider, TextWriter output)
             {
                 var pipelineOptions = serviceProvider.GetRequiredService<PipelineOptions>();
@@ -81,6 +88,16 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
                     foreach (var values in CombinedEvidence)
                     {
                         AnalyseEvidence(values, pipeline, output);
+                    }
+                    // Only a key that lacks the paid properties, Town or
+                    // HardwareVendor, gets the message. A value that is empty
+                    // for some evidence, or a property list that could not be
+                    // fetched, does not.
+                    if (ExampleUtils.LacksPaidProperties(pipeline) ||
+                        ExampleUtils.LacksProperty(
+                            pipeline, "device", "HardwareVendor"))
+                    {
+                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
                     }
                 }
             }
@@ -180,40 +197,52 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
 
             private void OutputDeviceData(IDeviceData device, StringBuilder message)
             {
-                OutputProperty("Mobile Device", device.IsMobile, message);
-                OutputProperty("Platform Name", device.PlatformName, message);
-                OutputProperty("Platform Version", device.PlatformVersion, message);
-                OutputProperty("Browser Name", device.BrowserName, message);
-                OutputProperty("Browser Version", device.BrowserVersion, message);
-                OutputProperty("Hardware Name", device.HardwareName, message);
-                OutputProperty("Hardware Vendor", device.HardwareVendor, message);
-                OutputProperty("Device Type", device.DeviceType, message);
-                OutputProperty("Screen Width", device.ScreenPixelsWidth, message);
-                OutputProperty("Screen Height", device.ScreenPixelsHeight, message);
+                OutputProperty("Mobile Device", () => device.IsMobile, message);
+                OutputProperty("Platform Name", () => device.PlatformName, message);
+                OutputProperty("Platform Version", () => device.PlatformVersion, message);
+                OutputProperty("Browser Name", () => device.BrowserName, message);
+                OutputProperty("Browser Version", () => device.BrowserVersion, message);
+                OutputProperty("Hardware Name", () => device.HardwareName, message);
+                OutputProperty("Hardware Vendor", () => device.HardwareVendor, message);
+                OutputProperty("Device Type", () => device.DeviceType, message);
+                OutputProperty("Screen Width", () => device.ScreenPixelsWidth, message);
+                OutputProperty("Screen Height", () => device.ScreenPixelsHeight, message);
             }
 
             private void OutputIpData(IIpIntelligenceData ipData, StringBuilder message)
             {
-                OutputProperty("Country", ipData.Country, message);
-                OutputProperty("Country Code", ipData.CountryCode, message);
-                OutputProperty("Region", ipData.Region, message);
-                OutputProperty("State", ipData.State, message);
-                OutputProperty("Town", ipData.Town, message);
-                OutputProperty("Latitude", ipData.Latitude, message);
-                OutputProperty("Longitude", ipData.Longitude, message);
-                OutputProperty("Registered Name", ipData.RegisteredName, message);
-                OutputProperty("Registered Owner", ipData.RegisteredOwner, message);
-                OutputProperty("Registered Country", ipData.RegisteredCountry, message);
-                OutputProperty("IP Range Start", ipData.IpRangeStart, message);
-                OutputProperty("IP Range End", ipData.IpRangeEnd, message);
-                OutputProperty("Accuracy Radius", ipData.AccuracyRadiusMin, message);
-                OutputProperty("Time Zone Offset", ipData.TimeZoneOffset, message);
+                OutputProperty("Country", () => ipData.Country, message);
+                OutputProperty("Country Code", () => ipData.CountryCode, message);
+                OutputProperty("Region", () => ipData.Region, message);
+                OutputProperty("State", () => ipData.State, message);
+                OutputProperty("Town", () => ipData.Town, message);
+                OutputProperty("Latitude", () => ipData.Latitude, message);
+                OutputProperty("Longitude", () => ipData.Longitude, message);
+                OutputProperty("Registered Name", () => ipData.RegisteredName, message);
+                OutputProperty("Registered Owner", () => ipData.RegisteredOwner, message);
+                OutputProperty("Registered Country", () => ipData.RegisteredCountry, message);
+                OutputProperty("IP Range Start", () => ipData.IpRangeStart, message);
+                OutputProperty("IP Range End", () => ipData.IpRangeEnd, message);
+                OutputProperty("Accuracy Radius", () => ipData.AccuracyRadiusMin, message);
+                OutputProperty("Time Zone Offset", () => ipData.TimeZoneOffset, message);
             }
 
             private void OutputProperty<T>(string name,
-                IAspectPropertyValue<T> property,
+                Func<IAspectPropertyValue<T>> read,
                 StringBuilder message)
             {
+                // Reading a property the resource key does not include
+                // throws, so the reason is shown in place of a value.
+                IAspectPropertyValue<T> property;
+                try
+                {
+                    property = read();
+                }
+                catch (PropertyMissingException)
+                {
+                    message.AppendLine($"\t{name}: {NotInKey}");
+                    return;
+                }
                 if (property == null)
                 {
                     message.AppendLine($"\t{name}: (not available)");

@@ -46,6 +46,7 @@
     <Compile Include="..\Shared\TestDiscoveryGuard.cs" Link="TestDiscoveryGuard.cs" />
     <Compile Include="..\Shared\SeleniumProcessCleanup.cs" Link="SeleniumProcessCleanup.cs" />
     <Compile Include="..\Example.Tests.Cloud\ExampleWithoutKey.cs" Link="ExampleWithoutKey.cs" />
+    <Compile Include="..\Example.Tests.Cloud\CloudStandIn.cs" Link="CloudStandIn.cs" />
   </ItemGroup>
 
 </Project>

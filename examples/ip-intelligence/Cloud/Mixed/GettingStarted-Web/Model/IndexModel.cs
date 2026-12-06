@@ -48,5 +48,8 @@ namespace FiftyOne.IpIntelligence.Examples.Mixed.Cloud.GettingStartedWeb.Model
         // Messages for display
         public string DeviceMessage { get; set; }
         public string IpMessage { get; set; }
+
+        // True when the resource key lacks the properties a paid key has
+        public bool PaidPropertyMissing { get; set; }
     }
 }

@@ -31,6 +31,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -61,13 +62,129 @@ public static class ExampleUtils
         Environment.GetEnvironmentVariable(name);
 
     /// <summary>
-    /// Message displayed when a resource key leaves some of the
-    /// properties used by an example without values.
+    /// The term that tags a contact link shown because the resource key
+    /// in use leaves some of the properties an example asks for without
+    /// values.
     /// </summary>
-    public const string PRICING_MESSAGE =
-        "Some properties used by this example are not available " +
-        "with a free resource key. See https://51degrees.com/pricing?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-examplebase-exampleutils.cs&utm_term=pricing-message " +
-        "to get a paid subscription with more properties.";
+    public const string PAID_PROPERTIES_TERM = "paid-properties";
+
+    /// <summary>
+    /// A property that needs a paid resource key, which the cloud examples
+    /// look for to tell whether the key has the paid properties.
+    /// </summary>
+    public const string PAID_PROPERTY = "HardwareVendor";
+
+    /// <summary>
+    /// A link to a 51degrees.com page, tagged with the example's file and
+    /// the place in its output, so that a visit can be traced to both.
+    /// </summary>
+    /// <param name="page">
+    /// The page's path, without a leading slash.
+    /// </param>
+    /// <param name="content">
+    /// The example's file as a lower case slug.
+    /// </param>
+    /// <param name="term">
+    /// The place in the output as a lower case slug.
+    /// </param>
+    public static string TaggedLink(string page, string content, string term)
+    {
+        return "https://51degrees.com/" +
+            page + "?utm_source=code&utm_medium=example" +
+            "&utm_campaign=51degrees-dotnet" +
+            "&utm_content=" + content + "&utm_term=" + term;
+    }
+
+    /// <summary>
+    /// The message shown when the resource key in use leaves properties an
+    /// example asks for without values. The key may be a free one, or a
+    /// paid one set up without those properties, so the message says what
+    /// to do in each case, ending with the link to ask for a paid key.
+    /// </summary>
+    /// <param name="content">
+    /// The example's file as a lower case slug, which tags the links.
+    /// </param>
+    /// <param name="property">
+    /// The one property that is missing, or null for some of those the
+    /// example uses.
+    /// </param>
+    /// <param name="configureUrl">
+    /// The configurator link for the properties the example needs, or null
+    /// for the configuration page.
+    /// </param>
+    public static string PaidKeyMessage(
+        string content,
+        string property = null,
+        string configureUrl = null)
+    {
+        var missing = property == null ?
+            "Some of the properties this example uses need" :
+            $"{property} needs";
+        var them = property == null ? "them" : "it";
+        return $"{missing} a paid Resource Key. If yours is paid, add " +
+            $"{them} on the configuration page at " +
+            (configureUrl ??
+                TaggedLink("configure", content, PAID_PROPERTIES_TERM)) +
+            ". If it is free, contact us about a paid one at " +
+            TaggedLink("contact-us", content, PAID_PROPERTIES_TERM);
+    }
+
+    /// <summary>
+    /// <see cref="PaidKeyMessage"/> as HTML for a web example's page, with
+    /// the links as anchors.
+    /// </summary>
+    /// <param name="content">
+    /// The page's file as a lower case slug, which tags the links.
+    /// </param>
+    public static string PaidKeyMessageHtml(string content)
+    {
+        var configure = WebUtility.HtmlEncode(
+            TaggedLink("configure", content, PAID_PROPERTIES_TERM));
+        var contactUs = WebUtility.HtmlEncode(
+            TaggedLink("contact-us", content, PAID_PROPERTIES_TERM));
+        return "Some of the properties this example uses need a paid " +
+            "Resource Key. If yours is paid, add them on the " +
+            $"<a href=\"{configure}\">configuration page</a>. If it is " +
+            $"free, <a href=\"{contactUs}\">contact us</a> about a paid one.";
+    }
+
+    /// <summary>
+    /// Writes <see cref="PaidKeyMessage"/> after an example's results.
+    /// </summary>
+    /// <param name="output">
+    /// Where to write the message.
+    /// </param>
+    /// <param name="content">
+    /// The example's file as a lower case slug, which tags the links.
+    /// </param>
+    /// <param name="property">
+    /// The one property that is missing, or null for some of those the
+    /// example uses.
+    /// </param>
+    public static void WritePaidKeyNote(
+        TextWriter output,
+        string content,
+        string property = null)
+    {
+        output.WriteLine();
+        output.WriteLine(PaidKeyMessage(content, property));
+    }
+
+    /// <summary>
+    /// True when the pipeline's device properties are known and do not
+    /// include <see cref="PAID_PROPERTY"/>, so the resource key in use is
+    /// missing the properties a paid key has. A cloud pipeline knows its
+    /// properties once it has asked the cloud service for them. When it
+    /// could not, the device element has no entry, which is unknown rather
+    /// than missing, so the result is false.
+    /// </summary>
+    public static bool LacksPaidProperties(IPipeline pipeline)
+    {
+        return pipeline.ElementAvailableProperties.TryGetValue(
+                "device", out var properties) &&
+            properties.Keys.Any(k => string.Equals(
+                k, PAID_PROPERTY, StringComparison.OrdinalIgnoreCase)) == false;
+    }
 
     /// <summary>
     /// True when the exception, or one it wraps, comes from a request to
@@ -180,11 +297,16 @@ public static class ExampleUtils
     /// <param name="configureUrl">
     /// The configurator link to create a key with those properties.
     /// </param>
+    /// <param name="content">
+    /// The example's file as a lower case slug, which tags the contact
+    /// link.
+    /// </param>
     public static void ReportMissingProperties(
         Exception exception,
         TextWriter output,
         string exampleNeeds,
-        string configureUrl)
+        string configureUrl,
+        string content)
     {
         output.WriteLine();
         output.WriteLine(
@@ -194,12 +316,11 @@ public static class ExampleUtils
         output.WriteLine("The service reported:");
         output.WriteLine($"  {exception.Message}");
         output.WriteLine();
-        output.WriteLine(PRICING_MESSAGE);
         output.WriteLine(
-            "Once subscribed, create a resource key including the " +
-            $"properties this example needs at {configureUrl}, then " +
-            "supply it as the first command line argument or in the " +
-            $"environment variable '{CLOUD_RESOURCE_KEY_ENV_VAR}'.");
+            "A key with them is supplied as the first command line " +
+            $"argument or in the environment variable " +
+            $"'{CLOUD_RESOURCE_KEY_ENV_VAR}'.");
+        output.WriteLine(PaidKeyMessage(content, configureUrl: configureUrl));
     }
 
 
@@ -926,10 +1047,7 @@ public static class ExampleUtils
     /// </param>
     public static string FindOutMoreLink(string page, string content)
     {
-        return "https://51degrees.com/" +
-            page + "?utm_source=code&utm_medium=example" +
-            "&utm_campaign=51degrees-dotnet" +
-            "&utm_content=" + content + "&utm_term=find-out-more";
+        return TaggedLink(page, content, "find-out-more");
     }
 
     /// <summary>
