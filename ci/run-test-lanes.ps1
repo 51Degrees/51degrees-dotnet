@@ -24,7 +24,7 @@ $ErrorActionPreference = "Stop"
 #   exclusive  assemblies that need the runner to themselves. Some assert on
 #              timings, such as the share usage and pipeline overhead budgets
 #              and the loading dictionary, and fail when they share the CPU.
-#              The IP Intelligence engine tests load the 6 GB Enterprise file
+#              The IP Intelligence engine tests load the 8 GB Enterprise file
 #              in profiles that hold it in memory, and could not allocate
 #              their collections on a 16 GB runner with other tests alongside.
 #
