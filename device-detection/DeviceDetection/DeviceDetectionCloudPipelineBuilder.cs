@@ -70,9 +70,19 @@ namespace FiftyOne.DeviceDetection
                     LazyLoadingCancellationToken));
             }
 
-            // Add the engine to the list (The CloudRequestEngine 
+            // Add the engine to the list (The CloudRequestEngine
             // will be added by the base class)
             FlowElements.Add(deviceDetectionEngineBuilder.Build());
+
+            // Surface the browserderived element, whose JavaScript Properties
+            // the browser runs, through a generic pass-through engine, so they
+            // reach the Flow Data and the package's own client-side processing
+            // runs them, with no Property named. The engine reads the element
+            // the Cloud Request Engine already fetched, so it makes no request
+            // of its own and contributes nothing where the resource key has no
+            // browserderived Properties.
+            FlowElements.Add(new CloudPassThroughEngineBuilder(
+                LoggerFactory, "browserderived").Build());
 
             // Build and return the pipeline
             return base.Build();
