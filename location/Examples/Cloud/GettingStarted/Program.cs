@@ -22,6 +22,8 @@
 
 using FiftyOne.GeoLocation;
 using FiftyOne.GeoLocation.Core.Data;
+using FiftyOne.Pipeline.Engines;
+using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Net.Http;
@@ -62,6 +64,20 @@ namespace GettingStarted
     {
         public class Example
         {
+            /// <summary>
+            /// Written when the resource key does not return Road, which
+            /// only a Pro or Bespoke Resource Key has. A key's properties
+            /// are chosen when it's created and can't be changed
+            /// afterwards, so the line says to create one that includes it.
+            /// </summary>
+            public const string NoPaidProperty =
+                "Road is not in the Resource Key in use. It needs a Pro or " +
+                "Bespoke Resource Key: create one that includes it at " +
+                "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-program.cs&utm_term=create-key" +
+                ", or contact us about which key you need at " +
+                "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-program.cs&utm_term=paid-properties" +
+                ".";
+
             private static ILoggerFactory _loggerFactory = new LoggerFactory();
 
             private static string latitude = "51.458048";
@@ -127,7 +143,40 @@ namespace GettingStarted
                         {
                             Console.WriteLine($"Country: {country.NoValueMessage}");
                         }
+
+                        // A free Resource Key returns the country. The
+                        // town and the rest of the address, such as the
+                        // road, need a paid one.
+                        var road = TryGetRoad(data.Get<IGeoData>());
+                        if (road == null)
+                        {
+                            Console.WriteLine(NoPaidProperty);
+                        }
+                        else if (road.HasValue)
+                        {
+                            Console.WriteLine($"Road: {road.Value}");
+                        }
+                        else
+                        {
+                            Console.WriteLine($"Road: {road.NoValueMessage}");
+                        }
                     }
+                }
+            }
+
+            /// <summary>
+            /// The Road property, or null when the resource key does not
+            /// include it, because reading such a property throws.
+            /// </summary>
+            private static IAspectPropertyValue<string> TryGetRoad(IGeoData geo)
+            {
+                try
+                {
+                    return geo.Road;
+                }
+                catch (PropertyMissingException)
+                {
+                    return null;
                 }
             }
 
@@ -165,7 +214,8 @@ namespace GettingStarted
                     "Then set the environment variable to it, or give it " +
                     "as the first argument.");
                 Console.WriteLine("Make sure to include the 'Country' " +
-                    "property as it is used by this example.");
+                    "property as it is used by this example, and 'Road' " +
+                    "if the key is a paid one.");
             }
             else
             {

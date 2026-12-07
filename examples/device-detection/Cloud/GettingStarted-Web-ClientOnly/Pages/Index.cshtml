@@ -35,6 +35,13 @@
     </p>
     <div id="content"></div>
 
+    @* Shown by the script below when the resource key does not include
+        HardwareVendor, which needs a paid key, as do the platform and
+        browser properties. *@
+    <div class="c-eg-message" id="paid-properties" hidden>
+        <p class="c-eg-message__text">@Html.Raw(FiftyOne.DeviceDetection.Examples.ExampleUtils.PaidKeyMessageHtml("examples-cloud-gettingstarted-web-clientonly-pages-index.cshtml"))</p>
+    </div>
+
     <div class="c-eg-message">
       <p class="c-eg-message__text">Want to try on-premise? <a href="https://51degrees.com/contact-us?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-gettingstarted-web-clientonly-pages-index.cshtml&amp;utm_term=try-on-premise">Contact us</a> to discuss requirements.</p>
       <a class="b-btn c-eg-message__cta" href="https://51degrees.com/contact-us?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-gettingstarted-web-clientonly-pages-index.cshtml&amp;utm_term=try-on-premise">Contact us</a>
@@ -67,5 +74,17 @@
 <script>
     window.onload = function () {
         fodExamples.bindDeviceCallback({ targetId: "content" });
+        // A key without HardwareVendor leaves it out of the device results
+        // altogether, where a key with it gives null and a reason when it
+        // has no value. Results with no device section, as after an error,
+        // say nothing about the key.
+        if (window.fod && fod.complete) {
+            fod.complete(function (data) {
+                var device = data && data.device;
+                if (device && typeof device.hardwarevendor === "undefined") {
+                    document.getElementById("paid-properties").hidden = false;
+                }
+            });
+        }
     };
 </script>

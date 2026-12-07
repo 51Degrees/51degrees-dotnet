@@ -111,6 +111,19 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.Configurator
                     var device = data.Get<IDeviceData>();
 
                     output.WriteLine($"device.IsMobile: {device.IsMobile.Value}");
+
+                    // HardwareVendor needs a paid resource key. When the key
+                    // in use lacks it, say how to get it.
+                    if (ExampleUtils.LacksPaidProperties(_pipeline))
+                    {
+                        ExampleUtils.WritePaidKeyNote(
+                            output, ContentSlug, ExampleUtils.PAID_PROPERTY);
+                    }
+                    else
+                    {
+                        output.WriteLine("device.HardwareVendor: " +
+                            device.HardwareVendor.GetHumanReadable());
+                    }
                 }
             }
 

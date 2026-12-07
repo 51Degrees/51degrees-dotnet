@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Examples\Cloud\GettingStarted\Getting Started.csproj" />
     <ProjectReference Include="..\..\Examples\CombiningServices\CombiningServices.csproj" />
+    <ProjectReference Include="..\..\Examples\Cloud\AspNetCore\Web Integration - AspNetCore.csproj" />
   </ItemGroup>
 
   <ItemGroup>

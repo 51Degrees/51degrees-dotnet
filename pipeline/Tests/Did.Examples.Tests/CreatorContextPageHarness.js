@@ -6,7 +6,9 @@
 // The optional second argument is the identifier the page is opened with,
 // which is the transplant path. Without it the page creates one. The
 // VERIFY_ANSWER environment variable, when set, is the JSON the verify
-// call answers with.
+// call answers with. The NO_51DID environment variable, when set, makes
+// the client script answer with no 51Did section, as for a resource key
+// that does not include 51Did.
 //
 // The stand in gives the page a document, a window, a location and a
 // fetch. Inserting a script element stands for loading the 51Degrees
@@ -104,7 +106,9 @@ const document = {
                 + '51D_ScreenPixelsHeight=1080; 51D_ProfileIds=1-2-3';
             sandbox.window.fod = {
                 complete: function (callback) {
-                    callback({ fodid: Object.assign({}, IDS) });
+                    callback(process.env.NO_51DID
+                        ? {}
+                        : { fodid: Object.assign({}, IDS) });
                 }
             };
             if (typeof node.onload === 'function') { node.onload(); }
@@ -180,6 +184,10 @@ function settle() {
         setTimeout(settle, 0);
         return;
     }
+    // The containers the page revealed, which it does by clearing their
+    // display style.
+    record.revealed = Object.keys(elements)
+        .filter(function (id) { return elements[id].style.display === ''; });
     console.log(JSON.stringify(record));
 }
 settle();

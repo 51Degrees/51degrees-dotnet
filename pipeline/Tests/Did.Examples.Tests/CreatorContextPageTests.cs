@@ -137,9 +137,14 @@ namespace FiftyOne.Did.Examples.Tests
         /// The JSON the verify call answers with. Null gives the answer of
         /// a cloud release before <c>sealedResult</c>.
         /// </param>
+        /// <param name="keyWithout51Did">
+        /// True to have the client script answer as for a resource key that
+        /// does not include 51Did.
+        /// </param>
         private static JsonElement RunPage(
             string? given = null,
-            string? verifyAnswer = null)
+            string? verifyAnswer = null,
+            bool keyWithout51Did = false)
         {
             var arguments = new List<string>
             {
@@ -150,9 +155,15 @@ namespace FiftyOne.Did.Examples.Tests
             {
                 arguments.Add(given);
             }
-            var environment = verifyAnswer == null
-                ? null
-                : new Dictionary<string, string> { ["VERIFY_ANSWER"] = verifyAnswer };
+            var environment = new Dictionary<string, string>();
+            if (verifyAnswer != null)
+            {
+                environment["VERIFY_ANSWER"] = verifyAnswer;
+            }
+            if (keyWithout51Did)
+            {
+                environment["NO_51DID"] = "1";
+            }
             var printed = Run("node", environment, arguments.ToArray())
                 .Trim()
                 .Split('\n')
@@ -206,6 +217,42 @@ namespace FiftyOne.Did.Examples.Tests
                 File.Delete(file);
             }
             Assert.AreEqual(0, Strings(RunPage(), "errors").Count);
+        }
+
+        /// <summary>
+        /// A resource key without 51Did gives the page no identifier. The
+        /// page says so and shows where to create a Resource Key that
+        /// includes it, as a key's properties can't be changed after it is
+        /// created, or ask about it, with the contact link tagged in the
+        /// order the link lint checks.
+        /// </summary>
+        [TestMethod]
+        public void AKeyWithout51DidSaysWhereToAskForIt()
+        {
+            var record = RunPage(keyWithout51Did: true);
+            Assert.AreEqual("failed", Row(record, "s-create"));
+            CollectionAssert.Contains(
+                Strings(record, "revealed"), "no-51did",
+                "the page should show why no identifier was created");
+            Assert.IsFalse(
+                Strings(RunPage(), "revealed").Contains("no-51did"),
+                "a key with 51Did should not be told it lacks it");
+            var box = Regex.Match(
+                PageText(),
+                "<div class=\"c-eg-message\" id=\"no-51did\".*?</div>",
+                RegexOptions.Singleline);
+            Assert.IsTrue(box.Success, "the page has the no-51Did box");
+            StringAssert.Contains(
+                Regex.Replace(box.Value, @"\s+", " "),
+                "Create a Resource Key that includes it on the <a href");
+            Assert.IsFalse(box.Value.Contains("Add it to the key"),
+                "a key's properties cannot be changed, so the box must not " +
+                "say to add 51Did to it");
+            StringAssert.Contains(box.Value,
+                "https://51degrees.com/contact-us?utm_source=code&amp;" +
+                "utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;" +
+                "utm_content=examples-did-creatorcontextweb-page.html&amp;" +
+                "utm_term=51did-not-in-key\"");
         }
 
         /// <summary>

@@ -162,8 +162,10 @@ them. If it shows a reason and `Medium`, the sealed value wasn't
 redeemed, and the reason says why.
 
 If the page says the Resource Key doesn't carry Human Confidence, the
-cloud lists no such property for the key. The page links to contact us,
-where 51Degrees can add it to the account.
+cloud lists no such property for the key. Only a Pro or Bespoke Resource
+Key includes Human Confidence, and a key's properties can't be changed
+after it's created, so the page links to the configuration page to create
+one that includes it, and to contact us about which key you need.
 
 ## Waiting for the browser tests
 
