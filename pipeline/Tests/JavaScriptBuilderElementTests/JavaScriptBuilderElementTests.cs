@@ -486,14 +486,10 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         {
             await base.Cleanup();
 
-            // Stop the client server.
+            // Stop the client server. Close alone, because off Windows a
+            // close after a stop binds the port again, which fails if
+            // another socket has taken it.
             clientServerTokenSource.Cancel();
-            while (_clientServer.IsListening)
-            {
-                _clientServer.Stop();
-                Thread.Sleep(1000);
-            }
-            // Close the listener
             _clientServer.Close();
         }
     }
