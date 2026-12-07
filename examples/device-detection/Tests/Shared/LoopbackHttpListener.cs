@@ -33,24 +33,41 @@ namespace FiftyOne.Example.Tests.Shared;
 /// A port the system gives as free can be taken by another test or process
 /// before the listener starts on it. So the listener is started on a free
 /// port, and if that fails because the port is in use, on another, until
-/// one starts. Off Windows the listener binds the first address localhost
-/// resolves to, which can be ::1 rather than 127.0.0.1, so the free port is
-/// found on that address. On Windows the listener uses the system's HTTP
-/// service, which listens for localhost without administrator rights where
-/// 127.0.0.1 would need them.
+/// one starts. Off Windows the prefix names 127.0.0.1 rather than
+/// localhost, so that stopping the listener needs no host name lookup to
+/// find the address it bound. On Windows the listener uses the system's
+/// HTTP service, which listens for localhost without administrator rights
+/// where 127.0.0.1 would need them.
 /// </remarks>
 internal static class LoopbackHttpListener
 {
     private const int Attempts = 20;
 
     /// <summary>
-    /// A started listener for http://localhost:{port}/.
+    /// The host the listener's prefix names, for the URLs a test gives.
+    /// </summary>
+    public static string Host { get; } =
+        OperatingSystem.IsWindows() ? "localhost" : "127.0.0.1";
+
+    /// <summary>
+    /// The address the listener binds.
+    /// </summary>
+    public static IPAddress Address => IPAddress.Loopback;
+
+    /// <summary>
+    /// The listener's prefix for the port, http://{Host}:{port}/.
+    /// </summary>
+    /// <param name="port">The port.</param>
+    public static string Url(int port) => $"http://{Host}:{port}/";
+
+    /// <summary>
+    /// A started listener for <see cref="Url"/> on a free port.
     /// </summary>
     /// <param name="port">The port it listens on.</param>
     public static HttpListener Start(out int port) => Start(FreePort, out port);
 
     /// <summary>
-    /// A started listener for http://localhost:{port}/, trying the ports
+    /// A started listener for <see cref="Url"/>, trying the ports
     /// <paramref name="nextPort"/> gives in turn.
     /// </summary>
     /// <param name="nextPort">Gives the next port to try.</param>
@@ -62,7 +79,7 @@ internal static class LoopbackHttpListener
         {
             port = nextPort();
             var listener = new HttpListener();
-            listener.Prefixes.Add($"http://localhost:{port}/");
+            listener.Prefixes.Add(Url(port));
             try
             {
                 listener.Start();
@@ -78,13 +95,6 @@ internal static class LoopbackHttpListener
             $"No loopback port could be listened on in {Attempts} attempts.",
             last);
     }
-
-    /// <summary>
-    /// The address the listener binds for localhost.
-    /// </summary>
-    public static IPAddress Address { get; } =
-        OperatingSystem.IsWindows() ?
-            IPAddress.Loopback : Dns.GetHostAddresses("localhost")[0];
 
     /// <summary>
     /// A port that is free on <see cref="Address"/> when it is asked for.

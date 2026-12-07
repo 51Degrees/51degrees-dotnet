@@ -22,6 +22,7 @@
 
 using FiftyOne.Example.Tests.Shared;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -67,12 +68,29 @@ public class LoopbackHttpListenerTests
         }
     }
 
+    /// <summary>
+    /// Off Windows the prefix names an address, so that stopping the
+    /// listener needs no host name lookup to find the address it bound.
+    /// </summary>
+    [TestMethod]
+    public void Host_IsAddressOffWindows_LocalhostOnWindows()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.AreEqual("localhost", LoopbackHttpListener.Host);
+            return;
+        }
+        Assert.IsTrue(
+            IPAddress.TryParse(LoopbackHttpListener.Host, out var address));
+        Assert.AreEqual(LoopbackHttpListener.Address, address);
+    }
+
     [TestMethod]
     public void Start_Listens()
     {
         using var listener = LoopbackHttpListener.Start(out var port);
         Assert.IsTrue(listener.IsListening);
         CollectionAssert.Contains(
-            new List<string>(listener.Prefixes), $"http://localhost:{port}/");
+            new List<string>(listener.Prefixes), LoopbackHttpListener.Url(port));
     }
 }

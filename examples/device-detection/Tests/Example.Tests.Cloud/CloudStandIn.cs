@@ -272,7 +272,7 @@ internal sealed class CloudStandIn : IDisposable
     {
         _answer = answer;
         _listener = LoopbackHttpListener.Start(out var port);
-        EndPoint = $"http://localhost:{port}/api/v4/";
+        EndPoint = LoopbackHttpListener.Url(port) + "api/v4/";
         _serving = Task.Run(Serve);
     }
 
