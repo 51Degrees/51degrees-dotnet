@@ -224,7 +224,7 @@ namespace FiftyOne.Pipeline.Web
             if (options.ClientSideEvidenceEnabled)
             {
                 // Client-side evidence is enabled so make sure the 
-                // JsonBuilderElement and JavaScriptBundlerElement has been 
+                // JsonBuilderElement and JavaScriptBuilderElement have been 
                 // included.
                 AddJsElements(options);
             }
