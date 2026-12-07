@@ -67,12 +67,14 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GetAllProperties
                 {
                     // Output details for the IP address
                     AnalyseEvidence(SomeIpAddress, pipeline);
-                    // Town needs a paid resource key. When the key in use
-                    // lacks it, say how to get it.
-                    if (ExampleUtils.LacksPaidProperties(pipeline))
+                    // Town needs a paid Resource Key, and RegisteredName a
+                    // Pro or Bespoke one. When the key in use lacks either,
+                    // say which key the missing ones need.
+                    var missing = ExampleUtils.MissingPaidProperties(pipeline);
+                    if (missing.Count > 0)
                     {
                         ExampleUtils.WritePaidKeyNote(
-                            Console.Out, ContentSlug, ExampleUtils.PAID_PROPERTY);
+                            Console.Out, ContentSlug, missing);
                     }
                 }
             }

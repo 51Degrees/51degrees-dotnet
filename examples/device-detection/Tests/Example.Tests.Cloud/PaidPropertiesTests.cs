@@ -60,23 +60,30 @@ public class PaidPropertiesTests
         "&utm_content=(?<content>[a-z0-9][a-z0-9._-]*)" +
         "&utm_term=(?<term>[a-z0-9][a-z0-9._-]*)$");
 
+    /// <summary>
+    /// A Resource Key's properties are chosen when it's created and can't
+    /// be changed afterwards, so the message says to create a key that
+    /// includes them, never to add them to the key in use.
+    /// </summary>
     [TestMethod]
-    public void PaidKeyMessage_CoversBothKindsOfKeyAndEndsWithContactUs()
+    public void PaidKeyMessage_SaysToCreateAKeyAndEndsWithContactUs()
     {
         const string content = "examples-cloud-example-program.cs";
 
         var message = ExampleUtils.PaidKeyMessage(content);
 
-        StringAssert.StartsWith(message,
-            "Some of the properties this example uses need a paid " +
-            "Resource Key. If yours is paid, add them on the " +
-            "configuration page at ");
-        StringAssert.Contains(message,
-            ". If it is free, contact us about a paid one at ");
-        AssertEndsWithContactLink(message, content);
-        StringAssert.Contains(message,
+        Assert.AreEqual(
+            "Some of the properties this example uses are not in the " +
+            "Resource Key in use. They need a paid Resource Key: create one " +
+            "that includes them at " +
             ExampleUtils.TaggedLink("configure", content,
-                ExampleUtils.PAID_PROPERTIES_TERM));
+                ExampleUtils.CREATE_KEY_TERM) +
+            ", or contact us about which key you need at " +
+            ExampleUtils.TaggedLink("contact-us", content,
+                ExampleUtils.PAID_PROPERTIES_TERM) + ".",
+            message);
+        AssertEndsWithContactLink(message.TrimEnd('.'), content);
+        AssertNoAddToKey(message);
     }
 
     [TestMethod]
@@ -88,9 +95,61 @@ public class PaidPropertiesTests
             content, ExampleUtils.PAID_PROPERTY);
 
         StringAssert.StartsWith(message,
-            "HardwareVendor needs a paid Resource Key. If yours is paid, " +
-            "add it on the configuration page at ");
-        AssertEndsWithContactLink(message, content);
+            "HardwareVendor is not in the Resource Key in use. It needs a " +
+            "paid Resource Key: create one that includes it at " +
+            "https://51degrees.com/configure?");
+        StringAssert.Contains(message,
+            ", or contact us about which key you need at ");
+        AssertEndsWithContactLink(message.TrimEnd('.'), content);
+        AssertNoAddToKey(message);
+    }
+
+    /// <summary>
+    /// PriceBand, TAC, and NativeModel are only in the Pro and Bespoke
+    /// Resource Keys, so the message names those when one of them is
+    /// missing, and any paid key when only properties every paid key has
+    /// are missing.
+    /// </summary>
+    [TestMethod]
+    public void PaidKeyMessage_ProOrBespokeProperty_NamesThoseKeys()
+    {
+        const string content = "examples-cloud-example-program.cs";
+        const string some = "Some of the properties this example uses are " +
+            "not in the Resource Key in use. They need ";
+
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessage(content, "PriceBand"),
+            "PriceBand is not in the Resource Key in use. It needs a Pro or " +
+            "Bespoke Resource Key: create one that includes it at ");
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessage(content,
+                missing: new[] { "HardwareVendor", "PriceBand" }),
+            some + "a Pro or Bespoke Resource Key: create one that " +
+            "includes them at ");
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessage(content,
+                missing: new[] { "HardwareVendor" }),
+            some + "a paid Resource Key: create one that includes them at ");
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessage(content,
+                configureUrl: "https://51degrees.com/configure/QKyYH5XT",
+                missing: new[] { "TAC" }),
+            some + "a Pro or Bespoke Resource Key: create one that " +
+            "includes them at https://51degrees.com/configure/QKyYH5XT, ");
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessageHtml(content, new[] { "PriceBand" }),
+            some + "a Pro or Bespoke Resource Key: create one that " +
+            "includes them on the <a href=");
+    }
+
+    private static void AssertNoAddToKey(string message)
+    {
+        Assert.IsFalse(
+            message.Contains("add it", StringComparison.Ordinal) ||
+            message.Contains("add them", StringComparison.Ordinal),
+            "A Resource Key's properties cannot be changed after it is " +
+            $"created, so the message must not say to add them. It was: " +
+            message);
     }
 
     [TestMethod]
@@ -106,7 +165,15 @@ public class PaidPropertiesTests
             $"&amp;utm_content={content}&amp;utm_term=paid-properties\">" +
             "contact us</a>");
         StringAssert.Contains(html,
-            "<a href=\"https://51degrees.com/configure?utm_source=code");
+            "<a href=\"https://51degrees.com/configure?utm_source=code" +
+            "&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet" +
+            $"&amp;utm_content={content}&amp;utm_term=create-key\">" +
+            "configuration page</a>");
+        StringAssert.StartsWith(html,
+            "Some of the properties this example uses are not in the " +
+            "Resource Key in use. They need a paid Resource Key: create one " +
+            "that includes them on the ");
+        AssertNoAddToKey(html);
     }
 
     /// <summary>
@@ -206,6 +273,7 @@ public class PaidPropertiesTests
     /// </summary>
     [TestMethod]
     [DataRow(StandInAnswer.FreeKey, true)]
+    [DataRow(StandInAnswer.EssentialsKey, false)]
     [DataRow(StandInAnswer.PaidKey, false)]
     [DataRow(StandInAnswer.Failing, false)]
     public void LacksPaidProperties_ByWhatTheCloudSays(
@@ -240,6 +308,79 @@ public class PaidPropertiesTests
     private const int LazyLoadingTimeoutMilliseconds = 10000;
 
     /// <summary>
+    /// The properties the examples show that the free cloud product,
+    /// CloudV5Basic, includes. The platform, browser, and hardware
+    /// properties first come with a paid product.
+    /// </summary>
+    private static readonly string[] FreeProductProperties =
+        { "ismobile", "devicetype" };
+
+    /// <summary>
+    /// The stand-in's free key must offer what a real free key offers and
+    /// no more, or the tests that use it would prove the examples against
+    /// the wrong key.
+    /// </summary>
+    [TestMethod]
+    public void FreeKeyStandIn_HasOnlyTheFreeProductProperties()
+    {
+        using var standIn = new CloudStandIn(StandInAnswer.FreeKey);
+        using var loggerFactory = new LoggerFactory();
+        using var http = new HttpClient();
+        var cloud = new CloudRequestEngineBuilder(loggerFactory, http)
+            .SetEndPoint(standIn.EndPoint)
+            .SetResourceKey(StandInKey)
+            .Build();
+        var device = new DeviceDetectionCloudEngineBuilder(loggerFactory)
+            .Build();
+        using var pipeline = new PipelineBuilder(loggerFactory)
+            .AddFlowElement(cloud)
+            .AddFlowElement(device)
+            .Build();
+
+        var names = new List<string>(
+            pipeline.ElementAvailableProperties["device"].Keys);
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        var expected = new List<string>(FreeProductProperties);
+        expected.Sort(StringComparer.OrdinalIgnoreCase);
+        CollectionAssert.AreEqual(expected,
+            names.ConvertAll(n => n.ToLowerInvariant()));
+    }
+
+    /// <summary>
+    /// With a free key, GettingStarted shows IsMobile, and shows each of
+    /// the platform, browser, and hardware properties as not in the key,
+    /// because a free key has none of them.
+    /// </summary>
+    [TestMethod]
+    public void GettingStarted_FreeKey_ShowsThePaidPropertiesAsNotInTheKey()
+    {
+        using var standIn = new CloudStandIn(StandInAnswer.FreeKey);
+
+        var (exitCode, output) = ExampleWithoutKey.Run(
+            "examples/device-detection/Cloud/GettingStarted-Console",
+            "FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole",
+            new Dictionary<string, string>
+            {
+                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
+                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
+            });
+
+        Console.WriteLine(output);
+        Assert.AreEqual(0, exitCode);
+        StringAssert.Contains(output, "\tMobile Device: True");
+        var notInKey = FiftyOne.DeviceDetection.Examples.Cloud
+            .GettingStartedConsole.Program.Example.NotInKey;
+        foreach (var name in new[]
+        {
+            "Platform Name", "Platform Version", "Browser Name",
+            "Browser Version", "Hardware Vendor", "Hardware Name",
+        })
+        {
+            StringAssert.Contains(output, $"\t{name}: {notInKey}");
+        }
+    }
+
+    /// <summary>
     /// The PMP demo says at start-up when the resource key has no 51Did
     /// properties, ending with the contact link tagged in the same form.
     /// </summary>
@@ -249,7 +390,10 @@ public class PaidPropertiesTests
         var message = FiftyOne.Examples.Cloud.PmpWeb.Settings.No51DidMessage;
 
         StringAssert.StartsWith(message,
-            "The resource key does not include the 51Did properties");
+            "The resource key does not include the 51Did properties, so " +
+            "the pages will get no 51Did. Create a Resource Key that " +
+            "includes them at https://51degrees.com/configure?");
+        AssertNoAddToKey(message);
         var start = message.LastIndexOf("https://", StringComparison.Ordinal);
         var match = TaggedLink.Match(message.Substring(start));
         Assert.IsTrue(match.Success,

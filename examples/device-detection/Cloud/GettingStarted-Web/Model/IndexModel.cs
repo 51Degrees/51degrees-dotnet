@@ -45,11 +45,25 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
         public string PriceBand { get; private set; }
 
         /// <summary>
-        /// True when the resource key in use does not include the
-        /// properties that need a paid key, such as HardwareVendor, so the
-        /// page says how to get them.
+        /// The properties this page looks for to tell whether the Resource
+        /// Key in use has the paid properties it shows. HardwareVendor is
+        /// in every paid key, and PriceBand only in a Pro or Bespoke one.
         /// </summary>
-        public bool PaidPropertyMissing { get; private set; }
+        public static readonly string[] PaidProperties =
+            { ExampleUtils.PAID_PROPERTY, "PriceBand" };
+
+        /// <summary>
+        /// The <see cref="PaidProperties"/> that the Resource Key in use
+        /// doesn't include, which decide the key the page says they need.
+        /// </summary>
+        public IReadOnlyList<string> MissingPaidProperties { get; private set; }
+
+        /// <summary>
+        /// True when the Resource Key in use doesn't include some of the
+        /// properties that need a paid key, such as HardwareVendor,
+        /// PlatformName, and PriceBand, so the page says how to get them.
+        /// </summary>
+        public bool PaidPropertyMissing => MissingPaidProperties.Count > 0;
 
         public IFlowData FlowData { get; private set; }
 
@@ -96,11 +110,13 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
             DeviceId = deviceData.TryGetValue(d => d.DeviceId.GetHumanReadable());
             PriceBand = deviceData.TryGetValue(d => d.PriceBand.GetHumanReadable());
 
-            // HardwareVendor and HardwareName need a paid
-            // resource key. When the key in use lacks them, the page says
-            // how to get them.
-            PaidPropertyMissing =
-                ExampleUtils.LacksPaidProperties(FlowData.Pipeline);
+            // A free Resource Key has DeviceType, ScreenPixelsWidth,
+            // ScreenPixelsHeight, and DeviceId. The hardware, platform, and
+            // browser vendor, name, and version properties need a paid one,
+            // and PriceBand a Pro or Bespoke one. When the key in use lacks
+            // them, the page says which key they need.
+            MissingPaidProperties = ExampleUtils.MissingProperties(
+                FlowData.Pipeline, PaidProperties);
         }
     }
 }

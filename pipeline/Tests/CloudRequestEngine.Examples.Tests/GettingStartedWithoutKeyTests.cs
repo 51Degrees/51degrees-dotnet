@@ -130,16 +130,23 @@ public class GettingStartedWithoutKeyTests
             null, new object[] { "{\"device\":{\"ismobile\":true}}", output });
 
         var line = output.ToString().Trim();
+        // A Resource Key's properties can't be changed after it is
+        // created, so the line says to create one, never to add it.
         StringAssert.StartsWith(line,
-            "HardwareVendor needs a paid Resource Key. If yours is paid, " +
-            "add it on the configuration page at https://51degrees.com/configure?");
-        StringAssert.Contains(line,
-            ". If it is free, contact us about a paid one at ");
+            "HardwareVendor is not in the Resource Key in use. It needs a " +
+            "paid Resource Key: create one that includes it at " +
+            "https://51degrees.com/configure?utm_source=code" +
+            "&utm_medium=example&utm_campaign=51degrees-dotnet" +
+            "&utm_content=examples-cloudrequestengine-gettingstarted-program.cs" +
+            "&utm_term=create-key, or contact us about which key you need " +
+            "at ");
+        Assert.IsFalse(line.Contains("add it", StringComparison.Ordinal),
+            $"The line must not say to add it to the key. It was: {line}");
         StringAssert.EndsWith(line,
             "https://51degrees.com/contact-us?utm_source=code" +
             "&utm_medium=example&utm_campaign=51degrees-dotnet" +
             "&utm_content=examples-cloudrequestengine-gettingstarted-program.cs" +
-            "&utm_term=paid-properties");
+            "&utm_term=paid-properties.");
     }
 
     [TestMethod]

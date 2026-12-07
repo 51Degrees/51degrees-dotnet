@@ -65,6 +65,23 @@ public class GettingStartedConsoleKeyTests
         return (exitCode, output);
     }
 
+    /// <summary>
+    /// The message an example writes, worked out here rather than by the
+    /// code under test, so that a wrong key in the message is caught.
+    /// </summary>
+    /// <param name="content">The example's file as a lower case slug.</param>
+    /// <param name="tier">The key the message should name.</param>
+    private static string Expected(string content, string tier) =>
+        "Some of the properties this example uses are not in the Resource " +
+        $"Key in use. They need {tier}: create one that includes them at " +
+        ExampleUtils.TaggedLink("configure", content,
+            ExampleUtils.CREATE_KEY_TERM) +
+        ", or contact us about which key you need at " +
+        ExampleUtils.TaggedLink("contact-us", content,
+            ExampleUtils.PAID_PROPERTIES_TERM) + ".";
+
+    private const string ProOrBespoke = "a Pro or Bespoke Resource Key";
+
     [TestMethod]
     [DataRow("examples/ip-intelligence/Cloud/GettingStarted-Console",
         "FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole",
@@ -77,18 +94,98 @@ public class GettingStartedConsoleKeyTests
         string assemblyName,
         string content)
     {
-        using var standIn = new IpiStandIn(paid: false);
+        using var standIn = new IpiStandIn(IpiKey.Free);
 
         var (_, output) = Run(projectFolder, assemblyName, standIn);
 
         StringAssert.Contains(output, "Town: not in the resource key in use");
-        var message = ExampleUtils.PaidKeyMessage(content);
+        // A free key lacks RegisteredName too, which only a Pro or Bespoke
+        // key has.
+        var message = Expected(content, ProOrBespoke);
         var at = output.IndexOf(message, StringComparison.Ordinal);
         Assert.IsGreaterThanOrEqualTo(0, at,
             $"{assemblyName} should say how to get a paid key.");
         Assert.IsGreaterThan(at,
             output.IndexOf("Find out more", at, StringComparison.Ordinal),
             $"{assemblyName} should end with the Find out more section.");
+    }
+
+    /// <summary>
+    /// A key of the lowest paid tier has Town and not RegisteredName, which
+    /// the examples show, so they must still say how to get a key with it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("examples/ip-intelligence/Cloud/GettingStarted-Console",
+        "FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole",
+        "examples-cloud-gettingstarted-console-program.cs",
+        "RegisteredName")]
+    [DataRow("examples/ip-intelligence/Cloud/Mixed/GettingStarted-Console",
+        "FiftyOne.IpIntelligence.Examples.Mixed.Cloud.GettingStartedConsole",
+        "examples-cloud-mixed-gettingstarted-console-program.cs",
+        "Registered Name")]
+    public void Console_EssentialsKey_SaysHowToGetRegisteredName(
+        string projectFolder,
+        string assemblyName,
+        string content,
+        string label)
+    {
+        using var standIn = new IpiStandIn(IpiKey.Essentials);
+
+        var (_, output) = Run(projectFolder, assemblyName, standIn);
+
+        StringAssert.Contains(output, "Town: Reading");
+        StringAssert.Contains(output,
+            $"{label}: not in the resource key in use");
+        StringAssert.Contains(output, Expected(content, ProOrBespoke));
+    }
+
+    /// <summary>
+    /// GetAllProperties and Metadata show RegisteredName and the other Pro
+    /// or Bespoke properties as well as Town, so with a free key they name
+    /// a Pro or Bespoke key rather than only the first missing property.
+    /// </summary>
+    [TestMethod]
+    [DataRow("examples/ip-intelligence/Cloud/GetAllProperties-Console",
+        "FiftyOne.IpIntelligence.Examples.Cloud.GetAllProperties",
+        "examples-cloud-getallproperties-console-program.cs")]
+    [DataRow("examples/ip-intelligence/Cloud/Metadata-Console",
+        "Examples.Cloud.Metadata",
+        "examples-cloud-metadata-console-program.cs")]
+    public void Console_FreeKey_NamesAProOrBespokeKey(
+        string projectFolder,
+        string assemblyName,
+        string content)
+    {
+        using var standIn = new IpiStandIn(IpiKey.Free);
+
+        var (_, output) = Run(projectFolder, assemblyName, standIn);
+
+        StringAssert.Contains(output, Expected(content, ProOrBespoke));
+    }
+
+    /// <summary>
+    /// A key with every IP Intelligence property the Mixed example shows
+    /// but only the free device properties lacks HardwareVendor alone,
+    /// which every paid key has, so the message names any paid key and
+    /// not a Pro or Bespoke one.
+    /// </summary>
+    [TestMethod]
+    public void MixedConsole_OnlyHardwareVendorMissing_NamesAPaidKey()
+    {
+        const string content =
+            "examples-cloud-mixed-gettingstarted-console-program.cs";
+        using var standIn = new IpiStandIn(IpiKey.ProIpFreeDevice);
+
+        var (_, output) = Run(
+            "examples/ip-intelligence/Cloud/Mixed/GettingStarted-Console",
+            "FiftyOne.IpIntelligence.Examples.Mixed.Cloud.GettingStartedConsole",
+            standIn);
+
+        StringAssert.Contains(output, "Town: Reading");
+        StringAssert.Contains(output,
+            Expected(content, "a paid Resource Key"));
+        Assert.IsFalse(output.Contains(ProOrBespoke, StringComparison.Ordinal),
+            "Only HardwareVendor is missing, which every paid key has.");
     }
 
     [TestMethod]
@@ -100,7 +197,7 @@ public class GettingStartedConsoleKeyTests
         string projectFolder,
         string assemblyName)
     {
-        using var standIn = new IpiStandIn(paid: true);
+        using var standIn = new IpiStandIn(IpiKey.Pro);
 
         var (_, output) = Run(projectFolder, assemblyName, standIn);
 
