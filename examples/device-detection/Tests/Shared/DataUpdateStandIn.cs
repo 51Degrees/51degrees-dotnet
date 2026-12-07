@@ -190,10 +190,11 @@ internal sealed class DataUpdateStandIn : IDisposable
 
     public void Dispose()
     {
-        // Set first, because stopping the listener can end the wait for a
-        // request before the listener reports it has stopped.
+        // Set first, because closing the listener ends the wait for a
+        // request with an exception.
         _stopping = true;
-        _listener.Stop();
+        // Close alone, because off Windows a close after a stop binds the
+        // port again, which fails if another socket has taken it.
         _listener.Close();
         _serving.Wait();
         if (_compressed != null)
