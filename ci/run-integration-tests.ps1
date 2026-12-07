@@ -64,14 +64,15 @@ if ($Depth -eq 'standard') {
 $Exclude = @(
     if (-not $WebExamples) { '^FiftyOne\.DeviceDetection\.Example\.Tests\.Web\.' }
 ) -join '|'
-# FiftyOne.Pipeline.Web, installed into .NET Framework sites that bring
-# nothing of their own, as a customer's do, which test-bare-sites.ps1
-# describes. Only when the package is about to be published. A failure is
+# Tests FiftyOne.Pipeline.Web in bare .NET Framework sites like a
+# customer's, which test-bare-sites.ps1 describes. On a publish that is
+# the package about to be published. On a pull request it is the one
+# packed from the branch, on the Windows x64 msbuild job. A failure is
 # raised when this script ends, so the example tests and the contract
 # still run.
 $bareSites = $null
 try {
-    & "$PSScriptRoot/test-bare-sites.ps1"
+    & "$PSScriptRoot/test-bare-sites.ps1" -Configuration $Configuration -Arch $Arch -BuildMethod $BuildMethod
 } catch {
     Write-Host "::error title=Bare sites::$_"
     $bareSites = $_

@@ -2,51 +2,100 @@ param (
     # The location install-package.ps1 uses for the packages about to be
     # published.
     [string]$PackageFolder = "$pwd/package",
-    # For a package built outside the job that has the private key, whose
-    # assemblies are public signed. ASP.NET checks the strong name of each
-    # assembly it shadow copies, which a public signed one fails, so the
-    # sites then run without shadow copies.
+    # The job's build, as build-project.ps1 had it. When there is no package
+    # to publish, as on a pull request, the package is packed from the branch
+    # on the Windows x64 msbuild job, the one that builds the .NET Framework
+    # assembly.
+    [string]$Configuration = "Release",
+    [string]$Arch = "x64",
+    [string]$BuildMethod = "dotnet",
+    # For a package built without the private key, whose assemblies are then
+    # public signed. They fail the strong name check ASP.NET makes on each
+    # assembly it shadow copies, so the sites run without shadow copies. A
+    # package packed from the branch without the key gets this anyway.
     [switch]$NoShadowCopy
 )
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 
+# Every warning is an error in the builds 51Degrees runs. Each CI script
+# that builds sets this until the shared workflows set it in every job.
+$env:_51DEGREES_WARNINGS_AS_ERRORS = "true"
+
 # A customer installs FiftyOne.Pipeline.Web into a .NET Framework site and
-# adds nothing else. This does the same with the package about to be
-# published, once by PackageReference and once by packages.config, hosts each
-# site in the ASP.NET runtime, and fails unless it answers an ordinary page
-# and the 51Degrees JavaScript. The runtime runs ASP.NET's classic pipeline,
-# where the module the package registers runs as it does under IIS in classic
-# mode. IIS's integrated pipeline, and with it the system.webServer section
-# the package's Web.config transform adds, is not tested here. The example
-# sites and the test projects bring their own configuration, references and
-# binding redirects, so they cannot show that the package works without them.
-# These sites have only what the package brings: its own
-# App_Data/51Degrees.json, and for packages.config the binding redirects NuGet
-# in Visual Studio writes, which are written here as it would write them. The
-# assemblies that fail to load are printed for information. Only the two
-# answers decide the result.
+# adds nothing else. This script does the same, once by PackageReference and
+# once by packages.config. It hosts each site in the ASP.NET runtime and
+# fails unless the site answers an ordinary page and the 51Degrees
+# JavaScript. The package is the one about to be published, or on a pull
+# request the one packed from the branch. The runtime runs ASP.NET's classic
+# pipeline, where the module the package registers runs as it would under IIS
+# in classic mode. IIS's integrated pipeline is not tested here, and so
+# neither is the system.webServer section the package's Web.config transform
+# adds. The example sites and the test projects bring their own
+# configuration, references and binding redirects, so they can't show the
+# package working without them. These sites have only what the package
+# brings. That is its own App_Data/51Degrees.json and, for packages.config,
+# the binding redirects NuGet in Visual Studio would write, written here the
+# same way. Assemblies that fail to load are printed for information. Only
+# the two answers decide the result.
 
 if (-not $IsWindows) {
     Write-Host "The .NET Framework sites are tested on Windows only"
     return
 }
+. "$PSScriptRoot/packages.ps1"
+. "$PSScriptRoot/bare-sites.ps1"
+
+# Packs FiftyOne.Pipeline.Web and its FiftyOne dependencies from the branch
+# into a folder, the way build-package.ps1 packs them. The nuspec takes the
+# assemblies build-project.ps1 built, which are the .NET Framework one from
+# msbuild and the net10.0 one from dotnet.
+function New-BranchPackages([string]$Root, [string]$Output, [string]$Configuration, [string]$Nuget) {
+    $properties = Get-BranchVersionProperties
+    $names = Get-PackageClosure @('FiftyOne.Pipeline.Web')
+    foreach ($package in $PackageList | Where-Object { $_.Name -in $names -and -not $_.Nuspec }) {
+        Write-Host "::group::Packing $($package.Name) $BranchVersion from the branch"
+        dotnet pack (Join-Path $Root $package.Project) -c $Configuration -o $Output `
+            -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
+            @($properties | ForEach-Object { "-p:$_" })
+        Write-Host "::endgroup::"
+    }
+    $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
+    & $Nuget pack (Join-Path $Root $web.Nuspec) -NonInteractive -OutputDirectory $Output `
+        -Properties ((@("config=$Configuration") + $properties) -join ';') -Version $BranchVersion
+}
+
 $package = Get-ChildItem $PackageFolder -Filter 'FiftyOne.Pipeline.Web.*.nupkg' -ErrorAction SilentlyContinue |
     Where-Object Name -match '^FiftyOne\.Pipeline\.Web\.\d+\.\d+\.\d+' |
     Select-Object -First 1
-if (-not $package) {
-    Write-Host "No FiftyOne.Pipeline.Web package was built, so there is none to install"
+if (-not $package -and ($BuildMethod -ne 'msbuild' -or $Arch -ne 'x64')) {
+    Write-Host "No FiftyOne.Pipeline.Web package was built. The Windows x64 msbuild job packs one from the branch."
     return
 }
-$version = [regex]::Match($package.Name, '^FiftyOne\.Pipeline\.Web\.(.+)\.nupkg$').Groups[1].Value
-Write-Host "Installing FiftyOne.Pipeline.Web $version into bare .NET Framework sites"
 
 $work = Join-Path $pwd 'bare-sites'
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $work | Out-Null
 
-# Restores find the package being published first, then nuget.org, and keep
-# what they download apart from the runner's own cache.
+$nuget = (Get-Command nuget -ErrorAction SilentlyContinue).Source
+if (-not $nuget) {
+    $nuget = "$work/nuget.exe"
+    Invoke-WebRequest 'https://dist.nuget.org/win-x86-commandline/v6.11.1/nuget.exe' -OutFile $nuget
+}
+
+if (-not $package) {
+    $root = (Resolve-Path "$PSScriptRoot/..").ProviderPath
+    New-BranchPackages -Root $root -Output "$work/branch" -Configuration $Configuration -Nuget $nuget
+    $package = Get-Item "$work/branch/FiftyOne.Pipeline.Web.$BranchVersion.nupkg"
+    if (-not (Test-Path "$root/51Degrees.snk")) {
+        $NoShadowCopy = $true
+    }
+}
+$version = [regex]::Match($package.Name, '^FiftyOne\.Pipeline\.Web\.(.+)\.nupkg$').Groups[1].Value
+Write-Host "Installing FiftyOne.Pipeline.Web $version into bare .NET Framework sites"
+
+# Restores look for the package under test first, then nuget.org, and keep
+# their downloads out of the runner's own cache.
 Set-Content "$work/nuget.config" @"
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
@@ -55,7 +104,7 @@ Set-Content "$work/nuget.config" @"
   </config>
   <packageSources>
     <clear />
-    <add key="published" value="$($package.DirectoryName)" />
+    <add key="under-test" value="$($package.DirectoryName)" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
 </configuration>
@@ -64,94 +113,19 @@ Set-Content "$work/nuget.config" @"
 Copy-Item "$PSScriptRoot/bare-site" "$work/host-source" -Recurse
 dotnet build "$work/host-source/BareSiteHost.csproj" -c Release -o "$work/host"
 
-$nuget = (Get-Command nuget -ErrorAction SilentlyContinue).Source
-if (-not $nuget) {
-    $nuget = "$work/nuget.exe"
-    Invoke-WebRequest 'https://dist.nuget.org/win-x86-commandline/v6.11.1/nuget.exe' -OutFile $nuget
-}
-
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::ExtractToDirectory($package.FullName, "$work/package")
 $content = "$work/package/content/net462"
-
-# The token of a public key is the last eight bytes of the SHA-1 hash of the
-# key, in reverse order.
-function Get-PublicKeyToken([byte[]]$Key) {
-    $hash = [Security.Cryptography.SHA1]::HashData($Key)
-    -join ($hash[-1..-8] | ForEach-Object { $_.ToString('x2') })
-}
-
-# The binding redirects NuGet in Visual Studio writes into a packages.config
-# site's Web.config: for each strong named assembly in bin that another
-# assembly in bin references at a different version, a redirect of every
-# version up to the one in bin to that one.
-function Get-BindingRedirects([string]$Bin) {
-    $assemblies = @{}
-    $references = foreach ($file in Get-ChildItem $Bin -Filter *.dll) {
-        $stream = [IO.File]::OpenRead($file.FullName)
-        $pe = [Reflection.PortableExecutable.PEReader]::new($stream)
-        try {
-            if (-not $pe.HasMetadata) {
-                continue
-            }
-            $metadata = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
-            if (-not $metadata.IsAssembly) {
-                continue
-            }
-            $definition = $metadata.GetAssemblyDefinition()
-            $key = $metadata.GetBlobBytes($definition.PublicKey)
-            if ($key.Length -gt 0) {
-                $assemblies[$metadata.GetString($definition.Name)] = @{
-                    Version = $definition.Version
-                    Token = Get-PublicKeyToken $key
-                }
-            }
-            foreach ($handle in $metadata.AssemblyReferences) {
-                $reference = $metadata.GetAssemblyReference($handle)
-                [pscustomobject]@{
-                    Name = $metadata.GetString($reference.Name)
-                    Version = $reference.Version
-                }
-            }
-        } finally {
-            $pe.Dispose()
-            $stream.Dispose()
-        }
-    }
-    $names = $references |
-        Where-Object { $assemblies[$_.Name] -and $assemblies[$_.Name].Version -ne $_.Version } |
-        ForEach-Object Name |
-        Sort-Object -Unique
-    foreach ($name in $names) {
-        $assembly = $assemblies[$name]
-        "      <dependentAssembly>"
-        "        <assemblyIdentity name=""$name"" publicKeyToken=""$($assembly.Token)"" culture=""neutral"" />"
-        "        <bindingRedirect oldVersion=""0.0.0.0-$($assembly.Version)"" newVersion=""$($assembly.Version)"" />"
-        "      </dependentAssembly>"
-    }
-}
 
 # A bare site. It has a Web.config that names the framework, an ordinary
 # page and the configuration the package installs.
 function New-Site([string]$Name, [string[]]$Sections) {
     $site = [IO.Path]::GetFullPath("$work/$Name")
     $temp = [IO.Path]::GetFullPath("$work/temp/$Name")
-    New-Item -ItemType Directory -Path "$site/bin", "$site/App_Data" | Out-Null
+    New-Item -ItemType Directory -Path "$site/bin", "$site/App_Data", $temp | Out-Null
     Copy-Item "$content/App_Data/51Degrees.json" "$site/App_Data/"
     Set-Content "$site/hello.html" "<html><body>hello</body></html>"
-    $hosting = $NoShadowCopy ? '<hostingEnvironment shadowCopyBinAssemblies="false" />' : ''
-    Set-Content "$site/Web.config" @"
-<?xml version="1.0" encoding="utf-8"?>
-<configuration>
-  <system.web>
-    <compilation debug="false" targetFramework="4.6.2" tempDirectory="$temp" />
-    <httpRuntime targetFramework="4.6.2" />
-    $hosting
-  </system.web>
-$($Sections -join "`n")
-</configuration>
-"@
-    New-Item -ItemType Directory -Path $temp | Out-Null
+    Set-Content "$site/Web.config" (Get-SiteWebConfig $temp $Sections $NoShadowCopy)
     return $site
 }
 
@@ -164,38 +138,16 @@ function Test-Site([string]$Site, [string]$Label) {
         ForEach-Object { "$_" })
     $code = $LASTEXITCODE
     $lines | ForEach-Object { Write-Host $_ }
-    if ($code -ne 0) {
-        "$Label could not be hosted, the host exited with $code"
-    }
     Write-Host "::endgroup::"
-    if (-not ($lines -match '^GET /hello\.html status=200 ')) {
-        "$Label did not answer an ordinary page with 200"
-    }
-    if (-not ($lines -match '^GET /51Degrees\.core\.js status=200 start=fiftyoneDegreesManager')) {
-        "$Label did not serve the 51Degrees JavaScript"
-    }
+    Get-SiteFailures $lines $code $Label
 }
 
 $failures = @()
 
-# PackageReference, as a project that references only the package. NuGet
-# writes no binding redirects for it, and none are generated.
+# PackageReference, in a project that references only the package.
 $project = "$work/package-reference-project"
 New-Item -ItemType Directory -Path $project | Out-Null
-Set-Content "$project/Site.csproj" @"
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net462</TargetFramework>
-    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
-    <GenerateBindingRedirectsOutputType>false</GenerateBindingRedirectsOutputType>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="FiftyOne.Pipeline.Web" Version="[$version]" />
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-  </ItemGroup>
-</Project>
-"@
+Set-Content "$project/Site.csproj" (Get-PackageReferenceProject $version)
 dotnet build "$project/Site.csproj" -c Release -o "$project/out"
 $site = New-Site 'package-reference' @()
 Copy-Item "$project/out/*.dll" "$site/bin/" -Exclude 'Site.dll'
@@ -210,26 +162,14 @@ $failures += Test-Site $site "FiftyOne.Pipeline.Web $version by PackageReference
 $transform = [xml](Get-Content -Raw "$content/Web.config.transform")
 $sections = @($transform.configuration.ChildNodes | ForEach-Object OuterXml)
 $site = New-Site 'packages-config' $sections
-$frameworks = 'net462', 'net461', 'net46', 'net452', 'net451', 'net45', 'net403', 'net40',
-    'net35', 'net20', 'netstandard2.0', 'netstandard1.6', 'netstandard1.5', 'netstandard1.4',
-    'netstandard1.3', 'netstandard1.2', 'netstandard1.1', 'netstandard1.0'
-foreach ($installed in Get-ChildItem "$work/packages" -Directory) {
-    $lib = Join-Path $installed.FullName 'lib'
-    $folder = $frameworks | ForEach-Object { Join-Path $lib $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $folder -and (Test-Path "$lib/*.dll")) {
-        $folder = $lib
-    }
+foreach ($installed in Select-NewestPackages (Get-ChildItem "$work/packages" -Directory)) {
+    $folder = Get-LibraryFolder $installed.FullName
     if ($folder) {
         Copy-Item "$folder/*.dll" "$site/bin/"
     }
 }
 $redirects = @(Get-BindingRedirects "$site/bin")
-if ($redirects) {
-    $config = Get-Content -Raw "$site/Web.config"
-    $runtime = "  <runtime>`n    <assemblyBinding xmlns=""urn:schemas-microsoft-com:asm.v1"">`n" +
-        ($redirects -join "`n") + "`n    </assemblyBinding>`n  </runtime>`n</configuration>"
-    Set-Content "$site/Web.config" ($config -replace '</configuration>\s*$', $runtime)
-}
+Set-Content "$site/Web.config" (Add-BindingRedirects (Get-Content -Raw "$site/Web.config") $redirects)
 $failures += Test-Site $site "FiftyOne.Pipeline.Web $version by packages.config"
 
 if ($failures) {
