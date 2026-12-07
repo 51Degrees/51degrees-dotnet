@@ -1,0 +1,123 @@
+name: Examples against published packages
+
+# Builds the examples and runs their tests against the FiftyOne packages on
+# nuget.org, at the newest version nuget.org lists for each, so a release
+# that does not work for a customer who installs it is found. Nothing is
+# built from the package projects in this tree, which
+# ci/build-examples-against-published.ps1 checks from what the restores
+# resolved. The tests run on the free data files, and the enterprise TAC
+# data file for the on-premise update example tests, with the keys the
+# organization secrets hold, and a missing key or data file fails the run
+# rather than letting the tests that need it skip.
+#
+# It runs by hand, nightly, from another workflow once a release is on
+# nuget.org, and on a pull request that changes it. An example that needs a
+# change not yet released fails here until the release.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: '0 6 * * *'
+  pull_request:
+    paths:
+      - '.github/workflows/examples-published.yml'
+      - 'ci/build-examples-against-published.ps1'
+      - 'ci/test-examples-against-published.ps1'
+
+permissions:
+  contents: read
+
+# Every warning is an error in the builds 51Degrees runs.
+env:
+  _51DEGREES_WARNINGS_AS_ERRORS: "true"
+
+jobs:
+  published:
+    name: examples vs published packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The examples find the free data files in the data repository inside
+      # cxx. Nothing else in cxx is needed, as the packages carry the native
+      # engines.
+      - name: Check out the data repository
+        run: |
+          git submodule update --init --depth 1 cxx
+          git -C cxx submodule update --init --depth 1 data
+
+      # The test projects target net8.0 and net10.0, and dotnet test runs
+      # both, so both runtimes are needed.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      # common-ci's fetch-assets step, which the other builds use, restores
+      # the free files, and the enterprise TAC data file for the on-premise
+      # update example tests, from common-ci's shared daily copy.
+      - name: Fetch the data files
+        uses: 51Degrees/common-ci/actions/fetch-assets@main
+        env:
+          CACHE_ENCRYPTION_KEY: ${{ secrets.CACHE_ENCRYPTION_KEY }}
+        with:
+          assets: |
+            51Degrees-LiteV4.1.hash
+            20000 Evidence Records.yml
+            51Degrees-LiteIpiV41.ipi
+            51Degrees-IPIV4AsnIpiV41.ipi
+            TAC-HashV41.hash
+
+      # Where ci/fetch-assets.ps1 puts them for the other builds, with the
+      # IP Intelligence evidence generated the same way.
+      - name: Put the data files in place
+        shell: pwsh
+        run: |
+          $deviceDetection = 'cxx/data/device-detection'
+          $ipIntelligence = 'cxx/data/ip-intelligence'
+          Copy-Item 'assets/51Degrees-LiteV4.1.hash' $deviceDetection
+          Copy-Item 'assets/TAC-HashV41.hash' $deviceDetection
+          Copy-Item 'assets/20000 Evidence Records.yml' $deviceDetection
+          Copy-Item 'assets/51Degrees-IPIV4AsnIpiV41.ipi' $ipIntelligence
+          Copy-Item 'assets/51Degrees-LiteIpiV41.ipi' "$ipIntelligence/51Degrees-LiteV41.ipi"
+          Push-Location $ipIntelligence
+          try {
+            ./evidence-gen.ps1 -v4 10000 -v6 10000
+          } finally {
+            Pop-Location
+          }
+
+      - name: Build the examples against the published packages
+        shell: pwsh
+        run: ./ci/build-examples-against-published.ps1 -VersionsFile "$env:RUNNER_TEMP/published-versions.json"
+
+      # Each test reads the key it needs by its own name. The cloud service
+      # the tests ask is the organization variable, and the public one when
+      # it is not set. The tests of the examples that built run even when
+      # another example did not, so the log shows both.
+      - name: Test the examples against the published packages
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          _51DEGREES_RESOURCE_KEY_BESPOKE: ${{ secrets._51DEGREES_RESOURCE_KEY_BESPOKE }}
+          _51DEGREES_RESOURCE_KEY_BASIC: ${{ secrets._51DEGREES_RESOURCE_KEY_BASIC }}
+          _51DEGREES_LICENSE_KEY_BESPOKE: ${{ secrets._51DEGREES_LICENSE_KEY_BESPOKE }}
+          _51DEGREES_LICENSE_KEY: ${{ secrets._51DEGREES_LICENSE_KEY }}
+          _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
+        run: |
+          if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {
+            Remove-Item -Path 'Env:_51DEGREES_CLOUD_ENDPOINT' -ErrorAction SilentlyContinue
+          }
+          ./ci/test-examples-against-published.ps1
+
+      - name: Keep the test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples-published-test-results
+          path: test-results
+          if-no-files-found: ignore
