@@ -120,8 +120,11 @@ public class ExampleRulesTests
         ExampleWithoutKey.RepositoryRoot(),
         ExampleFolder.Replace('/', Path.DirectorySeparatorChar));
 
+    // Line endings become '\n', so the checks read the same text on Windows,
+    // where the files are checked out with CRLF.
     private static string Text(string relative) => File.ReadAllText(
-        Path.Combine(Root(), relative.Replace('/', Path.DirectorySeparatorChar)));
+        Path.Combine(Root(), relative.Replace('/', Path.DirectorySeparatorChar)))
+        .Replace("\r\n", "\n");
 
     /// <summary>
     /// The example's source files, as paths relative to its folder with
@@ -214,6 +217,104 @@ public class ExampleRulesTests
             Text(Program).Contains("accessibleproperties", StringComparison.Ordinal),
             $"{Program} should ask accessibleproperties whether the key " +
             "carries HumanConfidence, so the page can show the link.");
+    }
+
+    /// <summary>
+    /// Wording that says to add Human Confidence to the key or account in
+    /// use. A Resource Key's properties are fixed when it's created, so
+    /// the example must say to create one that includes it instead.
+    /// </summary>
+    private static readonly string[] SaysToAddIt =
+    {
+        "add it",
+        "adding",
+        "to your account",
+    };
+
+    /// <summary>
+    /// The sentence the page and the console show for a key without Human
+    /// Confidence, up to the configuration link, with the link itself.
+    /// </summary>
+    private const string CreateAKey =
+        "It needs a Pro or Bespoke Resource Key: create one that includes it";
+
+    /// <summary>
+    /// The configuration page link, tagged with the file it's in and the
+    /// term for creating a key.
+    /// </summary>
+    private static string ConfigureLink(string content, string amp) =>
+        "https://51degrees.com/configure?utm_source=code" +
+        $"{amp}utm_medium=example{amp}utm_campaign=51degrees-dotnet" +
+        $"{amp}utm_content={content}{amp}utm_term=create-key";
+
+    /// <summary>
+    /// Only a Pro or Bespoke Resource Key has Human Confidence, and a key's
+    /// properties can't be changed after it's created. So the page's
+    /// paragraph for a key without it says which key it needs, links to the
+    /// configuration page to create one, and to contact us, and never says
+    /// to add it to the key or account in use.
+    /// </summary>
+    [TestMethod]
+    public void ThePageSaysToCreateAKeyThatIncludesTheProperty()
+    {
+        var paragraph = Regex.Match(Text(Page),
+            @"<p[^>]*id=""no-property""[^>]*>(?<text>.*?)</p>",
+            RegexOptions.Singleline);
+        Assert.IsTrue(paragraph.Success,
+            $"{Page} should hold the no-property paragraph.");
+        var text = Regex.Replace(
+            paragraph.Groups["text"].Value, @"\s+", " ");
+        StringAssert.Contains(text,
+            CreateAKey + " on the <a href=\"" +
+            ConfigureLink(
+                "examples-humanconfidence-humanconfidenceweb-page.html",
+                "&amp;") +
+            "\">configuration page</a>, or <a href=\"https://51degrees.com/" +
+            "contact-us?utm_source=code&amp;");
+        AssertNoAddWording(text, Page);
+    }
+
+    /// <summary>
+    /// The console line the server writes at start for a key without Human
+    /// Confidence says the same as the page.
+    /// </summary>
+    [TestMethod]
+    public void TheConsoleSaysToCreateAKeyThatIncludesTheProperty()
+    {
+        var program = Text(Program);
+        var start = program.IndexOf("if (carries == \"no\")",
+            StringComparison.Ordinal);
+        Assert.IsTrue(start >= 0,
+            $"{Program} should say what to do for a key without " +
+            "HumanConfidence.");
+        var end = program.IndexOf("}", start, StringComparison.Ordinal);
+        // The message is joined from string literals, so join them back.
+        var message = string.Concat(
+            Regex.Matches(program.Substring(start, end - start),
+                    @"""(?<part>[^""]*)""|(?<name>\bConfigure\b|\bContactUs\b)")
+                .Skip(1)
+                .Select(m => m.Groups["part"].Success ?
+                    m.Groups["part"].Value :
+                    "{" + m.Groups["name"].Value + "}"));
+        StringAssert.Contains(message,
+            CreateAKey + " at {Configure}, or contact us about which key " +
+            "you need at {ContactUs}.");
+        StringAssert.Contains(program,
+            "const string Configure =\n    \"" +
+            ConfigureLink(
+                "examples-humanconfidence-humanconfidenceweb-program.cs",
+                "&") + "\";");
+        AssertNoAddWording(message, Program);
+    }
+
+    private static void AssertNoAddWording(string text, string file)
+    {
+        var found = SaysToAddIt.Where(w => text.Contains(
+            w, StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.AreEqual(0, found.Count,
+            $"{file} should say to create a Resource Key that includes " +
+            "Human Confidence, not to add it. It says: " +
+            string.Join(", ", found));
     }
 
     /// <summary>

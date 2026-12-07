@@ -24,6 +24,7 @@ using FiftyOne.DeviceDetection.Cloud.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Configuration;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using Microsoft.Extensions.Configuration;
@@ -56,6 +57,12 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
     {
         public class Example
         {
+            /// <summary>
+            /// Shown in place of the value of a property the resource key
+            /// does not include.
+            /// </summary>
+            public const string NotInKey = "not in the resource key in use";
+
             public void Run(IServiceProvider serviceProvider, TextWriter output)
             {
                 var pipelineOptions = serviceProvider.GetRequiredService<PipelineOptions>();
@@ -69,25 +76,22 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                 using (var pipeline = new FiftyOnePipelineBuilder(loggerFactory, serviceProvider)
                     .BuildFromConfiguration(pipelineOptions))
                 {
-                    // Track whether any of the requested properties are left
-                    // without a value.
-                    bool anyValueMissing = false;
                     // Carry out some sample detections
                     foreach (var values in ExampleUtils.EvidenceValues)
                     {
-                        anyValueMissing |= AnalyseEvidence(values, pipeline, output);
+                        AnalyseEvidence(values, pipeline, output);
                     }
-                    // A missing value usually means the resource key does not
-                    // include the property, so show the common message
-                    // explaining how to get a key with more properties.
-                    if (anyValueMissing)
+                    // Only a key that lacks the paid properties gets the
+                    // message. A value that is empty for some evidence, or a
+                    // property list that could not be fetched, does not.
+                    if (ExampleUtils.LacksPaidProperties(pipeline))
                     {
-                        output.WriteLine(ExampleUtils.PRICING_MESSAGE);
+                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
                     }
                 }
             }
 
-            private bool AnalyseEvidence(
+            private void AnalyseEvidence(
                 Dictionary<string, object> evidence,
                 IPipeline pipeline,
                 TextWriter output)
@@ -129,21 +133,37 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                     // See the property dictionary at
                     // https://51degrees.com/developers/property-dictionary?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-console-program.cs&utm_term=run
                     // for details of all available properties.
-                    bool anyValueMissing = false;
-                    anyValueMissing |= OutputValue("Mobile Device", device.IsMobile, message);
-                    anyValueMissing |= OutputValue("Platform Name", device.PlatformName, message);
-                    anyValueMissing |= OutputValue("Platform Version", device.PlatformVersion, message);
-                    anyValueMissing |= OutputValue("Browser Name", device.BrowserName, message);
-                    anyValueMissing |= OutputValue("Browser Version", device.BrowserVersion, message);
+                    // A free Resource Key has IsMobile. PlatformName,
+                    // PlatformVersion, BrowserName, BrowserVersion,
+                    // HardwareVendor, and HardwareName need a paid one, so a
+                    // free key leaves them out.
+                    OutputValue("Mobile Device", () => device.IsMobile, message);
+                    OutputValue("Platform Name", () => device.PlatformName, message);
+                    OutputValue("Platform Version", () => device.PlatformVersion, message);
+                    OutputValue("Browser Name", () => device.BrowserName, message);
+                    OutputValue("Browser Version", () => device.BrowserVersion, message);
+                    OutputValue("Hardware Vendor", () => device.HardwareVendor, message);
+                    OutputValue("Hardware Name", () => device.HardwareName, message);
                     output.WriteLine(message.ToString());
-                    return anyValueMissing;
                 }
             }
 
-            private bool OutputValue(string name,
-                IAspectPropertyValue value,
+            private void OutputValue(string name,
+                Func<IAspectPropertyValue> property,
                 StringBuilder message)
             {
+                // Reading a property the resource key does not include
+                // throws, so the reason is shown in place of a value.
+                IAspectPropertyValue value;
+                try
+                {
+                    value = property();
+                }
+                catch (PropertyMissingException)
+                {
+                    message.AppendLine($"\t{name}: {NotInKey}");
+                    return;
+                }
                 // Individual result values have a wrapper called `AspectPropertyValue`.
                 // This functions similarly to a null-able type. If the value has not been set
                 // then trying to access the `Value` property will throw an exception.
@@ -152,9 +172,6 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                 message.AppendLine(value.HasValue ?
                     $"\t{name}: " + value.Value :
                     $"\t{name}: " + value.NoValueMessage);
-                // Tell the caller whether the property was left without a
-                // value.
-                return value.HasValue == false;
             }
 
             /// <summary>

@@ -155,6 +155,16 @@
                 </tbody>
             </table>
 
+            <%-- Town and the other properties beyond the country need a paid
+                Resource Key. When the key in use lacks them, say which key
+                the missing ones need. --%>
+            <% var missingPaidProperties = ExampleUtils.MissingPaidProperties(flowData.Pipeline); %>
+            <% if (missingPaidProperties.Count > 0) { %>
+            <div class="c-eg-message" id="paid-properties">
+                <p class="c-eg-message__text"><%= ExampleUtils.PaidKeyMessageHtml("examples-cloud-framework-web-default.aspx", missingPaidProperties) %></p>
+            </div>
+            <% } %>
+
             <div id="evidence">
                 <h3 class="c-eg-page__heading">Evidence used</h3>
                 <p class="c-eg-legend">

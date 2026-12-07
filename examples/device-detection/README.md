@@ -27,13 +27,16 @@ Of the properties the examples display, the free tier includes:
 - The three SetHeader*Accept-CH properties
 - JavascriptGetHighEntropyValues
 
-A paid subscription is needed for:
+Any paid Resource Key includes:
 
 - HardwareVendor, HardwareName, HardwareModel
 - PlatformVendor, PlatformName, PlatformVersion
 - BrowserVendor, BrowserName, BrowserVersion
-- ScreenPixelsWidthJavaScript, JavascriptHardwareProfile, Promise, Fetch,
-  PriceBand
+- ScreenPixelsWidthJavaScript, JavascriptHardwareProfile, Promise, Fetch
+
+Only a Pro or Bespoke Resource Key includes:
+
+- PriceBand
 - The TAC and native model hardware profile properties
 
 To use the resource key in the example it can be supplied as an environment

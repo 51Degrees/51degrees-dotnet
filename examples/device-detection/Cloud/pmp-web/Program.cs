@@ -23,6 +23,7 @@
 using FiftyOne.DeviceDetection.Cloud.FlowElements;
 using FiftyOne.Did.Cloud.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
+using FiftyOne.Pipeline.Core.FlowElements;
 
 namespace FiftyOne.Examples.Cloud.PmpWeb
 {
@@ -139,6 +140,10 @@ namespace FiftyOne.Examples.Cloud.PmpWeb
                     Pages.Serve(
                         context, files, "pipeline", page, pipelinePages));
 
+            // A key without the 51Did properties leaves every page without
+            // a 51Did, so say so before the pages are opened.
+            WriteWhetherTheKeyIncludes51Did(app.Services);
+
             // Names only, never the values.
             Console.WriteLine(
                 $"The resource key is read from " +
@@ -146,6 +151,33 @@ namespace FiftyOne.Examples.Cloud.PmpWeb
                 $"{settings.CloudEndpointVariable}.");
 
             return app.RunAsync(stopToken);
+        }
+
+        /// <summary>
+        /// Writes <see cref="Settings.No51DidMessage"/> when the cloud
+        /// says the resource key includes none of the 51Did properties.
+        /// The cloud engine learns the key's properties from the cloud, so
+        /// a failure to ask is written as such and the demo still starts,
+        /// because the pipeline pages report the same failure.
+        /// </summary>
+        private static void WriteWhetherTheKeyIncludes51Did(
+            IServiceProvider services)
+        {
+            try
+            {
+                var did = services.GetRequiredService<IPipeline>()
+                    .GetElement<DidCloudEngine>();
+                if (did != null && did.Properties.Count == 0)
+                {
+                    Console.WriteLine(Settings.No51DidMessage);
+                }
+            }
+            catch (Exception exception)
+            {
+                Console.WriteLine(
+                    "Could not ask the cloud which properties the " +
+                    $"resource key includes. {exception.Message}");
+            }
         }
 
         /// <summary>
