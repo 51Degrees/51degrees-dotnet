@@ -120,8 +120,11 @@ public class ExampleRulesTests
         ExampleWithoutKey.RepositoryRoot(),
         ExampleFolder.Replace('/', Path.DirectorySeparatorChar));
 
+    // Line endings become '\n', so the checks read the same text on Windows,
+    // where the files are checked out with CRLF.
     private static string Text(string relative) => File.ReadAllText(
-        Path.Combine(Root(), relative.Replace('/', Path.DirectorySeparatorChar)));
+        Path.Combine(Root(), relative.Replace('/', Path.DirectorySeparatorChar)))
+        .Replace("\r\n", "\n");
 
     /// <summary>
     /// The example's source files, as paths relative to its folder with
