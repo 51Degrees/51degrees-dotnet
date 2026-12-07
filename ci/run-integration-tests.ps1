@@ -64,6 +64,24 @@ if ($Depth -eq 'standard') {
 $Exclude = @(
     if (-not $WebExamples) { '^FiftyOne\.DeviceDetection\.Example\.Tests\.Web\.' }
 ) -join '|'
+# FiftyOne.Pipeline.Web, installed into .NET Framework sites that bring
+# nothing of their own, as a customer's do, which test-bare-sites.ps1
+# describes. Only when the package is about to be published. A failure is
+# raised when this script ends, so the example tests and the contract
+# still run.
+$bareSites = $null
+try {
+    & "$PSScriptRoot/test-bare-sites.ps1"
+} catch {
+    Write-Host "::error title=Bare sites::$_"
+    $bareSites = $_
+}
+function Assert-BareSites {
+    if ($bareSites) {
+        throw $bareSites
+    }
+}
+
 # The first start of Chrome on a runner takes many times longer than the
 # starts after it, so it is made here, before the browser tests, where it
 # counts against no test's limit. Linux on Arm64 has no Chrome driver, and
@@ -94,10 +112,12 @@ if ($LASTEXITCODE -ne 0) {
 # properties the contract needs, so on-premise runs only with the TAC file.
 if (-not $SeleniumContract) {
     Write-Host "Another entry runs the Selenium contract for this pull request."
+    Assert-BareSites
     return
 }
 if ($IsLinux -and $Arch -eq 'arm64') {
     Write-Host "::warning title=Selenium skipped::No selenium-manager build for linux-arm64. The contract runs on x64 and macOS."
+    Assert-BareSites
     return
 }
 # The contract needs every property, so the cloud example runs with the key
@@ -105,6 +125,7 @@ if ($IsLinux -and $Arch -eq 'arm64') {
 $resourceKey = $env:_51DEGREES_RESOURCE_KEY_BESPOKE
 if (-not $resourceKey) {
     Write-Host "::warning title=No Resource Key::_51DEGREES_RESOURCE_KEY_BESPOKE is not set, so the Selenium contract is not run."
+    Assert-BareSites
     return
 }
 if (-not (Test-Path selenium-api-tests)) {
@@ -192,3 +213,4 @@ Remove-Item Env:_51DEGREES_EXAMPLE_LANG -ErrorAction SilentlyContinue
 if ($failed) {
     throw "The Selenium contract failed against the $($failed -join ' and ') example."
 }
+Assert-BareSites

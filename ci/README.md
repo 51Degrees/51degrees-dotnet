@@ -64,6 +64,7 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | `build-package.ps1` | | Packs the packages the plan releases, signs once |
 | `install-package.ps1` | | Rebuilds the examples against the packages |
 | `run-integration-tests.ps1` | The example tests and the Selenium contract | Same, against the packages |
+| `test-bare-sites.ps1` | | Called by `run-integration-tests.ps1` on Windows, installs FiftyOne.Pipeline.Web into bare .NET Framework sites by PackageReference and packages.config, and fails unless each serves a page and the 51Degrees JavaScript |
 | `run-performance-tests.ps1` | The console examples, and the web overhead with the User-Agents `evidence-user-agents.ps1` writes from the YAML evidence | Same |
 | `publish-package.ps1` | | Pushes, tags each package in one push, opens the versions pull request |
 
