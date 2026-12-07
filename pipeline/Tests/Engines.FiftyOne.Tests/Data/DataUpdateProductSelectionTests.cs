@@ -1010,7 +1010,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
             }
             finally
             {
-                listener.Stop();
+                // Close alone, because off Windows a close after a stop
+                // binds the port again, which fails if another socket has
+                // taken it.
                 listener.Close();
                 server.Wait(TimeSpan.FromSeconds(5));
                 lock (requests)

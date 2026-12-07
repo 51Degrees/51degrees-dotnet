@@ -96,7 +96,7 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
                 }
                 catch (Exception)
                 {
-                    // The listener was stopped.
+                    // The listener was closed.
                     return;
                 }
                 var query = context.Request.Url.Query;
@@ -226,7 +226,9 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
             }
             finally
             {
-                listener.Stop();
+                // Close alone, because off Windows a close after a stop
+                // binds the port again, which fails if another socket has
+                // taken it.
                 listener.Close();
             }
 
