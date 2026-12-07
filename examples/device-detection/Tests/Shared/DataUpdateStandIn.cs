@@ -134,7 +134,7 @@ internal sealed class DataUpdateStandIn : IDisposable
 #pragma warning restore CA5351 // Do Not Use Broken Cryptographic Algorithms
         }
         _listener = LoopbackHttpListener.Start(out var port);
-        Url = $"http://localhost:{port}/api/v2/download";
+        Url = LoopbackHttpListener.Url(port) + "api/v2/download";
         _serving = Task.Run(Serve);
     }
 
