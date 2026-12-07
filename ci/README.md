@@ -4,10 +4,13 @@ The scripts here are what the shared 51Degrees workflows call, in the order
 the [common-ci](https://github.com/51Degrees/common-ci) README describes.
 [`packages.json`](packages.json) lists the NuGet packages, with their
 folders, the packages each depends on and the property holding each one's
-version. [`families.json`](families.json) lists the folders that came from
-separate repositories, with the solutions each builds. `packages.ps1` reads
-both and holds the rest of what is particular to this repository, which is
-the native engines and the examples.
+version. A package packed from a nuspec names it in `Nuspec`. Its
+`NotDeclared` lists the third party packages its projects reference that the
+nuspec leaves out on purpose, with the reason, as `{"<id>": "<reason>"}`.
+[`families.json`](families.json) lists the folders that came from separate
+repositories, with the solutions each builds. `packages.ps1` reads both and
+holds the rest of what is particular to this repository, which is the native
+engines and the examples.
 
 ## Versions
 
