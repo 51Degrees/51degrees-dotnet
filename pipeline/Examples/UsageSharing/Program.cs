@@ -51,7 +51,7 @@ using System.Net.Http;
 /// @include UsageSharing/appsettings.json
 /// 
 /// For further details of what each setting does, see the 
-/// [Share Usage reference](/documentation/4.5/_pipeline_api__features__usage_sharing.html) 
+/// [Share Usage reference](https://51degrees.com/documentation/_pipeline_api__features__usage_sharing.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-usagesharing-program.cs&utm_term=header) 
 ///
 /// This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-dotnet/blob/main/pipeline/Examples/UsageSharing/Program.cs).
 /// 

@@ -42,9 +42,9 @@ using System.Linq;
 /// process - reducing the number of components required to return the properties requested reduces
 /// the overall time taken.
 /// 
-/// There is a [discussion](/documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction)
+/// There is a [discussion](https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-matchmetrics-console-program.cs&utm_term=header#DeviceDetection_Hash_DataSetProduction)
 /// of metrics and data set production on our web site. See also the 
-/// [performance options](/documentation/4.5/_device_detection__features__performance_options.html)
+/// [performance options](https://51degrees.com/documentation/_device_detection__features__performance_options.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-matchmetrics-console-program.cs&utm_term=header)
 /// page.
 /// 
 /// This example is available in full on 
@@ -134,9 +134,9 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.MatchMetrics
                     // Only use the predictive graph to better handle variances
                     // between the training data and the target User-Agent string.
                     // For a more detailed description of predictive graphs, see
-                    // /documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Predictive
+                    // https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-matchmetrics-console-program.cs&utm_term=run#DeviceDetection_Hash_DataSetProduction_Predictive
                     // For more information on performance graphs, see
-                    // /documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance
+                    // https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-matchmetrics-console-program.cs&utm_term=run#DeviceDetection_Hash_DataSetProduction_Performance
                     .SetUsePredictiveGraph(true)
                     .SetUsePerformanceGraph(false)
                     // build the pipeline
@@ -178,7 +178,7 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.MatchMetrics
                             output.WriteLine("--- Listing all available properties, by component, by property " +
                                     "name ---");
                             output.WriteLine("For a discussion of what the match properties mean, see: " +
-                                    "https://51degrees.com/documentation/4.5/_device_detection__hash" +
+                                    "https://51degrees.com/documentation/_device_detection__hash" +
                                     ".html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-matchmetrics-console-program.cs&utm_term=run#DeviceDetection_Hash_DataSetProduction\n");
                             
                             // get the properties available from the DeviceDetection engine

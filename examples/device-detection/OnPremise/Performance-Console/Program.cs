@@ -50,9 +50,9 @@ using System.Threading.Tasks;
 /// properties from multiple components. If you don't specify any properties to detect, then all 
 /// properties are detected.
 ///
-/// Please review [performance options](/documentation/4.5/_device_detection__features__performance_options.html),
-/// [performance graphs](/documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction_Performance),
-/// and [hash dataset production](/documentation/4.5/_device_detection__hash.html#DeviceDetection_Hash_DataSetProduction)
+/// Please review [performance options](https://51degrees.com/documentation/_device_detection__features__performance_options.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-performance-console-program.cs&utm_term=header),
+/// [performance graphs](https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-performance-console-program.cs&utm_term=header#DeviceDetection_Hash_DataSetProduction_Performance),
+/// and [hash dataset production](https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-onpremise-performance-console-program.cs&utm_term=header#DeviceDetection_Hash_DataSetProduction)
 /// for more information about adjusting performance.
 /// 
 /// This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-dotnet/blob/main/examples/device-detection/OnPremise/Performance-Console/Program.cs).
