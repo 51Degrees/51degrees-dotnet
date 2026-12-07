@@ -213,7 +213,7 @@ Describe 'packages.json' {
             Should -BeNullOrEmpty
     }
 
-    It 'has each nuspec declare each third party package its projects reference, unless packages.json says why not' {
+    It 'has each nuspec declare each package its projects reference, unless packages.json says why not' {
         # An undeclared package that the assembly uses fails to load in an
         # app, which gets only what the nuspec declares.
         @(Get-NuspecDependencyDrift -Root $Root | Where-Object Problem -eq 'Undeclared') |
@@ -223,12 +223,14 @@ Describe 'packages.json' {
 
 Describe 'Get-NuspecDependencyDrift' {
     BeforeAll {
-        # A copy of FiftyOne.Pipeline.Web's nuspec and projects, with
-        # Microsoft.Web.Infrastructure taken out of the nuspec's net462
-        # group, as 4.6.2 shipped it, and two references to the .NET
-        # Framework project that are not to be declared: one used only to
-        # build, and two for another target framework, by the reference's
-        # condition and by its item group's.
+        # A copy of FiftyOne.Pipeline.Web's nuspec and projects. The nuspec's
+        # net462 group loses Microsoft.Web.Infrastructure, which is how 4.6.2
+        # shipped, and FiftyOne.Pipeline.Web.Shared. The .NET Framework
+        # project gets three references that must not be declared. One is
+        # used only to build. Two are for another target framework, one by
+        # the reference's condition and one by its item group's. The net10.0
+        # project gains a reference whose condition names two frameworks,
+        # which only MSBuild reads.
         $script:Copy = Join-Path $TestDrive 'drift'
         $script:Web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
         foreach ($file in @($Web.Nuspec) + $Web.Projects) {
@@ -239,7 +241,17 @@ Describe 'Get-NuspecDependencyDrift' {
         $nuspec = Join-Path $Copy $Web.Nuspec
         $text = [IO.File]::ReadAllText($nuspec)
         $text = $text -replace '\s*<dependency id="Microsoft\.Web\.Infrastructure"[^>]*/>', ''
+        $text = [regex]::Replace($text, '(?s)(<group targetFramework="net462">.*?)\s*<dependency id="FiftyOne\.Pipeline\.Web\.Shared"[^>]*/>', '$1')
         [IO.File]::WriteAllText($nuspec, $text)
+        $core = Join-Path $Copy ($Web.Projects | Where-Object { $_ -notlike '*Web.Framework*' })
+        $text = [IO.File]::ReadAllText($core)
+        $text = $text.Replace('</Project>', @'
+  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0' Or '$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Example.Either" Version="1.0.0" />
+  </ItemGroup>
+</Project>
+'@)
+        [IO.File]::WriteAllText($core, $text)
         $framework = Join-Path $Copy ($Web.Projects | Where-Object { $_ -like '*Web.Framework*' })
         $text = [IO.File]::ReadAllText($framework)
         $text = $text.Replace('</Project>', @'
@@ -260,6 +272,25 @@ Describe 'Get-NuspecDependencyDrift' {
             Where-Object Problem -eq 'Undeclared')
         $drift.Id | Should -Contain 'Microsoft.Web.Infrastructure'
         ($drift | Where-Object Id -eq 'Microsoft.Web.Infrastructure').Framework | Should -Be 'net462'
+    }
+
+    It 'finds a FiftyOne package a project references that no declared package brings' {
+        $drift = @(Get-NuspecDependencyDrift -Root $Copy -Packages @($Web) |
+            Where-Object Problem -eq 'Undeclared')
+        ($drift | Where-Object Id -eq 'FiftyOne.Pipeline.Web.Shared').Framework | Should -Be 'net462'
+    }
+
+    It 'accepts a FiftyOne package that a declared FiftyOne package depends on' {
+        # The .NET Framework project references FiftyOne.Pipeline.Core, which
+        # FiftyOne.Pipeline.Engines.FiftyOne depends on.
+        @(Get-NuspecDependencyDrift -Root $Copy -Packages @($Web)).Id |
+            Should -Not -Contain 'FiftyOne.Pipeline.Core'
+    }
+
+    It 'reads a condition as MSBuild does' {
+        $drift = @(Get-NuspecDependencyDrift -Root $Copy -Packages @($Web) |
+            Where-Object Problem -eq 'Undeclared')
+        ($drift | Where-Object Id -eq 'Example.Either').Framework | Should -Be 'net10.0'
     }
 
     It 'leaves out a reference used only to build, and those for another framework' {

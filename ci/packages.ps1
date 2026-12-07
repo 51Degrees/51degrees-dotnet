@@ -194,75 +194,101 @@ function Get-PackableProjects {
         Sort-Object -Unique
 }
 
-# The target frameworks of a project as a nuspec group names them, net10.0
-# for an SDK project and net462 for a .NET Framework one.
-function Get-ProjectFrameworks {
-    param ([Parameter(Mandatory)][xml]$Xml)
-    $sdk = @($Xml.SelectNodes("//*[local-name()='TargetFramework' or local-name()='TargetFrameworks']"))
-    if ($sdk.Count -gt 0) {
-        return @($sdk | ForEach-Object { $_.InnerText.Split(';', [StringSplitOptions]::RemoveEmptyEntries) } | Sort-Object -Unique)
+# What a project references, as MSBuild evaluates it, for each target
+# framework under its nuspec group name (net10.0 for an SDK project, net462
+# for a .NET Framework one). Packages holds each referenced package with its
+# version. Projects holds the full path of each project. Two kinds of
+# reference are not returned. One with PrivateAssets all is used only to
+# build, and one the SDK adds itself, such as the .NET Framework reference
+# assemblies, is not the project's own. FiftyOne references are evaluated in
+# Package mode, so each is the package a customer's project gets.
+function Get-ProjectReferences {
+    param ([Parameter(Mandatory)][string]$Project)
+    $Project = (Resolve-Path $Project).ProviderPath
+    function Invoke-Evaluation([string[]]$Properties) {
+        $query = '-getProperty:TargetFrameworks', '-getProperty:TargetFrameworkVersion',
+            '-getItem:PackageReference', '-getItem:ProjectReference'
+        $output = dotnet msbuild -getProperty:TargetFramework $Project -nologo '-p:_51DEGREES_REFERENCES=Package' @Properties @query
+        return ($output -join "`n") | ConvertFrom-Json
     }
-    return @($Xml.SelectNodes("//*[local-name()='TargetFrameworkVersion']") |
-        ForEach-Object { 'net' + $_.InnerText.TrimStart('v').Replace('.', '') })
-}
-
-# The version of each third party package a project references, by name,
-# whether the version is an attribute or a child element. A version taken
-# from a property is left out, as only MSBuild can say what it is, and so is
-# a reference with PrivateAssets all, which is used only to build. Given a
-# framework, a reference whose condition, or its item group's, is that the
-# target framework is another one is left out too.
-function Get-PackageReferenceVersions {
-    param ([Parameter(Mandatory)][xml]$Xml, [string]$Framework)
-    $versions = @{}
-    foreach ($item in $Xml.SelectNodes("//*[local-name()='PackageReference']")) {
-        $version = $item.GetAttribute('Version')
-        if (-not $version) {
-            $version = @($item.SelectNodes("*[local-name()='Version']"))[0].InnerText
+    $properties = (Invoke-Evaluation @()).Properties
+    $frameworks = @("$($properties.TargetFrameworks);$($properties.TargetFramework)".Split(
+        ';', [StringSplitOptions]::RemoveEmptyEntries) | Sort-Object -Unique)
+    $sdk = $frameworks.Count -gt 0
+    if (-not $sdk) {
+        if (-not $properties.TargetFrameworkVersion) {
+            throw "$Project names no target framework"
         }
-        $private = $item.GetAttribute('PrivateAssets')
-        if (-not $private) {
-            $private = @($item.SelectNodes("*[local-name()='PrivateAssets']"))[0].InnerText
-        }
-        if ($private -eq 'all') {
-            continue
-        }
-        $other = foreach ($node in $item, $item.ParentNode) {
-            $condition = [regex]::Match($node.GetAttribute('Condition'), "'\$\(TargetFramework\)'\s*==\s*'([^']+)'")
-            if ($condition.Success -and $condition.Groups[1].Value -ne $Framework) {
-                $true
+        $frameworks = @('net' + $properties.TargetFrameworkVersion.TrimStart('v').Replace('.', ''))
+    }
+    $folder = Split-Path $Project -Parent
+    foreach ($framework in $frameworks) {
+        $items = (Invoke-Evaluation ($sdk ? @("-p:TargetFramework=$framework") : @())).Items
+        $packages = @{}
+        foreach ($item in $items.PackageReference) {
+            if ($item.PrivateAssets -ne 'all' -and $item.IsImplicitlyDefined -ne 'true') {
+                $packages[$item.Identity] = $item.Version
             }
         }
-        if ($Framework -and $other) {
-            continue
-        }
-        if ($item.Include -and $item.Include -notlike 'FiftyOne.*' -and $version -and $version -notlike '*$(*') {
-            $versions[$item.Include] = $version
+        [pscustomobject]@{
+            Framework = $framework
+            Packages  = $packages
+            Projects  = @($items.ProjectReference | ForEach-Object {
+                [IO.Path]::GetFullPath((Join-Path $folder $_.Identity.Replace('\', '/')))
+            })
         }
     }
-    return $versions
 }
 
-# What is wrong between each nuspec and the projects it packs, for each
-# framework. Problem Version is a third party dependency the nuspec lists at
-# a version other than the one its projects reference. dotnet-outdated moves
-# only the project files, and a package that depends on an older version
-# than its assembly was built against fails to load in an app that uses it.
-# Problem Undeclared is a third party package a project references that the
-# nuspec's group does not list, which an app that installs the package does
-# not get. A package that is left out on purpose is named, with the reason,
-# in the package's NotDeclared in packages.json.
+# Every FiftyOne package with the packages it depends on, directly or
+# through another, taken from packages.json.
+function Get-PackageClosure {
+    param ([Parameter(Mandatory)][string[]]$Names, $Packages = $PackageList)
+    $closure = [Collections.Generic.HashSet[string]]::new()
+    $next = [Collections.Generic.Queue[string]]::new([string[]]$Names)
+    while ($next.Count -gt 0) {
+        $name = $next.Dequeue()
+        if ($closure.Add($name)) {
+            ($Packages | Where-Object Name -eq $name).DependsOn | Where-Object { $_ } |
+                ForEach-Object { $next.Enqueue($_) }
+        }
+    }
+    return @($closure)
+}
+
+# Where each nuspec disagrees with what the projects it packs reference, for
+# each framework. Problem Version is a third party dependency the nuspec
+# lists at a different version from the one its projects reference.
+# dotnet-outdated moves only the project files, and a package that depends on
+# an older version than its assembly was built against fails to load in an
+# app that uses it. Problem Undeclared is a package a project references that
+# the nuspec's group does not list, so an app installing the package never
+# gets it. A FiftyOne package also counts as declared when a FiftyOne package
+# in the group depends on it, because the app then gets it at the version
+# released with them. A third party package left out on purpose is named,
+# with the reason, under the package's NotDeclared in packages.json.
 function Get-NuspecDependencyDrift {
     param ([Parameter(Mandatory)][string]$Root, $Packages = $PackageList)
+    $Root = (Resolve-Path $Root).ProviderPath
+    $packageOfProject = @{}
+    foreach ($package in $PackageList) {
+        foreach ($project in @($package.Project) + @($package.Projects) | Where-Object { $_ }) {
+            $packageOfProject[[IO.Path]::GetFullPath((Join-Path $Root $project))] = $package.Name
+        }
+    }
     foreach ($package in $Packages | Where-Object Nuspec) {
         $nuspec = [xml](Get-Content -Raw (Join-Path $Root $package.Nuspec))
         $notDeclared = @($package.NotDeclared.PSObject.Properties | ForEach-Object Name)
         foreach ($project in $package.Projects) {
-            $xml = [xml](Get-Content -Raw (Join-Path $Root $project))
-            foreach ($framework in Get-ProjectFrameworks $xml) {
-                $versions = Get-PackageReferenceVersions $xml $framework
+            foreach ($references in Get-ProjectReferences (Join-Path $Root $project)) {
+                $framework = $references.Framework
                 $dependencies = @($nuspec.SelectNodes(
                     "//*[local-name()='group'][@targetFramework='$framework']/*[local-name()='dependency']"))
+                $declared = @($dependencies | ForEach-Object id)
+                $versions = @{}
+                foreach ($id in $references.Packages.Keys | Where-Object { $_ -notlike 'FiftyOne.*' }) {
+                    $versions[$id] = $references.Packages[$id]
+                }
                 foreach ($dependency in $dependencies) {
                     $expected = $versions[$dependency.id]
                     if ($expected -and $dependency.version -ne $expected) {
@@ -276,22 +302,44 @@ function Get-NuspecDependencyDrift {
                         }
                     }
                 }
-                $declared = @($dependencies | ForEach-Object id)
-                foreach ($id in $versions.Keys | Sort-Object) {
-                    if ($id -notin $declared -and $id -notin $notDeclared) {
-                        [pscustomobject]@{
-                            Nuspec    = $package.Nuspec
-                            Framework = $framework
-                            Id        = $id
-                            Problem   = 'Undeclared'
-                            Version   = $null
-                            Expected  = $versions[$id]
-                        }
+                $undeclared = @($versions.Keys | Where-Object { $_ -notin $declared -and $_ -notin $notDeclared })
+                $own = @($references.Packages.Keys | Where-Object { $_ -like 'FiftyOne.*' }) +
+                    @($references.Projects | ForEach-Object { $packageOfProject[$_] } |
+                        Where-Object { $_ -and $_ -ne $package.Name })
+                if ($own) {
+                    $reached = Get-PackageClosure @($declared | Where-Object { $_ -like 'FiftyOne.*' }) @($PackageList)
+                    $undeclared += @($own | Where-Object { $_ -notin $reached })
+                }
+                foreach ($id in $undeclared | Sort-Object -Unique) {
+                    [pscustomobject]@{
+                        Nuspec    = $package.Nuspec
+                        Framework = $framework
+                        Id        = $id
+                        Problem   = 'Undeclared'
+                        Version   = $null
+                        Expected  = $versions[$id]
                     }
                 }
             }
         }
     }
+}
+
+# Throws when a nuspec leaves out a package its projects reference or
+# depends on another version of one, with an error annotation for each.
+function Assert-NuspecDependencies {
+    param ([Parameter(Mandatory)][string]$Root)
+    $drift = @(Get-NuspecDependencyDrift -Root $Root)
+    foreach ($record in $drift) {
+        $detail = $record.Problem -eq 'Version' ?
+            "depends on $($record.Id) $($record.Version), but its projects reference $($record.Expected)" :
+            "does not declare $($record.Id), which its projects reference"
+        Write-Host "::error title=Nuspec dependencies::$($record.Nuspec) for $($record.Framework) $detail"
+    }
+    if ($drift) {
+        throw "$($drift.Count) nuspec dependencies do not match what the projects reference."
+    }
+    Write-Host "Each nuspec declares what its projects reference"
 }
 
 # Moves each dependency Get-NuspecDependencyDrift finds at another version
