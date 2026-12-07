@@ -170,10 +170,16 @@ dotnet run --project examples/device-detection/Cloud/GettingStarted-Console
 
 In PowerShell, set `$env:_51DEGREES_RESOURCE_KEY = '<key>'` first. The output
 has the same `Input values:` and `Results:` blocks for seven properties.
-`Hardware Vendor` and `Hardware Name` need a paid resource key, so a free key
-shows them as `not in the resource key in use`, and the example ends by saying
-that a paid key has them and how to add them or ask for one. The IP
-Intelligence cloud example reads its key from
+`Mobile Device` is in a free resource key. `Platform Name`, `Platform Version`,
+`Browser Name`, `Browser Version`, `Hardware Vendor` and `Hardware Name` need a
+paid resource key, so a free key shows them as `not in the resource key in
+use`, and the example ends by saying they need a paid Resource Key, with links
+to create one that includes them and to contact us about which key is needed.
+A Resource Key's properties are chosen when it is created and cannot be
+changed afterwards, so no example or page says to add properties to the key
+in use. Properties only a Pro or Bespoke Resource Key has, such as PriceBand,
+RegisteredName, Region, Road, and HumanConfidence, are named as needing one of
+those. The IP Intelligence cloud example reads its key from
 `_51DEGREES_RESOURCE_KEY` instead (`examples/ip-intelligence/README.md`).
 
 ### Pitfalls

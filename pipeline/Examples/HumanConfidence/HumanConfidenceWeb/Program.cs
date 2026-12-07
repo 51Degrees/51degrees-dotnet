@@ -123,9 +123,13 @@ builder.Services.AddFiftyOne(builder.Configuration);
 var app = builder.Build();
 
 // Whether the key carries HumanConfidence, from the Pipeline's property
-// list. A key without it gets no level, so the page says so and links to
-// contact us rather than asking for what the key doesn't carry. The page
+// list. A key without it gets no level, so the page says so. Only a Pro or
+// Bespoke Resource Key has HumanConfidence, and a key's properties cannot
+// be changed after it is created, so it links to where to create one and
+// to contact us rather than asking for what the key doesn't carry. The page
 // is told "yes", "no", or "unknown" when the cloud couldn't be asked.
+const string Configure =
+    "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-humanconfidence-humanconfidenceweb-program.cs&utm_term=create-key";
 const string ContactUs =
     "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-humanconfidence-humanconfidenceweb-program.cs&utm_term=human-confidence-not-in-key";
 string carries;
@@ -150,7 +154,9 @@ if (carries == "no")
 {
     Console.WriteLine(
         "The Resource Key doesn't carry HumanConfidence, so the page will "
-        + "show no level. To add it, talk to 51Degrees at " + ContactUs);
+        + "show no level. It needs a Pro or Bespoke Resource Key: create one "
+        + "that includes it at " + Configure + ", or contact us about which "
+        + "key you need at " + ContactUs + ".");
 }
 
 // Read per request, so an edit to the page shows on the next load.

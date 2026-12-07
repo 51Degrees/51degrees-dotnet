@@ -66,15 +66,17 @@ namespace GettingStarted
         {
             /// <summary>
             /// Written when the resource key does not return Road, which
-            /// needs a paid resource key. The key may be free, or paid and
-            /// set up without it, so the line covers both.
+            /// only a Pro or Bespoke resource key has. A key's properties
+            /// are chosen when it is created and cannot be changed
+            /// afterwards, so the line says to create one that includes it.
             /// </summary>
             public const string NoPaidProperty =
-                "Road needs a paid Resource Key. If yours is paid, add it " +
-                "on the configuration page at " +
-                "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-program.cs&utm_term=paid-properties" +
-                ". If it is free, contact us about a paid one at " +
-                "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-program.cs&utm_term=paid-properties";
+                "Road is not in the Resource Key in use. It needs a Pro or " +
+                "Bespoke Resource Key: create one that includes it at " +
+                "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-program.cs&utm_term=create-key" +
+                ", or contact us about which key you need at " +
+                "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-program.cs&utm_term=paid-properties" +
+                ".";
 
             private static ILoggerFactory _loggerFactory = new LoggerFactory();
 
@@ -142,8 +144,9 @@ namespace GettingStarted
                             Console.WriteLine($"Country: {country.NoValueMessage}");
                         }
 
-                        // A free resource key returns the country and town.
-                        // The address, such as the road, needs a paid one.
+                        // A free resource key returns the country. The
+                        // town and the rest of the address, such as the
+                        // road, need a paid one.
                         var road = TryGetRoad(data.Get<IGeoData>());
                         if (road == null)
                         {

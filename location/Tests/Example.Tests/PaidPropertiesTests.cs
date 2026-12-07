@@ -20,6 +20,9 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.GeoLocation;
+using FiftyOne.GeoLocation.Core;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
@@ -28,7 +31,8 @@ namespace FiftyOne.GeoLocation.Example.Tests;
 
 /// <summary>
 /// Runs each location example against a stand-in for the cloud service
-/// that answers as for a free resource key, which has no Road. The example
+/// that answers as for a free resource key, which has Country and not Town
+/// or Road. The example
 /// should say how to get Road, covering a free key and a paid key set up
 /// without it, ending with the contact link tagged with the five
 /// parameters in order. CombiningServices should also say a key is set
@@ -73,14 +77,20 @@ public class PaidPropertiesTests
         string content)
     {
         StringAssert.Contains(output, message);
-        StringAssert.StartsWith(message,
-            "Road needs a paid Resource Key. If yours is paid, add it on " +
-            "the configuration page at https://51degrees.com/configure?");
-        StringAssert.EndsWith(message,
-            ". If it is free, contact us about a paid one at " +
+        // Road is only in the Pro and Bespoke Resource Keys, and a key's
+        // properties cannot be changed after it is created, so the message
+        // says to create one that includes it, never to add it.
+        Assert.AreEqual(
+            "Road is not in the Resource Key in use. It needs a Pro or " +
+            "Bespoke Resource Key: create one that includes it at " +
+            "https://51degrees.com/configure?utm_source=code" +
+            "&utm_medium=example&utm_campaign=51degrees-dotnet" +
+            $"&utm_content={content}&utm_term=create-key, or contact us " +
+            "about which key you need at " +
             "https://51degrees.com/contact-us?utm_source=code" +
             "&utm_medium=example&utm_campaign=51degrees-dotnet" +
-            $"&utm_content={content}&utm_term=paid-properties");
+            $"&utm_content={content}&utm_term=paid-properties.",
+            message);
     }
 
     [TestMethod]
@@ -113,6 +123,89 @@ public class PaidPropertiesTests
             CombiningServices.Program.Example.KeyIsSet);
         Assert.IsFalse(output.Contains(StandInKey, StringComparison.Ordinal),
             "The example must never print the resource key.");
+    }
+
+    /// <summary>
+    /// A free key has Country and none of State, County, Town or Road, so
+    /// the web example must treat all four as needing a paid key and read
+    /// none of them.
+    /// </summary>
+    [TestMethod]
+    public void AspNetCore_FreeKey_AllFourPaidPropertiesAreMissing()
+    {
+        using var standIn = new FreeKeyStandIn();
+        using var loggerFactory = new LoggerFactory();
+        using var pipeline = new GeoLocationPipelineBuilder(loggerFactory)
+            .UseCloud(StandInKey, GeoLocationProvider.FiftyOneDegrees)
+            .SetEndPoint(standIn.EndPoint)
+            .SetCloudRequestTimeOutSeconds(CloudRequestTimeoutSeconds)
+            .Build();
+
+        var (missing, included) = AspNetCore.Controllers.HomeController
+            .SortPaidProperties(pipeline);
+
+        CollectionAssert.AreEqual(
+            new[] { "State", "County", "Town", "Road" },
+            new System.Collections.Generic.List<string>(missing));
+        Assert.IsEmpty(included);
+    }
+
+    /// <summary>
+    /// The page's note names the missing properties and the key they need.
+    /// Town is in every paid Resource Key, and State, County, and Road only
+    /// in the Pro and Bespoke ones. A key's properties cannot be changed
+    /// after it is created, so the page goes on to say where to create one.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Town",
+        "Town is not in the Resource Key in use. It needs a paid Resource " +
+        "Key")]
+    [DataRow("Road",
+        "Road is not in the Resource Key in use. It needs a Pro or Bespoke " +
+        "Resource Key")]
+    [DataRow("State,County",
+        "State and County are not in the Resource Key in use. They need a " +
+        "Pro or Bespoke Resource Key")]
+    [DataRow("State,County,Town,Road",
+        "State, County, Town, and Road are not in the Resource Key in use. " +
+        "They need a paid Resource Key, and State, County, and Road need a " +
+        "Pro or Bespoke one")]
+    public void AspNetCore_NotInKey_NamesTheKeyTheyNeed(
+        string missing,
+        string expected)
+    {
+        Assert.AreEqual(expected, AspNetCore.Controllers.HomeController
+            .NotInKey(missing.Split(',')));
+    }
+
+    /// <summary>
+    /// The page never says to add the missing properties to the key in use.
+    /// </summary>
+    [TestMethod]
+    public void AspNetCore_Page_SaysToCreateAKey()
+    {
+        var page = File.ReadAllText(Path.Combine(
+            RepositoryRoot(), "location", "Examples", "Cloud", "AspNetCore",
+            "Views", "Home", "Index.cshtml"));
+
+        StringAssert.Contains(page,
+            "NotInKey(missing): create one that includes");
+        Assert.IsFalse(page.Contains("If yours is paid, add",
+            StringComparison.Ordinal));
+    }
+
+    private static string RepositoryRoot()
+    {
+        var folder = new DirectoryInfo(
+            AppContext.BaseDirectory);
+        while (folder != null &&
+            Directory.Exists(
+                Path.Combine(folder.FullName, "location")) == false)
+        {
+            folder = folder.Parent;
+        }
+        Assert.IsNotNull(folder, "The repository root was not found.");
+        return folder.FullName;
     }
 
     /// <summary>

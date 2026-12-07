@@ -221,8 +221,10 @@ namespace FiftyOne.Did.Examples.Tests
 
         /// <summary>
         /// A resource key without 51Did gives the page no identifier. The
-        /// page says so and shows where to add it or ask about it, with
-        /// the contact link tagged in the order the link lint checks.
+        /// page says so and shows where to create a Resource Key that
+        /// includes it, as a key's properties cannot be changed after it is
+        /// created, or ask about it, with the contact link tagged in the
+        /// order the link lint checks.
         /// </summary>
         [TestMethod]
         public void AKeyWithout51DidSaysWhereToAskForIt()
@@ -240,6 +242,12 @@ namespace FiftyOne.Did.Examples.Tests
                 "<div class=\"c-eg-message\" id=\"no-51did\".*?</div>",
                 RegexOptions.Singleline);
             Assert.IsTrue(box.Success, "the page has the no-51Did box");
+            StringAssert.Contains(
+                Regex.Replace(box.Value, @"\s+", " "),
+                "Create a Resource Key that includes it on the <a href");
+            Assert.IsFalse(box.Value.Contains("Add it to the key"),
+                "a key's properties cannot be changed, so the box must not " +
+                "say to add 51Did to it");
             StringAssert.Contains(box.Value,
                 "https://51degrees.com/contact-us?utm_source=code&amp;" +
                 "utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;" +

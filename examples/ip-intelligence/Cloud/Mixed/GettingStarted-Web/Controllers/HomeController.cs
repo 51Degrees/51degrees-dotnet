@@ -74,8 +74,9 @@ namespace FiftyOne.IpIntelligence.Examples.Mixed.Cloud.GettingStartedWeb.Control
             // translation engine. These power the country dropdown in the view.
             model.Countries = flowData.Get<ICountriesTranslationData>();
 
-            // Town and HardwareVendor need a paid resource key. When the key
-            // in use lacks either, the page says how to get them.
+            // Town, RegisteredName and HardwareVendor need a paid resource
+            // key. When the key in use lacks one, the page says how to get
+            // them.
             model.PaidPropertyMissing =
                 ExampleUtils.LacksPaidProperties(flowData.Pipeline) ||
                 ExampleUtils.LacksProperty(

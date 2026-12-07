@@ -24,19 +24,20 @@
 @{
     ViewData["Title"] = "User Agent Client Hints Example";
     var deviceData = Model.Get<FiftyOne.DeviceDetection.IDeviceData>();
-    // HardwareVendor and HardwareName need a paid resource key. Reading a
-    // property the key does not include throws, so they are only read when
-    // the key has them, and the page otherwise says how to get them.
+    // A free resource key has DeviceType. The hardware, platform and
+    // browser properties need a paid one. Reading a property the key does
+    // not include throws, so they are only read when the key has them, and
+    // the page otherwise says how to get them.
     var paidPropertyMissing = FiftyOne.DeviceDetection.Examples.ExampleUtils.LacksPaidProperties(Model.Pipeline);
     var hardwareVendor = paidPropertyMissing ? null : deviceData.HardwareVendor;
     var hardwareName = paidPropertyMissing ? null : deviceData.HardwareName;
     var deviceType = deviceData.DeviceType;
-    var platformVendor = deviceData.PlatformVendor;
-    var platformName = deviceData.PlatformName;
-    var platformVersion = deviceData.PlatformVersion;
-    var browserVendor = deviceData.BrowserVendor;
-    var browserName = deviceData.BrowserName;
-    var browserVersion = deviceData.BrowserVersion;
+    var platformVendor = paidPropertyMissing ? null : deviceData.PlatformVendor;
+    var platformName = paidPropertyMissing ? null : deviceData.PlatformName;
+    var platformVersion = paidPropertyMissing ? null : deviceData.PlatformVersion;
+    var browserVendor = paidPropertyMissing ? null : deviceData.BrowserVendor;
+    var browserName = paidPropertyMissing ? null : deviceData.BrowserName;
+    var browserVersion = paidPropertyMissing ? null : deviceData.BrowserVersion;
     var engine = Model.Pipeline.GetElement<FiftyOne.Pipeline.CloudRequestEngine.FlowElements.CloudRequestEngine>();
 }
 
@@ -133,12 +134,12 @@
             <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Vendor:</td><td class="c-eg-table__cell">@(hardwareVendor == null ? "Needs a paid Resource Key" : hardwareVendor.HasValue ? hardwareVendor.Value : $"Unknown ({hardwareVendor.NoValueMessage})")</td></tr>
             <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Name:</td><td class="c-eg-table__cell">@(hardwareName == null ? "Needs a paid Resource Key" : hardwareName.HasValue ? string.Join(", ", hardwareName.Value) : $"Unknown ({hardwareName.NoValueMessage})")</td></tr>
             <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Device Type:</td><td class="c-eg-table__cell">@(deviceType.HasValue ? deviceType.Value : $"Unknown ({deviceType.NoValueMessage})")</td></tr>
-            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Vendor:</td><td class="c-eg-table__cell">@(platformVendor.HasValue ? platformVendor.Value : $"Unknown ({platformVendor.NoValueMessage})")</td></tr>
-            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Name:</td><td class="c-eg-table__cell">@(platformName.HasValue ? platformName.Value : $"Unknown ({platformName.NoValueMessage})")</td></tr>
-            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Version:</td><td class="c-eg-table__cell">@(platformVersion.HasValue ? platformVersion.Value : $"Unknown ({platformVersion.NoValueMessage})")</td></tr>
-            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Vendor:</td><td class="c-eg-table__cell">@(browserVendor.HasValue ? browserVendor.Value : $"Unknown ({browserVendor.NoValueMessage})")</td></tr>
-            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Name:</td><td class="c-eg-table__cell">@(browserName.HasValue ? browserName.Value : $"Unknown ({browserName.NoValueMessage})")</td></tr>
-            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Version:</td><td class="c-eg-table__cell">@(browserVersion.HasValue ? browserVersion.Value : $"Unknown ({browserVersion.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Vendor:</td><td class="c-eg-table__cell">@(platformVendor == null ? "Needs a paid Resource Key" : platformVendor.HasValue ? platformVendor.Value : $"Unknown ({platformVendor.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Name:</td><td class="c-eg-table__cell">@(platformName == null ? "Needs a paid Resource Key" : platformName.HasValue ? platformName.Value : $"Unknown ({platformName.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Version:</td><td class="c-eg-table__cell">@(platformVersion == null ? "Needs a paid Resource Key" : platformVersion.HasValue ? platformVersion.Value : $"Unknown ({platformVersion.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Vendor:</td><td class="c-eg-table__cell">@(browserVendor == null ? "Needs a paid Resource Key" : browserVendor.HasValue ? browserVendor.Value : $"Unknown ({browserVendor.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Name:</td><td class="c-eg-table__cell">@(browserName == null ? "Needs a paid Resource Key" : browserName.HasValue ? browserName.Value : $"Unknown ({browserName.NoValueMessage})")</td></tr>
+            <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Version:</td><td class="c-eg-table__cell">@(browserVersion == null ? "Needs a paid Resource Key" : browserVersion.HasValue ? browserVersion.Value : $"Unknown ({browserVersion.NoValueMessage})")</td></tr>
         </tbody>
     </table>
 </div>

@@ -77,7 +77,7 @@ public class GettingStartedConsoleKeyTests
         string assemblyName,
         string content)
     {
-        using var standIn = new IpiStandIn(paid: false);
+        using var standIn = new IpiStandIn(IpiKey.Free);
 
         var (_, output) = Run(projectFolder, assemblyName, standIn);
 
@@ -91,6 +91,35 @@ public class GettingStartedConsoleKeyTests
             $"{assemblyName} should end with the Find out more section.");
     }
 
+    /// <summary>
+    /// A key of the lowest paid tier has Town and not RegisteredName, which
+    /// the examples show, so they must still say how to get a key with it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("examples/ip-intelligence/Cloud/GettingStarted-Console",
+        "FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole",
+        "examples-cloud-gettingstarted-console-program.cs",
+        "RegisteredName")]
+    [DataRow("examples/ip-intelligence/Cloud/Mixed/GettingStarted-Console",
+        "FiftyOne.IpIntelligence.Examples.Mixed.Cloud.GettingStartedConsole",
+        "examples-cloud-mixed-gettingstarted-console-program.cs",
+        "Registered Name")]
+    public void Console_EssentialsKey_SaysHowToGetRegisteredName(
+        string projectFolder,
+        string assemblyName,
+        string content,
+        string label)
+    {
+        using var standIn = new IpiStandIn(IpiKey.Essentials);
+
+        var (_, output) = Run(projectFolder, assemblyName, standIn);
+
+        StringAssert.Contains(output, "Town: Reading");
+        StringAssert.Contains(output,
+            $"{label}: not in the resource key in use");
+        StringAssert.Contains(output, ExampleUtils.PaidKeyMessage(content));
+    }
+
     [TestMethod]
     [DataRow("examples/ip-intelligence/Cloud/GettingStarted-Console",
         "FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole")]
@@ -100,7 +129,7 @@ public class GettingStartedConsoleKeyTests
         string projectFolder,
         string assemblyName)
     {
-        using var standIn = new IpiStandIn(paid: true);
+        using var standIn = new IpiStandIn(IpiKey.Pro);
 
         var (_, output) = Run(projectFolder, assemblyName, standIn);
 

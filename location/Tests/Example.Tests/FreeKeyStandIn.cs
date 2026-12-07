@@ -30,9 +30,9 @@ namespace FiftyOne.GeoLocation.Example.Tests;
 
 /// <summary>
 /// A stand-in for the cloud service on this machine that answers as it
-/// does for a free resource key, which includes Country, Town and IsMobile
-/// and not Road. Every lookup gets the same answer, and anything else gets
-/// 404.
+/// does for a free resource key, which includes Country and IsMobile and
+/// not Town or Road. Every lookup gets the same answer, and anything else
+/// gets 404.
 /// </summary>
 internal sealed class FreeKeyStandIn : IDisposable
 {
@@ -43,8 +43,6 @@ internal sealed class FreeKeyStandIn : IDisposable
         "{\"Products\":{" +
         "\"location\":{\"DataTier\":\"CloudV5Basic\",\"Properties\":[" +
         "{\"Name\":\"Country\",\"Type\":\"String\"," +
-        "\"Category\":\"Location\",\"DelayExecution\":false}," +
-        "{\"Name\":\"Town\",\"Type\":\"String\"," +
         "\"Category\":\"Location\",\"DelayExecution\":false}]}," +
         "\"device\":{\"DataTier\":\"CloudV5Basic\",\"Properties\":[" +
         "{\"Name\":\"IsMobile\",\"Type\":\"Boolean\"," +
@@ -54,7 +52,7 @@ internal sealed class FreeKeyStandIn : IDisposable
     /// The service's answer to every lookup.
     /// </summary>
     private const string Lookup =
-        "{\"location\":{\"country\":\"United Kingdom\",\"town\":\"Reading\"}," +
+        "{\"location\":{\"country\":\"United Kingdom\"}," +
         "\"device\":{\"ismobile\":true}}";
 
     /// <summary>

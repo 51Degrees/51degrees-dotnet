@@ -165,8 +165,10 @@
                 </tbody>
             </table>
 
-            <%-- HardwareVendor and HardwareName need a paid resource key. When
-                the key in use lacks them, say how to get them. --%>
+            <%-- The hardware, platform and browser properties need a paid
+                resource key. Of those shown, a free key has only Device Type
+                and the screen size. When the key in use lacks them, say how
+                to get them. --%>
             <% if (ExampleUtils.LacksPaidProperties(flowData.Pipeline)) { %>
             <div class="c-eg-message" id="paid-properties">
                 <p class="c-eg-message__text"><%= ExampleUtils.PaidKeyMessageHtml("examples-cloud-framework-web-default.aspx") %></p>

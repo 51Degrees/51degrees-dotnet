@@ -51,8 +51,8 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedWeb.Model
 
         /// <summary>
         /// True when the resource key in use does not include the
-        /// properties that need a paid key, such as Town, so the page says
-        /// how to get them.
+        /// properties that need a paid key, such as Town or RegisteredName,
+        /// so the page says how to get them.
         /// </summary>
         public bool PaidPropertyMissing { get; private set; }
 

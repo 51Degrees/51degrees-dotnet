@@ -89,10 +89,10 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
                     {
                         AnalyseEvidence(values, pipeline, output);
                     }
-                    // Only a key that lacks the paid properties, Town or
-                    // HardwareVendor, gets the message. A value that is empty
-                    // for some evidence, or a property list that could not be
-                    // fetched, does not.
+                    // Only a key that lacks the paid properties, Town,
+                    // RegisteredName or HardwareVendor, gets the message. A
+                    // value that is empty for some evidence, or a property
+                    // list that could not be fetched, does not.
                     if (ExampleUtils.LacksPaidProperties(pipeline) ||
                         ExampleUtils.LacksProperty(
                             pipeline, "device", "HardwareVendor"))

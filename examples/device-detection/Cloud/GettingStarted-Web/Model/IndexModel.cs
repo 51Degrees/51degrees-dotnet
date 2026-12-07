@@ -46,8 +46,8 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
 
         /// <summary>
         /// True when the resource key in use does not include the
-        /// properties that need a paid key, such as HardwareVendor, so the
-        /// page says how to get them.
+        /// properties that need a paid key, such as HardwareVendor and
+        /// PlatformName, so the page says how to get them.
         /// </summary>
         public bool PaidPropertyMissing { get; private set; }
 
@@ -96,9 +96,11 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
             DeviceId = deviceData.TryGetValue(d => d.DeviceId.GetHumanReadable());
             PriceBand = deviceData.TryGetValue(d => d.PriceBand.GetHumanReadable());
 
-            // HardwareVendor and HardwareName need a paid
-            // resource key. When the key in use lacks them, the page says
-            // how to get them.
+            // A free resource key has DeviceType, ScreenPixelsWidth,
+            // ScreenPixelsHeight and DeviceId. The hardware, platform and
+            // browser vendor, name and version properties need a paid one,
+            // and PriceBand a Pro or Bespoke one. When the key in use lacks
+            // them, the page says which key they need.
             PaidPropertyMissing =
                 ExampleUtils.LacksPaidProperties(FlowData.Pipeline);
         }

@@ -38,8 +38,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud;
 
 /// <summary>
 /// Renders each cloud web page against a stand-in for the cloud service.
-/// A free key, which lacks HardwareVendor, must get the box saying how to
-/// get a paid key. A paid key, whose lookup leaves HardwareVendor empty
+/// A free key, which lacks HardwareVendor and the platform and browser
+/// properties, must get the box saying how to get a paid key. A paid key, whose lookup leaves HardwareVendor empty
 /// for the device, must not. The examples read the key and the cloud
 /// service's address from the process environment, so the tests run apart
 /// from the others. No real key or network is needed.
@@ -136,19 +136,34 @@ public class PaidPropertyBoxTests
         return html;
     }
 
-    private static void AssertBox(string html, string content)
+    private static void AssertBox(
+        string html,
+        string content,
+        bool someNeedProOrBespoke = false)
     {
         StringAssert.Contains(html, Box,
             "A key without HardwareVendor should get the box.");
-        StringAssert.Contains(html, ExampleUtils.PaidKeyMessageHtml(content));
+        StringAssert.Contains(html, ExampleUtils.PaidKeyMessageHtml(
+            content, someNeedProOrBespoke));
+        Assert.IsFalse(
+            html.Contains("If yours is paid, add", StringComparison.Ordinal),
+            "A Resource Key's properties cannot be changed after it is " +
+            "created, so the box must not say to add them to it.");
     }
 
     [TestMethod]
     public async Task GettingStartedWeb_FreeKey_ShowsTheBox()
     {
         using var standIn = new CloudStandIn(StandInAnswer.FreeKey);
-        AssertBox(await Render<GettingStartedWeb>(standIn),
-            "examples-cloud-gettingstarted-web-views-home-index.cshtml");
+        var html = await Render<GettingStartedWeb>(standIn);
+        AssertBox(html,
+            "examples-cloud-gettingstarted-web-views-home-index.cshtml",
+            someNeedProOrBespoke: true);
+        // The page shows PriceBand, which only a Pro or Bespoke key has.
+        StringAssert.Contains(html, "Some of the properties this example " +
+            "uses are not in the Resource Key in use. They need a paid " +
+            "Resource Key, and some of them a Pro or Bespoke one: create " +
+            "one that includes them on the <a href=");
     }
 
     [TestMethod]
@@ -167,7 +182,19 @@ public class PaidPropertyBoxTests
         var html = await Render<CloudUach>(standIn);
         AssertBox(html,
             "examples-legacy-web-cloud-uach-views-home-index.cshtml");
-        StringAssert.Contains(html, "Needs a paid Resource Key");
+        // A free key has none of the hardware, platform or browser
+        // properties, so each row says so rather than the page failing.
+        foreach (var name in new[]
+        {
+            "Hardware Vendor", "Hardware Name", "Platform Vendor",
+            "Platform Name", "Platform Version", "Browser Vendor",
+            "Browser Name", "Browser Version",
+        })
+        {
+            StringAssert.Contains(html,
+                $"{name}:</td><td class=\"c-eg-table__cell\">" +
+                "Needs a paid Resource Key</td>");
+        }
     }
 
     [TestMethod]

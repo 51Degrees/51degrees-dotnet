@@ -39,15 +39,17 @@ namespace GettingStarted
 
         /// <summary>
         /// Written when the resource key does not return HardwareVendor,
-        /// which needs a paid resource key. The key may be free, or paid
-        /// and set up without it, so the line covers both.
+        /// which needs a paid resource key. A key's properties are chosen
+        /// when it is created and cannot be changed afterwards, so the line
+        /// says to create one that includes it.
         /// </summary>
         internal const string NoPaidProperty =
-            "HardwareVendor needs a paid Resource Key. If yours is paid, " +
-            "add it on the configuration page at " +
-            "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloudrequestengine-gettingstarted-program.cs&utm_term=paid-properties" +
-            ". If it is free, contact us about a paid one at " +
-            "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloudrequestengine-gettingstarted-program.cs&utm_term=paid-properties";
+            "HardwareVendor is not in the Resource Key in use. It needs a " +
+            "paid Resource Key: create one that includes it at " +
+            "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloudrequestengine-gettingstarted-program.cs&utm_term=create-key" +
+            ", or contact us about which key you need at " +
+            "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloudrequestengine-gettingstarted-program.cs&utm_term=paid-properties" +
+            ".";
 
         static void Main(string[] args)
         {

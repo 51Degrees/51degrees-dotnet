@@ -29,11 +29,32 @@ using System.Threading.Tasks;
 namespace FiftyOne.IpIntelligence.Example.Tests.Cloud;
 
 /// <summary>
-/// A stand-in for the cloud service on this machine. As a free resource
-/// key it includes Country and IsMobile only. As a paid key it also
-/// includes Town, RegisteredName, HardwareVendor and HardwareName, and
-/// answers Town with no value, as for an address the data cannot place.
-/// Every lookup gets the same answer, and anything else gets 404.
+/// The kind of resource key the stand-in answers as.
+/// </summary>
+internal enum IpiKey
+{
+    /// <summary>
+    /// A free key, which includes Country and IsMobile only.
+    /// </summary>
+    Free,
+
+    /// <summary>
+    /// A paid key of the lowest tier, which also includes Town,
+    /// HardwareVendor and HardwareName, and not RegisteredName.
+    /// </summary>
+    Essentials,
+
+    /// <summary>
+    /// A paid key of a higher tier, which also includes RegisteredName, and
+    /// answers Town with no value, as for an address the data cannot place.
+    /// </summary>
+    Pro,
+}
+
+/// <summary>
+/// A stand-in for the cloud service on this machine, answering as for the
+/// <see cref="IpiKey"/> it is given. Every lookup gets the same answer,
+/// and anything else gets 404.
 /// </summary>
 internal sealed class IpiStandIn : IDisposable
 {
@@ -63,6 +84,26 @@ internal sealed class IpiStandIn : IDisposable
         "{\"Name\":\"HardwareName\",\"Type\":\"Array\"," +
         "\"Category\":\"Name\",\"DelayExecution\":false}]}}}";
 
+    private const string EssentialsProperties =
+        "{\"Products\":{" +
+        "\"ip\":{\"DataTier\":\"CloudV5Essentials\",\"Properties\":[" +
+        "{\"Name\":\"Country\",\"Type\":\"String\"," +
+        "\"Category\":\"Location\",\"DelayExecution\":false}," +
+        "{\"Name\":\"Town\",\"Type\":\"String\"," +
+        "\"Category\":\"Location\",\"DelayExecution\":false}]}," +
+        "\"device\":{\"DataTier\":\"CloudV5Essentials\",\"Properties\":[" +
+        "{\"Name\":\"IsMobile\",\"Type\":\"Boolean\"," +
+        "\"Category\":\"Device\",\"DelayExecution\":false}," +
+        "{\"Name\":\"HardwareVendor\",\"Type\":\"String\"," +
+        "\"Category\":\"Name\",\"DelayExecution\":false}," +
+        "{\"Name\":\"HardwareName\",\"Type\":\"Array\"," +
+        "\"Category\":\"Name\",\"DelayExecution\":false}]}}}";
+
+    private const string EssentialsLookup =
+        "{\"ip\":{\"country\":\"United Kingdom\",\"town\":\"Reading\"}," +
+        "\"device\":{\"ismobile\":false,\"hardwarevendor\":\"Samsung\"," +
+        "\"hardwarename\":[\"Galaxy S9\"]}}";
+
     private const string FreeLookup =
         "{\"ip\":{\"country\":\"United Kingdom\"}," +
         "\"device\":{\"ismobile\":false}}";
@@ -81,14 +122,14 @@ internal sealed class IpiStandIn : IDisposable
 
     private readonly Task _serving;
 
-    private readonly bool _paid;
+    private readonly IpiKey _key;
 
     private volatile bool _stopping;
 
-    /// <param name="paid">True to answer as a paid key.</param>
-    public IpiStandIn(bool paid)
+    /// <param name="key">The kind of key to answer as.</param>
+    public IpiStandIn(IpiKey key)
     {
-        _paid = paid;
+        _key = key;
         _listener = LoopbackHttpListener.Start(out var port);
         EndPoint = $"http://localhost:{port}/api/v4/";
         _serving = Task.Run(Serve);
@@ -126,11 +167,15 @@ internal sealed class IpiStandIn : IDisposable
             var body =
                 path.EndsWith("/accessibleproperties",
                     StringComparison.Ordinal) ?
-                    (_paid ? PaidProperties : FreeProperties) :
+                    (_key == IpiKey.Pro ? PaidProperties :
+                        _key == IpiKey.Essentials ?
+                            EssentialsProperties : FreeProperties) :
                 path.EndsWith("/evidencekeys",
                     StringComparison.Ordinal) ? EvidenceKeys :
                 path.EndsWith("/json", StringComparison.Ordinal) ?
-                    (_paid ? PaidLookup : FreeLookup) :
+                    (_key == IpiKey.Pro ? PaidLookup :
+                        _key == IpiKey.Essentials ?
+                            EssentialsLookup : FreeLookup) :
                 null;
             try
             {

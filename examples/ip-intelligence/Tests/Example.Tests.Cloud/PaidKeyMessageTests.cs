@@ -52,13 +52,24 @@ public class PaidKeyMessageTests
         "&utm_content=(?<content>[a-z0-9][a-z0-9._-]*)" +
         "&utm_term=(?<term>[a-z0-9][a-z0-9._-]*)$");
 
+    /// <summary>
+    /// A Resource Key's properties are chosen when it is created and cannot
+    /// be changed afterwards, so the message says to create a key that
+    /// includes them, names the key they need, and never says to add them
+    /// to the key in use. Town is in every paid key, RegisteredName only in
+    /// the Pro and Bespoke keys, and the examples show both kinds.
+    /// </summary>
     [TestMethod]
     [DataRow("examples-cloud-gettingstarted-console-program.cs", null,
-        "Some of the properties this example uses need a paid Resource " +
-        "Key. If yours is paid, add them on the configuration page at ")]
+        "Some of the properties this example uses are not in the Resource " +
+        "Key in use. They need a paid Resource Key, and some of them a Pro " +
+        "or Bespoke one: create one that includes them at ")]
     [DataRow("examples-cloud-metadata-console-program.cs", "Town",
-        "Town needs a paid Resource Key. If yours is paid, add it on the " +
-        "configuration page at ")]
+        "Town is not in the Resource Key in use. It needs a paid Resource " +
+        "Key: create one that includes it at ")]
+    [DataRow("examples-cloud-metadata-console-program.cs", "RegisteredName",
+        "RegisteredName is not in the Resource Key in use. It needs a Pro " +
+        "or Bespoke Resource Key: create one that includes it at ")]
     public void PaidKeyMessage_EndsWithTheTaggedContactLink(
         string content,
         string property,
@@ -66,11 +77,22 @@ public class PaidKeyMessageTests
     {
         var message = ExampleUtils.PaidKeyMessage(content, property);
 
-        StringAssert.StartsWith(message, start);
-        StringAssert.Contains(message,
-            ". If it is free, contact us about a paid one at ");
+        Assert.AreEqual(
+            start + ExampleUtils.TaggedLink("configure", content,
+                ExampleUtils.CREATE_KEY_TERM) +
+            ", or contact us about which key you need at " +
+            ExampleUtils.TaggedLink("contact-us", content,
+                ExampleUtils.PAID_PROPERTIES_TERM) + ".",
+            message);
+        Assert.IsFalse(
+            message.Contains("add it", StringComparison.Ordinal) ||
+            message.Contains("add them", StringComparison.Ordinal),
+            "A Resource Key's properties cannot be changed after it is " +
+            $"created, so the message must not say to add them. It was: " +
+            message);
         var link = TaggedLink.Match(message.Substring(
-            message.LastIndexOf("https://", StringComparison.Ordinal)));
+            message.LastIndexOf("https://", StringComparison.Ordinal))
+            .TrimEnd('.'));
         Assert.IsTrue(link.Success,
             $"The message should end with a tagged link. It was: {message}");
         Assert.AreEqual("contact-us", link.Groups["page"].Value);
@@ -80,19 +102,23 @@ public class PaidKeyMessageTests
 
     /// <summary>
     /// The check behind the console messages and the page boxes. A free key
-    /// lacks Town, a paid key has it, and a key whose property list could
-    /// not be fetched, here from an address nothing listens on, is unknown,
-    /// which must not count as lacking it.
+    /// lacks Town, a key of the lowest paid tier has Town and lacks
+    /// RegisteredName, a key of a higher tier has both, and a key whose
+    /// property list could not be fetched, here from an address nothing
+    /// listens on, is unknown, which must not count as lacking them.
     /// </summary>
     [TestMethod]
-    [DataRow("free", true)]
-    [DataRow("paid", false)]
-    [DataRow("unreachable", false)]
-    public void LacksPaidProperties_ByWhatTheCloudSays(
+    [DataRow("free", "Town")]
+    [DataRow("essentials", "RegisteredName")]
+    [DataRow("pro", null)]
+    [DataRow("unreachable", null)]
+    public void MissingPaidProperty_ByWhatTheCloudSays(
         string key,
-        bool expected)
+        string expected)
     {
-        using var standIn = new IpiStandIn(paid: key == "paid");
+        using var standIn = new IpiStandIn(
+            key == "pro" ? IpiKey.Pro :
+            key == "essentials" ? IpiKey.Essentials : IpiKey.Free);
         using var loggerFactory = new LoggerFactory();
         using var http = new HttpClient();
         var cloud = new CloudRequestEngineBuilder(loggerFactory, http)
@@ -108,7 +134,9 @@ public class PaidKeyMessageTests
             .AddFlowElement(ip)
             .Build();
 
-        Assert.AreEqual(expected, ExampleUtils.LacksPaidProperties(pipeline));
+        Assert.AreEqual(expected, ExampleUtils.MissingPaidProperty(pipeline));
+        Assert.AreEqual(expected != null,
+            ExampleUtils.LacksPaidProperties(pipeline));
     }
 
     /// <summary>
@@ -133,5 +161,15 @@ public class PaidKeyMessageTests
             "&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet" +
             $"&amp;utm_content={content}&amp;utm_term=paid-properties\">" +
             "contact us</a>");
+        StringAssert.StartsWith(html,
+            "Some of the properties this example uses are not in the " +
+            "Resource Key in use. They need a paid Resource Key, and some " +
+            "of them a Pro or Bespoke one: create one that includes them on " +
+            "the <a href=\"https://51degrees.com/configure?utm_source=code" +
+            "&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet" +
+            $"&amp;utm_content={content}&amp;utm_term=create-key\">" +
+            "configuration page</a>, or <a href=");
+        Assert.IsFalse(html.Contains("If yours is paid, add",
+            StringComparison.Ordinal));
     }
 }

@@ -82,16 +82,16 @@ public enum StandInAnswer
     UnknownProfileProperty,
 
     /// <summary>
-    /// As for a free resource key, which includes the free properties the
-    /// examples show and none of those a paid key has, answering every
-    /// lookup with a mobile device.
+    /// As for a free resource key, which of the properties the examples
+    /// show includes only IsMobile and DeviceType, answering every lookup
+    /// with a mobile device.
     /// </summary>
     FreeKey,
 
     /// <summary>
-    /// As for a paid resource key, which also includes HardwareVendor and
-    /// HardwareName, answering every lookup with no HardwareVendor, as for
-    /// a device the data cannot name.
+    /// As for a paid resource key, which also includes the platform,
+    /// browser and hardware properties, answering every lookup with no
+    /// HardwareVendor, as for a device the data cannot name.
     /// </summary>
     PaidKey,
 }
@@ -171,7 +171,8 @@ internal sealed class CloudStandIn : IDisposable
     /// The service's answer to a lookup for <see cref="StandInAnswer.PaidKey"/>.
     /// </summary>
     private const string MobileDeviceNoVendor =
-        "{\"device\":{" + FreeValues + ",\"hardwarevendor\":null," +
+        "{\"device\":{" + FreeValues + "," + PlatformAndBrowserValues +
+        ",\"hardwarevendor\":null," +
         "\"hardwarevendornullreason\":\"No matching profiles could be " +
         "found.\",\"hardwarename\":[\"Galaxy S9\"]}}";
 
@@ -185,25 +186,24 @@ internal sealed class CloudStandIn : IDisposable
     /// The values of the free properties in a lookup's answer.
     /// </summary>
     private const string FreeValues =
-        "\"ismobile\":true,\"devicetype\":\"SmartPhone\",\"platformvendor\":\"Google\",\"platformname\":\"Android\",\"platformversion\":\"9.0\",\"browservendor\":\"Samsung\",\"browsername\":\"Samsung Browser\",\"browserversion\":\"10.1\"";
+        "\"ismobile\":true,\"devicetype\":\"SmartPhone\"";
+
+    /// <summary>
+    /// The values of the platform and browser properties, which need a
+    /// paid key, in a lookup's answer.
+    /// </summary>
+    private const string PlatformAndBrowserValues =
+        "\"platformvendor\":\"Google\",\"platformname\":\"Android\",\"platformversion\":\"9.0\",\"browservendor\":\"Samsung\",\"browsername\":\"Samsung Browser\",\"browserversion\":\"10.1\"";
 
     /// <summary>
     /// The service's answer for <see cref="StandInAnswer.FreeKey"/>, being
-    /// the free properties the examples show.
+    /// the properties the examples show that a free key has.
     /// </summary>
     private const string AccessiblePropertiesFree =
         "{\"Products\":{\"device\":{\"DataTier\":\"CloudV5Basic\",\"Properties\":[{\"Name\":\"IsMobile\"," +
         "\"Type\":\"Boolean\",\"Category\":\"Device\",\"DelayExecution\":false}," +
         "{\"Name\":\"DeviceType\",\"Type\":\"String\",\"Category\":\"Device\"," +
-        "\"DelayExecution\":false},{\"Name\":\"PlatformVendor\",\"Type\":\"String\"," +
-        "\"Category\":\"Operating System\",\"DelayExecution\":false}," +
-        "{\"Name\":\"PlatformName\",\"Type\":\"String\",\"Category\":\"Operating System\"," +
-        "\"DelayExecution\":false},{\"Name\":\"PlatformVersion\",\"Type\":\"String\"," +
-        "\"Category\":\"Operating System\",\"DelayExecution\":false}," +
-        "{\"Name\":\"BrowserVendor\",\"Type\":\"String\",\"Category\":\"Browser\"," +
-        "\"DelayExecution\":false},{\"Name\":\"BrowserName\",\"Type\":\"String\"," +
-        "\"Category\":\"Browser\",\"DelayExecution\":false},{\"Name\":\"BrowserVersion\"," +
-        "\"Type\":\"String\",\"Category\":\"Browser\",\"DelayExecution\":false}]}}}";
+        "\"DelayExecution\":false}]}}}";
 
     /// <summary>
     /// The service's answer to a lookup that matches no device.
