@@ -35,7 +35,7 @@ namespace AspNetCore.Controllers
     public class HomeController : Controller
     {
         /// <summary>
-        /// The properties the page shows that need a paid resource key. A
+        /// The properties the page shows that need a paid Resource Key. A
         /// free key has Country and none of these.
         /// </summary>
         public static readonly IReadOnlyList<string> PaidProperties =
@@ -43,16 +43,16 @@ namespace AspNetCore.Controllers
 
         /// <summary>
         /// The properties in <see cref="PaidProperties"/> that only a Pro or
-        /// Bespoke resource key has. Town is in every paid key.
+        /// Bespoke Resource Key has. Town is in every paid key.
         /// </summary>
         public static readonly IReadOnlyCollection<string>
             ProOrBespokeProperties = new[] { "State", "County", "Road" };
 
         /// <summary>
-        /// Says which of <see cref="PaidProperties"/> the resource key in use
+        /// Says which of <see cref="PaidProperties"/> the Resource Key in use
         /// does not include and which key they need, for the page to follow
         /// with where to create one. A key's properties are chosen when it is
-        /// created and cannot be changed afterwards, so the page says to
+        /// created and can't be changed afterwards, so the page says to
         /// create a key that includes them.
         /// </summary>
         /// <param name="missing">
@@ -106,14 +106,14 @@ namespace AspNetCore.Controllers
 
         /// <summary>
         /// The view data entry holding the properties in
-        /// <see cref="PaidProperties"/> that the resource key is known not
+        /// <see cref="PaidProperties"/> that the Resource Key is known not
         /// to include.
         /// </summary>
         public const string MissingPaidProperties = "MissingPaidProperties";
 
         /// <summary>
         /// The view data entry holding the properties in
-        /// <see cref="PaidProperties"/> that the resource key is known to
+        /// <see cref="PaidProperties"/> that the Resource Key is known to
         /// include, so the page can read them.
         /// </summary>
         public const string IncludedPaidProperties = "IncludedPaidProperties";
@@ -141,7 +141,7 @@ namespace AspNetCore.Controllers
         }
 
         /// <summary>
-        /// Sorts <see cref="PaidProperties"/> into those the resource key is
+        /// Sorts <see cref="PaidProperties"/> into those the Resource Key is
         /// known not to include and those it is known to include. A property
         /// list that could not be fetched has no entry, which says nothing
         /// about the key either way, so both are then empty.

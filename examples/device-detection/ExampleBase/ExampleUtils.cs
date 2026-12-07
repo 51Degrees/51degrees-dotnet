@@ -62,14 +62,14 @@ public static class ExampleUtils
         Environment.GetEnvironmentVariable(name);
 
     /// <summary>
-    /// The term that tags a contact link shown because the resource key
+    /// The term that tags a contact link shown because the Resource Key
     /// in use leaves some of the properties an example asks for without
     /// values.
     /// </summary>
     public const string PAID_PROPERTIES_TERM = "paid-properties";
 
     /// <summary>
-    /// A property that needs a paid resource key, which the cloud examples
+    /// A property that needs a paid Resource Key, which the cloud examples
     /// look for to tell whether the key has the paid properties.
     /// </summary>
     public const string PAID_PROPERTY = "HardwareVendor";
@@ -102,22 +102,24 @@ public static class ExampleUtils
     public const string CREATE_KEY_TERM = "create-key";
 
     /// <summary>
-    /// The properties the examples show that only a Pro or Bespoke Resource
-    /// Key includes. The other paid properties, such as HardwareVendor,
-    /// PlatformName and BrowserName, are in every paid key.
+    /// The properties the examples use that only a Pro or Bespoke Resource
+    /// Key includes. PriceBand is shown by GettingStarted-Web, and TAC and
+    /// NativeModel are the evidence the TAC and NativeModel examples look
+    /// up. The other paid properties, such as HardwareVendor, PlatformName,
+    /// and BrowserName, are in every paid key.
     /// </summary>
     public static readonly IReadOnlyCollection<string>
         PRO_OR_BESPOKE_PROPERTIES = new HashSet<string>(
             new[]
             {
-                "PriceBand",
+                "PriceBand", "TAC", "NativeModel",
             },
             StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The message shown when the Resource Key in use does not include
+    /// The message shown when the Resource Key in use doesn't include
     /// paid properties an example asks for. The properties a Resource Key
-    /// has are chosen when it is created and cannot be changed afterwards,
+    /// has are chosen when it's created and can't be changed afterwards,
     /// so the message says which key they need, links to the configuration
     /// page to create one that includes them, and links to the contact page
     /// to ask which key is needed.
@@ -133,15 +135,16 @@ public static class ExampleUtils
     /// The configurator link for the properties the example needs, or null
     /// for the configuration page.
     /// </param>
-    /// <param name="someNeedProOrBespoke">
-    /// When property is null, true if some of the missing properties are
-    /// in <see cref="PRO_OR_BESPOKE_PROPERTIES"/>.
+    /// <param name="missing">
+    /// When property is null, the properties the example looked for that
+    /// the key doesn't include, which decide the key the message names.
+    /// See <see cref="KeyTier"/>.
     /// </param>
     public static string PaidKeyMessage(
         string content,
         string property = null,
         string configureUrl = null,
-        bool someNeedProOrBespoke = false)
+        IEnumerable<string> missing = null)
     {
         var one = property != null;
         return (one ?
@@ -149,7 +152,7 @@ public static class ExampleUtils
                 "Some of the properties this example uses are") +
             " not in the Resource Key in use. " +
             (one ? "It needs " : "They need ") +
-            KeyTier(property, someNeedProOrBespoke) +
+            KeyTier(one ? new[] { property } : missing) +
             ": create one that includes " + (one ? "it" : "them") + " at " +
             (configureUrl ??
                 TaggedLink("configure", content, CREATE_KEY_TERM)) +
@@ -158,19 +161,15 @@ public static class ExampleUtils
     }
 
     /// <summary>
-    /// The Resource Key a missing property, or several, needs: a Pro or
-    /// Bespoke one for a property only those include, otherwise a paid one.
+    /// The Resource Key that the missing properties need. If any of them is
+    /// in <see cref="PRO_OR_BESPOKE_PROPERTIES"/>, that's a Pro or Bespoke
+    /// one. Otherwise, or when they aren't given, any paid one has them.
     /// </summary>
-    private static string KeyTier(string property, bool someNeedProOrBespoke)
+    private static string KeyTier(IEnumerable<string> missing)
     {
-        if (property != null)
-        {
-            return PRO_OR_BESPOKE_PROPERTIES.Contains(property) ?
-                "a Pro or Bespoke Resource Key" :
-                "a paid Resource Key";
-        }
-        return someNeedProOrBespoke ?
-            "a paid Resource Key, and some of them a Pro or Bespoke one" :
+        return missing != null &&
+            missing.Any(p => PRO_OR_BESPOKE_PROPERTIES.Contains(p)) ?
+            "a Pro or Bespoke Resource Key" :
             "a paid Resource Key";
     }
 
@@ -181,21 +180,20 @@ public static class ExampleUtils
     /// <param name="content">
     /// The page's file as a lower case slug, which tags the links.
     /// </param>
-    /// <param name="someNeedProOrBespoke">
-    /// True if some of the properties the page shows are in
-    /// <see cref="PRO_OR_BESPOKE_PROPERTIES"/>.
+    /// <param name="missing">
+    /// The properties the page looked for that the key doesn't include,
+    /// or null for <see cref="PAID_PROPERTY"/>.
     /// </param>
     public static string PaidKeyMessageHtml(
         string content,
-        bool someNeedProOrBespoke = false)
+        IEnumerable<string> missing = null)
     {
         var configure = WebUtility.HtmlEncode(
             TaggedLink("configure", content, CREATE_KEY_TERM));
         var contactUs = WebUtility.HtmlEncode(
             TaggedLink("contact-us", content, PAID_PROPERTIES_TERM));
         return "Some of the properties this example uses are not in the " +
-            "Resource Key in use. They need " +
-            KeyTier(null, someNeedProOrBespoke) +
+            "Resource Key in use. They need " + KeyTier(missing) +
             ": create one that includes them on the " +
             $"<a href=\"{configure}\">configuration page</a>, or " +
             $"<a href=\"{contactUs}\">contact us</a> about which key you " +
@@ -225,19 +223,37 @@ public static class ExampleUtils
     }
 
     /// <summary>
-    /// True when the pipeline's device properties are known and do not
-    /// include <see cref="PAID_PROPERTY"/>, so the resource key in use is
-    /// missing the properties a paid key has. A cloud pipeline knows its
-    /// properties once it has asked the cloud service for them. When it
-    /// could not, the device element has no entry, which is unknown rather
-    /// than missing, so the result is false.
+    /// True when the pipeline's device properties are known and don't
+    /// include <see cref="PAID_PROPERTY"/>, so the Resource Key in use is
+    /// missing the properties a paid key has. See
+    /// <see cref="MissingProperties"/>.
     /// </summary>
     public static bool LacksPaidProperties(IPipeline pipeline)
     {
-        return pipeline.ElementAvailableProperties.TryGetValue(
-                "device", out var properties) &&
-            properties.Keys.Any(k => string.Equals(
-                k, PAID_PROPERTY, StringComparison.OrdinalIgnoreCase)) == false;
+        return MissingProperties(pipeline, PAID_PROPERTY).Count > 0;
+    }
+
+    /// <summary>
+    /// The properties that the pipeline's device properties are known not
+    /// to include. A cloud pipeline knows its properties once it has asked
+    /// the cloud service for them. When it couldn't, the device element
+    /// has no entry, which is unknown rather than missing, so the list is
+    /// empty.
+    /// </summary>
+    /// <param name="pipeline">The pipeline to look in.</param>
+    /// <param name="names">The properties to look for.</param>
+    public static IReadOnlyList<string> MissingProperties(
+        IPipeline pipeline,
+        params string[] names)
+    {
+        if (pipeline.ElementAvailableProperties.TryGetValue(
+                "device", out var properties) == false)
+        {
+            return Array.Empty<string>();
+        }
+        return names.Where(n => properties.Keys.Any(k => string.Equals(
+                k, n, StringComparison.OrdinalIgnoreCase)) == false)
+            .ToList();
     }
 
     /// <summary>
@@ -355,12 +371,17 @@ public static class ExampleUtils
     /// The example's file as a lower case slug, which tags the contact
     /// link.
     /// </param>
+    /// <param name="missing">
+    /// The properties the example needs that decide the key the message
+    /// names, or null for any paid key. See <see cref="KeyTier"/>.
+    /// </param>
     public static void ReportMissingProperties(
         Exception exception,
         TextWriter output,
         string exampleNeeds,
         string configureUrl,
-        string content)
+        string content,
+        IEnumerable<string> missing = null)
     {
         output.WriteLine();
         output.WriteLine(
@@ -374,7 +395,8 @@ public static class ExampleUtils
             "A key with them is supplied as the first command line " +
             $"argument or in the environment variable " +
             $"'{CLOUD_RESOURCE_KEY_ENV_VAR}'.");
-        output.WriteLine(PaidKeyMessage(content, configureUrl: configureUrl));
+        output.WriteLine(PaidKeyMessage(
+            content, configureUrl: configureUrl, missing: missing));
     }
 
 

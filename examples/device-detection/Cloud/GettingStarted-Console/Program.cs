@@ -133,9 +133,9 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                     // See the property dictionary at
                     // https://51degrees.com/developers/property-dictionary?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-console-program.cs&utm_term=run
                     // for details of all available properties.
-                    // A free resource key has IsMobile. PlatformName,
+                    // A free Resource Key has IsMobile. PlatformName,
                     // PlatformVersion, BrowserName, BrowserVersion,
-                    // HardwareVendor and HardwareName need a paid one, so a
+                    // HardwareVendor, and HardwareName need a paid one, so a
                     // free key leaves them out.
                     OutputValue("Mobile Device", () => device.IsMobile, message);
                     OutputValue("Platform Name", () => device.PlatformName, message);

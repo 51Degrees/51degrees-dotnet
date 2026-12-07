@@ -31,7 +31,7 @@ namespace FiftyOne.GeoLocation.Example.Tests;
 
 /// <summary>
 /// Runs each location example against a stand-in for the cloud service
-/// that answers as for a free resource key, which has Country and not Town
+/// that answers as for a free Resource Key, which has Country and not Town
 /// or Road. The example
 /// should say how to get Road, covering a free key and a paid key set up
 /// without it, ending with the contact link tagged with the five
@@ -78,7 +78,7 @@ public class PaidPropertiesTests
     {
         StringAssert.Contains(output, message);
         // Road is only in the Pro and Bespoke Resource Keys, and a key's
-        // properties cannot be changed after it is created, so the message
+        // properties can't be changed after it's created, so the message
         // says to create one that includes it, never to add it.
         Assert.AreEqual(
             "Road is not in the Resource Key in use. It needs a Pro or " +
@@ -153,8 +153,8 @@ public class PaidPropertiesTests
     /// <summary>
     /// The page's note names the missing properties and the key they need.
     /// Town is in every paid Resource Key, and State, County, and Road only
-    /// in the Pro and Bespoke ones. A key's properties cannot be changed
-    /// after it is created, so the page goes on to say where to create one.
+    /// in the Pro and Bespoke ones. A key's properties can't be changed
+    /// after it's created, so the page goes on to say where to create one.
     /// </summary>
     [TestMethod]
     [DataRow("Town",

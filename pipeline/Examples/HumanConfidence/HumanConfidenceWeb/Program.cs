@@ -124,8 +124,8 @@ var app = builder.Build();
 
 // Whether the key carries HumanConfidence, from the Pipeline's property
 // list. A key without it gets no level, so the page says so. Only a Pro or
-// Bespoke Resource Key has HumanConfidence, and a key's properties cannot
-// be changed after it is created, so it links to where to create one and
+// Bespoke Resource Key has HumanConfidence, and a key's properties can't
+// be changed after it's created, so it links to where to create one and
 // to contact us rather than asking for what the key doesn't carry. The page
 // is told "yes", "no", or "unknown" when the cloud couldn't be asked.
 const string Configure =

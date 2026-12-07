@@ -50,11 +50,17 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedWeb.Model
         public string InputIpAddress { get; set; }
 
         /// <summary>
-        /// True when the resource key in use does not include the
-        /// properties that need a paid key, such as Town or RegisteredName,
-        /// so the page says how to get them.
+        /// The properties that need a paid key, Town and RegisteredName,
+        /// that the Resource Key in use doesn't include.
         /// </summary>
-        public bool PaidPropertyMissing { get; private set; }
+        public IReadOnlyList<string> MissingPaidProperties { get; private set; }
+
+        /// <summary>
+        /// True when the Resource Key in use doesn't include some of the
+        /// properties that need a paid key, so the page says which key
+        /// they need.
+        /// </summary>
+        public bool PaidPropertyMissing => MissingPaidProperties.Count > 0;
 
         public IFlowData FlowData { get; private set; }
 
@@ -84,8 +90,8 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedWeb.Model
             // A free resource key locates an IP address to its country
             // only. When the key in use lacks the rest, the page says how to
             // get them.
-            PaidPropertyMissing =
-                ExampleUtils.LacksPaidProperties(FlowData.Pipeline);
+            MissingPaidProperties =
+                ExampleUtils.MissingPaidProperties(FlowData.Pipeline);
             // Get the evidence that was used when performing device detection.
             Evidence = FlowData.GetEvidence().AsDictionary()
                 .Select(e => new EvidenceModel()

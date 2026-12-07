@@ -222,7 +222,7 @@ namespace FiftyOne.Did.Examples.Tests
         /// <summary>
         /// A resource key without 51Did gives the page no identifier. The
         /// page says so and shows where to create a Resource Key that
-        /// includes it, as a key's properties cannot be changed after it is
+        /// includes it, as a key's properties can't be changed after it is
         /// created, or ask about it, with the contact link tagged in the
         /// order the link lint checks.
         /// </summary>

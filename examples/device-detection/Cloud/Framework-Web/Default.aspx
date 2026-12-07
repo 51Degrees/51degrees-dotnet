@@ -165,8 +165,8 @@
                 </tbody>
             </table>
 
-            <%-- The hardware, platform and browser properties need a paid
-                resource key. Of those shown, a free key has only Device Type
+            <%-- The hardware, platform, and browser properties need a paid
+                Resource Key. Of those shown, a free key has only Device Type
                 and the screen size. When the key in use lacks them, say how
                 to get them. --%>
             <% if (ExampleUtils.LacksPaidProperties(flowData.Pipeline)) { %>

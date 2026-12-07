@@ -61,7 +61,7 @@ public class PaidPropertiesTests
         "&utm_term=(?<term>[a-z0-9][a-z0-9._-]*)$");
 
     /// <summary>
-    /// A Resource Key's properties are chosen when it is created and cannot
+    /// A Resource Key's properties are chosen when it's created and can't
     /// be changed afterwards, so the message says to create a key that
     /// includes them, never to add them to the key in use.
     /// </summary>
@@ -105,25 +105,41 @@ public class PaidPropertiesTests
     }
 
     /// <summary>
-    /// PriceBand is only in the Pro and Bespoke Resource Keys, so the
-    /// message names those rather than any paid key.
+    /// PriceBand, TAC, and NativeModel are only in the Pro and Bespoke
+    /// Resource Keys, so the message names those when one of them is
+    /// missing, and any paid key when only properties every paid key has
+    /// are missing.
     /// </summary>
     [TestMethod]
     public void PaidKeyMessage_ProOrBespokeProperty_NamesThoseKeys()
     {
         const string content = "examples-cloud-example-program.cs";
+        const string some = "Some of the properties this example uses are " +
+            "not in the Resource Key in use. They need ";
 
         StringAssert.StartsWith(
             ExampleUtils.PaidKeyMessage(content, "PriceBand"),
             "PriceBand is not in the Resource Key in use. It needs a Pro or " +
             "Bespoke Resource Key: create one that includes it at ");
         StringAssert.StartsWith(
-            ExampleUtils.PaidKeyMessage(
-                content, someNeedProOrBespoke: true),
-            "Some of the properties this example uses are not in the " +
-            "Resource Key in use. They need a paid Resource Key, and some " +
-            "of them a Pro or Bespoke one: create one that includes them " +
-            "at ");
+            ExampleUtils.PaidKeyMessage(content,
+                missing: new[] { "HardwareVendor", "PriceBand" }),
+            some + "a Pro or Bespoke Resource Key: create one that " +
+            "includes them at ");
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessage(content,
+                missing: new[] { "HardwareVendor" }),
+            some + "a paid Resource Key: create one that includes them at ");
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessage(content,
+                configureUrl: "https://51degrees.com/configure/QKyYH5XT",
+                missing: new[] { "TAC" }),
+            some + "a Pro or Bespoke Resource Key: create one that " +
+            "includes them at https://51degrees.com/configure/QKyYH5XT, ");
+        StringAssert.StartsWith(
+            ExampleUtils.PaidKeyMessageHtml(content, new[] { "PriceBand" }),
+            some + "a Pro or Bespoke Resource Key: create one that " +
+            "includes them on the <a href=");
     }
 
     private static void AssertNoAddToKey(string message)
@@ -257,6 +273,7 @@ public class PaidPropertiesTests
     /// </summary>
     [TestMethod]
     [DataRow(StandInAnswer.FreeKey, true)]
+    [DataRow(StandInAnswer.EssentialsKey, false)]
     [DataRow(StandInAnswer.PaidKey, false)]
     [DataRow(StandInAnswer.Failing, false)]
     public void LacksPaidProperties_ByWhatTheCloudSays(
@@ -292,7 +309,7 @@ public class PaidPropertiesTests
 
     /// <summary>
     /// The properties the examples show that the free cloud product,
-    /// CloudV5Basic, includes. The platform, browser and hardware
+    /// CloudV5Basic, includes. The platform, browser, and hardware
     /// properties first come with a paid product.
     /// </summary>
     private static readonly string[] FreeProductProperties =
@@ -331,7 +348,7 @@ public class PaidPropertiesTests
 
     /// <summary>
     /// With a free key, GettingStarted shows IsMobile, and shows each of
-    /// the platform, browser and hardware properties as not in the key,
+    /// the platform, browser, and hardware properties as not in the key,
     /// because a free key has none of them.
     /// </summary>
     [TestMethod]

@@ -75,8 +75,8 @@ namespace CombiningServices
         {
             /// <summary>
             /// Written when the resource key does not return Road, which
-            /// only a Pro or Bespoke resource key has. A key's properties
-            /// are chosen when it is created and cannot be changed
+            /// only a Pro or Bespoke Resource Key has. A key's properties
+            /// are chosen when it's created and can't be changed
             /// afterwards, so the line says to create one that includes it.
             /// </summary>
             public const string NoPaidProperty =
@@ -169,7 +169,7 @@ namespace CombiningServices
                         Task.Run(() => { OutputUntilCancelled(".", 1000, cancellationSource.Token); });
 
                         var country = data.Get<IGeoData>().Country;
-                        // A free resource key returns the country. The
+                        // A free Resource Key returns the country. The
                         // town and the rest of the address, such as the
                         // road, need a paid one.
                         var road = TryGetRoad(data.Get<IGeoData>());

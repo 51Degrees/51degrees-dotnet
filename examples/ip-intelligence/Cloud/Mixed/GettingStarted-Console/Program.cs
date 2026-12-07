@@ -33,6 +33,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using FiftyOne.DeviceDetection;
@@ -90,14 +91,18 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Mixed.GettingStartedConsole
                         AnalyseEvidence(values, pipeline, output);
                     }
                     // Only a key that lacks the paid properties, Town,
-                    // RegisteredName or HardwareVendor, gets the message. A
+                    // RegisteredName, or HardwareVendor, gets the message,
+                    // and the ones it lacks decide which key it names. A
                     // value that is empty for some evidence, or a property
-                    // list that could not be fetched, does not.
-                    if (ExampleUtils.LacksPaidProperties(pipeline) ||
-                        ExampleUtils.LacksProperty(
-                            pipeline, "device", "HardwareVendor"))
+                    // list that couldn't be fetched, doesn't.
+                    var missing = ExampleUtils.MissingPaidProperties(pipeline)
+                        .Concat(ExampleUtils.MissingProperties(
+                            pipeline, "device", new[] { "HardwareVendor" }))
+                        .ToList();
+                    if (missing.Count > 0)
                     {
-                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
+                        ExampleUtils.WritePaidKeyNote(
+                            output, ContentSlug, missing);
                     }
                 }
             }

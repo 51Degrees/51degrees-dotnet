@@ -82,18 +82,24 @@ public enum StandInAnswer
     UnknownProfileProperty,
 
     /// <summary>
-    /// As for a free resource key, which of the properties the examples
+    /// As for a free Resource Key, which of the properties the examples
     /// show includes only IsMobile and DeviceType, answering every lookup
     /// with a mobile device.
     /// </summary>
     FreeKey,
 
     /// <summary>
-    /// As for a paid resource key, which also includes the platform,
-    /// browser and hardware properties, answering every lookup with no
-    /// HardwareVendor, as for a device the data cannot name.
+    /// As for a Pro Resource Key, which also includes the platform,
+    /// browser, and hardware properties and PriceBand, answering every
+    /// lookup with no HardwareVendor, as for a device the data can't name.
     /// </summary>
     PaidKey,
+
+    /// <summary>
+    /// As <see cref="PaidKey"/>, for an Essentials Resource Key, which has
+    /// the platform, browser, and hardware properties but not PriceBand.
+    /// </summary>
+    EssentialsKey,
 }
 
 /// <summary>
@@ -148,10 +154,26 @@ internal sealed class CloudStandIn : IDisposable
         "\"Category\":\"Name\",\"DelayExecution\":false}]}]}}}";
 
     /// <summary>
-    /// The service's answer for <see cref="StandInAnswer.PaidKey"/>.
+    /// The service's answer for <see cref="StandInAnswer.PaidKey"/>, being
+    /// <see cref="AccessiblePropertiesEssentials"/> and PriceBand.
     /// </summary>
     private const string AccessiblePropertiesPaid =
-        "{\"Products\":{\"device\":{\"DataTier\":\"CloudV5Pro\",\"Properties\":[{\"Name\":\"IsMobile\"," +
+        "{\"Products\":{\"device\":{\"DataTier\":\"CloudV5Pro\",\"Properties\":[" +
+        "{\"Name\":\"PriceBand\",\"Type\":\"String\",\"Category\":\"Price\"," +
+        "\"DelayExecution\":false}," + EssentialsPropertyList + "]}}}";
+
+    /// <summary>
+    /// The service's answer for <see cref="StandInAnswer.EssentialsKey"/>.
+    /// </summary>
+    private const string AccessiblePropertiesEssentials =
+        "{\"Products\":{\"device\":{\"DataTier\":\"CloudV5Essentials\",\"Properties\":[" +
+        EssentialsPropertyList + "]}}}";
+
+    /// <summary>
+    /// The properties the examples show that an Essentials key has.
+    /// </summary>
+    private const string EssentialsPropertyList =
+        "{\"Name\":\"IsMobile\"," +
         "\"Type\":\"Boolean\",\"Category\":\"Device\",\"DelayExecution\":false}," +
         "{\"Name\":\"DeviceType\",\"Type\":\"String\",\"Category\":\"Device\"," +
         "\"DelayExecution\":false},{\"Name\":\"PlatformVendor\",\"Type\":\"String\"," +
@@ -165,10 +187,20 @@ internal sealed class CloudStandIn : IDisposable
         "\"Type\":\"String\",\"Category\":\"Browser\",\"DelayExecution\":false}," +
         "{\"Name\":\"HardwareVendor\",\"Type\":\"String\",\"Category\":\"Name\"," +
         "\"DelayExecution\":false},{\"Name\":\"HardwareName\",\"Type\":\"Array\"," +
-        "\"Category\":\"Name\",\"DelayExecution\":false}]}}}";
+        "\"Category\":\"Name\",\"DelayExecution\":false}";
 
     /// <summary>
     /// The service's answer to a lookup for <see cref="StandInAnswer.PaidKey"/>.
+    /// </summary>
+    private const string MobileDeviceNoVendorWithPriceBand =
+        "{\"device\":{" + FreeValues + "," + PlatformAndBrowserValues +
+        ",\"priceband\":\"250-299\",\"hardwarevendor\":null," +
+        "\"hardwarevendornullreason\":\"No matching profiles could be " +
+        "found.\",\"hardwarename\":[\"Galaxy S9\"]}}";
+
+    /// <summary>
+    /// The service's answer to a lookup for
+    /// <see cref="StandInAnswer.EssentialsKey"/>.
     /// </summary>
     private const string MobileDeviceNoVendor =
         "{\"device\":{" + FreeValues + "," + PlatformAndBrowserValues +
@@ -330,6 +362,8 @@ internal sealed class CloudStandIn : IDisposable
             isProperties ?
                 (_answer == StandInAnswer.PaidKey ?
                     AccessiblePropertiesPaid :
+                _answer == StandInAnswer.EssentialsKey ?
+                    AccessiblePropertiesEssentials :
                 _answer == StandInAnswer.FreeKey ?
                     AccessiblePropertiesFree :
                 _answer == StandInAnswer.UnknownProfileProperty ?
@@ -341,7 +375,10 @@ internal sealed class CloudStandIn : IDisposable
                 StringComparison.Ordinal) ? EvidenceKeys :
             isLookup && noDevices ? NoDevices :
             isLookup && _answer == StandInAnswer.FreeKey ? MobileDevice :
-            isLookup && _answer == StandInAnswer.PaidKey ? MobileDeviceNoVendor :
+            isLookup && _answer == StandInAnswer.PaidKey ?
+                MobileDeviceNoVendorWithPriceBand :
+            isLookup && _answer == StandInAnswer.EssentialsKey ?
+                MobileDeviceNoVendor :
             null;
         if (body == null)
         {

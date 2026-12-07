@@ -29,7 +29,7 @@
     var included = (IReadOnlyList<string>)ViewData[
         AspNetCore.Controllers.HomeController.IncludedPaidProperties];
 
-    // State, County, Town and Road need a paid resource key, so each is
+    // State, County, Town, and Road need a paid Resource Key, so each is
     // read only when the key is known to include it.
     string Paid(string name,
         Func<FiftyOne.Pipeline.Engines.Data.AspectPropertyValue<string>> get)
@@ -99,7 +99,7 @@
             if (data.location) {
                 fieldValues.push(["Country", data.location.country]);
                 // A key without one of the paid properties, State, County,
-                // Town and Road, leaves it out of the results.
+                // Town, and Road, leaves it out of the results.
                 var paid = function (value) {
                     return value === undefined ?
                         "Needs a paid Resource Key" : value;

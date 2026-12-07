@@ -90,9 +90,11 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
                     // Only a key that lacks the paid properties gets the
                     // message. A value that is empty for some evidence, or a
                     // property list that could not be fetched, does not.
-                    if (ExampleUtils.LacksPaidProperties(pipeline))
+                    var missing = ExampleUtils.MissingPaidProperties(pipeline);
+                    if (missing.Count > 0)
                     {
-                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
+                        ExampleUtils.WritePaidKeyNote(
+                            output, ContentSlug, missing);
                     }
                 }
             }

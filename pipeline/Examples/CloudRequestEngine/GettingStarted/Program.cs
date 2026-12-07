@@ -39,8 +39,8 @@ namespace GettingStarted
 
         /// <summary>
         /// Written when the resource key does not return HardwareVendor,
-        /// which needs a paid resource key. A key's properties are chosen
-        /// when it is created and cannot be changed afterwards, so the line
+        /// which needs a paid Resource Key. A key's properties are chosen
+        /// when it's created and can't be changed afterwards, so the line
         /// says to create one that includes it.
         /// </summary>
         internal const string NoPaidProperty =

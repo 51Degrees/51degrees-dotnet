@@ -30,7 +30,7 @@ namespace FiftyOne.GeoLocation.Example.Tests;
 
 /// <summary>
 /// A stand-in for the cloud service on this machine that answers as it
-/// does for a free resource key, which includes Country and IsMobile and
+/// does for a free Resource Key, which includes Country and IsMobile and
 /// not Town or Road. Every lookup gets the same answer, and anything else
 /// gets 404.
 /// </summary>

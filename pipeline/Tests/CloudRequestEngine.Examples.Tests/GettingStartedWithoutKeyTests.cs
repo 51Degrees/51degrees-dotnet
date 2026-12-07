@@ -130,7 +130,7 @@ public class GettingStartedWithoutKeyTests
             null, new object[] { "{\"device\":{\"ismobile\":true}}", output });
 
         var line = output.ToString().Trim();
-        // A Resource Key's properties cannot be changed after it is
+        // A Resource Key's properties can't be changed after it is
         // created, so the line says to create one, never to add it.
         StringAssert.StartsWith(line,
             "HardwareVendor is not in the Resource Key in use. It needs a " +

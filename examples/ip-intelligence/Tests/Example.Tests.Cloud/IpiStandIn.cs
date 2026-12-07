@@ -29,7 +29,7 @@ using System.Threading.Tasks;
 namespace FiftyOne.IpIntelligence.Example.Tests.Cloud;
 
 /// <summary>
-/// The kind of resource key the stand-in answers as.
+/// The kind of Resource Key the stand-in answers as.
 /// </summary>
 internal enum IpiKey
 {
@@ -46,9 +46,17 @@ internal enum IpiKey
 
     /// <summary>
     /// A paid key of a higher tier, which also includes RegisteredName, and
-    /// answers Town with no value, as for an address the data cannot place.
+    /// answers Town with no value, as for an address the data can't place.
     /// </summary>
     Pro,
+
+    /// <summary>
+    /// A key with the IP Intelligence properties of <see cref="Pro"/> and
+    /// the device properties of <see cref="Free"/>. Of the paid properties
+    /// the Mixed examples look for, it lacks only HardwareVendor, which is
+    /// in every paid key.
+    /// </summary>
+    ProIpFreeDevice,
 }
 
 /// <summary>
@@ -98,6 +106,24 @@ internal sealed class IpiStandIn : IDisposable
         "\"Category\":\"Name\",\"DelayExecution\":false}," +
         "{\"Name\":\"HardwareName\",\"Type\":\"Array\"," +
         "\"Category\":\"Name\",\"DelayExecution\":false}]}}}";
+
+    private const string ProIpFreeDeviceProperties =
+        "{\"Products\":{" +
+        "\"ip\":{\"DataTier\":\"CloudV5Pro\",\"Properties\":[" +
+        "{\"Name\":\"Country\",\"Type\":\"String\"," +
+        "\"Category\":\"Location\",\"DelayExecution\":false}," +
+        "{\"Name\":\"Town\",\"Type\":\"String\"," +
+        "\"Category\":\"Location\",\"DelayExecution\":false}," +
+        "{\"Name\":\"RegisteredName\",\"Type\":\"String\"," +
+        "\"Category\":\"Network\",\"DelayExecution\":false}]}," +
+        "\"device\":{\"DataTier\":\"CloudV5Basic\",\"Properties\":[" +
+        "{\"Name\":\"IsMobile\",\"Type\":\"Boolean\"," +
+        "\"Category\":\"Device\",\"DelayExecution\":false}]}}}";
+
+    private const string ProIpFreeDeviceLookup =
+        "{\"ip\":{\"country\":\"United Kingdom\",\"town\":\"Reading\"," +
+        "\"registeredname\":\"VMCBBUK\"}," +
+        "\"device\":{\"ismobile\":false}}";
 
     private const string EssentialsLookup =
         "{\"ip\":{\"country\":\"United Kingdom\",\"town\":\"Reading\"}," +
@@ -168,12 +194,16 @@ internal sealed class IpiStandIn : IDisposable
                 path.EndsWith("/accessibleproperties",
                     StringComparison.Ordinal) ?
                     (_key == IpiKey.Pro ? PaidProperties :
+                        _key == IpiKey.ProIpFreeDevice ?
+                            ProIpFreeDeviceProperties :
                         _key == IpiKey.Essentials ?
                             EssentialsProperties : FreeProperties) :
                 path.EndsWith("/evidencekeys",
                     StringComparison.Ordinal) ? EvidenceKeys :
                 path.EndsWith("/json", StringComparison.Ordinal) ?
                     (_key == IpiKey.Pro ? PaidLookup :
+                        _key == IpiKey.ProIpFreeDevice ?
+                            ProIpFreeDeviceLookup :
                         _key == IpiKey.Essentials ?
                             EssentialsLookup : FreeLookup) :
                 null;

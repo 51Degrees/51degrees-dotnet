@@ -28,6 +28,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
 using GettingStartedWeb =
@@ -39,8 +40,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud;
 /// <summary>
 /// Renders each cloud web page against a stand-in for the cloud service.
 /// A free key, which lacks HardwareVendor and the platform and browser
-/// properties, must get the box saying how to get a paid key. A paid key, whose lookup leaves HardwareVendor empty
-/// for the device, must not. The examples read the key and the cloud
+/// properties, must get the box saying how to get a paid key. A paid key,
+/// whose lookup leaves HardwareVendor empty for the device, must not. The examples read the key and the cloud
 /// service's address from the process environment, so the tests run apart
 /// from the others. No real key or network is needed.
 /// </summary>
@@ -139,12 +140,16 @@ public class PaidPropertyBoxTests
     private static void AssertBox(
         string html,
         string content,
-        bool someNeedProOrBespoke = false)
+        string tier = "a paid Resource Key")
     {
         StringAssert.Contains(html, Box,
-            "A key without HardwareVendor should get the box.");
-        StringAssert.Contains(html, ExampleUtils.PaidKeyMessageHtml(
-            content, someNeedProOrBespoke));
+            "A key without a paid property the page shows should get the " +
+            "box.");
+        StringAssert.Contains(html, "Some of the properties this example " +
+            $"uses are not in the Resource Key in use. They need {tier}: " +
+            "create one that includes them on the <a href=\"" +
+            WebUtility.HtmlEncode(ExampleUtils.TaggedLink("configure",
+                content, ExampleUtils.CREATE_KEY_TERM)) + "\">");
         Assert.IsFalse(
             html.Contains("If yours is paid, add", StringComparison.Ordinal),
             "A Resource Key's properties cannot be changed after it is " +
@@ -156,14 +161,39 @@ public class PaidPropertyBoxTests
     {
         using var standIn = new CloudStandIn(StandInAnswer.FreeKey);
         var html = await Render<GettingStartedWeb>(standIn);
+        // The page shows PriceBand, which only a Pro or Bespoke key has, so
+        // that's the key that has every property the page shows.
         AssertBox(html,
             "examples-cloud-gettingstarted-web-views-home-index.cshtml",
-            someNeedProOrBespoke: true);
-        // The page shows PriceBand, which only a Pro or Bespoke key has.
-        StringAssert.Contains(html, "Some of the properties this example " +
-            "uses are not in the Resource Key in use. They need a paid " +
-            "Resource Key, and some of them a Pro or Bespoke one: create " +
-            "one that includes them on the <a href=");
+            "a Pro or Bespoke Resource Key");
+    }
+
+    /// <summary>
+    /// An Essentials key has HardwareVendor and not PriceBand, which the
+    /// page shows, so it must still get the box, naming a Pro or Bespoke
+    /// key.
+    /// </summary>
+    [TestMethod]
+    public async Task GettingStartedWeb_EssentialsKey_ShowsTheBoxForPriceBand()
+    {
+        using var standIn = new CloudStandIn(StandInAnswer.EssentialsKey);
+        var html = await Render<GettingStartedWeb>(standIn);
+        AssertBox(html,
+            "examples-cloud-gettingstarted-web-views-home-index.cshtml",
+            "a Pro or Bespoke Resource Key");
+    }
+
+    /// <summary>
+    /// The other pages don't show PriceBand, so an Essentials key has every
+    /// property they show and gets no box.
+    /// </summary>
+    [TestMethod]
+    public async Task CloudUach_EssentialsKey_HasNoBox()
+    {
+        using var standIn = new CloudStandIn(StandInAnswer.EssentialsKey);
+        var html = await Render<CloudUach>(standIn);
+        Assert.IsFalse(html.Contains(Box, StringComparison.Ordinal),
+            "A key with HardwareVendor should not get the box.");
     }
 
     [TestMethod]

@@ -67,10 +67,11 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GetAllProperties
                 {
                     // Output details for the IP address
                     AnalyseEvidence(SomeIpAddress, pipeline);
-                    // Town and RegisteredName need a paid resource key. When
-                    // the key in use lacks one, say how to get it.
-                    var missing = ExampleUtils.MissingPaidProperty(pipeline);
-                    if (missing != null)
+                    // Town needs a paid Resource Key, and RegisteredName a
+                    // Pro or Bespoke one. When the key in use lacks either,
+                    // say which key the missing ones need.
+                    var missing = ExampleUtils.MissingPaidProperties(pipeline);
+                    if (missing.Count > 0)
                     {
                         ExampleUtils.WritePaidKeyNote(
                             Console.Out, ContentSlug, missing);
