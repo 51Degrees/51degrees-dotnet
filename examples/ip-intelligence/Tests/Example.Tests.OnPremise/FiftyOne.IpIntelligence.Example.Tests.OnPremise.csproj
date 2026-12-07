@@ -47,6 +47,7 @@
        shared with the Device Detection example tests. -->
   <ItemGroup>
     <Compile Include="..\..\..\device-detection\Tests\Shared\DataUpdateStandIn.cs" Link="DataUpdateStandIn.cs" />
+    <Compile Include="..\..\..\device-detection\Tests\Shared\LoopbackHttpListener.cs" Link="LoopbackHttpListener.cs" />
   </ItemGroup>
 
 </Project>
