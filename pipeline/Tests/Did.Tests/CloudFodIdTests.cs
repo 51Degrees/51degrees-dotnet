@@ -54,6 +54,15 @@ namespace FiftyOne.Did.Tests
     /// fails when the key returns a marketing 51Did for neither.
     /// </para>
     /// <para>
+    /// Each request is made as a browser makes it. Where the key lists
+    /// HumanConfidence, the cloud holds the 51Did on the first call and
+    /// gives the browser tests instead, so the 51Did can carry their
+    /// result. The tests check that hold, then make a second call with
+    /// the same evidence plus 51D_BTDone, the sealed HumanConfidence the
+    /// browser tests send back once they have run, and check the 51Did
+    /// on that call.
+    /// </para>
+    /// <para>
     /// This is an integration test that uses the live cloud service, so any
     /// problems with that service could affect the result of this test.
     /// </para>
@@ -217,6 +226,9 @@ namespace FiftyOne.Did.Tests
                 var idProbGlobal = StringProperty(fodidElement, "idprobglobal");
                 if (string.IsNullOrEmpty(idProbGlobal) == false)
                 {
+                    Assert.IsNull(
+                        LiveCloudKey.NullReason(fodidElement, "idprobglobal"),
+                        $"id.usage={usage}: a 51Did with a null reason");
                     AssertValid51Did(
                         $"{usage}/idprobglobal", idProbGlobal!, terms,
                         expected, indirect: false);
@@ -315,7 +327,7 @@ namespace FiftyOne.Did.Tests
                 // No id.usage is sent. A stated usage wins over a consent
                 // string, so sending one would leave the bit clear and the
                 // test would prove the opposite of what it says.
-                var body = await RequestAsync(
+                var body = await RequestWithBrowserTestAnswersAsync(
                     resourceKey,
                     $"tcstring={Uri.EscapeDataString(tcString)}",
                     $"a consent string granting {expected}");
@@ -344,6 +356,10 @@ namespace FiftyOne.Did.Tests
                         }
                         continue;
                     }
+                    Assert.IsNull(
+                        LiveCloudKey.NullReason(fodidElement, name),
+                        $"consent/{expected}/{name}: a 51Did with a null " +
+                        "reason");
                     // A consent string granting a marketing usage produces a
                     // marketing identifier, so the terms travel with it too.
                     AssertValid51Did(
@@ -374,15 +390,35 @@ namespace FiftyOne.Did.Tests
 
         /// <summary>
         /// Calls the cloud JSON endpoint for the given <c>id.usage</c> and
-        /// returns the response body, asserting the request succeeded.
+        /// returns the body of the call that carries the browser test
+        /// answers, asserting each request succeeded.
         /// </summary>
         private static Task<string> RequestUsageAsync(
             string resourceKey, string usage)
         {
-            return RequestAsync(
+            return RequestWithBrowserTestAnswersAsync(
                 resourceKey,
                 $"id.usage={Uri.EscapeDataString(usage)}",
                 $"id.usage={usage}");
+        }
+
+        /// <summary>
+        /// Calls the cloud JSON endpoint as a browser does. The first call
+        /// must be held for the browser tests, and the second, with the
+        /// same evidence plus their answer as 51D_BTDone, is the one whose
+        /// body is returned. Each request must succeed.
+        /// </summary>
+        private static async Task<string> RequestWithBrowserTestAnswersAsync(
+            string resourceKey, string queryFragment, string label)
+        {
+            var sealedValue = LiveCloudKey.HeldForBrowserTests(
+                await RequestAsync(resourceKey, queryFragment, label),
+                label);
+            return await RequestAsync(
+                resourceKey,
+                $"{queryFragment}&51D_BTDone=" +
+                Uri.EscapeDataString(sealedValue),
+                $"{label} with the browser test answers");
         }
 
         /// <summary>
