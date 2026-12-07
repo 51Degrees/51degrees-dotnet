@@ -155,6 +155,16 @@ function Get-FreePort {
     }
 }
 
+# The number of ports the driver is started on before giving up.
+$DriverPortAttempts = 5
+
+# True if the driver's output says the port it was given was in use.
+function Test-PortTaken {
+    param([string[]]$Paths)
+    $text = ($Paths | ForEach-Object { Get-Content -Raw -LiteralPath $_ -ErrorAction SilentlyContinue }) -join "`n"
+    return $text -match 'Address already in use|port not available'
+}
+
 # Sends one WebDriver command and gives the seconds it took and its value.
 function Invoke-DriverCommand {
     param([string]$Method, [string]$Uri, $Body)
@@ -186,15 +196,30 @@ function Measure-DriverSession {
     $session = $null
     try {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        $process = Start-Process -FilePath $Driver -ArgumentList "--port=$(([uri]$base).Port)" `
-            -PassThru -NoNewWindow -RedirectStandardOutput $output -RedirectStandardError $errors
         $ready = $false
-        while (-not $ready -and -not $process.HasExited -and
-            $watch.Elapsed.TotalSeconds -lt $LimitSeconds) {
-            try {
-                $ready = [bool](Invoke-RestMethod -Uri "$base/status" -TimeoutSec 5).value.ready
-            } catch {
-                Start-Sleep -Milliseconds 250
+        for ($attempt = 1; $attempt -le $DriverPortAttempts; $attempt++) {
+            if ($attempt -gt 1) {
+                $base = "http://127.0.0.1:$(Get-FreePort)"
+            }
+            $process = Start-Process -FilePath $Driver -ArgumentList "--port=$(([uri]$base).Port)" `
+                -PassThru -NoNewWindow -RedirectStandardOutput $output -RedirectStandardError $errors
+            while (-not $ready -and -not $process.HasExited -and
+                $watch.Elapsed.TotalSeconds -lt $LimitSeconds) {
+                try {
+                    # Another process that took the port could answer too,
+                    # so the driver counts as ready only while it runs.
+                    $ready = [bool](Invoke-RestMethod -Uri "$base/status" -TimeoutSec 5).value.ready -and
+                        -not $process.HasExited
+                } catch {
+                    Start-Sleep -Milliseconds 250
+                }
+            }
+            # Another process can take the port between Get-FreePort and the
+            # driver's start, and the driver then exits, so it is started
+            # again on another port.
+            if ($ready -or -not $process.HasExited -or
+                -not (Test-PortTaken -Paths $output, $errors)) {
+                break
             }
         }
         $readySeconds = [math]::Round($watch.Elapsed.TotalSeconds, 1)

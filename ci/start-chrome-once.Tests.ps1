@@ -30,9 +30,9 @@ BeforeAll {
 
     # Everything the script prints, as one string.
     function Get-Printed {
-        param($Chrome, $LimitSeconds = 30)
+        param($Chrome, $LimitSeconds = 30, $DriverPath = $Driver)
         $env:CHROME_BIN = $Chrome
-        $env:CHROMEWEBDRIVER = $Driver
+        $env:CHROMEWEBDRIVER = $DriverPath
         return (& $Script -LimitSeconds $LimitSeconds *>&1 | Out-String)
     }
 }
@@ -79,5 +79,33 @@ Describe 'start-chrome-once' {
 
         $printed | Should -Match ([regex]::Escape("::warning title=Chrome driver not ready::The Chrome driver $Driver was not ready after "))
         $printed | Should -Not -Match ([regex]::Escape("Ran one Chrome driver session"))
+    }
+
+    It 'starts the driver again on another port when its port is taken' {
+        $chrome = New-Program 'starts-for-taken' 'exit /b 0' 'exit 0'
+        $starts = Join-Path $Root 'taken-starts.txt'
+        $taken = New-Program 'driver-port-taken' `
+            "echo %* >> `"$starts`"`r`necho bind() failed: Address already in use`r`nexit /b 1" `
+            "echo `"`$@`" >> '$starts'`necho 'bind() failed: Address already in use'`nexit 1"
+
+        $printed = Get-Printed $chrome -DriverPath $taken
+
+        # The script also runs the driver once with --version.
+        $ports = @(Get-Content -LiteralPath $starts | Where-Object { $_ -match '--port=' })
+        $ports.Count | Should -Be 5
+        @($ports | Sort-Object -Unique).Count | Should -BeGreaterThan 1
+        $printed | Should -Match ([regex]::Escape("::warning title=Chrome driver not ready::"))
+    }
+
+    It 'starts the driver once when it exits for another reason' {
+        $chrome = New-Program 'starts-for-other' 'exit /b 0' 'exit 0'
+        $starts = Join-Path $Root 'other-starts.txt'
+        $other = New-Program 'driver-other-failure' `
+            "echo %* >> `"$starts`"`r`nexit /b 1" `
+            "echo `"`$@`" >> '$starts'`nexit 1"
+
+        Get-Printed $chrome -DriverPath $other | Out-Null
+
+        @(Get-Content -LiteralPath $starts | Where-Object { $_ -match '--port=' }).Count | Should -Be 1
     }
 }
