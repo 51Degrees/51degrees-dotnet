@@ -32,7 +32,7 @@ namespace FiftyOne.HumanConfidence.Examples.Tests;
 [TestClass]
 public class LiveCloudHelperTests
 {
-    [DataTestMethod]
+    [TestMethod]
     [DataRow("High")]
     [DataRow("Medium")]
     [DataRow("Low")]
@@ -45,13 +45,13 @@ public class LiveCloudHelperTests
     public void ALevelOrABlankIsNotSealed(string? value) =>
         Assert.IsFalse(LiveCloudTests.IsSealed(value));
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow("opaque-text")]
     [DataRow("Unknown")]
     public void OtherTextIsSealed(string value) =>
         Assert.IsTrue(LiveCloudTests.IsSealed(value));
 
-    [DataTestMethod]
+    [TestMethod]
     [DataRow("Unknown")]
     [DataRow("unknown")]
     [DataRow(" UNKNOWN ")]

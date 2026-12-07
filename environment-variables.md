@@ -85,6 +85,7 @@ reach only the workflow that names them.
 | `CLOUD_STAGING_ENDPOINT` | The address of the staging cloud service, ending `/api/v4/`. An organization variable. It has no default. | `.github/workflows/cloud-human-confidence.yml`, and the Human Confidence tests in the `CloudStaging` category |
 | `RESOURCE_KEY_BESPOKE_STAGING` | A resource key that carries every property and that the staging cloud resolves. An organization secret. | `.github/workflows/cloud-human-confidence.yml`, and the Human Confidence tests in the `CloudStaging` category |
 | `LIVE_CLOUD_TESTS` | `false` on a build entry that leaves out the live cloud tests. `ci/setup-environment.ps1` sets it from `LiveCloudTests` in `ci/options.json`, and removes the resource keys there too. | The tests that run the cloud web examples, which skip when it is `false` |
+| `CACHE_ENCRYPTION_KEY` | The key common-ci's fetch-assets action decrypts its shared daily copy of the data files with. An organization secret. | The Fetch the data files step in `.github/workflows/examples-published.yml` |
 
 ## Names other tools define
 
@@ -99,6 +100,7 @@ These are read or set under the name the tool gives them.
 | `DOTNET_NOLOGO` | The .NET SDK |
 | `GITHUB_ACTIONS` | GitHub Actions |
 | `GITHUB_JOB` | GitHub Actions |
+| `GITHUB_STEP_SUMMARY` | GitHub Actions |
 | `PATH` | The operating system |
 | `ProgramFiles` | Windows |
 | `PSModulePath` | PowerShell |
