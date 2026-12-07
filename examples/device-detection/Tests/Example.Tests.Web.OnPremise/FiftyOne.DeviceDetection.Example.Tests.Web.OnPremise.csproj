@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.1" />
     <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
     <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
@@ -49,10 +49,8 @@
     is checking.
   -->
   <ItemGroup>
-    <Compile Include="..\Shared\TestDiscoveryGuard.cs"
-             Link="TestDiscoveryGuard.cs" />
-    <Compile Include="..\Shared\SeleniumProcessCleanup.cs"
-             Link="SeleniumProcessCleanup.cs" />
+    <Compile Include="..\Shared\TestDiscoveryGuard.cs" Link="TestDiscoveryGuard.cs" />
+    <Compile Include="..\Shared\SeleniumProcessCleanup.cs" Link="SeleniumProcessCleanup.cs" />
   </ItemGroup>
 
 </Project>
