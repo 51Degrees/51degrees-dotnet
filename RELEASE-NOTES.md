@@ -51,9 +51,8 @@ These changes can affect an application on .NET Framework:
   Newtonsoft.Json.Schema, which the application had to add itself. A file
   the schema refuses still throws `PipelineConfigurationException`, with
   every finding in the inner exception's message rather than only the first.
-  JsonSchema.Net brings System.Text.Json 10, so an application's binding
-  redirects for System.Text.Json and the packages it depends on move to the
-  versions it then has. The examples' `Web.config` files show the set.
+  JsonSchema.Net is held below 7.3, because later versions need a later
+  System.Text.Json than 8, so the application keeps System.Text.Json 8.
 
 These changes can break an application on any platform:
 

@@ -122,13 +122,11 @@ namespace FiftyOne.Pipeline.Web.Framework.Configuration
             var schemaPath = JsonSchemaFullPath;
             if (File.Exists(schemaPath))
             {
-                // The schema is built with a registry of its own, so that
-                // building it again does not clash with the copy registered
-                // before, and nothing it names is fetched from the file
+                // Each evaluation registers the schema only in the registry
+                // of its own options, so validating again does not clash,
+                // and nothing the schema names is fetched from the file
                 // system or the network.
-                var schema = JsonSchema.FromText(
-                    File.ReadAllText(schemaPath),
-                    new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+                var schema = JsonSchema.FromText(File.ReadAllText(schemaPath));
 
                 // Comments and trailing commas are accepted, as they are
                 // by the configuration provider that reads the file.
