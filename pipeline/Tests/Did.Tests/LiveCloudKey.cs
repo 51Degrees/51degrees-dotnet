@@ -23,6 +23,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace FiftyOne.Did.Tests;
 
@@ -103,6 +104,66 @@ internal static class LiveCloudKey
         (string.IsNullOrWhiteSpace(reason) ? "no reason given" : reason) +
         "), which is what a key that does not carry the " +
         $"{product} product gets.";
+
+    /// <summary>
+    /// The start of the reason the cloud gives for holding the 51Did on a
+    /// browser's first call. The rest of the text is not pinned.
+    /// </summary>
+    internal const string HeldReason =
+        "Can not form IdProbGlobal. The browser test answers have not " +
+        "come back yet";
+
+    /// <summary>
+    /// Checks the answer to a browser's first call where the key lists
+    /// HumanConfidence, and returns the sealed HumanConfidence from it.
+    /// The cloud holds the 51Did on that call and gives the browser tests
+    /// instead, so the 51Did can carry their result. Once the tests have
+    /// run they send the sealed HumanConfidence back as 51D_BTDone, and
+    /// the call that carries it gets the 51Did.
+    /// </summary>
+    /// <param name="body">The answer to the first call.</param>
+    /// <param name="label">Names the call in a failure.</param>
+    internal static string HeldForBrowserTests(string body, string label)
+    {
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        var sealedValue =
+            root.TryGetProperty("derived", out var derived) &&
+            derived.ValueKind == JsonValueKind.Object &&
+            derived.TryGetProperty("humanconfidence", out var value) &&
+            value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        if (sealedValue == null ||
+            Regex.IsMatch(sealedValue, "^[A-Za-z0-9_-]{40,}$") == false)
+        {
+            Assert.Fail(Missing(
+                $"a sealed derived.humanconfidence on the first call for " +
+                $"{label}",
+                null,
+                "HumanConfidence"));
+        }
+        if (root.TryGetProperty("fodid", out var fodid) == false)
+        {
+            Assert.Fail(Missing(
+                $"the fodid element on the first call for {label}",
+                null,
+                "FODid"));
+        }
+        Assert.IsFalse(
+            fodid.TryGetProperty("idprobglobal", out var id) &&
+            id.ValueKind == JsonValueKind.String,
+            $"The first call for {label} has a 51Did, and a browser's " +
+            "first call gets none until the browser test answers come back.");
+        var reason = NullReason(fodid, "idprobglobal");
+        Assert.IsTrue(
+            reason != null &&
+            reason.StartsWith(HeldReason, StringComparison.Ordinal),
+            $"The first call for {label} gives the reason " +
+            $"'{reason ?? "none"}' for no 51Did, and the reason should " +
+            $"begin '{HeldReason}'.");
+        return sealedValue!;
+    }
 
     /// <summary>
     /// The reason the cloud gave for a 51Did field it left empty, which it
