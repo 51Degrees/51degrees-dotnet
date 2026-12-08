@@ -8,6 +8,8 @@
 
 This repository contains the IP intelligence engines for the .NET implementation of the Pipeline API.
 
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
+
 The
 [specification](https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/README.md)
 is also available on GitHub and is recommended reading if you wish to understand
