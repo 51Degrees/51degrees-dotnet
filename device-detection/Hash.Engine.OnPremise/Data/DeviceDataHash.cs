@@ -290,13 +290,23 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
             {
                 return available;
             }
-            lock (ResultsLock)
-            {
-                available = Results.ResultsList
-                    .Any(r => r.containsProperty(propertyName));
-            }
+            available = ResultsContainProperty(propertyName);
             _engine.PropertyAvailableCache[propertyName] = available;
             return available;
+        }
+
+        /// <summary>
+        /// Whether any of the results holds the property. A method of its own
+        /// so that the closure it needs is only created when the answer is not
+        /// already cached.
+        /// </summary>
+        private bool ResultsContainProperty(string propertyName)
+        {
+            lock (ResultsLock)
+            {
+                return Results.ResultsList
+                    .Any(r => r.containsProperty(propertyName));
+            }
         }
 
         protected override IAspectPropertyValue<bool> GetValueAsBool(string propertyName)
