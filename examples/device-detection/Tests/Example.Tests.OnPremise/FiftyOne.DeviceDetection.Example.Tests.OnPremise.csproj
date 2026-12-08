@@ -45,6 +45,7 @@
   -->
   <ItemGroup>
     <Compile Include="..\Shared\TestDiscoveryGuard.cs" Link="TestDiscoveryGuard.cs" />
+    <Compile Include="..\Shared\LoopbackHttpListener.cs" Link="LoopbackHttpListener.cs" />
   </ItemGroup>
 
   <!-- The stand-in for the Distributor that the update example tests use. -->

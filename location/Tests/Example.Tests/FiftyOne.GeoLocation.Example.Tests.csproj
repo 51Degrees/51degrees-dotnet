@@ -23,6 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\..\examples\device-detection\Tests\Shared\LoopbackHttpListener.cs" Link="LoopbackHttpListener.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- MSTest runs the tests one at a time unless told otherwise, and this
          says so, as MSTest asks. -->
     <AssemblyAttribute Include="Microsoft.VisualStudio.TestTools.UnitTesting.DoNotParallelize" />

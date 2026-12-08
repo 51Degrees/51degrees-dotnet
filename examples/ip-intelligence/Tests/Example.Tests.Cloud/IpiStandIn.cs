@@ -20,9 +20,9 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Example.Tests.Shared;
 using System;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -144,7 +144,7 @@ internal sealed class IpiStandIn : IDisposable
     private const string EvidenceKeys =
         "[\"query.client-ip\",\"header.user-agent\"]";
 
-    private readonly HttpListener _listener = new HttpListener();
+    private readonly HttpListener _listener;
 
     private readonly Task _serving;
 
@@ -156,10 +156,8 @@ internal sealed class IpiStandIn : IDisposable
     public IpiStandIn(IpiKey key)
     {
         _key = key;
-        var port = FreePort();
-        EndPoint = $"http://localhost:{port}/api/v4/";
-        _listener.Prefixes.Add($"http://localhost:{port}/");
-        _listener.Start();
+        _listener = LoopbackHttpListener.Start(out var port);
+        EndPoint = LoopbackHttpListener.Url(port) + "api/v4/";
         _serving = Task.Run(Serve);
     }
 
@@ -170,10 +168,11 @@ internal sealed class IpiStandIn : IDisposable
 
     public void Dispose()
     {
-        // Set first, because stopping the listener can end the wait for a
-        // request before the listener reports it has stopped.
+        // Set first, because closing the listener ends the wait for a
+        // request with an exception.
         _stopping = true;
-        _listener.Stop();
+        // Close alone, because off Windows a close after a stop binds the
+        // port again, which fails if another socket has taken it.
         _listener.Close();
         _serving.Wait();
     }
@@ -232,14 +231,5 @@ internal sealed class IpiStandIn : IDisposable
                 // only this answer.
             }
         }
-    }
-
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

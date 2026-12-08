@@ -27,7 +27,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -75,7 +74,7 @@ internal sealed class DataUpdateStandIn : IDisposable
         "There are multiple products associated with this license key. " +
         "Please use the URI returned in the Location header.";
 
-    private readonly HttpListener _listener = new HttpListener();
+    private readonly HttpListener _listener;
 
     private readonly List<DataUpdateRequest> _requests =
         new List<DataUpdateRequest>();
@@ -134,10 +133,8 @@ internal sealed class DataUpdateStandIn : IDisposable
             }
 #pragma warning restore CA5351 // Do Not Use Broken Cryptographic Algorithms
         }
-        var port = FreePort();
-        Url = $"http://localhost:{port}/api/v2/download";
-        _listener.Prefixes.Add($"http://localhost:{port}/");
-        _listener.Start();
+        _listener = LoopbackHttpListener.Start(out var port);
+        Url = LoopbackHttpListener.Url(port) + "api/v2/download";
         _serving = Task.Run(Serve);
     }
 
@@ -193,10 +190,11 @@ internal sealed class DataUpdateStandIn : IDisposable
 
     public void Dispose()
     {
-        // Set first, because stopping the listener can end the wait for a
-        // request before the listener reports it has stopped.
+        // Set first, because closing the listener ends the wait for a
+        // request with an exception.
         _stopping = true;
-        _listener.Stop();
+        // Close alone, because off Windows a close after a stop binds the
+        // port again, which fails if another socket has taken it.
         _listener.Close();
         _serving.Wait();
         if (_compressed != null)
@@ -351,14 +349,5 @@ internal sealed class DataUpdateStandIn : IDisposable
         response.ContentType = "application/json";
         response.ContentLength64 = bytes.Length;
         await response.OutputStream.WriteAsync(bytes);
-    }
-
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }
