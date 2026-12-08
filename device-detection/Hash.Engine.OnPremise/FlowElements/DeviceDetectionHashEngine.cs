@@ -31,9 +31,11 @@ using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
 {
@@ -58,6 +60,54 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// <see cref="InitEngineMetaData"/> after refresh.
         /// </summary>
         private IEvidenceKeyFilter _evidenceKeyFilter;
+
+        /// <summary>
+        /// The answers <see cref="_evidenceKeyFilter"/> has given, replaced
+        /// with it when a data file loads.
+        /// </summary>
+        private KeyFilterAnswers _keyFilterAnswers;
+
+        /// <summary>
+        /// The answers an evidence key filter has given, per key. The filter
+        /// compares keys as the invariant culture does, which on Linux hashes
+        /// every key through ICU on every lookup. An answer depends only on
+        /// the key, so each one is kept against the exact key, compared
+        /// ordinally, and the filter is asked once per distinct key. The keys
+        /// come from requests, so at most about <see cref="MaxKeys"/> distinct
+        /// keys are kept, and any other key is given to the filter each time.
+        /// Threads adding at once can each add one key past the limit.
+        /// </summary>
+        private sealed class KeyFilterAnswers
+        {
+            internal const int MaxKeys = 1024;
+
+            private readonly ConcurrentDictionary<string, bool> _answers =
+                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+
+            private int _count;
+
+            internal KeyFilterAnswers(IEvidenceKeyFilter filter)
+            {
+                Filter = filter;
+            }
+
+            internal IEvidenceKeyFilter Filter { get; }
+
+            internal bool Include(string key)
+            {
+                if (_answers.TryGetValue(key, out bool include))
+                {
+                    return include;
+                }
+                include = Filter.Include(key);
+                if (Volatile.Read(ref _count) < MaxKeys &&
+                    _answers.TryAdd(key, include))
+                {
+                    Interlocked.Increment(ref _count);
+                }
+                return include;
+            }
+        }
 
         /// <summary>
         /// Caches, per property name, whether that property is present in the
@@ -409,11 +459,19 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
             if (data == null) { throw new ArgumentNullException(nameof(data)); }
             if (deviceData == null) { throw new ArgumentNullException(nameof(deviceData)); }
 
+            // The engine's own filter answers from its kept answers. A filter
+            // a derived engine gives in its place is asked every time.
+            var filter = EvidenceKeyFilter;
+            var answers = _keyFilterAnswers;
+            if (answers != null && ReferenceEquals(answers.Filter, filter) == false)
+            {
+                answers = null;
+            }
             using (var relevantEvidence = new EvidenceDeviceDetectionSwig())
             {
                 foreach (var evidenceItem in data.GetEvidence().AsDictionary())
                 {
-                    if (EvidenceKeyFilter.Include(evidenceItem.Key))
+                    if (answers?.Include(evidenceItem.Key) ?? filter.Include(evidenceItem.Key))
                     {
                         relevantEvidence.Add(new KeyValuePair<string, string>(
                             NativeKey(evidenceItem.Key),
@@ -531,9 +589,11 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
 
             using (var keys = _engine.getKeys())
             {
-                _evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
+                var filter = new EvidenceKeyFilterWhitelist(
                     new List<string>(keys),
                     StringComparer.InvariantCultureIgnoreCase);
+                _keyFilterAnswers = new KeyFilterAnswers(filter);
+                _evidenceKeyFilter = filter;
             }
             
             // The meta data from before a refresh is not disposed here, as
