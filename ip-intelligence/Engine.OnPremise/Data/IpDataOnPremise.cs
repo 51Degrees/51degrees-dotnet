@@ -30,6 +30,7 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -149,10 +150,29 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             }
         }
 
-        internal void SetResults(ResultsIpiSwig results)
+        /// <summary>
+        /// Adds the native results of processing.
+        /// </summary>
+        /// <param name="results">
+        /// The native results.
+        /// </param>
+        /// <param name="presentProperties">
+        /// The engine's set of the properties present in results of the data
+        /// file these results came from, or null if it is not known.
+        /// </param>
+        internal void SetResults(
+            ResultsIpiSwig results,
+            ConcurrentDictionary<string, bool> presentProperties)
         {
+            _presentProperties = presentProperties;
             Results.AddResult(results);
         }
+
+        /// <summary>
+        /// The engine's set of the properties present in results of the data
+        /// file these results came from, or null if it is not known.
+        /// </summary>
+        private ConcurrentDictionary<string, bool> _presentProperties;
 
         /// <summary>
         /// Frees the native results. The results' finalizers free them if
@@ -252,8 +272,30 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             {
                 return true;
             }
-            // Finding whether the results hold the property reads them, so
-            // under the same lock as every other read of them.
+            // Whether a property is present in the results is constant for the
+            // lifetime of a loaded data file, so a property found present is
+            // kept in the set these results took from the engine, to avoid a
+            // native containsProperty P/Invoke on every read of it. A property
+            // that is not present is still checked each time, as before.
+            var present = _presentProperties;
+            if (present != null && present.ContainsKey(propertyName))
+            {
+                return true;
+            }
+            var available = ResultsContainProperty(propertyName);
+            if (available && present != null)
+            {
+                present[propertyName] = true;
+            }
+            return available;
+        }
+
+        /// <summary>
+        /// Whether any of the results holds the property. Finding that reads
+        /// them, so under the same lock as every other read of them.
+        /// </summary>
+        private bool ResultsContainProperty(string propertyName)
+        {
             lock (ResultsLock)
             {
                 return Results.ResultsList
