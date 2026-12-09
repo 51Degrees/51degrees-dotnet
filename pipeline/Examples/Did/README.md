@@ -41,10 +41,13 @@ context, and an identifier it issued then redeems as `nocontext`,
 which the page shows the way it shows any verdict. A 404 from
 `verify-full` or `redeem` means the host answering does not support
 the creator context at all, and the page reports that
-the feature is not supported by this host. The page also passes a
-single-use value as `transaction`, and again as `challenge`, the name
-earlier cloud releases read, binding the encrypted result to one
-transaction.
+the feature is not supported by this host. The server makes a
+single-use value for each page load and keeps it in the visitor's
+session. The page sends it as `transaction` in the 51Degrees script
+request, and with `verify-full` as `transaction` and again as
+`challenge`, the name earlier cloud releases read, binding the
+encrypted result to one transaction. The server sends its own copy
+with the redeem.
 
 ## What to copy into your own server
 
@@ -63,16 +66,17 @@ using var client = new DidClient(resource, licence);
 var fodId = FodId.FromBase64(did);
 var serverSignature = await client.VerifySignatureAsync(fodId)
     ? "verified" : "invalid";
-var redeemed = await client.RedeemSealedResultAsync(fodId, result, challenge);
+var redeemed = await client.RedeemSealedResultAsync(fodId, result, transaction);
 ```
 
-`did`, `result` and `challenge` arrive from the page as the query
-parameters `51did`, `result` and `challenge` (the identifier parameter
+`did` and `result` arrive from the page as the query parameters
+`51did` and `result` (the identifier parameter
 is named `51did` because the value is a 51Did and OWID is only the
 envelope format, and a C# parameter cannot start with a digit, so the
-route binds it with `[FromQuery(Name = "51did")] string did`), and
-`resource` and `licence` are the account's resource key and licence
-key. The client reads the cloud base from `_51DEGREES_CLOUD_ENDPOINT` itself.
+route binds it with `[FromQuery(Name = "51did")] string did`).
+`transaction` is the value the server issued for the session, taken out
+of the session so it is used once. `resource` and `licence` are the
+account's resource key and License Key. The client reads the cloud base from `_51DEGREES_CLOUD_ENDPOINT` itself.
 `VerifySignatureAsync` checks the signature offline against the
 published signing keys, which the client fetches and caches, and
 `RedeemSealedResultAsync` returns a typed `RedeemResult` with `Outcome`,
@@ -91,9 +95,27 @@ release sends only that. A host without the feature makes `RedeemSealedResultAsy
 throw `NotSupportedException`, which the route turns into a 404 with a
 text body, and an unreachable cloud makes it throw
 `HttpRequestException`, which becomes a 502 with an `error` field, so
-the page reports both readably. A production server would also
-remember the challenge it issued and reject a redemption carrying any
-other.
+the page reports both readably.
+
+## Human Confidence
+
+The client script's answer also carries a sealed Human Confidence
+value, which the page cannot read. The page hands it to its own server
+with the 51Did as the `humanConfidence` query parameter. Before the
+server answers the page, it redeems the value at `hc/redeem` with the
+License Key and the session's transaction, and acts on the Value.
+
+```csharp
+using var humanConfidence = new HumanConfidenceClient(licence);
+var value = await RedeemRoute.HumanConfidenceAsync(
+    humanConfidence, sealedHumanConfidence, transaction);
+```
+
+`HumanConfidenceAsync` gives High, Medium or Low. Any outcome other
+than success counts as Medium, as do a missing sealed value and a
+server without a License Key. The demo writes the Value to the console,
+where a real server would use it to decide what the session gets. The
+Value stays on the server.
 
 ## Environment variables
 
@@ -136,10 +158,10 @@ The demo page runs the flow the way production does. The browser
 creates the 51Did and calls `verify-full`, the first verification
 step, so the cloud observes the browser's live connection, then the
 page hands the encrypted result to its own server, which redeems it
-with the licence key as the second step. A fresh challenge is issued
-per page load and bound through both steps by the cloud. A production
-server would also remember the value it issued and reject a redemption
-carrying any other, which this demo keeps out of scope.
+with the License Key as the second step. A fresh transaction value is
+issued per page load, kept in the visitor's session on the server, and
+bound through both steps by the cloud. The server redeems with the
+value it kept.
 
 The creation call requests every 51Did identifier in one request, and
 the page shows all six in a table so anyone opening the demo sees the
