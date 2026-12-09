@@ -31,8 +31,7 @@ using System.Threading.Tasks;
 namespace FiftyOne.HumanConfidence.Examples.Tests;
 
 /// <summary>
-/// The calls the example's server makes to the live cloud, with keys from
-/// the environment. One test checks that the Bespoke key carries
+/// Calls to the live cloud, with keys from the environment. One test checks that the Bespoke key carries
 /// HumanConfidence. The passive call and the call with a key outside
 /// Bespoke need HumanConfidenceSource, which the production cloud does not
 /// serve yet, so those tests are in the <see cref="StagingCategory"/>
@@ -305,9 +304,9 @@ public class LiveCloudTests
     }
 
     /// <summary>
-    /// Posts the evidence a server passes on from a visitor's request to
-    /// the key's JSON path on the cloud given, as the example does, naming
-    /// the two properties, and returns the status and the body.
+    /// Posts a browser's User-Agent to the key's JSON path on the cloud
+    /// given, naming the two properties, and returns the status and the
+    /// body.
     /// </summary>
     private static async Task<(int Status, string Body)> PassiveAsync(
         string endpoint, string key)
