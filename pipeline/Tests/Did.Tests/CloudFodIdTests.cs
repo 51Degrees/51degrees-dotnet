@@ -88,13 +88,13 @@ namespace FiftyOne.Did.Tests
         }
 
         /// <summary>
-        /// A representative mobile User-Agent. The cloud needs Device
-        /// Detection evidence plus a client IP to derive a 51Did.
+        /// The User-Agent sent as evidence. These tests are not a browser
+        /// and have no page, so it names the tests. Evidence that names a
+        /// browser gets its 51Did on a later call, once the page's browser
+        /// tests have reported. Evidence that names no browser gets one on
+        /// this call.
         /// </summary>
-        private const string UserAgent =
-            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) " +
-            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 " +
-            "Mobile/15E148 Safari/604.1";
+        private const string UserAgent = "fiftyone-did-dotnet-tests";
 
         /// <summary>
         /// A client IP for the request. 203.0.113.0/24 is the TEST-NET-3 range
