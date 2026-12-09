@@ -105,6 +105,30 @@ namespace FiftyOne.Pipeline.Web
         }
 
         /// <summary>
+        /// The path the client relay's worker file is served at.
+        /// </summary>
+        public const string ClientRelayWorkerPath = "/51dpipeline/bt/worker.js";
+
+        private static string ClientRelayWorkerUrl(HttpContext context)
+        {
+            var pipeline = context.RequestServices?.GetService(
+                typeof(IPipeline)) as IPipeline;
+            if (pipeline == null)
+            {
+                return null;
+            }
+            foreach (var element in pipeline.FlowElements)
+            {
+                if (element is FiftyOne.Pipeline.Engines.FlowElements.IClientRelaySource source &&
+                    source.ClientRelayWorkerUrl != null)
+                {
+                    return source.ClientRelayWorkerUrl;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Called as part of the MVC pipeline.
         /// The component serves JavaScript if needed.
         /// If not, it populates an <see cref="IFlowData"/> object from
@@ -122,6 +146,27 @@ namespace FiftyOne.Pipeline.Web
         public async Task Invoke(HttpContext context)
         {
             if (context == null) { throw new System.ArgumentNullException(nameof(context)); }
+
+            // The client relay's worker. A worker has to come from the
+            // page's own site, so this serves a file that loads the
+            // relay's own, without processing the request.
+            if (context.Request.Path.Value != null &&
+                context.Request.Path.Value.EndsWith(
+                    ClientRelayWorkerPath,
+                    System.StringComparison.OrdinalIgnoreCase))
+            {
+                var workerUrl = ClientRelayWorkerUrl(context);
+                if (workerUrl != null)
+                {
+                    context.Response.ContentType = "text/javascript";
+                    context.Response.Headers["Cache-Control"] = "no-cache";
+                    await context.Response.WriteAsync(
+                        "importScripts(" +
+                        System.Text.Json.JsonSerializer.Serialize(workerUrl) +
+                        ");").ConfigureAwait(false);
+                    return;
+                }
+            }
 
             // A request for the JavaScript or JSON whose If-None-Match
             // matches the ETag of the evidence it supplies is answered

@@ -2050,5 +2050,89 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.IsEmpty(_handler.Requests);
         }
+
+        /// <summary>
+        /// The client relay's script and worker are beside the data
+        /// endpoint, whichever way the endpoint was set.
+        /// </summary>
+        [TestMethod]
+        [DataRow(null, null, Constants.CLOUD_URI_DEFAULT)]
+        [DataRow("https://cloud.example.test/api/v4", null,
+            "https://cloud.example.test/api/v4/")]
+        [DataRow("https://cloud.example.test/api/v4/", null,
+            "https://cloud.example.test/api/v4/")]
+        [DataRow(null, "https://cloud.example.test/other/",
+            "https://cloud.example.test/other/")]
+        public void ClientRelay_AddressesAreBesideTheDataEndpoint(
+            string endPoint, string dataEndpoint, string root)
+        {
+            var builder = NewEngineBuilder();
+            if (endPoint != null) { builder.SetEndPoint(endPoint); }
+            if (dataEndpoint != null) { builder.SetDataEndpoint(dataEndpoint); }
+            var engine = NewPipeline(builder)
+                .GetElement<FlowElements.CloudRequestEngine>();
+
+            Assert.AreEqual(root + ResourceKey + ".js",
+                engine.ClientRelayScriptUrl);
+            Assert.AreEqual(root + "bt/worker.js",
+                engine.ClientRelayWorkerUrl);
+            Assert.AreEqual(0, engine.KeptTransactions,
+                "Reading the addresses issues no page.");
+        }
+
+        /// <summary>
+        /// With no License Key nothing can be redeemed, so no page is
+        /// issued and the address is the plain one.
+        /// </summary>
+        [TestMethod]
+        public void ClientRelay_NoLicenseKey_PlainAddressAndNoPage()
+        {
+            var engine = NewPipeline(NewEngineBuilder(licenseKey: null))
+                .GetElement<FlowElements.CloudRequestEngine>();
+
+            var url = engine.IssueClientRelayScriptUrl(out var pageId);
+
+            Assert.AreEqual(engine.ClientRelayScriptUrl, url);
+            Assert.IsNull(pageId);
+            Assert.AreEqual(0, engine.KeptTransactions);
+        }
+
+        /// <summary>
+        /// With a License Key each address is for a page of its own, and
+        /// the sealed result sent back with that page's id is redeemed
+        /// with the transaction in the address.
+        /// </summary>
+        [TestMethod]
+        public void ClientRelay_LicenseKey_IssuesAPageThatRedeems()
+        {
+            var pipeline = NewPipeline();
+            var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
+
+            var url = engine.IssueClientRelayScriptUrl(out var pageId);
+            var second = engine.IssueClientRelayScriptUrl(out var secondId);
+
+            StringAssert.StartsWith(url,
+                engine.ClientRelayScriptUrl + "?transaction=");
+            var transaction = TransactionIn(url);
+            Assert.IsFalse(string.IsNullOrEmpty(pageId));
+            Assert.AreNotEqual(pageId, transaction);
+            Assert.AreNotEqual(pageId, secondId);
+            Assert.AreNotEqual(transaction, TransactionIn(second));
+            Assert.DoesNotContain(pageId, url);
+            Assert.AreEqual(2, engine.KeptTransactions);
+
+            _handler.Answer = () => Json(RedeemAnswer("\"High\"", "Active"));
+            using (var data = Process(pipeline,
+                ("query.humanconfidence", SealedResult),
+                ("query.humanconfidencepage", pageId)))
+            {
+                Assert.AreEqual("High", Derived(data).HumanConfidence.Value);
+                Assert.AreEqual("Active",
+                    Derived(data).HumanConfidenceSource.Value);
+            }
+            var call = _handler.DataCalls().Last();
+            Assert.AreEqual(SealedResult, call["humanconfidence"]);
+            Assert.AreEqual(transaction, call["transaction"]);
+        }
     }
 }

@@ -90,6 +90,14 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         protected bool EnableCookies { get; private set; }
 
         private bool _minify;
+
+        /// <summary>
+        /// True to hand the work in the browser to the client relay, the
+        /// cloud service's own script, where an element in the Pipeline
+        /// gives its address. The script then runs no snippets itself and
+        /// passes the relay's values back.
+        /// </summary>
+        public bool ClientRelay { get; set; }
         private StubbleVisitorRenderer _stubble;
         private Assembly _assembly;
         private string _template;
@@ -1104,6 +1112,25 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 UserPrompt = userPrompt,
                 CheckedUrl = checkedUrl,
             };
+
+            if (ClientRelay)
+            {
+                var relaySource = data.Pipeline?.FlowElements
+                    ?.OfType<FiftyOne.Pipeline.Engines.FlowElements.IClientRelaySource>()
+                    .FirstOrDefault();
+                string relayPageId = null;
+                var relayUrl = relaySource?.IssueClientRelayScriptUrl(
+                    out relayPageId);
+                if (string.IsNullOrEmpty(relayUrl) == false)
+                {
+                    javaScriptObj.RelayObjName = objectName + "Cloud";
+                    javaScriptObj.RelayPageId = relayPageId;
+                    javaScriptObj.RelayUrl = relayUrl +
+                        (relayUrl.Contains("?") ? "&" : "?") +
+                        Constants.EVIDENCE_OBJECT_NAME_SUFFIX + "=" +
+                        javaScriptObj.RelayObjName;
+                }
+            }
 
             string content = _stubble.Render(_template, javaScriptObj.AsDictionary());
 

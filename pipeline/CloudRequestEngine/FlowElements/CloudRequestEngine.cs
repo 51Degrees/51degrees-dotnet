@@ -58,8 +58,72 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         "addressed in a future version.")]
     public class CloudRequestEngine :
         AspectEngineBase<CloudRequestData, IAspectPropertyMetaData>,
-        ICloudRequestEngine
+        ICloudRequestEngine,
+        FiftyOne.Pipeline.Engines.FlowElements.IClientRelaySource
     {
+        /// <summary>
+        /// The cloud service's client script for this engine's resource key,
+        /// beside the data endpoint, or null with no resource key.
+        /// </summary>
+        public string ClientRelayScriptUrl
+        {
+            get
+            {
+                var key = _endpointsAndKeys.ResourceKey;
+                var data = _endpointsAndKeys.DataEndpoint;
+                if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(data))
+                {
+                    return null;
+                }
+                var suffix = "/" + Constants.DATA_FILENAME;
+                var root = data.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+                    ? data.Substring(0, data.Length - suffix.Length)
+                    : data.TrimEnd('/');
+                return root + "/" + Uri.EscapeDataString(key) + ".js";
+            }
+        }
+
+        /// <summary>
+        /// The cloud service's worker script, beside the client script,
+        /// or null with no resource key.
+        /// </summary>
+        public string ClientRelayWorkerUrl
+        {
+            get
+            {
+                var url = ClientRelayScriptUrl;
+                return url == null
+                    ? null
+                    : url.Substring(0, url.LastIndexOf('/') + 1) +
+                        "bt/worker.js";
+            }
+        }
+
+        /// <summary>
+        /// The client script's address for one page. With a License Key,
+        /// a page is issued so that the sealed result the page hands back
+        /// can be redeemed, and the address carries that page's
+        /// transaction.
+        /// </summary>
+        /// <param name="pageId">
+        /// The page id the page sends back, or null where none was issued.
+        /// </param>
+        /// <returns>The address, or null with no resource key.</returns>
+        public string IssueClientRelayScriptUrl(out string pageId)
+        {
+            pageId = null;
+            var url = ClientRelayScriptUrl;
+            if (url == null ||
+                string.IsNullOrWhiteSpace(_endpointsAndKeys.LicenseKey))
+            {
+                return url;
+            }
+            var page = IssueHumanConfidencePage();
+            pageId = page.Id;
+            var root = url.Substring(0, url.LastIndexOf('/') + 1);
+            return page.ScriptUrl(root, _endpointsAndKeys.ResourceKey);
+        }
+
         /// <summary>
         /// The prefixes after query, header and cookie, highest
         /// precedence first, as evidence.md lists them.

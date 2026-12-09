@@ -219,12 +219,31 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         }
 
         /// <summary>
+        /// True to use the client relay. See
+        /// <see cref="JavaScriptBuilderElement.ClientRelay"/>.
+        /// </summary>
+        protected bool ClientRelay { get; set; }
+
+        /// <summary>
+        /// Set whether the script hands the work in the browser to the
+        /// client relay, the cloud service's own script. Off by default.
+        /// </summary>
+        /// <param name="clientRelay">True to use the client relay.</param>
+        /// <returns>This builder.</returns>
+        [DefaultValue(false)]
+        public JavaScriptBuilderElementBuilder SetClientRelay(bool clientRelay)
+        {
+            ClientRelay = clientRelay;
+            return this;
+        }
+
+        /// <summary>
         /// Build the element.
         /// </summary>
         /// <returns></returns>
         public virtual JavaScriptBuilderElement Build()
         {
-            return new JavaScriptBuilderElement(_loggerFactory.CreateLogger<JavaScriptBuilderElement>(),
+            var element = new JavaScriptBuilderElement(_loggerFactory.CreateLogger<JavaScriptBuilderElement>(),
                 CreateData,
                 Endpoint,
                 ObjName,
@@ -232,6 +251,8 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 Minify, 
                 Host, 
                 Protocol);
+            element.ClientRelay = ClientRelay;
+            return element;
         }
 
         private IJavaScriptBuilderElementData CreateData(
