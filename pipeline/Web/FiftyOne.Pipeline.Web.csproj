@@ -32,7 +32,7 @@
   <!-- Runtime compilation is turned on for the app's own views by
        FiftyOneStartup. The versions are the ones the nuspec gives. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\README.md">
