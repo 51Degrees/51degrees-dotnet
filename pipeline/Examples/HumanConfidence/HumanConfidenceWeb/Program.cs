@@ -101,7 +101,6 @@ const int TransactionBytes = 32;
 const string TransactionKey = "transaction";
 const string AnswerKey = "humanconfidence";
 const string UntilKey = "until";
-const string LetThroughKey = "letthrough";
 
 var cloud = new HttpClient
 {
@@ -185,13 +184,6 @@ string? KeptAnswer(ISession session)
 app.MapGet("/", (HttpContext context) =>
 {
     var session = context.Session;
-    // The cloud couldn't be reached on the last check, so this one page is
-    // let through and the next request checks again.
-    if (session.GetString(LetThroughKey) != null)
-    {
-        session.Remove(LetThroughKey);
-        return Page(context.Response, "unchecked", "");
-    }
     switch (KeptAnswer(session))
     {
         case "High":
@@ -239,16 +231,9 @@ app.MapPost("/human-check", async (HttpContext context) =>
     var transaction = session.GetString(TransactionKey);
     session.Remove(TransactionKey);
     var answer = await Redeem(sealedValue, transaction);
-    if (answer == null)
-    {
-        session.SetString(LetThroughKey, "1");
-    }
-    else
-    {
-        session.SetString(AnswerKey, answer);
-        session.SetString(UntilKey, DateTimeOffset.UtcNow
-            .AddMinutes(KeepMinutes).ToUnixTimeSeconds().ToString());
-    }
+    session.SetString(AnswerKey, answer);
+    session.SetString(UntilKey, DateTimeOffset.UtcNow
+        .AddMinutes(KeepMinutes).ToUnixTimeSeconds().ToString());
     return Results.NoContent();
 });
 
@@ -257,9 +242,9 @@ app.Run();
 return 0;
 
 // Redeems a sealed value at hc/redeem for the session's transaction value.
-// Returns High, Medium or Low, or null when the cloud couldn't be reached
-// or took longer than 2 seconds.
-async Task<string?> Redeem(string sealedValue, string? transaction)
+// Returns High, Medium or Low. A cloud that can't be reached, or takes
+// longer than 2 seconds, gives Medium with no source.
+async Task<string> Redeem(string sealedValue, string? transaction)
 {
     // An empty or oversized value is never sent, and neither is a value
     // from a session with no transaction, which can't be tied to it.
@@ -297,7 +282,7 @@ async Task<string?> Redeem(string sealedValue, string? transaction)
             && level.ValueKind == JsonValueKind.String
             && level.GetString() is "High" or "Medium" or "Low")
         {
-            return level.GetString();
+            return level.GetString()!;
         }
         return "Medium";
     }
@@ -308,8 +293,8 @@ async Task<string?> Redeem(string sealedValue, string? transaction)
     }
     catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
     {
-        // No answer in time. Let the visitor through and check again.
-        return null;
+        // No answer in time, so the value is Medium with no source.
+        return "Medium";
     }
 }
 
