@@ -120,6 +120,33 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
         }
 
         /// <summary>
+        /// A script for one page view alone is served, but is not cached
+        /// and carries no ETag.
+        /// </summary>
+        [TestMethod]
+        public void Javascript_SingleUse_NotCached()
+        {
+            Configure();
+            var js = _pipeline.Object.GetElement<JavaScriptBuilderElement>();
+            _flowData.Setup(d => d.GetFromElement(js)).Returns(
+                new JavaScriptBuilderElementData(
+                    new Mock<Microsoft.Extensions.Logging.ILogger<JavaScriptBuilderElementData>>().Object,
+                    null)
+                {
+                    JavaScript = JS_CONTENT,
+                    SingleUse = true,
+                });
+
+            _service.ServeJavascript(_context.Object, _flowData.Object);
+
+            Assert.AreEqual(200, _response.Object.StatusCode);
+            _response.Verify(r => r.Write(JS_CONTENT));
+            _response.Verify(r => r.SetHeader("Cache-Control", "private, no-cache"));
+            _response.Verify(r => r.SetHeader("Cache-Control", "private,max-age=1800"), Times.Never);
+            _response.Verify(r => r.SetHeader("ETag", It.IsAny<string>()), Times.Never);
+        }
+
+        /// <summary>
         /// Verify the response is as expected for a JavaScript request
         /// where the  'If-None-Match' header matches the current 
         /// flow data.

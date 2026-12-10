@@ -179,9 +179,57 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         /// Processes a mocked request in the Pipeline given and returns
         /// the rendered script, not minified.
         /// </summary>
+        /// <summary>
+        /// A script with a page id is for one page view alone. With
+        /// nothing in the Pipeline that keeps results, the relay neither
+        /// rests nor does its work again.
+        /// </summary>
+        [TestMethod]
+        public void On_ScriptIsSingleUse_AndNothingKeptMeansNoRestOrRedo()
+        {
+            var data = RenderData(
+                true, Pipeline(Source(ScriptUrl + Transaction, PageId)), null);
+
+            Assert.IsTrue(data.SingleUse);
+            Assert.DoesNotContain("restedJson", data.JavaScript);
+            Assert.DoesNotContain("storedName", data.JavaScript);
+            Assert.IsFalse(
+                RenderData(false, Pipeline(null), null).SingleUse,
+                "A script with no relay can be cached.");
+        }
+
+        /// <summary>
+        /// Where the request carried a kept result the relay rests, and
+        /// where it carried none the relay does its work again.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void On_KeptResult_RestsOrDoesTheWorkAgain(bool hasKept)
+        {
+            var kept = new Mock<IElementData>();
+            kept.As<FiftyOne.Pipeline.Engines.Data.IKeptResultData>()
+                .Setup(k => k.HasKeptResult).Returns(hasKept);
+
+            var script = RenderData(
+                true,
+                Pipeline(Source(ScriptUrl + Transaction, PageId)),
+                new[] { kept.Object }).JavaScript;
+
+            Assert.AreEqual(hasKept, script.Contains("restedJson"));
+            Assert.AreEqual(hasKept == false, script.Contains("storedName"));
+        }
+
         private static string Render(
             bool? clientRelay,
             IPipeline pipeline,
+            params (string Key, object Value)[] more) =>
+            RenderData(clientRelay, pipeline, null, more).JavaScript;
+
+        private static JavaScriptBuilderElementData RenderData(
+            bool? clientRelay,
+            IPipeline pipeline,
+            IElementData[] elementData,
             params (string Key, object Value)[] more)
         {
             var builder = new JavaScriptBuilderElementBuilder(
@@ -224,6 +272,8 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 });
             flowData.Setup(d => d.GetEvidence().AsDictionary())
                 .Returns(evidence);
+            flowData.Setup(d => d.ElementDataAsEnumerable())
+                .Returns(elementData ?? new IElementData[0]);
             IJavaScriptBuilderElementData data = null;
             flowData.Setup(d => d.GetOrAdd(
                     It.IsAny<ITypedKey<IJavaScriptBuilderElementData>>(),
@@ -238,7 +288,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             element.Process(flowData.Object);
 
             Assert.IsNotNull(data, "No script was rendered.");
-            return data.JavaScript;
+            return (JavaScriptBuilderElementData)data;
         }
     }
 }

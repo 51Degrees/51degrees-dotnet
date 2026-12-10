@@ -50,6 +50,13 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.Data
         { }
 
         /// <summary>
+        /// True where the script is for one page view alone, because it
+        /// holds a value that works once. Such a script must not be
+        /// cached.
+        /// </summary>
+        public bool SingleUse { get; set; }
+
+        /// <summary>
         /// The JavaScript output produced by the 
         /// <see cref="JavaScriptBuilderElement"/>
         /// </summary>

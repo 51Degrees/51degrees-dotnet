@@ -1113,6 +1113,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 CheckedUrl = checkedUrl,
             };
 
+            var singleUse = false;
             if (ClientRelay)
             {
                 var relaySource = data.Pipeline?.FlowElements
@@ -1125,6 +1126,18 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 {
                     javaScriptObj.RelayObjName = objectName + "Cloud";
                     javaScriptObj.RelayPageId = relayPageId;
+                    // The script holds a page id that works once, so it
+                    // is for this page view alone.
+                    singleUse = true;
+                    // Where something in the Pipeline keeps results in
+                    // the browser and this request carried none, the
+                    // relay does its work again.
+                    var kept = data.ElementDataAsEnumerable()
+                        .OfType<IKeptResultData>().ToList();
+                    javaScriptObj.RelayRedo = kept.Count > 0 &&
+                        kept.Any(k => k.HasKeptResult) == false;
+                    javaScriptObj.RelayRest =
+                        kept.Any(k => k.HasKeptResult);
                     javaScriptObj.RelayUrl = relayUrl +
                         (relayUrl.Contains("?") ? "&" : "?") +
                         Constants.EVIDENCE_OBJECT_NAME_SUFFIX + "=" +
@@ -1176,6 +1189,10 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             }
 
             elementData.JavaScript = minifiedContent;
+            if (elementData is JavaScriptBuilderElementData scriptData)
+            {
+                scriptData.SingleUse = singleUse;
+            }
         }
 
         /// <summary>

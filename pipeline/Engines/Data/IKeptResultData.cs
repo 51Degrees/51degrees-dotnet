@@ -46,5 +46,12 @@ namespace FiftyOne.Pipeline.Engines.Data
         /// How long the browser keeps the result for, in seconds.
         /// </summary>
         int KeptResultLifetimeSeconds { get; }
+
+        /// <summary>
+        /// True where this request carried a kept result that could be
+        /// read. Where it is false the browser holds no kept result, so
+        /// the work in the browser has to be done again.
+        /// </summary>
+        bool HasKeptResult { get; }
     }
 }

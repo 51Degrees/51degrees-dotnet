@@ -73,5 +73,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 
         /// <inheritdoc/>
         public int KeptResultLifetimeSeconds { get; set; }
+
+        /// <inheritdoc/>
+        public bool HasKeptResult { get; set; }
     }
 }

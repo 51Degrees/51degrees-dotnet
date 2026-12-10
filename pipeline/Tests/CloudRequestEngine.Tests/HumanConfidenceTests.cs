@@ -2357,5 +2357,55 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 Assert.IsFalse(string.IsNullOrEmpty(kept.KeptResultCookieValue));
             }
         }
+
+        /// <summary>
+        /// A kept result that came from work in the browser stays where a
+        /// later request redeems a result that did not. A later result
+        /// that also came from work in the browser replaces it. The data
+        /// says whether the request carried a kept result.
+        /// </summary>
+        [TestMethod]
+        [DataRow("Passive", "High", "Active", false)]
+        [DataRow("Active", "Low", "Active", true)]
+        public void Kept_Active_StaysUnlessALaterResultIsActive(
+            string laterSource,
+            string expectedValue,
+            string expectedSource,
+            bool keptAgain)
+        {
+            var pipeline = NewKeepingPipeline();
+            var kept = RedeemAndKeep(pipeline);
+            var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
+            engine.IssueClientRelayScriptUrl(out var pageId);
+            _handler.Answer = () => Json(RedeemAnswer("\"Low\"", laterSource));
+            try
+            {
+                using (var data = Process(pipeline,
+                    (KeptCookie, kept),
+                    ("query.humanconfidence", SealedResult),
+                    ("query.humanconfidencepage", pageId)))
+                {
+                    var result = data.Get<IHumanConfidenceData>();
+                    Assert.AreEqual(expectedValue, result.HumanConfidence.Value);
+                    Assert.AreEqual(expectedSource,
+                        result.HumanConfidenceSource.Value);
+                    var keptData = (IKeptResultData)result;
+                    Assert.IsTrue(keptData.HasKeptResult);
+                    Assert.AreEqual(keptAgain,
+                        keptData.KeptResultCookieValue != null);
+                }
+            }
+            finally
+            {
+                _handler.Answer = () => Json(PassiveAnswer);
+            }
+            using (var data = Process(pipeline))
+            {
+                Assert.IsFalse(
+                    ((IKeptResultData)data.Get<IHumanConfidenceData>())
+                        .HasKeptResult,
+                    "A request with no kept result says so.");
+            }
+        }
     }
 }

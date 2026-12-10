@@ -145,11 +145,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 () => derived?.HumanConfidenceSource, out var sourceReason);
             reason = sourceReason ?? reason;
 
+            // A result kept from an earlier request, where this one
+            // carries one that can be read.
+            var hasKept = HumanConfidenceKeptResult.TryOpen(
+                licenseKey,
+                Evidence(data, COOKIE_EVIDENCE_KEY),
+                userAgent,
+                _now(),
+                out var keptValue,
+                out var keptSource);
+            result.HasKeptResult = hasKept;
+
             // A sealed result redeemed on this request comes first, and
-            // is kept.
+            // is kept, unless the kept result came from work in the
+            // browser and this one did not.
             if (SealedResultFlowCache.HasSealedResult(data) &&
                 value != null && value.HasValue &&
-                source != null && source.HasValue)
+                source != null && source.HasValue &&
+                KeptSaysMore(hasKept, keptSource, source.Value) == false)
             {
                 result.HumanConfidence = value;
                 result.HumanConfidenceSource = source;
@@ -166,13 +179,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             // Then a result kept from an earlier request, which came
             // from the browser and so says more than this request can.
-            if (HumanConfidenceKeptResult.TryOpen(
-                licenseKey,
-                Evidence(data, COOKIE_EVIDENCE_KEY),
-                userAgent,
-                _now(),
-                out var keptValue,
-                out var keptSource))
+            if (hasKept)
             {
                 result.HumanConfidence =
                     new AspectPropertyValue<string>(keptValue);
@@ -189,6 +196,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             result.HumanConfidence = value ?? NoValue(message);
             result.HumanConfidenceSource = source ?? NoValue(message);
         }
+
+        // True where the kept result came from work in the browser and the
+        // result redeemed on this request did not, so the kept one stays.
+        private static bool KeptSaysMore(
+            bool hasKept, string keptSource, string redeemedSource) =>
+            hasKept &&
+            string.Equals(keptSource, "Active", StringComparison.Ordinal) &&
+            string.Equals(redeemedSource, "Active", StringComparison.Ordinal) == false;
 
         private static AspectPropertyValue<string> NoValue(string message) =>
             new AspectPropertyValue<string>
