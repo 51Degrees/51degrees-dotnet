@@ -59,6 +59,8 @@ public class GateExamplesTests
     private const string License = "AQTestLicenseKey";
     private const string Resource = "AQTestResourceKey";
     private const string Sealed = "sealedResultNotReal_0123456789";
+    private const string Ga4Id = "G-TEST123";
+    private const string Ga4Secret = "NotARealGa4ApiSecret";
 
     /// <summary>
     /// How long an example may take to start listening.
@@ -241,6 +243,65 @@ public class GateExamplesTests
     }
 
     [TestMethod]
+    [DataRow("High", "High")]
+    [DataRow("Medium when the cloud does not answer", null)]
+    public async Task Step1_SendsTheLevelToGa4AsThePageEvent_WithItsClientAndSessionIds(
+        string name, string? level)
+    {
+        var (cloud, visit) = SetUp(Step1Folder, Step1Assembly, call =>
+            call.Path.StartsWith("/mp/collect", StringComparison.Ordinal)
+                ? new Reply(204, "")
+                : level == null ? null : Redeemed("success", level)(call),
+            ga4: true);
+        var html = await (await visit.Get("/products/1"))
+            .Content.ReadAsStringAsync();
+        StringAssert.Contains(html, $"googletagmanager.com/gtag/js?id={Ga4Id}");
+        StringAssert.Contains(html, "send_page_view: false");
+        Assert.DoesNotContain(Ga4Secret, html);
+        await visit.PostSealed(Sealed,
+            ("ga_client_id", "1234567890.1765380000"),
+            ("ga_session_id", "1765380000"));
+        var sent = cloud.Calls.Where(c =>
+            c.Path.StartsWith("/mp/collect", StringComparison.Ordinal)).ToList();
+        Assert.HasCount(1, sent, name);
+        Assert.AreEqual(Ga4Id, sent[0].Query["measurement_id"]);
+        Assert.AreEqual(Ga4Secret, sent[0].Query["api_secret"]);
+        Assert.AreEqual("application/json", sent[0].Headers["Content-Type"]);
+        Assert.AreEqual(
+            "{\"client_id\":\"1234567890.1765380000\",\"events\":[{\"name\":\"fod\","
+            + "\"params\":{\"derived_humanconfidence\":\"" + name.Split(' ')[0]
+            + "\",\"session_id\":1765380000}}]}",
+            sent[0].Body, name);
+    }
+
+    [TestMethod]
+    [DataRow("without the GA4 settings", false, "1.2")]
+    [DataRow("without a client ID", true, null)]
+    [DataRow("with a client ID that is not one", true, "x\"><script>")]
+    public async Task Step1_SendsNothingToGa4(string name, bool ga4,
+        string? clientId)
+    {
+        var (cloud, visit) = SetUp(Step1Folder, Step1Assembly, call =>
+            call.Path.StartsWith("/mp/collect", StringComparison.Ordinal)
+                ? new Reply(204, "")
+                : Redeemed("success", "High")(call),
+            ga4: ga4);
+        var html = await (await visit.Get("/products/1"))
+            .Content.ReadAsStringAsync();
+        if (ga4 == false)
+        {
+            Assert.DoesNotContain("googletagmanager", html, name);
+        }
+        await visit.PostSealed(Sealed, clientId == null
+            ? Array.Empty<(string, string)>()
+            : new[] { ("ga_client_id", clientId) });
+        Assert.IsFalse(cloud.Calls.Any(c =>
+            c.Path.StartsWith("/mp/collect", StringComparison.Ordinal)), name);
+        Assert.AreEqual(HttpStatusCode.OK,
+            (await visit.Get("/products/1")).StatusCode, name);
+    }
+
+    [TestMethod]
     public async Task Step1_NeverSendsAValueFromASessionWithNoTransaction()
     {
         var (cloud, visit) = SetUp(Step1Folder, Step1Assembly,
@@ -373,17 +434,31 @@ public class GateExamplesTests
 
     /// <summary>
     /// Starts a stand-in and an example using it, and a browser for it,
-    /// all stopped after the test.
+    /// all stopped after the test. With ga4, the example's GA4 settings
+    /// point it at the stand-in's /mp/collect.
     /// </summary>
     private (StandIn Cloud, Browser Visit) SetUp(
         string folder,
         string assembly,
         Func<Call, Reply?> answer,
         (string, string)[]? environment = null,
-        (string, string)[]? headers = null)
+        (string, string)[]? headers = null,
+        bool ga4 = false)
     {
         var cloud = new StandIn(answer);
         _running.Push(cloud);
+        if (ga4)
+        {
+            environment = (environment ?? Array.Empty<(string, string)>())
+                .Concat(new[]
+                {
+                    ("_51DEGREES_GA4_MEASUREMENT_ID", Ga4Id),
+                    ("_51DEGREES_GA4_API_SECRET", Ga4Secret),
+                    ("_51DEGREES_GA4_ENDPOINT",
+                        cloud.Base.Replace("/api/v4/", "/mp/collect",
+                            StringComparison.Ordinal)),
+                }).ToArray();
+        }
         var example = Start(folder, assembly, cloud.Base, environment);
         var visit = new Browser(example.Url, headers);
         _running.Push(visit);
@@ -450,7 +525,9 @@ public class GateExamplesTests
     /// </summary>
     private sealed record Call(
         string Path,
+        System.Collections.Specialized.NameValueCollection Query,
         Dictionary<string, string> Headers,
+        string Body,
         System.Collections.Specialized.NameValueCollection Form);
 
     /// <summary>
@@ -565,9 +642,11 @@ public class GateExamplesTests
                 }
                 var call = new Call(
                     context.Request.Url!.AbsolutePath,
+                    HttpUtility.ParseQueryString(context.Request.Url.Query),
                     context.Request.Headers.AllKeys.ToDictionary(
                         k => k!, k => context.Request.Headers[k]!,
                         StringComparer.OrdinalIgnoreCase),
+                    body,
                     HttpUtility.ParseQueryString(body));
                 _calls.Enqueue(call);
                 var reply = _answer(call);
@@ -619,16 +698,17 @@ public class GateExamplesTests
             Send(new HttpRequestMessage(HttpMethod.Get, route), more);
 
         /// <summary>
-        /// Posts a sealed value to /human-check, as the holding page does.
+        /// Posts a sealed value to /human-check, as the holding page does,
+        /// with any more fields given.
         /// </summary>
-        public Task<HttpResponseMessage> PostSealed(string value) =>
+        public Task<HttpResponseMessage> PostSealed(string value,
+            params (string Name, string Value)[] more) =>
             Send(new HttpRequestMessage(HttpMethod.Post, "/human-check")
             {
                 Content = new FormUrlEncodedContent(
-                    new Dictionary<string, string>
-                    {
-                        ["humanconfidence"] = value,
-                    }),
+                    new[] { ("humanconfidence", value) }.Concat(more)
+                        .Select(f => new KeyValuePair<string, string>(
+                            f.Item1, f.Item2))),
             });
 
         private async Task<HttpResponseMessage> Send(
