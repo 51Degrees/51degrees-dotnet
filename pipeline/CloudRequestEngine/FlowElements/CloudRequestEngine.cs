@@ -62,6 +62,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         FiftyOne.Pipeline.Engines.FlowElements.IClientRelaySource
     {
         /// <summary>
+        /// The key a kept Human Confidence result is made and read with,
+        /// or null with no License Key.
+        /// </summary>
+        internal string KeptResultKey =>
+            string.IsNullOrWhiteSpace(_endpointsAndKeys.LicenseKey)
+                ? null
+                : _endpointsAndKeys.LicenseKey;
+
+        /// <summary>
         /// The cloud service's client script for this engine's resource key,
         /// beside the data endpoint, or null with no resource key.
         /// </summary>

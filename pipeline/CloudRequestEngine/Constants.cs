@@ -244,5 +244,21 @@ namespace FiftyOne.Pipeline.CloudRequestEngine
         /// page's Human Confidence transaction for.
         /// </summary>
         public const int HUMAN_CONFIDENCE_PAGE_LIFETIME_SECONDS_DEFAULT = 600;
+
+        /// <summary>
+        /// The element data key of the Human Confidence Element.
+        /// </summary>
+        public const string HUMAN_CONFIDENCE_ELEMENT_DATA_KEY = "humanconfidence";
+
+        /// <summary>
+        /// The name of the cookie a kept Human Confidence result goes in.
+        /// </summary>
+        public const string HUMAN_CONFIDENCE_KEPT_RESULT_COOKIE = "fod_hc";
+
+        /// <summary>
+        /// The default number of seconds a kept Human Confidence result
+        /// is valid for.
+        /// </summary>
+        public const int HUMAN_CONFIDENCE_KEPT_RESULT_LIFETIME_SECONDS_DEFAULT = 1800;
     }
 }

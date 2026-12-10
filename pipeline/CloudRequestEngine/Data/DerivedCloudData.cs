@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.CloudRequestEngine.Services;
+using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
@@ -32,7 +33,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// The <see cref="IDerivedCloudData"/> that
     /// <see cref="FlowElements.DerivedCloudEngine"/> gives.
     /// </summary>
-    public class DerivedCloudData : AspectDataBase, IDerivedCloudData
+    public class DerivedCloudData :
+        AspectDataBase, IDerivedCloudData, IServerOnlyData
     {
         /// <summary>
         /// Constructor.

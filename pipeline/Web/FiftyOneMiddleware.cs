@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using Microsoft.AspNetCore.Http;
+using System.Linq;
 using System.Threading.Tasks;
 using FiftyOne.Pipeline.Web.Services;
 using FiftyOne.Pipeline.Core.Data;
@@ -129,6 +130,46 @@ namespace FiftyOne.Pipeline.Web
         }
 
         /// <summary>
+        /// Where an element has a result to keep in the browser, write
+        /// it as a cookie the page's scripts cannot read. The cookie is
+        /// added as the response starts, because serving the JavaScript
+        /// or JSON clears the headers first.
+        /// </summary>
+        private void KeepResults(HttpContext context)
+        {
+            var flowData = FlowDataProvider?.GetFlowData();
+            if (flowData == null)
+            {
+                return;
+            }
+            foreach (var kept in flowData.ElementDataAsEnumerable()
+                .OfType<FiftyOne.Pipeline.Engines.Data.IKeptResultData>()
+                .ToList())
+            {
+                var name = kept.KeptResultCookieName;
+                var value = kept.KeptResultCookieValue;
+                var lifetime = kept.KeptResultLifetimeSeconds;
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(value))
+                {
+                    continue;
+                }
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Cookies.Append(name, value,
+                        new CookieOptions
+                        {
+                            HttpOnly = true,
+                            Secure = context.Request.IsHttps,
+                            SameSite = SameSiteMode.Lax,
+                            Path = "/",
+                            MaxAge = System.TimeSpan.FromSeconds(lifetime),
+                        });
+                    return Task.CompletedTask;
+                });
+            }
+        }
+
+        /// <summary>
         /// Called as part of the MVC pipeline.
         /// The component serves JavaScript if needed.
         /// If not, it populates an <see cref="IFlowData"/> object from
@@ -193,6 +234,7 @@ namespace FiftyOne.Pipeline.Web
                 // HttpContext.
                 PipelineResultService.Process(context);
             }
+            KeepResults(context);
             // Set HTTP headers in the response based on the results
             // from the engines in the pipeline.
             HeaderService.SetHeaders(context);

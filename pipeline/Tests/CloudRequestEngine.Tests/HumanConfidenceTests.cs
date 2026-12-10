@@ -2134,5 +2134,228 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             Assert.AreEqual(SealedResult, call["humanconfidence"]);
             Assert.AreEqual(transaction, call["transaction"]);
         }
+
+        private const string KeptCookie =
+            "cookie." + Constants.HUMAN_CONFIDENCE_KEPT_RESULT_COOKIE;
+
+        /// <summary>
+        /// A Pipeline of a Cloud Request Engine, a Derived Cloud Engine
+        /// and a Human Confidence Element whose clock the test moves.
+        /// </summary>
+        private IPipeline NewKeepingPipeline(
+            Func<DateTimeOffset> now = null,
+            string licenseKey = LicenseKey,
+            bool derived = true)
+        {
+            var builder = new PipelineBuilder(_loggers)
+                .AddFlowElement(NewEngineBuilder(licenseKey).Build());
+            if (derived)
+            {
+                builder.AddFlowElement(
+                    new DerivedCloudEngineBuilder(_loggers).Build());
+            }
+            var pipeline = builder
+                .AddFlowElement(new HumanConfidenceElement(
+                    _loggers.CreateLogger<HumanConfidenceElement>(),
+                    (p, e) => new HumanConfidenceData(
+                        _loggers.CreateLogger<HumanConfidenceData>(), p),
+                    Constants.HUMAN_CONFIDENCE_KEPT_RESULT_LIFETIME_SECONDS_DEFAULT,
+                    now ?? (() => DateTimeOffset.UtcNow)))
+                .SetSuppressProcessExceptions(true)
+                .Build();
+            _disposables.Add(pipeline);
+            return pipeline;
+        }
+
+        /// <summary>
+        /// Redeems a sealed result as High, Active through the Pipeline
+        /// and returns the kept result the element made.
+        /// </summary>
+        private string RedeemAndKeep(IPipeline pipeline)
+        {
+            var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
+            engine.IssueClientRelayScriptUrl(out var pageId);
+            _handler.Answer = () => Json(RedeemAnswer("\"High\"", "Active"));
+            try
+            {
+                using (var data = Process(pipeline,
+                    ("query.humanconfidence", SealedResult),
+                    ("query.humanconfidencepage", pageId)))
+                {
+                    var result = data.Get<IHumanConfidenceData>();
+                    Assert.AreEqual("High", result.HumanConfidence.Value);
+                    Assert.AreEqual("Active",
+                        result.HumanConfidenceSource.Value);
+                    return ((IKeptResultData)result).KeptResultCookieValue;
+                }
+            }
+            finally
+            {
+                _handler.Answer = () => Json(PassiveAnswer);
+            }
+        }
+
+        [TestMethod]
+        public void Kept_RedeemedResult_IsKeptAndReadOnLaterRequests()
+        {
+            var pipeline = NewKeepingPipeline();
+
+            var kept = RedeemAndKeep(pipeline);
+
+            Assert.IsFalse(string.IsNullOrEmpty(kept));
+            Assert.DoesNotContain("High", kept);
+            Assert.DoesNotContain("Active", kept);
+            Assert.AreNotEqual(kept, RedeemAndKeep(pipeline),
+                "Two kept results are never the same text.");
+            using (var data = Process(pipeline, (KeptCookie, kept)))
+            {
+                var result = data.Get<IHumanConfidenceData>();
+                Assert.AreEqual("High", result.HumanConfidence.Value,
+                    "The kept result comes before this request's own.");
+                Assert.AreEqual("Active", result.HumanConfidenceSource.Value);
+                Assert.IsNull(((IKeptResultData)result).KeptResultCookieValue,
+                    "Nothing new is kept on a request that redeems nothing.");
+                Assert.AreEqual("Low",
+                    Derived(data).HumanConfidence.Value);
+            }
+        }
+
+        [TestMethod]
+        public void Kept_NoKeptResult_GivesWhatTheDerivedEngineGives()
+        {
+            var pipeline = NewKeepingPipeline();
+
+            using (var data = Process(pipeline))
+            {
+                var result = data.Get<IHumanConfidenceData>();
+                Assert.AreEqual("Low", result.HumanConfidence.Value);
+                Assert.AreEqual("Passive",
+                    result.HumanConfidenceSource.Value);
+                Assert.IsNull(((IKeptResultData)result).KeptResultCookieValue);
+            }
+        }
+
+        /// <summary>
+        /// A kept result made for another User-Agent, changed, made with
+        /// another License Key or past its time is not read.
+        /// </summary>
+        [TestMethod]
+        [DataRow("other user agent")]
+        [DataRow("changed")]
+        [DataRow("other license key")]
+        [DataRow("expired")]
+        [DataRow("not a kept result")]
+        public void Kept_NotValid_IsNotRead(string scenario)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var pipeline = NewKeepingPipeline(() => now);
+            var kept = RedeemAndKeep(pipeline);
+            var evidence = new List<(string, object)>();
+            switch (scenario)
+            {
+                case "other user agent":
+                    evidence.Add(("header.User-Agent", "Other/1.0"));
+                    break;
+                case "changed":
+                    kept = (kept[0] == 'A' ? "B" : "A") + kept.Substring(1);
+                    break;
+                case "other license key":
+                    pipeline = NewKeepingPipeline(() => now, "OTHERkey123");
+                    break;
+                case "expired":
+                    now = now.AddSeconds(Constants
+                        .HUMAN_CONFIDENCE_KEPT_RESULT_LIFETIME_SECONDS_DEFAULT);
+                    break;
+                default:
+                    kept = "High";
+                    break;
+            }
+            evidence.Add((KeptCookie, kept));
+
+            using (var data = Process(pipeline, evidence.ToArray()))
+            {
+                var result = data.Get<IHumanConfidenceData>();
+                Assert.AreEqual("Low", result.HumanConfidence.Value);
+                Assert.AreEqual("Passive",
+                    result.HumanConfidenceSource.Value);
+            }
+        }
+
+        [TestMethod]
+        public void Kept_JustBeforeItsTime_IsRead()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var pipeline = NewKeepingPipeline(() => now);
+            var kept = RedeemAndKeep(pipeline);
+            now = now.AddSeconds(Constants
+                .HUMAN_CONFIDENCE_KEPT_RESULT_LIFETIME_SECONDS_DEFAULT - 1);
+
+            using (var data = Process(pipeline, (KeptCookie, kept)))
+            {
+                Assert.AreEqual("High",
+                    data.Get<IHumanConfidenceData>().HumanConfidence.Value);
+            }
+        }
+
+        [TestMethod]
+        public void Kept_NotRedeemed_NothingIsKept()
+        {
+            var pipeline = NewKeepingPipeline();
+            _handler.Answer = () => Json(NotRedeemedAnswer("replayed"));
+
+            using (var data = Process(pipeline,
+                ("query.humanconfidence", SealedResult),
+                ("query.humanconfidencepage", "0123456789abcdef0123456789abcdef")))
+            {
+                var result = data.Get<IHumanConfidenceData>();
+                Assert.AreEqual("Medium", result.HumanConfidence.Value);
+                Assert.IsFalse(result.HumanConfidenceSource.HasValue);
+                Assert.IsNull(((IKeptResultData)result).KeptResultCookieValue);
+            }
+        }
+
+        [TestMethod]
+        public void Kept_NoDerivedEngine_NoValueAndTheReason()
+        {
+            var pipeline = NewKeepingPipeline(derived: false);
+
+            using (var data = Process(pipeline))
+            {
+                var result = data.Get<IHumanConfidenceData>();
+                Assert.IsFalse(result.HumanConfidence.HasValue);
+                Assert.AreEqual(
+                    HumanConfidenceElement.NO_DERIVED_ENGINE_MESSAGE,
+                    result.HumanConfidenceSource.NoValueMessage);
+            }
+        }
+
+        [TestMethod]
+        public void Kept_Builder_SetsTheLifetime()
+        {
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() =>
+                new HumanConfidenceElementBuilder(_loggers)
+                    .SetKeptResultLifetimeSeconds(0).Build());
+            var pipeline = new PipelineBuilder(_loggers)
+                .AddFlowElement(NewEngineBuilder().Build())
+                .AddFlowElement(new DerivedCloudEngineBuilder(_loggers).Build())
+                .AddFlowElement(new HumanConfidenceElementBuilder(_loggers)
+                    .SetKeptResultLifetimeSeconds(60).Build())
+                .Build();
+            _disposables.Add(pipeline);
+            pipeline.GetElement<FlowElements.CloudRequestEngine>()
+                .IssueClientRelayScriptUrl(out var pageId);
+            _handler.Answer = () => Json(RedeemAnswer("\"Low\"", "Passive"));
+
+            using (var data = Process(pipeline,
+                ("query.humanconfidence", SealedResult),
+                ("query.humanconfidencepage", pageId)))
+            {
+                var kept = (IKeptResultData)data.Get<IHumanConfidenceData>();
+                Assert.AreEqual(60, kept.KeptResultLifetimeSeconds);
+                Assert.AreEqual(Constants.HUMAN_CONFIDENCE_KEPT_RESULT_COOKIE,
+                    kept.KeptResultCookieName);
+                Assert.IsFalse(string.IsNullOrEmpty(kept.KeptResultCookieValue));
+            }
+        }
     }
 }
