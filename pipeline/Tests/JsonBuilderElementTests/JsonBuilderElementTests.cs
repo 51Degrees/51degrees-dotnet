@@ -194,6 +194,38 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         }
 
         /// <summary>
+        /// Check that element data marked as for the server alone is
+        /// left out of the JSON, whatever its element data key, and that
+        /// other element data is still written.
+        /// </summary>
+        [TestMethod]
+        public void JsonBuilder_ServerOnlyData_LeftOut()
+        {
+            var serverOnly = new Mock<IElementData>();
+            serverOnly.As<IServerOnlyData>();
+            serverOnly.Setup(ed => ed.AsDictionary()).
+                Returns(new Dictionary<string, object>() {
+                    { "secret", "forTheServerAlone" }
+                });
+
+            var json = TestIteration(1,
+               new Dictionary<string, object>() {
+                    { "test", _elementDataMock.Object },
+                    { "anykey", serverOnly.Object }
+               });
+
+            Assert.IsTrue(IsExpectedJson(json));
+            JObject obj = JObject.Parse(json);
+            Assert.AreEqual(1, obj.Children().Count(),
+                $"There should only be the 'test' key at the top level as " +
+                $"server only element data is never written. Complete JSON: " +
+                Environment.NewLine + json);
+            Assert.IsFalse(json.Contains("anykey"));
+            Assert.IsFalse(json.Contains("secret"));
+            Assert.IsFalse(json.Contains("forTheServerAlone"));
+        }
+
+        /// <summary>
         /// Data class used in the nested properties test.
         /// </summary>
         private class NestedData : ElementDataBase

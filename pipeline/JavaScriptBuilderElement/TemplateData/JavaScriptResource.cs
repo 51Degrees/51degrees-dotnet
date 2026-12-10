@@ -60,6 +60,34 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.TemplateData
         public bool UserPrompt { get; set; }
 
         /// <summary>
+        /// The address of the client relay's script, or null for none.
+        /// </summary>
+        public string RelayUrl { get; set; }
+
+        /// <summary>
+        /// The name of the object the client relay's script creates.
+        /// </summary>
+        public string RelayObjName { get; set; }
+
+        /// <summary>
+        /// The page id the script sends back beside what the client relay
+        /// hands it, or null for none.
+        /// </summary>
+        public string RelayPageId { get; set; }
+
+        /// <summary>
+        /// True where the browser holds no kept result, so the client
+        /// relay does its work again rather than use what it stored.
+        /// </summary>
+        public bool RelayRedo { get; set; }
+
+        /// <summary>
+        /// True where the browser holds a kept result, so the client relay
+        /// rests where the page already has the response to what it sent.
+        /// </summary>
+        public bool RelayRest { get; set; }
+
+        /// <summary>
         /// The shape a session id must have to be written into the script.
         /// The template writes it inside double quotes as it is, so only
         /// characters that cannot end or change the string are allowed.
@@ -358,6 +386,12 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.TemplateData
             hash.Add("_updateEnabled", _updateEnabled);
             hash.Add("_hasDelayedProperties", _hasDelayedProperties);
             hash.Add("_userPrompt", UserPrompt);
+            hash.Add("_relay", string.IsNullOrEmpty(RelayUrl) == false);
+            hash.Add("_relayUrl", RelayUrl ?? string.Empty);
+            hash.Add("_relayObjName", RelayObjName ?? string.Empty);
+            hash.Add("_relayPageId", RelayPageId ?? string.Empty);
+            hash.Add("_relayRedo", RelayRedo);
+            hash.Add("_relayRest", RelayRest);
 
             return hash;
         }

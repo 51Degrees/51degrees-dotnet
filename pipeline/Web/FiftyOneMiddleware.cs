@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using Microsoft.AspNetCore.Http;
+using System.Linq;
 using System.Threading.Tasks;
 using FiftyOne.Pipeline.Web.Services;
 using FiftyOne.Pipeline.Core.Data;
@@ -105,6 +106,70 @@ namespace FiftyOne.Pipeline.Web
         }
 
         /// <summary>
+        /// The path the client relay's worker file is served at.
+        /// </summary>
+        public const string ClientRelayWorkerPath = "/51dpipeline/bt/worker.js";
+
+        private static string ClientRelayWorkerUrl(HttpContext context)
+        {
+            var pipeline = context.RequestServices?.GetService(
+                typeof(IPipeline)) as IPipeline;
+            if (pipeline == null)
+            {
+                return null;
+            }
+            foreach (var element in pipeline.FlowElements)
+            {
+                if (element is FiftyOne.Pipeline.Engines.FlowElements.IClientRelaySource source &&
+                    source.ClientRelayWorkerUrl != null)
+                {
+                    return source.ClientRelayWorkerUrl;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Where an element has a result to keep in the browser, write
+        /// it as a cookie the page's scripts cannot read. The cookie is
+        /// added as the response starts, because serving the JavaScript
+        /// or JSON clears the headers first.
+        /// </summary>
+        private void KeepResults(HttpContext context)
+        {
+            var flowData = FlowDataProvider?.GetFlowData();
+            if (flowData == null)
+            {
+                return;
+            }
+            foreach (var kept in flowData.ElementDataAsEnumerable()
+                .OfType<FiftyOne.Pipeline.Engines.Data.IKeptResultData>()
+                .ToList())
+            {
+                var name = kept.KeptResultCookieName;
+                var value = kept.KeptResultCookieValue;
+                var lifetime = kept.KeptResultLifetimeSeconds;
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(value))
+                {
+                    continue;
+                }
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Cookies.Append(name, value,
+                        new CookieOptions
+                        {
+                            HttpOnly = true,
+                            Secure = context.Request.IsHttps,
+                            SameSite = SameSiteMode.Lax,
+                            Path = "/",
+                            MaxAge = System.TimeSpan.FromSeconds(lifetime),
+                        });
+                    return Task.CompletedTask;
+                });
+            }
+        }
+
+        /// <summary>
         /// Called as part of the MVC pipeline.
         /// The component serves JavaScript if needed.
         /// If not, it populates an <see cref="IFlowData"/> object from
@@ -122,6 +187,27 @@ namespace FiftyOne.Pipeline.Web
         public async Task Invoke(HttpContext context)
         {
             if (context == null) { throw new System.ArgumentNullException(nameof(context)); }
+
+            // The client relay's worker. A worker has to come from the
+            // page's own site, so this serves a file that loads the
+            // relay's own, without processing the request.
+            if (context.Request.Path.Value != null &&
+                context.Request.Path.Value.EndsWith(
+                    ClientRelayWorkerPath,
+                    System.StringComparison.OrdinalIgnoreCase))
+            {
+                var workerUrl = ClientRelayWorkerUrl(context);
+                if (workerUrl != null)
+                {
+                    context.Response.ContentType = "text/javascript";
+                    context.Response.Headers["Cache-Control"] = "no-cache";
+                    await context.Response.WriteAsync(
+                        "importScripts(" +
+                        System.Text.Json.JsonSerializer.Serialize(workerUrl) +
+                        ");").ConfigureAwait(false);
+                    return;
+                }
+            }
 
             // A request for the JavaScript or JSON whose If-None-Match
             // matches the ETag of the evidence it supplies is answered
@@ -148,6 +234,7 @@ namespace FiftyOne.Pipeline.Web
                 // HttpContext.
                 PipelineResultService.Process(context);
             }
+            KeepResults(context);
             // Set HTTP headers in the response based on the results
             // from the engines in the pipeline.
             HeaderService.SetHeaders(context);
