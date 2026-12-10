@@ -74,7 +74,8 @@ public class GateExamplesTests
     private static readonly string[] Keys =
     {
         "header.user-agent", "header.accept-language", "header.protocol",
-        "header.signature", "header.ja4", "header.h2", "query.user-agent",
+        "header.signature", "header.ja4", "header.h2", "header.client-ip",
+        "query.user-agent",
     };
 
     private const string MeasuredJa4 = "t13d1516h2_8daaf6152771_02713d6af862";
@@ -264,6 +265,7 @@ public class GateExamplesTests
                 ("signature", "forged"),
                 ("ja4", "forged"),
                 ("Authorization", "secret"),
+                ("Client-IP", "203.0.113.9"),
             }).ToArray());
         Assert.AreEqual(HttpStatusCode.OK,
             (await visit.Get("/products/1")).StatusCode);
@@ -280,6 +282,7 @@ public class GateExamplesTests
         {
             Assert.IsNull(call.Form[dropped], dropped);
         }
+        // Sent once, as the connection's address, never the visitor's.
         Assert.AreEqual("client-ip", call.Form.AllKeys.Last());
         Assert.AreEqual("127.0.0.1", call.Form["client-ip"]);
         Assert.DoesNotContain(License, call.Path);

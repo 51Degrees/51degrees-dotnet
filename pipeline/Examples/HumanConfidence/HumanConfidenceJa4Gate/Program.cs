@@ -155,8 +155,8 @@ async Task<Human> HumanCheck(HttpContext context)
                 if (headers.Contains(lower)
                     && dropped.Contains(lower) == false
                     // Only your TLS terminator's values count, never ones
-                    // the visitor sends.
-                    && lower != "ja4" && lower != "h2")
+                    // the visitor sends, and the address is added below.
+                    && lower != "ja4" && lower != "h2" && lower != "client-ip")
                 {
                     evidence.Add(new(lower, value.ToString()));
                 }
@@ -166,7 +166,7 @@ async Task<Human> HumanCheck(HttpContext context)
             // The License Key goes in the body, never the URL.
             evidence.Add(new("license", license));
             evidence.Add(new("values", Values));
-            // Set last, so no header can replace it.
+            // The connection's address, never one the visitor sends.
             evidence.Add(new("client-ip", ip));
             var body = string.Join("&", evidence.Select(p =>
                 Uri.EscapeDataString(p.Key) + "="
