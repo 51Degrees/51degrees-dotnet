@@ -36,6 +36,8 @@ and is in neither of the last two tables.
 | `_51DEGREES_EXAMPLE_HTTPS_PORTS` | The HTTPS ports a web example listens on | 5001 and 5002 |
 | `_51DEGREES_EXAMPLE_URL` | The address of a web example that is already running, which the browser test suite, [selenium-api-tests](https://github.com/51Degrees/selenium-api-tests), drives | The suite launches an example of its own |
 | `_51DEGREES_EXAMPLE_LANG` | The language of the web example the browser test suite drives | `dotnet` |
+| `_51DEGREES_JA4_HEADER` | The request header in which the Human Confidence JA4 gate example finds the visitor's JA4, set by the TLS terminator or load balancer in front of it | No JA4 is sent |
+| `_51DEGREES_H2_HEADER` | The request header in which the Human Confidence JA4 gate example finds the visitor's HTTP/2 settings | No HTTP/2 settings are sent |
 | `_51DEGREES_RUN_NETWORK_TESTS` | Set to 1 to let the agent signature tests fetch live key directories | The tests that need the network are skipped |
 | `_51DEGREES_TEST_FILTER` | A pattern of the test assemblies the CI scripts run | Every test assembly |
 | `_51DEGREES_ALLOW_VERSION_BUMP` | `true` to let a publish move a package's major or minor number, read by common-ci's version check | The move is refused |

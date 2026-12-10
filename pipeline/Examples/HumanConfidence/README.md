@@ -9,6 +9,10 @@ form. It follows the steps in
 | Example | Description |
 | --- | --- |
 | `HumanConfidenceWeb` | A demo web server, ASP.NET Core minimal API, that serves `page.html`, redeems the sealed value at `hc/redeem` with its License Key, and decides what each session gets. It needs no 51Degrees package. |
+| `HumanConfidenceGate` | A gate in front of product pages and a price API, in one `Program.cs`. An unchecked session gets a holding page that loads the 51Degrees script and posts the sealed value to `/human-check`, which redeems it. High gets the page, Medium goes to `/challenge` and Low to `/automated-access`. Run it with `dotnet run` and open `http://localhost:5151/products/1`. |
+| `HumanConfidenceJa4Gate` | The same gate for a host whose TLS terminator or load balancer puts the visitor's JA4 and HTTP/2 settings in request headers, named by `_51DEGREES_JA4_HEADER` and `_51DEGREES_H2_HEADER`. There is no holding page. The server sends those values, the request headers the cloud lists in `evidencekeys` and the License Key to `json`, and reads `HumanConfidence` from the answer. |
+
+Both gates read the variables below, without the Resource Key for the JA4 gate. Each keeps the answer for 30 minutes, for the IP address it was given for, and for the JA4 gate also the JA4 and HTTP/2 settings. A cloud that can't be reached, or doesn't answer in 2 seconds, gives Medium. `../../Tests/HumanConfidence.Examples.Tests` starts each gate against a stand-in for the cloud.
 
 ## The flow
 

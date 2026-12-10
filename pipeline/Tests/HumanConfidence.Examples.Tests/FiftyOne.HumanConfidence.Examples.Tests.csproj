@@ -21,8 +21,10 @@
 
   <ItemGroup>
     <!-- The reference builds the example before the tests, which is where
-         the without-key test finds its build. -->
+         the without-key and gate tests find their builds. -->
     <ProjectReference Include="..\..\Examples\HumanConfidence\HumanConfidenceWeb\Examples.HumanConfidence.HumanConfidenceWeb.csproj" />
+    <ProjectReference Include="..\..\Examples\HumanConfidence\HumanConfidenceGate\Examples.HumanConfidence.HumanConfidenceGate.csproj" />
+    <ProjectReference Include="..\..\Examples\HumanConfidence\HumanConfidenceJa4Gate\Examples.HumanConfidence.HumanConfidenceJa4Gate.csproj" />
   </ItemGroup>
 
 </Project>

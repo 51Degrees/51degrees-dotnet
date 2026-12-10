@@ -148,7 +148,7 @@ internal static class ExampleWithoutKey
     /// The newest build of the example's assembly that can be run, being one
     /// with its runtime configuration beside it.
     /// </summary>
-    private static string FindBuild(string projectFolder, string assemblyName)
+    internal static string FindBuild(string projectFolder, string assemblyName)
     {
         var bin = Path.Combine(RepositoryRoot(),
             projectFolder.Replace('/', Path.DirectorySeparatorChar), "bin");
