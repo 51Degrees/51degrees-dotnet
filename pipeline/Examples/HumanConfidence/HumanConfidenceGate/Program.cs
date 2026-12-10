@@ -31,7 +31,14 @@
 //   _51DEGREES_LICENSE_KEY         stays on the server, and redeems
 //   _51DEGREES_CLOUD_ENDPOINT      the API base, ending /api/v4/
 //   _51DEGREES_EXAMPLE_HTTP_PORTS  the port, 5151 unless set
+//   _51DEGREES_GA4_MEASUREMENT_ID  your GA4 measurement ID, G-..., to send
+//                                  Human Confidence to Google Analytics
+//   _51DEGREES_GA4_API_SECRET      a Measurement Protocol API secret for
+//                                  that stream, which stays on the server
+//   _51DEGREES_GA4_ENDPOINT        GA4's collect address, unless set
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -52,6 +59,16 @@ const int KeepMinutes = 30; // check again after 30 minutes
 const int TimeoutSeconds = 2; // a slow cloud can't hold up the website longer
 const int MaxSealedBytes = 16384; // larger than any sealed value, never sent
 const int MaxFormBytes = 65536; // the most of a form body that is read
+var ga4Id = Environment.GetEnvironmentVariable(
+    "_51DEGREES_GA4_MEASUREMENT_ID") ?? "";
+// Stays on the server.
+var ga4Secret = Environment.GetEnvironmentVariable(
+    "_51DEGREES_GA4_API_SECRET") ?? "";
+// Google's validation server, /debug/mp/collect, answers with what is wrong
+// with an event and collects nothing.
+var ga4Endpoint = Environment.GetEnvironmentVariable("_51DEGREES_GA4_ENDPOINT")
+    is { Length: > 0 } collect ? collect
+    : "https://www.google-analytics.com/mp/collect";
 
 var cloud = new HttpClient { Timeout = TimeSpan.FromSeconds(TimeoutSeconds) };
 
@@ -122,24 +139,115 @@ async Task<string> Redeem(string sealedValue, string? transaction)
     }
 }
 
+// Sends the level to GA4 as the page's own event, fod, through the
+// Measurement Protocol, so it joins the visitor's visit. It sends only when
+// both GA4 settings are set and the page sent its GA4 client ID.
+async Task SendToGa4(string answer, string? clientId, string? sessionId)
+{
+    if (ga4Id.Length == 0 || ga4Secret.Length == 0
+        || Regex.IsMatch(clientId ?? "", @"^[A-Za-z0-9_.-]{1,100}\z") == false)
+    {
+        return;
+    }
+    var parameters = new Dictionary<string, object>
+    {
+        ["derived_humanconfidence"] = answer,
+    };
+    // The session ID joins the event to the visit the page's tag started.
+    if (Regex.IsMatch(sessionId ?? "", @"^[0-9]{1,15}\z"))
+    {
+        parameters["session_id"] =
+            long.Parse(sessionId!, CultureInfo.InvariantCulture);
+    }
+    using var request = new HttpRequestMessage(HttpMethod.Post, ga4Endpoint
+        + "?measurement_id=" + Uri.EscapeDataString(ga4Id)
+        + "&api_secret=" + Uri.EscapeDataString(ga4Secret))
+    {
+        Content = new StringContent(JsonSerializer.Serialize(new
+        {
+            client_id = clientId,
+            events = new[] { new { name = "fod", @params = parameters } },
+        })),
+    };
+    request.Content.Headers.ContentType =
+        new MediaTypeHeaderValue("application/json");
+    HttpResponseMessage response;
+    try
+    {
+        response = await cloud.SendAsync(request);
+    }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+    {
+        // The error's text can hold the URL, and so the API secret, so only
+        // its kind is logged.
+        Console.Error.WriteLine($"GA4: {e.GetType().Name}");
+        return;
+    }
+    using (response)
+    {
+        // GA4 answers with no body. Its validation server answers with what
+        // is wrong with the event, if anything.
+        var text = await response.Content.ReadAsStringAsync();
+        if (response.IsSuccessStatusCode == false || text.Length > 0)
+        {
+            Console.WriteLine($"GA4: {(int)response.StatusCode} {text}");
+        }
+    }
+}
+
 // The page an unchecked session gets. It loads the 51Degrees script with
 // the Resource Key and the session's transaction value, posts the sealed
-// value to /human-check, and reloads.
-string HoldingPage(string transaction) => $$"""
+// value to /human-check, with the page's GA4 client ID and session ID when
+// GA4 is set up, and reloads.
+string HoldingPage(string transaction)
+{
+    // Your Google tag, with no page view for this holding page.
+    var tag = ga4Id.Length > 0 ? $$"""
+<script async src="https://www.googletagmanager.com/gtag/js?id={{Uri.EscapeDataString(ga4Id)}}"></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag() { dataLayer.push(arguments); }
+gtag('js', new Date());
+gtag('config', {{JsonSerializer.Serialize(ga4Id)}}, { send_page_view: false });
+</script>
+
+""" : "";
+    return $$"""
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>One moment</title></head>
 <body><p>One moment, please.</p>
-<script src="{{api}}{{Uri.EscapeDataString(resource)}}.js?transaction={{Uri.EscapeDataString(transaction)}}"></script>
+{{tag}}<script src="{{api}}{{Uri.EscapeDataString(resource)}}.js?transaction={{Uri.EscapeDataString(transaction)}}"></script>
 <script>
+var GA4 = {{JsonSerializer.Serialize(ga4Id)}};
 var sent = false;
 function send(value) {
   if (sent) return;
   sent = true;
-  fetch('/human-check', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'humanconfidence=' + encodeURIComponent(value || '')
-  }).finally(function () { location.reload(); });
+  var body = 'humanconfidence=' + encodeURIComponent(value || '');
+  var posted = false;
+  function post() {
+    if (posted) return;
+    posted = true;
+    fetch('/human-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body
+    }).finally(function () { location.reload(); });
+  }
+  if (!GA4 || typeof gtag === 'undefined') return post();
+  // The GA4 client ID and session ID go with the sealed value, so the
+  // server's event joins this visit. A blocked tag never answers, so the
+  // page posts without them after a second.
+  var asked = 0;
+  function got(name) {
+    return function (id) {
+      if (id) body += '&' + name + '=' + encodeURIComponent(id);
+      if (++asked === 2) post();
+    };
+  }
+  gtag('get', GA4, 'client_id', got('ga_client_id'));
+  gtag('get', GA4, 'session_id', got('ga_session_id'));
+  setTimeout(post, 1000);
 }
 // If the script hasn't completed after 10 seconds, carry on without it.
 setTimeout(function () { send(''); }, 10000);
@@ -150,6 +258,7 @@ if (typeof fod !== 'undefined') {
 }
 </script></body></html>
 """;
+}
 
 // Each session is kept on the server, under a random id in its cookie.
 var sessions = new ConcurrentDictionary<string, Session>();
@@ -245,7 +354,8 @@ app.Run(async context =>
     // The holding page posts the sealed value here.
     if (HttpMethods.IsPost(request.Method) && path == "/human-check")
     {
-        var sealedValue = (await FormOf(request))["humanconfidence"].ToString();
+        var form = await FormOf(request);
+        var sealedValue = form["humanconfidence"].ToString();
         // Take the transaction value out of the session, so it's used once.
         var transaction = session.Transaction;
         session.Transaction = null;
@@ -256,6 +366,8 @@ app.Run(async context =>
         }
         session.Human = new Human(answer,
             DateTimeOffset.UtcNow.AddMinutes(KeepMinutes), IpOf(context));
+        await SendToGa4(answer, form["ga_client_id"].FirstOrDefault(),
+            form["ga_session_id"].FirstOrDefault());
         await Send(context.Response, 204, "");
         return;
     }
