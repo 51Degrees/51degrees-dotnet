@@ -36,8 +36,8 @@ form. It follows the steps in
 The server never sends an empty value, a value larger than 16384 bytes, or
 a value from a session with no transaction value to the cloud, and counts
 each as Medium. When the cloud can't be reached, or takes more than 2
-seconds, the server lets the visitor through for that one page and checks
-again on the next request.
+seconds, the answer is Medium with no source too, and the visitor goes to
+the challenge.
 
 ## The page code you write
 
