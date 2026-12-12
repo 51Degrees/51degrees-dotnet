@@ -85,6 +85,14 @@ function Set-DelaySigned([string]$Bin, [string]$PublicKeyPath) {
 # checkout and the examples use, and what install-package.ps1 tests.
 $common = @("-p:_51DEGREES_REFERENCES=Project", "-p:_51DEGREES_BUILT_ON_CI=true", "-c", $Configuration)
 
+# An app installing a package packed from a nuspec gets only what the
+# nuspec declares. A package its projects reference that the nuspec leaves
+# out is missing in that app. Checked before the build, once per pull
+# request, on the Windows x64 job that builds the .NET Framework projects.
+if ($IsWindows -and $BuildMethod -eq "msbuild" -and $Arch -eq "x64") {
+    Assert-NuspecDependencies -Root $RepoName
+}
+
 Push-Location $RepoName
 try {
     foreach ($family in $Families) {
