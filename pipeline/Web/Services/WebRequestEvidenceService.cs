@@ -113,30 +113,43 @@ namespace FiftyOne.Pipeline.Web.Services
         {
             try
             {
+                // Each value is read only once the key is wanted.
                 foreach (var header in httpRequest.Headers)
                 {
                     string evidenceKey = Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
                         Core.Constants.EVIDENCE_SEPERATOR + header.Key;
-                    target.CheckAndAdd(evidenceKey, header.Value.ToString());
+                    if (target.Wants(evidenceKey))
+                    {
+                        target.Add(evidenceKey, header.Value.ToString());
+                    }
                 }
                 foreach (var cookie in httpRequest.Cookies)
                 {
                     string evidenceKey = Core.Constants.EVIDENCE_COOKIE_PREFIX +
                         Core.Constants.EVIDENCE_SEPERATOR + cookie.Key;
-                    target.CheckAndAdd(
-                        evidenceKey,
-                        cookie.Value == null ? "" :
-                            cookie.Value.ToString(CultureInfo.InvariantCulture));
+                    if (target.Wants(evidenceKey))
+                    {
+                        target.Add(
+                            evidenceKey,
+                            cookie.Value == null ? "" :
+                                cookie.Value.ToString(CultureInfo.InvariantCulture));
+                    }
                 }
                 foreach (var queryValue in httpRequest.Query)
                 {
                     string evidenceKey = Core.Constants.EVIDENCE_QUERY_PREFIX +
                         Core.Constants.EVIDENCE_SEPERATOR + queryValue.Key;
-                    target.CheckAndAdd(evidenceKey, queryValue.Value.ToString());
+                    if (target.Wants(evidenceKey))
+                    {
+                        target.Add(evidenceKey, queryValue.Value.ToString());
+                    }
                 }
-                // Add form parameters to the evidence.
+                // Add form parameters to the evidence. Reading the form
+                // parses the body, so it is read only when something wants
+                // evidence under the prefix the parameters go under.
                 if (httpRequest.Method == Shared.Constants.METHOD_POST &&
-                    FormContentType.IsForm(httpRequest.ContentType))
+                    FormContentType.IsForm(httpRequest.ContentType) &&
+                    target.WantsAnyWithPrefix(Core.Constants.EVIDENCE_QUERY_PREFIX))
                 {
                     try
                     {
@@ -144,7 +157,10 @@ namespace FiftyOne.Pipeline.Web.Services
                         {
                             string evidenceKey = Core.Constants.EVIDENCE_QUERY_PREFIX +
                                 Core.Constants.EVIDENCE_SEPERATOR + formValue.Key;
-                            target.CheckAndAdd(evidenceKey, formValue.Value.ToString());
+                            if (target.Wants(evidenceKey))
+                            {
+                                target.Add(evidenceKey, formValue.Value.ToString());
+                            }
                         }
                     }
                     catch (Exception e) when (e is InvalidDataException || e is IOException)
@@ -175,7 +191,10 @@ namespace FiftyOne.Pipeline.Web.Services
                     {
                         string evidenceKey = Core.Constants.EVIDENCE_SESSION_PREFIX +
                             Core.Constants.EVIDENCE_SEPERATOR + sessionKey;
-                        target.CheckAndAdd(evidenceKey, session.GetString(sessionKey));
+                        if (target.Wants(evidenceKey))
+                        {
+                            target.Add(evidenceKey, session.GetString(sessionKey));
+                        }
                     }
                     target.CheckAndAdd(Core.Constants.EVIDENCE_SESSION_KEY,
                         new AspCoreSession(session));
@@ -227,17 +246,35 @@ namespace FiftyOne.Pipeline.Web.Services
                 _values != null || _flowData.EvidenceKeyFilter.Include(key);
 
             /// <summary>
-            /// Keep the value if <see cref="Wants"/> the key.
+            /// True if a value for some key under the prefix could be kept.
             /// </summary>
-            public void CheckAndAdd(string key, object value)
+            public bool WantsAnyWithPrefix(string prefix) =>
+                _values != null ||
+                _flowData.EvidenceKeyFilter.IncludesAnyWithPrefix(prefix);
+
+            /// <summary>
+            /// Keep the value of a key that <see cref="Wants"/> has accepted.
+            /// </summary>
+            public void Add(string key, object value)
             {
                 if (_values != null)
                 {
                     _values[key] = value;
                 }
-                else if (_flowData.EvidenceKeyFilter.Include(key))
+                else
                 {
                     _flowData.AddEvidence(key, value);
+                }
+            }
+
+            /// <summary>
+            /// Keep the value if <see cref="Wants"/> the key.
+            /// </summary>
+            public void CheckAndAdd(string key, object value)
+            {
+                if (Wants(key))
+                {
+                    Add(key, value);
                 }
             }
         }

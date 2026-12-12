@@ -1702,6 +1702,20 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             /// <inheritdoc/>
+            /// <remarks>
+            /// The prefixes of the named keys, and where forwarded evidence
+            /// is trusted, the query prefix as well.
+            /// </remarks>
+            public override bool IncludesAnyWithPrefix(string prefix)
+            {
+                return InclusionListHasPrefix(prefix) ||
+                    (_trustForwarded && string.Equals(
+                        prefix,
+                        Core.Constants.EVIDENCE_QUERY_PREFIX,
+                        StringComparison.OrdinalIgnoreCase));
+            }
+
+            /// <inheritdoc/>
             public override int? Order(string key)
             {
                 return Include(key) ? 100 : (int?)null;

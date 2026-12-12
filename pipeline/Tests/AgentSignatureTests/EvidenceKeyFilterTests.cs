@@ -297,6 +297,35 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The element could include keys under the prefixes of the keys it
+        /// names, and under the 'query' prefix only where forwarded
+        /// evidence is trusted, which is when it accepts the forwarded
+        /// forms of those keys. A web integration asks this before reading
+        /// a form, so a wrong 'false' would lose a forwarded signature.
+        /// </summary>
+        [TestMethod]
+        public void PrefixesAreThoseOfTheKeysAccepted()
+        {
+            foreach (var trusted in new[] { false, true })
+            {
+                using (var harness = ElementHarness.Create(
+                    builder => builder.SetTrustForwardedEvidence(trusted)))
+                {
+                    var filter = harness.Element.EvidenceKeyFilter;
+                    Assert.IsTrue(filter.IncludesAnyWithPrefix("header"));
+                    Assert.IsTrue(filter.IncludesAnyWithPrefix("server"));
+                    Assert.IsFalse(filter.IncludesAnyWithPrefix("cookie"));
+                    Assert.AreEqual(
+                        trusted,
+                        filter.IncludesAnyWithPrefix("query"),
+                        "The 'query' prefix should be included only where " +
+                        "forwarded evidence is trusted, and it was " +
+                        (trusted ? "trusted." : "not trusted."));
+                }
+            }
+        }
+
+        /// <summary>
         /// A signature covering an ordinary request header is Unverified
         /// where the caller supplies that header as evidence, because the
         /// element does not accept the header and so does not read it.
