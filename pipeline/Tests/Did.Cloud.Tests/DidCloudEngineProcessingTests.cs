@@ -169,7 +169,7 @@ public class DidCloudEngineProcessingTests
         var empty = NewAspectData();
         var populated = NewAspectData();
         _engine.ProcessCloudEngine(NewFlowData(), populated,
-            "{'fodid':{'idprobglobal':'g','idproblic':'l'}}");
+            "{\"fodid\":{\"idprobglobal\":\"g\",\"idproblic\":\"l\"}}");
         Assert.IsFalse(_engine.CanCache(empty));
         Assert.IsFalse(_engine.CanCache(populated));
     }

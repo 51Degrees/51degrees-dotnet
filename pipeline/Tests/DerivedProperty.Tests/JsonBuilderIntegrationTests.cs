@@ -28,8 +28,8 @@ using FiftyOne.Pipeline.JsonBuilder.Data;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using System.Text.Json.Nodes;
 
 namespace FiftyOne.Pipeline.DerivedProperty.Tests;
 
@@ -84,7 +84,8 @@ public class JsonBuilderIntegrationTests
     {
         var json = ProcessAndGetJson(publishTheSourceProperty: true);
 
-        var derived = json[DerivedPropertyElement.DerivedElementDataKey];
+        var derived = json[DerivedPropertyElement.DerivedElementDataKey]
+            as JsonObject;
         Assert.IsNotNull(
             derived,
             "The JSON carried no '" +
@@ -95,7 +96,7 @@ public class JsonBuilderIntegrationTests
 
         // A property that has a value carries no reason, because a reason
         // beside a value would tell a customer the value is suspect.
-        Assert.IsNull(derived["confidencenullreason"]);
+        Assert.IsFalse(derived.ContainsKey("confidencenullreason"));
     }
 
     /// <summary>
@@ -109,11 +110,12 @@ public class JsonBuilderIntegrationTests
     {
         var json = ProcessAndGetJson(publishTheSourceProperty: false);
 
-        var derived = json[DerivedPropertyElement.DerivedElementDataKey];
+        var derived = json[DerivedPropertyElement.DerivedElementDataKey]
+            as JsonObject;
         Assert.IsNotNull(derived);
-        Assert.AreEqual(
-            JTokenType.Null,
-            derived["confidence"].Type,
+        Assert.IsTrue(
+            derived.ContainsKey("confidence") &&
+                derived["confidence"] == null,
             "A property with no value is written as null.");
 
         var reason = (string)derived["confidencenullreason"];
@@ -135,7 +137,7 @@ public class JsonBuilderIntegrationTests
     /// and the difference is only whether a value is present on the
     /// request.
     /// </param>
-    private static JObject ProcessAndGetJson(bool publishTheSourceProperty)
+    private static JsonObject ProcessAndGetJson(bool publishTheSourceProperty)
     {
         var loggerFactory = NullLoggerFactory.Instance;
         var values = new Dictionary<string, object>();
@@ -177,7 +179,7 @@ public class JsonBuilderIntegrationTests
             data.Process();
             var built = data.Get<IJsonBuilderElementData>();
             Assert.IsNotNull(built, "The JSON builder wrote no element data.");
-            return JObject.Parse(built.Json);
+            return JsonNode.Parse(built.Json).AsObject();
         }
     }
 }

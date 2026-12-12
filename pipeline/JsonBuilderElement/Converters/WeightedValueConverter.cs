@@ -21,12 +21,10 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.Core.Data;
-using FiftyOne.Pipeline.Engines.Data;
-using Newtonsoft.Json;
-using System;
 using System.Linq;
-using System.Net;
-using System.Collections.Generic;
+using System;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FiftyOne.Pipeline.JsonBuilder.Converters
 {
@@ -34,14 +32,8 @@ namespace FiftyOne.Pipeline.JsonBuilder.Converters
     /// A <see cref="JsonConverter"/> that converts 
     /// <see cref="IWeightedValue{T}"/> instances into JSON data.
     /// </summary>
-    public class WeightedValueConverter : JsonConverter
+    public class WeightedValueConverter : JsonConverter<object>
     {
-        /// <summary>
-        /// If true then this converter can be used for reading as well
-        /// as writing JSON.
-        /// </summary>
-        public override bool CanRead => false;
-
         /// <summary>
         /// Returns true if the converter can convert objects of the 
         /// supplied type.
@@ -54,29 +46,33 @@ namespace FiftyOne.Pipeline.JsonBuilder.Converters
         /// False if not.
         /// </returns>
         public override bool CanConvert(Type objectType)
-            => objectType.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IWeightedValue<>));
+        {
+            if (objectType == null) throw new ArgumentNullException(nameof(objectType));
+            return objectType.GetInterfaces().Any(i => i.IsGenericType &&
+                i.GetGenericTypeDefinition() == typeof(IWeightedValue<>));
+        }
 
         /// <summary>
-        /// Convert the data from the given reader.
+        /// Reading is not supported. The converter only writes JSON.
         /// </summary>
         /// <param name="reader">
         /// The reader to read from.
         /// </param>
-        /// <param name="objectType">
+        /// <param name="typeToConvert">
         /// The type of the object to return.
         /// </param>
-        /// <param name="existingValue">
-        /// ??
-        /// </param>
-        /// <param name="serializer">
-        /// The serializer to use when reading the JSON.
+        /// <param name="options">
+        /// The serializer options.
         /// </param>
         /// <returns>
-        /// The data object.
+        /// Never returns.
         /// </returns>
-        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        /// <exception cref="NotSupportedException">
+        /// Always thrown.
+        /// </exception>
+        public override object Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            throw new NotImplementedException();
+            throw new NotSupportedException();
         }
 
         /// <summary>
@@ -88,29 +84,31 @@ namespace FiftyOne.Pipeline.JsonBuilder.Converters
         /// <param name="value">
         /// The value to be converted to JSON
         /// </param>
-        /// <param name="serializer">
-        /// Not used.
+        /// <param name="options">
+        /// The serializer options.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown if one of the supplied parameters is null.
         /// </exception>
-        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
         {
             if (writer == null) throw new ArgumentNullException(nameof(writer));
             if (value == null) throw new ArgumentNullException(nameof(value));
-            if (serializer == null) throw new ArgumentNullException(nameof(serializer));
-
-            serializer.Serialize(writer, new Dictionary<string, object>
-            {
-                { 
-                    nameof(IWeightedValue<string>.RawWeighting),
-                    value.GetType().GetProperty(nameof(IWeightedValue<string>.RawWeighting)).GetValue(value)
-                },
-                { 
-                    nameof(IWeightedValue<string>.Value),
-                    value.GetType().GetProperty(nameof(IWeightedValue<string>.Value)).GetValue(value)
-                },
-            });
+            var type = value.GetType();
+            writer.WriteStartObject();
+            // The names are written as dictionary keys, as the values were
+            // once written as a dictionary.
+            writer.WritePropertyName(Key(nameof(IWeightedValue<string>.RawWeighting), options));
+            JsonSerializer.Serialize(writer,
+                type.GetProperty(nameof(IWeightedValue<string>.RawWeighting)).GetValue(value),
+                options);
+            writer.WritePropertyName(Key(nameof(IWeightedValue<string>.Value), options));
+            var inner = type.GetProperty(nameof(IWeightedValue<string>.Value)).GetValue(value);
+            JsonSerializer.Serialize(writer, inner, inner?.GetType() ?? typeof(object), options);
+            writer.WriteEndObject();
         }
+
+        private static string Key(string name, JsonSerializerOptions options) =>
+            options?.DictionaryKeyPolicy?.ConvertName(name) ?? name;
     }
 }

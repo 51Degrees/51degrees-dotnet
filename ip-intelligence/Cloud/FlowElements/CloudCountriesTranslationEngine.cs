@@ -31,10 +31,10 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.IpIntelligence.Cloud.FlowElements
 {
@@ -51,10 +51,11 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
     public class CloudCountriesTranslationEngine
         : CloudAspectEngineBase<CloudCountriesTranslationData>
     {
-        private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
-        {
-            new CloudJsonConverter()
-        };
+        private static readonly JsonSerializerOptions JSON_OPTIONS =
+            new JsonSerializerOptions()
+            {
+                Converters = { new CloudJsonConverter() },
+            };
 
         /// <summary>
         /// Constructor
@@ -116,7 +117,8 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         {
             if (aspectData == null) { throw new ArgumentNullException(nameof(aspectData)); }
 
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
+                json, JSON_OPTIONS);
             // A response with no section for this engine leaves its data
             // without values.
             if (dictionary.TryGetValue(Constants.CountryNamesTranslatedKey, out var section) == false ||
@@ -124,12 +126,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
             {
                 return;
             }
-            var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(
-                section.ToString(),
-                new JsonSerializerSettings()
-                {
-                    Converters = JSON_CONVERTERS,
-                });
+            var propertyValues = (Dictionary<string, object>)section;
 
             var properties = PropertiesForResponse.ToList();
             // With no meta-data yet every value would be logged as having

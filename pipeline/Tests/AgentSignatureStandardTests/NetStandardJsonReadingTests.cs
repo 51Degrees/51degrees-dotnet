@@ -31,18 +31,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
 {
     /// <summary>
     /// Checks the JSON reading paths of the netstandard2.0 build of the
-    /// element, which reads with Newtonsoft where the net10.0 build reads
-    /// with System.Text.Json. Everything here runs through the element
-    /// and its public surface, because the internal reader is only
-    /// granted to the main test assembly. The paths that differ between
-    /// the two libraries are a fetched directory read end to end, a
-    /// document that is not JSON, the three shapes a key's 'nbf' and
-    /// 'exp' times arrive in, an agent card whose fields nest, and a
-    /// string that looks like a date, which Newtonsoft would turn into a
-    /// date value unless told not to.
+    /// element, which reads with the System.Text.Json package where the
+    /// net10.0 build reads with the System.Text.Json of the base library.
+    /// Everything here runs through the element and its public surface,
+    /// because the internal reader is only granted to the main test
+    /// assembly. The paths checked are a fetched directory read end to
+    /// end, a document that is not JSON, the three shapes a key's 'nbf'
+    /// and 'exp' times arrive in, an agent card whose fields nest, and a
+    /// string that looks like a date.
     /// </summary>
     [TestClass]
-    public class NewtonsoftJsonReadingTests
+    public class NetStandardJsonReadingTests
     {
         /// <summary>
         /// When the RFC 9421 test signatures were created, as Unix
@@ -56,7 +55,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
 
         /// <summary>
         /// A key directory fetched through the handler parses on the
-        /// Newtonsoft reader and the signed request reads Verified, with
+        /// netstandard2.0 reader and the signed request reads Verified, with
         /// the directory's own 'purpose' field carried onto the result.
         /// </summary>
         [TestMethod]
@@ -93,7 +92,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         /// <summary>
         /// A directory that is not JSON reads Unverified with the
         /// DirectoryUnavailable reason rather than throwing, which is the
-        /// JsonException catch on the Newtonsoft side of the reader.
+        /// JsonException catch of the netstandard2.0 reader.
         /// </summary>
         [TestMethod]
         public void AMalformedDirectoryReadsUnverifiedRatherThanThrowing()
@@ -127,8 +126,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
 
         /// <summary>
         /// A key whose 'nbf' and 'exp' arrive as whole numbers of seconds
-        /// around the signing time verifies, so numbers are read on the
-        /// Newtonsoft side.
+        /// around the signing time verifies, so numbers are read by the
+        /// netstandard2.0 reader.
         /// </summary>
         [TestMethod]
         public void KeyTimesAsSecondsAroundTheSigningTimeVerify()
@@ -154,8 +153,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         /// <summary>
         /// A key whose 'nbf' and 'exp' arrive as milliseconds, the way
         /// the Cloudflare research directory served them, verifies, so
-        /// the divide by a thousand is applied to numbers read on the
-        /// Newtonsoft side.
+        /// the divide by a thousand is applied to numbers read by the
+        /// netstandard2.0 reader.
         /// </summary>
         [TestMethod]
         public void KeyTimesAsMillisecondsAroundTheSigningTimeVerify()
@@ -182,7 +181,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         /// <summary>
         /// A key whose 'nbf' and 'exp' arrive as strings of digits
         /// verifies, so the reader's string-to-number branch works on the
-        /// values Newtonsoft hands it.
+        /// values the netstandard2.0 build reads.
         /// </summary>
         [TestMethod]
         public void KeyTimesAsStringsAroundTheSigningTimeVerify()
@@ -207,7 +206,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         /// <summary>
         /// A key whose 'exp' arrives with a fractional part before the
         /// signing time reads KeyExpired, so the reader's fractional
-        /// number branch works on the values Newtonsoft hands it.
+        /// number branch works on the values the netstandard2.0 build
+        /// reads.
         /// </summary>
         [TestMethod]
         public void AKeyExpiryWithAFractionBeforeTheSigningTimeIsEnforced()
@@ -223,10 +223,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         /// <summary>
         /// An agent card carrying its keys inline in a 'jwks' object,
         /// a 'contacts' array and the nested 'web_bot_auth' object parses
-        /// on the Newtonsoft reader, verifies the signature, and puts the
-        /// name, the product token, the purpose and the card URL on the
-        /// result. This walks objects inside arrays inside objects, which
-        /// the reader converts differently per JSON library.
+        /// on the netstandard2.0 reader, verifies the signature, and puts
+        /// the name, the product token, the purpose and the card URL on
+        /// the result. This walks objects inside arrays inside objects,
+        /// which the reader converts one level at a time.
         /// </summary>
         [TestMethod]
         public void AnAgentCardWithInlineKeysAndNestedFieldsIsRead()
@@ -309,10 +309,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         /// <summary>
         /// A key id that reads as a date stays the exact string the
         /// directory served, so the signature naming that key id
-        /// verifies. The Newtonsoft reader turns date-shaped strings into
-        /// date values unless date parsing is switched off, and a key id
-        /// turned into a date would no longer match anything, so this
-        /// failing means date parsing has been switched back on.
+        /// verifies. A key id turned into a date value would no longer
+        /// match anything, so this failing means the reader has started
+        /// reading date-shaped strings as dates.
         /// </summary>
         [TestMethod]
         public void AKeyIdThatLooksLikeADateStaysAString()

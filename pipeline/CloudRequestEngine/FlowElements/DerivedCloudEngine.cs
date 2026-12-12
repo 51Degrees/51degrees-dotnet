@@ -30,11 +30,10 @@ using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
@@ -282,25 +281,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 throw new ArgumentNullException(nameof(aspectData));
             }
-            var derived = Derived(JObject.Parse(json));
-            if (derived == null)
+            Dictionary<string, object> values;
+            using (var document = ParseObject(json))
             {
-                return;
+                var derived = Derived(document.RootElement);
+                if (derived == null)
+                {
+                    return;
+                }
+                // Only the two Properties, with the reason beside each where
+                // the cloud service gives it as null.
+                values = derived.Value.EnumerateObject()
+                    .Where(p => _propertyTypes.Any(t =>
+                        p.Name.StartsWith(t.Name, StringComparison.OrdinalIgnoreCase) &&
+                        (p.Name.Length == t.Name.Length ||
+                        p.Name.Substring(t.Name.Length).Equals(
+                            "nullreason", StringComparison.OrdinalIgnoreCase))))
+                    .ToDictionary(
+                        p => p.Name,
+                        p => (object)CloudPassThroughEngine.ValueText(p.Value),
+                        StringComparer.OrdinalIgnoreCase);
             }
-            // Only the two Properties, with the reason beside each where
-            // the cloud service gives it as null.
-            var values = derived.Properties()
-                .Where(p => _propertyTypes.Any(t =>
-                    p.Name.StartsWith(t.Name, StringComparison.OrdinalIgnoreCase) &&
-                    (p.Name.Length == t.Name.Length ||
-                    p.Name.Substring(t.Name.Length).Equals(
-                        "nullreason", StringComparison.OrdinalIgnoreCase))))
-                .ToDictionary(
-                    p => p.Name,
-                    p => p.Value.Type == JTokenType.Null
-                        ? null
-                        : (object)p.Value.ToString(),
-                    StringComparer.OrdinalIgnoreCase);
             // HumanConfidence is only ever one of its own values, so other
             // text reads as a missing value.
             var notAValue =
@@ -368,50 +369,56 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return NotRedeemed(FailureReason(data, failure));
             }
-            JObject response;
+            JsonDocument document;
             try
             {
-                response = JObject.Parse(json);
+                document = ParseObject(json);
             }
-            catch (JsonReaderException)
+            catch (JsonException)
             {
                 return NotRedeemed(NOT_REDEEMED_REQUEST_FAILED);
             }
-            var derived = Derived(response);
-            if (derived == null)
+            string text;
+            string sourceText;
+            using (document)
             {
-                return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
-            }
-            var source = derived.GetValue(
-                Constants.HUMAN_CONFIDENCE_SOURCE,
-                StringComparison.OrdinalIgnoreCase);
-            if (source?.Type == JTokenType.Null)
-            {
-                // The remote server's reason names the redemption's
-                // status, and is given unchanged. Without one, the cases
-                // below are taken in order.
-                var reason = derived.GetValue(
-                    Constants.HUMAN_CONFIDENCE_SOURCE + "nullreason",
-                    StringComparison.OrdinalIgnoreCase);
-                if (reason?.Type == JTokenType.String &&
-                    string.IsNullOrEmpty(reason.Value<string>()) == false)
+                var derived = Derived(document.RootElement);
+                if (derived == null)
                 {
-                    return NotRedeemed(reason.Value<string>());
+                    return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
                 }
+                var hasSource = CloudPassThroughEngine.TryGetMember(
+                    derived.Value,
+                    Constants.HUMAN_CONFIDENCE_SOURCE,
+                    out var source);
+                if (hasSource && source.ValueKind == JsonValueKind.Null)
+                {
+                    // The remote server's reason names the redemption's
+                    // status, and is given unchanged. Without one, the cases
+                    // below are taken in order.
+                    CloudPassThroughEngine.TryGetMember(
+                        derived.Value,
+                        Constants.HUMAN_CONFIDENCE_SOURCE + "nullreason",
+                        out var reason);
+                    if (string.IsNullOrEmpty(Text(reason)) == false)
+                    {
+                        return NotRedeemed(Text(reason));
+                    }
+                }
+                if (CloudPassThroughEngine.TryGetMember(
+                    derived.Value,
+                    Constants.HUMAN_CONFIDENCE,
+                    out var value) == false)
+                {
+                    return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
+                }
+                text = Text(value);
+                sourceText = Text(source);
             }
-            var value = derived.GetValue(
-                Constants.HUMAN_CONFIDENCE,
-                StringComparison.OrdinalIgnoreCase);
-            if (value == null)
-            {
-                return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
-            }
-            var text = Text(value);
             if (REDEEMED_VALUES.Contains(text, StringComparer.Ordinal) == false)
             {
                 return NotRedeemed(NOT_REDEEMED_NOT_A_VALUE);
             }
-            var sourceText = Text(source);
             if (SOURCE_VALUES.Contains(sourceText, StringComparer.Ordinal) == false)
             {
                 return NotRedeemed(NOT_REDEEMED_NOT_A_SOURCE);
@@ -429,10 +436,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 new AspectPropertyValue<string> { NoValueMessage = message });
 
         /// <summary>
-        /// The text of a JSON string, or null for any other token.
+        /// The text of a JSON string, or null for any other value or none.
         /// </summary>
-        private static string Text(JToken token) =>
-            token?.Type == JTokenType.String ? token.Value<string>() : null;
+        private static string Text(JsonElement value) =>
+            value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
         /// <summary>
         /// Which case applied where the Cloud Request Engine gave no
@@ -549,9 +556,31 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// The <c>derived</c> member of a response, in any letter case, or
         /// null where there is none.
         /// </summary>
-        private static JObject Derived(JObject response) =>
-            response.GetValue(
+        private static JsonElement? Derived(JsonElement response) =>
+            CloudPassThroughEngine.TryGetMember(
+                response,
                 Constants.DERIVED_ELEMENT_DATA_KEY,
-                StringComparison.OrdinalIgnoreCase) as JObject;
+                out var derived) &&
+            derived.ValueKind == JsonValueKind.Object
+                ? derived
+                : (JsonElement?)null;
+
+        /// <summary>
+        /// Parses a response that must be a JSON object.
+        /// </summary>
+        /// <exception cref="JsonException">
+        /// The response is not JSON, or not a JSON object.
+        /// </exception>
+        private static JsonDocument ParseObject(string json)
+        {
+            var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                document.Dispose();
+                throw new JsonException(
+                    "The cloud response is not a JSON object.");
+            }
+            return document;
+        }
     }
 }

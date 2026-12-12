@@ -41,7 +41,7 @@ using System.Runtime.CompilerServices;
 using Stubble.Core.Settings;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines;
-using Newtonsoft.Json;
+using FiftyOne.Pipeline.JsonBuilder;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -577,7 +577,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             
 
             var parameters = GetParameters(data);
-            var paramsObject = JsonConvert.SerializeObject(parameters);
+            var paramsObject = JsonText.Serialize(parameters);
             var sessionId = GetSessionId(data);
             var sequence = GetSequence(data);
 
@@ -1018,7 +1018,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 Logger.LogError(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.ErrorCallbackUrlInvalid,
-                    JsonConvert.SerializeObject(url.Url)));
+                    JsonText.Serialize(url.Url)));
             }
             return null;
         }

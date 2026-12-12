@@ -36,13 +36,11 @@
     <ProjectReference Include="..\Engines\FiftyOne.Pipeline.Engines.csproj" />
   </ItemGroup>
 
-  <!-- This engine uses Newtonsoft.Json directly (CloudJsonConverter is part of the
-       cross-package public contract). Declare it explicitly so it is available to
-       net10.0 consumers too. Engines only ships Newtonsoft on its netstandard2.0
-       build (net10.0 uses System.Text.Json), so the transitive path does not
-       reach net10.0 callers. -->
+  <!-- CloudJsonConverter, part of the cross-package public contract, is a
+       System.Text.Json converter. System.Text.Json is part of .NET 10, so
+       only the netstandard2.0 build needs the package. -->
   <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="System.Text.Json" Version="8.0.6" Condition="'$(TargetFramework)' == 'netstandard2.0'" />
   </ItemGroup>
 
   <ItemGroup>

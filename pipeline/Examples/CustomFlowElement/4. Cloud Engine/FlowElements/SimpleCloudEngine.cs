@@ -27,9 +27,10 @@ using Examples.CloudEngine.Data;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using FiftyOne.Pipeline.CloudRequestEngine.Data;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Exceptions;
-using Newtonsoft.Json;
+using System.Text.Json;
 
 namespace Examples.CloudEngine.FlowElements
 {
@@ -54,6 +55,12 @@ namespace Examples.CloudEngine.FlowElements
             }
         }
         //! [constructor]
+
+        private static readonly JsonSerializerOptions JsonOptions =
+            new JsonSerializerOptions
+            {
+                Converters = { new CloudJsonConverter() },
+            };
         
         public override string ElementDataKey => "starsign";
 
@@ -68,7 +75,8 @@ namespace Examples.CloudEngine.FlowElements
             StarSignData starSignData = (StarSignData)aspectData;
             
             // Extract data from json to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
+                json, JsonOptions);
             // A response with no section for this engine leaves its data
             // without values.
             if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
@@ -77,8 +85,9 @@ namespace Examples.CloudEngine.FlowElements
                 return;
             }
             // Get the results for the star sign component.
-            var starSign = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-            JsonConvert.PopulateObject(section.ToString(), starSign);
+            var starSign = new Dictionary<string, object>(
+                (Dictionary<string, object>)section,
+                StringComparer.OrdinalIgnoreCase);
             // Now get the values from the star sign results.
             starSignData.StarSign = starSign["starsign"].ToString();
         }

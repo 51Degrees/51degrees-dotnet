@@ -21,12 +21,13 @@
  * ********************************************************************* */
 
 using Microsoft.AspNetCore.Mvc.Testing;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -165,17 +166,25 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         };
 
         /// <summary>
+        /// Options for reading the JSON responses: names match whatever
+        /// their case, and numbers may arrive as strings.
+        /// </summary>
+        private static readonly JsonSerializerOptions JsonOptions =
+            new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+                NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            };
+
+        /// <summary>
         /// Represents a JSON device response.
         /// </summary>
         public class OverrideDevice
         {
-            [JsonProperty]
             public int? screenpixelswidth { get; set; }
 
-            [JsonProperty]
             public int? screenpixelsheight { get; set; }
 
-            [JsonProperty]
             public string deviceid { get; set; }
         }
 
@@ -184,7 +193,6 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         /// </summary>
         public class OverrideResponse
         {
-            [JsonProperty]
             public OverrideDevice device { get; set; }
         }
 
@@ -230,7 +238,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                 // Assert
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 var content = await response.Content.ReadAsStringAsync();
-                var output = JsonConvert.DeserializeObject<OverrideResponse>(content);
+                var output = JsonSerializer.Deserialize<OverrideResponse>(
+                    content, JsonOptions);
                 Assert.NotNull(output);
                 Assert.NotNull(output.device);
                 var device = output.device;
@@ -293,7 +302,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                 // Assert
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 var content = await response.Content.ReadAsStringAsync();
-                var output = JsonConvert.DeserializeObject<OverrideResponse>(content);
+                var output = JsonSerializer.Deserialize<OverrideResponse>(
+                    content, JsonOptions);
                 Assert.NotNull(output);
                 Assert.NotNull(output.device);
                 var device = output.device;
