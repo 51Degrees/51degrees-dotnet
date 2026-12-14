@@ -78,6 +78,43 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             Core.Constants.EVIDENCE_SEPERATOR.ToCharArray();
 
         /// <summary>
+        /// The Evidence keys that usage sharing never shares, matched as
+        /// the whole key or after a separator, so the request never
+        /// carries them either.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
+        /// </summary>
+        private static readonly string[] NEVER_SHARED_EVIDENCE =
+        {
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "cookie",
+            "request-query",
+            "request-path",
+        };
+
+        /// <summary>
+        /// Each key in <see cref="NEVER_SHARED_EVIDENCE"/> after a
+        /// separator, in the same order.
+        /// </summary>
+        private static readonly string[] NEVER_SHARED_EVIDENCE_SUFFIXES =
+            NEVER_SHARED_EVIDENCE
+                .Select(k => Core.Constants.EVIDENCE_SEPERATOR + k)
+                .ToArray();
+
+        /// <summary>
+        /// The prefix of every cookie's Evidence key, with its separator.
+        /// </summary>
+        private static readonly string COOKIE_KEY_PREFIX =
+            Core.Constants.EVIDENCE_COOKIE_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
+        /// The prefix of every query Evidence key, with its separator.
+        /// </summary>
+        private static readonly string QUERY_KEY_PREFIX =
+            Core.Constants.EVIDENCE_QUERY_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
         /// The fully qualified names of HumanConfidence and
         /// HumanConfidenceSource, as Requested Properties name them.
         /// </summary>
@@ -1434,7 +1471,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// Generate the Content to send in the POST request. Each Evidence
-        /// value is sent under its key with the prefix removed. Keys ignore
+        /// value but those <see cref="IsNeverShared"/> leaves out is sent
+        /// under its key with the prefix removed. Keys ignore
         /// letter case, so one name under two prefixes is one field, sent
         /// with the name and value of the key that wins by the precedence
         /// in evidence.md, being query, header, cookie, server, fiftyone
@@ -1490,7 +1528,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 queryData.Add("values", string.Join(",", values));
             }
 
-            var evidence = data.GetEvidence().AsDictionary();
+            // The request carries no Evidence that usage sharing never
+            // shares.
+            // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing
+            var evidence = data.GetEvidence().AsDictionary()
+                .Where(e => IsNeverShared(e.Key, data.Pipeline) == false)
+                .ToDictionary(e => e.Key, e => e.Value);
 
             // A transaction or challenge from the request is left out only
             // where the request carries a sealed result, or a value named
@@ -1549,6 +1592,61 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             return content;
         }
         
+        /// <summary>
+        /// True for Evidence that usage sharing never shares, whatever its
+        /// configuration, which the request never carries either. That is
+        /// a key in <see cref="NEVER_SHARED_EVIDENCE"/>, a cookie whose
+        /// name does not start 51D_, and a query key whose name does not
+        /// start 51D_ and that no Flow Element in the Pipeline accepts. Every header but Cookie is sent, whether or
+        /// not the cloud service lists it. Letter case is ignored.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#shared-evidence">Specification</see>
+        /// </summary>
+        /// <param name="key">The Evidence key.</param>
+        /// <param name="pipeline">
+        /// The Pipeline whose Flow Elements decide which query keys are
+        /// sent, or null.
+        /// </param>
+        /// <returns>True if the request must not carry the key.</returns>
+        private static bool IsNeverShared(string key, IPipeline pipeline)
+        {
+            for (int i = 0; i < NEVER_SHARED_EVIDENCE.Length; i++)
+            {
+                if (key.Equals(NEVER_SHARED_EVIDENCE[i],
+                        StringComparison.OrdinalIgnoreCase) ||
+                    key.EndsWith(NEVER_SHARED_EVIDENCE_SUFFIXES[i],
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            if (key.StartsWith(COOKIE_KEY_PREFIX,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return IsStoredValueName(key, COOKIE_KEY_PREFIX) == false;
+            }
+            if (key.StartsWith(QUERY_KEY_PREFIX,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return IsStoredValueName(key, QUERY_KEY_PREFIX) == false &&
+                    pipeline?.EvidenceKeyFilter.Include(key) != true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// True when the name after the prefix starts 51D_. Letter case is
+        /// ignored.
+        /// </summary>
+        /// <param name="key">The Evidence key.</param>
+        /// <param name="prefix">The key's prefix, with its separator.</param>
+        /// <returns>True if the name starts 51D_.</returns>
+        private static bool IsStoredValueName(string key, string prefix) =>
+            string.Compare(
+                key, prefix.Length,
+                CloudEvidenceKeyFilter.StoredValuePrefix, 0,
+                CloudEvidenceKeyFilter.StoredValuePrefix.Length,
+                StringComparison.OrdinalIgnoreCase) == 0;
+
         /// <summary>
         /// The prefix of an Evidence key, being the part before its first
         /// separator, or the whole key where it has none.

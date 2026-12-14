@@ -125,7 +125,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 {
                     case Constants.EVIDENCE_KEYS_FILENAME:
                         return Json("[\"query.user-agent\"," +
-                            "\"header.user-agent\"]");
+                            "\"header.user-agent\"," +
+                            "\"query.transaction\"]");
                     case Constants.PROPERTIES_FILENAME:
                         return Json("{\"Products\":{" +
                             "\"device\":{\"DataTier\":\"CloudV4\"," +
@@ -1245,7 +1246,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             var pageId = RenderPage(pipeline);
 
             using (var data = Process(pipeline,
-                ("cookie.page", "fromcookie"),
+                ("server.page", "fromserver"),
                 ("header.page", "fromheader"),
                 ("query.humanconfidencepage", pageId)))
             {
@@ -1257,7 +1258,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 warning = _loggers.Logger.Entries.Single(e =>
                     e.Contains("evidence conflicts"));
             }
-            StringAssert.Contains(warning, "cookie.page=fromcookie");
+            StringAssert.Contains(warning, "server.page=fromserver");
             Assert.DoesNotContain("humanconfidencepage", warning);
             Assert.DoesNotContain(pageId, warning);
         }
@@ -1860,8 +1861,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// A request with no sealed result is sent unchanged, so a
-        /// transaction or challenge the caller issued reaches the cloud
-        /// service on an ordinary call.
+        /// transaction the caller issued reaches the cloud service on an
+        /// ordinary call. The cloud service lists the transaction. A
+        /// challenge is sent only where a Flow Element in the Pipeline
+        /// accepts it, which none does here.
         /// </summary>
         [TestMethod]
         public void NoSealedResult_TransactionFromTheRequestSent()
@@ -1874,7 +1877,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             var call = _handler.DataCalls().Single();
             Assert.AreEqual("issuedbythecaller", call["transaction"]);
-            Assert.AreEqual("challengebythecaller", call["challenge"]);
+            Assert.IsFalse(call.ContainsKey("challenge"));
             Assert.IsFalse(call.ContainsKey("humanconfidence"));
         }
 
@@ -1966,10 +1969,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// A request whose query.humanconfidence is only white space sends
-        /// the transaction and challenge the caller issued, and is stored
-        /// in and served from the results cache, as a request with no
-        /// sealed result is. A request that carries a sealed result does
-        /// neither.
+        /// the transaction the caller issued, and is stored in and served
+        /// from the results cache, as a request with no sealed result is.
+        /// A request that carries a sealed result does neither. No Flow
+        /// Element in the Pipeline accepts the challenge, so it is not
+        /// sent.
         /// </summary>
         [TestMethod]
         [DataRow(" ", false, DisplayName = "One space")]
@@ -1999,12 +2003,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             {
                 Assert.IsFalse(call.ContainsKey("humanconfidence"));
                 Assert.AreEqual(isSealed == false, call.ContainsKey("transaction"));
-                Assert.AreEqual(isSealed == false, call.ContainsKey("challenge"));
+                Assert.IsFalse(call.ContainsKey("challenge"));
             }
             if (isSealed == false)
             {
                 Assert.AreEqual("issuedbythecaller", calls[0]["transaction"]);
-                Assert.AreEqual("challengebythecaller", calls[0]["challenge"]);
             }
         }
 

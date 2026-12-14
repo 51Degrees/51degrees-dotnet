@@ -1,0 +1,173 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
+using FiftyOne.Pipeline.Core.FlowElements;
+using Microsoft.Extensions.Logging;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web;
+
+namespace FiftyOne.Pipeline.CloudRequestEngine.Tests;
+
+/// <summary>
+/// The request to the cloud carries no Evidence that usage sharing never
+/// shares, as the Processing section of the Cloud Request Engine
+/// specification sets out. Every header but Cookie, and every 51D_
+/// value, still goes when the cloud does not list it.
+/// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
+/// </summary>
+[TestClass]
+public class CloudRequestEngineUsageSharingRulesTests
+{
+    /// <summary>
+    /// The query key that the other Flow Element in the Pipeline accepts.
+    /// </summary>
+    private const string AcceptedKey = "query.accepted";
+
+    /// <summary>
+    /// Answers the three endpoints the engine calls, listing the
+    /// User-Agent and query.id.email, and keeps the body of every json
+    /// request.
+    /// </summary>
+    private sealed class Cloud : HttpMessageHandler
+    {
+        public ConcurrentQueue<string> JsonBodies { get; } =
+            new ConcurrentQueue<string>();
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri.AbsolutePath.ToLowerInvariant();
+            string body;
+            if (path.EndsWith("evidencekeys"))
+            {
+                body = "['query.user-agent', 'header.user-agent', " +
+                    "'query.id.email']";
+            }
+            else if (path.EndsWith("accessibleproperties"))
+            {
+                body = "{'Products': {'device': {'DataTier': 'tier'," +
+                    "'Properties': [{'Name': 'value','Type': 'String'," +
+                    "'Category': 'Device'}]}}}";
+            }
+            else
+            {
+                JsonBodies.Enqueue(await request.Content.ReadAsStringAsync(
+                    cancellationToken));
+                body = "{'device':{'value':'1'}}";
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body),
+            };
+        }
+    }
+
+    /// <summary>
+    /// Processes the Evidence key with the value "value", beside a
+    /// User-Agent, and returns the fields of the json request.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    /// <returns>The fields the request carried.</returns>
+    private static System.Collections.Specialized.NameValueCollection Send(
+        string key)
+    {
+        var loggerFactory = new LoggerFactory();
+        var cloud = new Cloud();
+        using var http = new HttpClient(cloud);
+        var engine = new CloudRequestEngineBuilder(loggerFactory, http)
+            .SetResourceKey("resource_key")
+            .Build();
+        var accepting = new AcceptingElement(loggerFactory, AcceptedKey);
+
+        using (var pipeline = new PipelineBuilder(loggerFactory)
+            .AddFlowElement(accepting)
+            .AddFlowElement(engine)
+            .Build())
+        {
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("header.user-agent", "iPhone");
+            data.AddEvidence(key, "value");
+            data.Process();
+        }
+
+        Assert.AreEqual(1, cloud.JsonBodies.Count);
+        cloud.JsonBodies.TryPeek(out var sent);
+        return HttpUtility.ParseQueryString(sent);
+    }
+
+    /// <summary>
+    /// Evidence that usage sharing never shares is not in the request.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    /// <param name="field">The field it would be sent as.</param>
+    [TestMethod]
+    [DataRow("query.field", "field")]
+    [DataRow("Query.Field", "Field")]
+    [DataRow("cookie.field", "field")]
+    [DataRow("header.cookie", "cookie")]
+    [DataRow("Header.Cookie", "Cookie")]
+    [DataRow("request-query", "request-query")]
+    [DataRow("server.request-query", "request-query")]
+    [DataRow("request-path", "request-path")]
+    [DataRow("server.request-path", "request-path")]
+    public void CloudRequestEngine_Request_LeavesOutEvidenceNeverShared(
+        string key,
+        string field)
+    {
+        var sent = Send(key);
+        Assert.IsNull(sent[field],
+            $"'{key}' must not be in the request to the cloud.");
+        Assert.AreEqual("iPhone", sent["user-agent"]);
+    }
+
+    /// <summary>
+    /// A header other than Cookie and a 51D_ cookie or query value are in
+    /// the request, though the cloud does not list them, and so is a
+    /// query value that a Flow Element in the Pipeline accepts, which
+    /// includes the keys the cloud lists.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    /// <param name="field">The field it is sent as.</param>
+    [TestMethod]
+    [DataRow("header.x-field", "x-field")]
+    [DataRow("cookie.51D_field", "51D_field")]
+    [DataRow("cookie.51d_field", "51d_field")]
+    [DataRow("query.51D_field", "51D_field")]
+    [DataRow(AcceptedKey, "accepted")]
+    [DataRow("query.user-agent", "user-agent")]
+    [DataRow("query.id.email", "id.email")]
+    public void CloudRequestEngine_Request_KeepsEvidenceUsageSharingShares(
+        string key,
+        string field)
+    {
+        var sent = Send(key);
+        Assert.AreEqual("value", sent[field],
+            $"'{key}' must be in the request to the cloud.");
+    }
+}
