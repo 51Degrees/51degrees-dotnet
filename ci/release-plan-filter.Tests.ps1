@@ -47,7 +47,7 @@ BeforeAll {
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="Example.Dependency" Version="13.0.4" />
     <ProjectReference Include="..\Other\Other.csproj" />
   </ItemGroup>
 

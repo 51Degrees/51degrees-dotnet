@@ -1847,7 +1847,6 @@ namespace FiftyOne.Pipeline.Engines.Services
 					}
 					body = Encoding.UTF8.GetString(bytes.ToArray());
 				}
-#if NET8_0_OR_GREATER
 				using (var document = System.Text.Json.JsonDocument.Parse(body))
 				{
 					if (document.RootElement.ValueKind !=
@@ -1866,21 +1865,6 @@ namespace FiftyOne.Pipeline.Engines.Services
 						}
 					}
 				}
-#else
-				var list = Newtonsoft.Json.Linq.JObject.Parse(body)
-					["AvailableUris"] as Newtonsoft.Json.Linq.JArray;
-				if (list == null)
-				{
-					return null;
-				}
-				foreach (var item in list)
-				{
-					if (item.Type == Newtonsoft.Json.Linq.JTokenType.String)
-					{
-						uris.Add((string)item);
-					}
-				}
-#endif
 			}
 #pragma warning disable CA1031 // Do not catch general exception types
 			// A body that cannot be read as the list is not one.

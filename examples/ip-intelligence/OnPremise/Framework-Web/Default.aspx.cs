@@ -112,24 +112,24 @@ using System.Web.UI;
 /// ```
 /// 
 /// Another common problem is an error loading a specific version of a library because your
-/// project is using a newer version. For example, this message is appearing because our API only 
-/// requires version 11 of the Newtonsoft library, but the sample project is using version 13:
+/// project is using a newer version. For example, this message is appearing because a library our API 
+/// uses requires version 8.0.0.0 of the System.Text.Json library, but the sample project is using version 8.0.0.6:
 /// 
 /// ```
-/// Could not load file or assembly 'Newtonsoft.Json, Version=11.0.0.0, Culture=neutral, PublicKeyToken=30ad4fe6b2a6aeed' or one of its dependencies. The located assembly's manifest definition does not match the assembly reference. (Exception from HRESULT: 0x80131040)
+/// Could not load file or assembly 'System.Text.Json, Version=8.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51' or one of its dependencies. The located assembly's manifest definition does not match the assembly reference. (Exception from HRESULT: 0x80131040)
 /// ```
 /// 
 /// Fixing this requires a binding redirect to tell the runtime to use the installed version, 
 /// rather than the requested version.
-/// For example, to direct it to use version 13 of the Newtonsoft library regardless of the 
+/// For example, to direct it to use version 8.0.0.6 of the System.Text.Json library regardless of the 
 /// requested version, we would add:
 /// 
 /// ```
 /// <runtime>
 ///   <assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1">
 ///     <dependentAssembly>
-///       <assemblyIdentity name="Newtonsoft.Json" publicKeyToken="30ad4fe6b2a6aeed" />
-///       <bindingRedirect oldVersion="0.0.0.0-13.0.0.0" newVersion="13.0.0.0" />
+///       <assemblyIdentity name="System.Text.Json" publicKeyToken="cc7b13ffcd2ddd51" />
+///       <bindingRedirect oldVersion="0.0.0.0-8.0.0.6" newVersion="8.0.0.6" />
 ///     </dependentAssembly>
 ///   </assemblyBinding>
 /// </runtime>

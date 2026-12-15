@@ -158,7 +158,7 @@ namespace FiftyOne.Pipeline.Web.Framework
             if (ClientSideEvidenceEnabled)
             {
                 // Client-side evidence is enabled so make sure the 
-                // JsonBuilderElement and JavaScriptBundlerElement has been 
+                // JsonBuilderElement and JavaScriptBuilderElement have been 
                 // included.
                 var jsonConfig = _options.Elements.Where(e =>
                     e.BuilderName.StartsWith(nameof(JsonBuilderElement),

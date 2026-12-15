@@ -33,8 +33,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
     /// element, which is the build a .NET Framework consumer loads. Every
     /// other test in this project rests on these two checks, because a
     /// project reference that quietly fell back to the net10.0 build would
-    /// leave all of them checking the System.Text.Json reading paths that
-    /// the main test project already covers.
+    /// leave all of them checking the net10.0 build that the main test
+    /// project already covers.
     /// </summary>
     [TestClass]
     public class AssemblyResolutionTests
@@ -63,22 +63,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
-        /// The element assembly under test references Newtonsoft.Json,
-        /// which only its netstandard2.0 build does. This pins the build
-        /// to the one carrying the Newtonsoft branch of JsonReader.
+        /// The element assembly under test references netstandard and
+        /// System.Text.Json, which together only its netstandard2.0 build
+        /// does. This pins the build to the one that reads JSON with
+        /// the package rather than with the base library.
         /// </summary>
         [TestMethod]
-        public void TheElementAssemblyReadsJsonWithNewtonsoft()
+        public void TheElementAssemblyReadsJsonWithTheSystemTextJsonPackage()
         {
             var references = typeof(AgentSignatureElement).Assembly
                 .GetReferencedAssemblies()
                 .Select(r => r.Name)
                 .ToList();
             Assert.IsTrue(
-                references.Contains("Newtonsoft.Json"),
-                "Expected the element assembly to reference " +
-                "Newtonsoft.Json, because the netstandard2.0 build reads " +
-                "JSON with that library. The assemblies referenced were: " +
+                references.Contains("netstandard") &&
+                references.Contains("System.Text.Json"),
+                "Expected the element assembly to reference netstandard " +
+                "and System.Text.Json, because the netstandard2.0 build " +
+                "reads JSON with the System.Text.Json package. The " +
+                "assemblies referenced were: " +
                 string.Join(", ", references) + ".");
         }
     }

@@ -31,8 +31,8 @@ using FiftyOne.Pipeline.Web.Shared.Adapters;
 using FiftyOne.Pipeline.Web.Shared.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace FiftyOne.Pipeline.Web.Shared.Tests
 {

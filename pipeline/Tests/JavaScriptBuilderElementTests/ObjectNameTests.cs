@@ -27,13 +27,13 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Core.TypedMap;
 using FiftyOne.Pipeline.JavaScriptBuilder.Data;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
+using FiftyOne.Pipeline.JsonBuilder;
 using FiftyOne.Pipeline.JsonBuilder.Data;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
@@ -273,7 +273,7 @@ console.log(JSON.stringify(result));
             if (requested.Length > 0)
             {
                 // The parameters are the only place the request may appear.
-                var parameters = JsonConvert.SerializeObject(
+                var parameters = JsonText.Serialize(
                     new Dictionary<string, string>
                     {
                         {
@@ -476,23 +476,23 @@ console.log(JSON.stringify(result));
         {
             var result = RunInNode(script, name);
             Assert.IsTrue(
-                result.Value<bool>("parses"),
+                result["parses"]?.GetValue<bool>() == true,
                 $"The script does not parse. {result["parseError"]}");
             Assert.IsTrue(
-                result.Value<bool>("ran"),
+                result["ran"]?.GetValue<bool>() == true,
                 $"The script threw. {result["runError"]}");
             Assert.IsTrue(
-                result.Value<bool>("exists"),
+                result["exists"]?.GetValue<bool>() == true,
                 $"window.{name} does not exist.");
-            Assert.AreEqual("function", result.Value<string>("complete"));
-            Assert.AreEqual("function", result.Value<string>("onChange"));
-            Assert.AreEqual("function", result.Value<string>("refresh"));
+            Assert.AreEqual("function", result["complete"]?.GetValue<string>());
+            Assert.AreEqual("function", result["onChange"]?.GetValue<string>());
+            Assert.AreEqual("function", result["refresh"]?.GetValue<string>());
             Assert.IsTrue(
-                result.Value<bool?>("ismobile") == true,
+                result["ismobile"]?.GetValue<bool>() == true,
                 $"{name}.device.ismobile is not readable.");
         }
 
-        private static JObject RunInNode(string script, string name)
+        private static JsonObject RunInNode(string script, string name)
         {
             var scriptPath = Path.Combine(
                 Path.GetTempPath(),
@@ -525,7 +525,7 @@ console.log(JSON.stringify(result));
                     var error = process.StandardError.ReadToEnd();
                     process.WaitForExit();
                     Assert.AreEqual(0, process.ExitCode, error);
-                    return JObject.Parse(output.Trim());
+                    return JsonNode.Parse(output.Trim()).AsObject();
                 }
             }
             finally
@@ -548,9 +548,9 @@ console.log(JSON.stringify(result));
             string requestedName)
         {
             var flowData = new Mock<IFlowData>();
-            var json = new JObject
+            var json = new JsonObject
             {
-                ["device"] = new JObject(new JProperty("ismobile", true))
+                ["device"] = new JsonObject { ["ismobile"] = true }
             };
             flowData.Setup(d => d.Get<IJsonBuilderElementData>())
                 .Returns(() => new JsonBuilderElementData(
