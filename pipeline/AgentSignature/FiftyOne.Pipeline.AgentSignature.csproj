@@ -36,6 +36,9 @@
     <!-- The engines project brings FiftyOne.Pipeline.Core and
          FiftyOne.Caching. -->
     <ProjectReference Include="..\Engines\FiftyOne.Pipeline.Engines.csproj" />
+    <!-- The cloud engine reads the agent signature properties from the
+         response the cloud request engine fetches. -->
+    <ProjectReference Include="..\CloudRequestEngine\FiftyOne.Pipeline.CloudRequestEngine.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)'=='netstandard2.0'">
