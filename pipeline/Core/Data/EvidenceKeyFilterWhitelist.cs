@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -177,6 +178,66 @@ namespace FiftyOne.Pipeline.Core.Data
         public virtual bool Include(string key)
         {
             return _inclusionList.ContainsKey(key);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// True when a key in the inclusion list starts with the prefix
+        /// and the separator, ignoring case. A derived class that decides
+        /// <see cref="Include(string)"/> for itself may include keys that
+        /// are not in the list, so for one that does not also decide this,
+        /// every prefix is included.
+        /// </remarks>
+        public virtual bool IncludesAnyWithPrefix(string prefix)
+        {
+            return IncludeIsOverridden || InclusionListHasPrefix(prefix);
+        }
+
+        /// <summary>
+        /// True when <see cref="Include(string)"/> is overridden by a class
+        /// derived from the class that overrides
+        /// <see cref="IncludesAnyWithPrefix(string)"/>, so that an answer
+        /// worked out from the list alone could leave out a key the class
+        /// includes.
+        /// </summary>
+        protected bool IncludeIsOverridden =>
+            _includeOverridden.GetOrAdd(GetType(), type =>
+            {
+                var include = type.GetMethod(
+                    nameof(Include), new[] { typeof(string) });
+                var prefix = type.GetMethod(
+                    nameof(IncludesAnyWithPrefix), new[] { typeof(string) });
+                return include.DeclaringType.IsSubclassOf(
+                    prefix.DeclaringType);
+            });
+
+        private static readonly ConcurrentDictionary<Type, bool>
+            _includeOverridden = new ConcurrentDictionary<Type, bool>();
+
+        /// <summary>
+        /// True when a key in the inclusion list starts with the prefix and
+        /// the separator, ignoring case whatever the comparer, so that a
+        /// case sensitive list is never wrongly found to have none.
+        /// </summary>
+        /// <param name="prefix">
+        /// The prefix, without the separator that follows it.
+        /// </param>
+        /// <returns>True when a key in the list has the prefix.</returns>
+        protected bool InclusionListHasPrefix(string prefix)
+        {
+            if (prefix == null)
+            {
+                return false;
+            }
+            var start = prefix + Constants.EVIDENCE_SEPERATOR;
+            foreach (var key in _inclusionList.Keys)
+            {
+                if (key.StartsWith(start, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
