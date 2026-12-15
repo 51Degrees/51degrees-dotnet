@@ -101,6 +101,28 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 .ToArray();
 
         /// <summary>
+        /// The Evidence keys the request carries only when a Flow Element
+        /// in the Pipeline accepts the key, matched as the whole key or
+        /// after a separator. The cloud needs them to create a 51Did from
+        /// a hashed email.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
+        /// </summary>
+        private static readonly string[] ACCEPTED_ONLY_EVIDENCE =
+        {
+            "id.email",
+            "id.salt",
+        };
+
+        /// <summary>
+        /// Each key in <see cref="ACCEPTED_ONLY_EVIDENCE"/> after a
+        /// separator, in the same order.
+        /// </summary>
+        private static readonly string[] ACCEPTED_ONLY_EVIDENCE_SUFFIXES =
+            ACCEPTED_ONLY_EVIDENCE
+                .Select(k => Core.Constants.EVIDENCE_SEPERATOR + k)
+                .ToArray();
+
+        /// <summary>
         /// The prefix of every cookie's Evidence key, with its separator.
         /// </summary>
         private static readonly string COOKIE_KEY_PREFIX =
@@ -1595,8 +1617,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// True for Evidence that usage sharing never shares, whatever its
         /// configuration, which the request never carries either. That is
-        /// a key in <see cref="NEVER_SHARED_EVIDENCE"/>, a cookie whose
-        /// name does not start 51D_, and a query key whose name does not
+        /// a key in <see cref="NEVER_SHARED_EVIDENCE"/>, a key in
+        /// <see cref="ACCEPTED_ONLY_EVIDENCE"/> that no Flow Element in the
+        /// Pipeline accepts, a cookie whose name does not start 51D_, and a
+        /// query key whose name does not
         /// start 51D_ and that no Flow Element in the Pipeline accepts. Every header but Cookie is sent, whether or
         /// not the cloud service lists it. Letter case is ignored.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#shared-evidence">Specification</see>
@@ -1615,6 +1639,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         StringComparison.OrdinalIgnoreCase) ||
                     key.EndsWith(NEVER_SHARED_EVIDENCE_SUFFIXES[i],
                         StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < ACCEPTED_ONLY_EVIDENCE.Length; i++)
+            {
+                if ((key.Equals(ACCEPTED_ONLY_EVIDENCE[i],
+                        StringComparison.OrdinalIgnoreCase) ||
+                    key.EndsWith(ACCEPTED_ONLY_EVIDENCE_SUFFIXES[i],
+                        StringComparison.OrdinalIgnoreCase)) &&
+                    pipeline?.EvidenceKeyFilter.Include(key) != true)
                 {
                     return true;
                 }

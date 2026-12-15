@@ -93,9 +93,13 @@ public class CloudRequestEngineUsageSharingRulesTests
     /// User-Agent, and returns the fields of the json request.
     /// </summary>
     /// <param name="key">The Evidence key.</param>
+    /// <param name="accepted">
+    /// More keys the other Flow Element in the Pipeline accepts.
+    /// </param>
     /// <returns>The fields the request carried.</returns>
     private static System.Collections.Specialized.NameValueCollection Send(
-        string key)
+        string key,
+        params string[] accepted)
     {
         var loggerFactory = new LoggerFactory();
         var cloud = new Cloud();
@@ -103,7 +107,8 @@ public class CloudRequestEngineUsageSharingRulesTests
         var engine = new CloudRequestEngineBuilder(loggerFactory, http)
             .SetResourceKey("resource_key")
             .Build();
-        var accepting = new AcceptingElement(loggerFactory, AcceptedKey);
+        var accepting = new AcceptingElement(
+            loggerFactory, [AcceptedKey, .. accepted]);
 
         using (var pipeline = new PipelineBuilder(loggerFactory)
             .AddFlowElement(accepting)
@@ -167,6 +172,53 @@ public class CloudRequestEngineUsageSharingRulesTests
         string field)
     {
         var sent = Send(key);
+        Assert.AreEqual("value", sent[field],
+            $"'{key}' must be in the request to the cloud.");
+    }
+
+    /// <summary>
+    /// id.email and id.salt, as the whole key or after a separator, are
+    /// not in the request when no Flow Element in the Pipeline accepts
+    /// the key.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    [TestMethod]
+    [DataRow("id.email")]
+    [DataRow("ID.Salt")]
+    [DataRow("header.id.email")]
+    [DataRow("Header.ID.Salt")]
+    [DataRow("query.id.salt")]
+    [DataRow("server.id.email")]
+    public void CloudRequestEngine_Request_LeavesOutIdEmailAndIdSaltNotAccepted(
+        string key)
+    {
+        var sent = Send(key);
+        foreach (var field in sent.AllKeys)
+        {
+            Assert.AreNotEqual("value", sent[field],
+                $"'{key}' must not be in the request to the cloud.");
+        }
+        Assert.AreEqual("iPhone", sent["user-agent"]);
+    }
+
+    /// <summary>
+    /// id.email and id.salt, as the whole key or after a separator, are in
+    /// the request when a Flow Element in the Pipeline accepts the key, in
+    /// any letter case. The cloud lists query.id.email, and the other Flow
+    /// Element accepts the rest.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    /// <param name="field">The field it is sent as.</param>
+    [TestMethod]
+    [DataRow("Query.ID.Email", "ID.Email")]
+    [DataRow("header.id.salt", "id.salt")]
+    [DataRow("server.id.email", "id.email")]
+    [DataRow("id.salt", "salt")]
+    public void CloudRequestEngine_Request_KeepsIdEmailAndIdSaltAccepted(
+        string key,
+        string field)
+    {
+        var sent = Send(key, "header.id.salt", "server.id.email", "id.salt");
         Assert.AreEqual("value", sent[field],
             $"'{key}' must be in the request to the cloud.");
     }
