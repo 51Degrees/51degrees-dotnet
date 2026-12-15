@@ -594,6 +594,12 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
                 {
                     continue;
                 }
+                // Values that are for the server alone never go in the
+                // JSON, so never reach the client.
+                if (element.Value is IServerOnlyData)
+                {
+                    continue;
+                }
 #pragma warning disable CA1308 // Normalize strings to uppercase
                 // Pipeline specification is for keys to be lower-case.
                 var elementKey = element.Key.ToLowerInvariant();

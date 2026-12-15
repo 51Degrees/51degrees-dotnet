@@ -203,6 +203,19 @@ public class PipelineReadTests
                 "The sealed value is not in the JSON Builder's output.");
             Assert.DoesNotContain(page.Id, json,
                 "The page id is not in the JSON Builder's output.");
+            // The two values are for the server alone, so neither the
+            // JSON nor the script gives them, or their section, to the page.
+            Assert.AreEqual("High", HumanConfidencePipeline.Read(redeem).HumanConfidence);
+            foreach (var text in new[] { json, javaScript })
+            {
+                Assert.DoesNotContain("\"derived\"", text,
+                    "The derived section is not given to the page.");
+                Assert.DoesNotContain("humanconfidencesource", text,
+                    StringComparison.OrdinalIgnoreCase,
+                    "HumanConfidenceSource is not given to the page.");
+                Assert.DoesNotContain("\"Active\"", text,
+                    "The source's value is not given to the page.");
+            }
         }
         var redeeming = _cloud.DataCalls().Last();
         Assert.AreEqual(Sealed, redeeming["humanconfidence"]);
