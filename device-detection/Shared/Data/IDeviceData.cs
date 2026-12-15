@@ -234,6 +234,10 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		IAspectPropertyValue<double> CPUMaximumFrequency { get; }
 		/// <summary>
+		/// A list of logos associated with the Crawler. The string contains the caption, followed by the full image URL separated with a tab character.
+		/// </summary>
+		IAspectPropertyValue<IReadOnlyList<string>> CrawlerLogos { get; }
+		/// <summary>
 		/// Indicates the crawler name when applicable. Returns NotCrawler when the device is not a crawler.
 		/// </summary>
 		IAspectPropertyValue<string> CrawlerName { get; }

@@ -106,6 +106,7 @@ namespace FiftyOne.DeviceDetection.Shared
 				{ "CPUCores", typeof(IAspectPropertyValue<int>) },
 				{ "CPUDesigner", typeof(IAspectPropertyValue<string>) },
 				{ "CPUMaximumFrequency", typeof(IAspectPropertyValue<double>) },
+				{ "CrawlerLogos", typeof(IAspectPropertyValue<IReadOnlyList<string>>) },
 				{ "CrawlerName", typeof(IAspectPropertyValue<string>) },
 				{ "CrawlerProductTokens", typeof(IAspectPropertyValue<IReadOnlyList<string>>) },
 				{ "CrawlerUrl", typeof(IAspectPropertyValue<string>) },
@@ -560,6 +561,10 @@ namespace FiftyOne.DeviceDetection.Shared
 		/// Indicates the maximum frequency of the CPU of the device in gigahertz (GHz).
 		/// </summary>
 		public IAspectPropertyValue<double> CPUMaximumFrequency { get { return GetAs<IAspectPropertyValue<double>>("CPUMaximumFrequency"); } }
+		/// <summary>
+		/// A list of logos associated with the Crawler. The string contains the caption, followed by the full image URL separated with a tab character.
+		/// </summary>
+		public IAspectPropertyValue<IReadOnlyList<string>> CrawlerLogos { get { return GetAs<IAspectPropertyValue<IReadOnlyList<string>>>("CrawlerLogos"); } }
 		/// <summary>
 		/// Indicates the crawler name when applicable. Returns NotCrawler when the device is not a crawler.
 		/// </summary>
