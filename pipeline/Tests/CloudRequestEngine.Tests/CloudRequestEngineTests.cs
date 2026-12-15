@@ -190,9 +190,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 data.AddEvidence("query.Values", "evidence_values");
                 data.AddEvidence("header.resource", "header_resource");
                 data.AddEvidence("cookie.License", "cookie_license");
-                data.AddEvidence("query.other", "query_other");
-                data.AddEvidence("header.other", "header_other");
-                data.AddEvidence("cookie.cookie-only", "cookie_only");
+                data.AddEvidence("query.51D_other", "query_other");
+                data.AddEvidence("header.51D_other", "header_other");
+                data.AddEvidence("cookie.51D_cookie-only", "cookie_only");
                 data.Process();
             }
 
@@ -203,7 +203,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.AreEqual(1, names.Count(n => n == "resource"));
             Assert.AreEqual(1, names.Count(n => n == "license"));
-            Assert.AreEqual(1, names.Count(n => n == "other"));
+            Assert.AreEqual(1, names.Count(n => n == "51D_other"));
             Assert.IsFalse(names.Any(n =>
                 n.Equals("values", StringComparison.OrdinalIgnoreCase) ||
                 n.Equals("licence", StringComparison.OrdinalIgnoreCase)));
@@ -219,14 +219,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             Assert.DoesNotContain("header_resource", capturedContent);
             Assert.DoesNotContain("cookie_license", capturedContent);
             Assert.AreEqual("query_other",
-                fields.Single(f => f[0] == "other")[1]);
+                fields.Single(f => f[0] == "51D_other")[1]);
             Assert.AreEqual("cookie_only",
-                fields.Single(f => f[0] == "cookie-only")[1]);
+                fields.Single(f => f[0] == "51D_cookie-only")[1]);
         }
 
         /// <summary>
         /// Verify that nested evidence keys like 'query.id.usage' preserve
         /// the full suffix 'id.usage' rather than just the last segment 'usage'.
+        /// The cloud service lists the key, so the engine accepts it.
         /// </summary>
         [TestMethod]
         public void EvidenceNestedKey_PreservesFullSuffix()
@@ -235,6 +236,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             string nestedKey = "query.id.usage";
             string value = "test123";
             string capturedContent = null;
+            _evidenceKeysResponse = "['query.id.usage']";
 
             // Set up mock to capture the request content
             _handlerMock = new Mock<HttpMessageHandler>(MockBehavior.Strict);
@@ -467,8 +469,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// </summary>
         [TestMethod]
         [DataRow(false, "query.User-Agent=iPhone", "header.User-Agent=iPhone")]
-        [DataRow(false, "query.User-Agent=iPhone", "cookie.User-Agent=iPhone")]
-        [DataRow(true, "header.User-Agent=iPhone", "cookie.User-Agent=iPhone")]
+        [DataRow(false, "query.51D_value=1", "cookie.51D_value=1")]
+        [DataRow(true, "header.51D_value=1", "cookie.51D_value=1")]
         [DataRow(false, "query.value=1", "a.value=1")]
         [DataRow(true, "a.value=1", "b.value=1")]
         [DataRow(true, "e.value=1", "f.value=1")]
@@ -539,9 +541,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// Evidence parameters should be added in descending order of precedence.
         /// </summary>
         [TestMethod]
-        [DataRow("header.User-Agent=iPhone", "cookie.User-Agent=iPhone")]
-        [DataRow("header.User-Agent=iPhone", "cookie.User-Agent=iPhone", "a.User-Agent=Samsung")]
-        [DataRow("header.User-Agent=iPhone", "cookie.User-Agent=iPhone", "a.User-Agent=Samsung", "b.User-Agent=Samsung")]
+        [DataRow("header.51D_value=1", "cookie.51D_value=1")]
+        [DataRow("header.51D_value=1", "cookie.51D_value=1", "a.51D_value=2")]
+        [DataRow("header.51D_value=1", "cookie.51D_value=1", "a.51D_value=2", "b.51D_value=2")]
         [DataRow("a.value=1", "b.value=1")]
         [DataRow("a.value=1", "b.value=2")]
         [DataRow("a.value=1", "b.value=2", "c.value=3")]
@@ -804,15 +806,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// Evidence is sent to the cloud service with its prefix removed,
-        /// so 'query.user-agent', 'header.user-agent' and 'cookie.user-agent'
-        /// all arrive as the 'user-agent' form field and the prefixed name
-        /// never appears in the request body.
+        /// so 'query.user-agent' and 'header.user-agent' arrive as the
+        /// 'user-agent' field, and 'cookie.51D_user-agent' as the
+        /// '51D_user-agent' field, and the prefixed name never appears in
+        /// the request body.
         /// </summary>
         [TestMethod]
-        [DataRow("query.user-agent")]
-        [DataRow("header.user-agent")]
-        [DataRow("cookie.user-agent")]
-        public void Process_EvidencePrefixRemoved(string evidenceKey)
+        [DataRow("query.user-agent", "user-agent")]
+        [DataRow("header.user-agent", "user-agent")]
+        [DataRow("cookie.51D_user-agent", "51D_user-agent")]
+        public void Process_EvidencePrefixRemoved(
+            string evidenceKey,
+            string field)
         {
             string userAgent = "iPhone";
             string jsonContent = null;
@@ -849,8 +854,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 .Split('&')
                 .Select(p => p.Split('=')[0])
                 .ToList();
-            CollectionAssert.Contains(fields, "user-agent",
-                $"'{evidenceKey}' must be sent as the 'user-agent' form field");
+            CollectionAssert.Contains(fields, field,
+                $"'{evidenceKey}' must be sent as the '{field}' field");
             CollectionAssert.DoesNotContain(fields, evidenceKey,
                 $"'{evidenceKey}' must not be sent with its prefix");
         }

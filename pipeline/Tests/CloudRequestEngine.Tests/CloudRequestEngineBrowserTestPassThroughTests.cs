@@ -172,7 +172,12 @@ public class CloudRequestEngineBrowserTestPassThroughTests
         using var http = new HttpClient(cloud);
         var engine = Engine(loggerFactory, http, cache);
 
+        // The session id and sequence are sent where a Flow Element in the
+        // Pipeline accepts them, as the Sequence Element does in a web
+        // Pipeline.
         using (var pipeline = new PipelineBuilder(loggerFactory)
+            .AddFlowElement(new AcceptingElement(
+                loggerFactory, "query.session-id", "query.sequence"))
             .AddFlowElement(engine)
             .Build())
         {
