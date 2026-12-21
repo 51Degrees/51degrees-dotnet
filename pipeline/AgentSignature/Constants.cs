@@ -344,6 +344,19 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const string TAG_DIRECTORY = "http-message-signatures-directory";
 
         /// <summary>
+        /// The key of Device Detection's Element Data, in which the element
+        /// sets IsCrawler where a request carries a Web Bot Auth signature.
+        /// </summary>
+        public const string DEVICE_ELEMENT_DATA_KEY = "device";
+
+        /// <summary>
+        /// The Property of Device Detection's Element Data that says whether
+        /// the source of a request identifies itself as operating without
+        /// human interaction.
+        /// </summary>
+        public const string PROPERTY_IS_CRAWLER = "IsCrawler";
+
+        /// <summary>
         /// The path a key directory is served from, relative to the origin
         /// a 'Signature-Agent' member of type 'directory' names.
         /// </summary>

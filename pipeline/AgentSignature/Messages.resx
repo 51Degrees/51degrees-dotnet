@@ -58,6 +58,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="MessageIsCrawlerPosition" xml:space="preserve">
+    <value>The agent signature element sets IsCrawler in Device Detection's data, so it has to come after Device Detection and outside any parallel group. In this Pipeline Device Detection comes after it, so a signed request keeps the IsCrawler value Device Detection gives it.</value>
+  </data>
   <data name="NoValueDetailAbsent" xml:space="preserve">
     <value>No signature headers were present in the request</value>
   </data>

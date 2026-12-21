@@ -123,6 +123,21 @@ Both products:
   .NET Framework application with a binding redirect for it, raises them to
   match. A derived property script nested more deeply than YamlDotNet reads is
   refused as not valid, as any other script that cannot be read is.
+- The agent signature element sets `IsCrawler` to true in the device detection
+  results for a request that carries a Web Bot Auth signature, being both
+  `Signature` and `Signature-Input` with at least one signature input, an Inner
+  List as RFC 9421 section 4.1 has it, tagged `web-bot-auth`, whose label is
+  also in `Signature` with a Byte Sequence value as section 4.2 has it, whether
+  or not the signature verifies. HumanConfidence then gives Low through its
+  crawler rule, except that with on-premise device detection it still has no
+  value until the 51Degrees JavaScript has run, as above, so there a signed
+  request that runs no JavaScript gets no value. A pipeline that already has
+  device detection before the agent signature element gets this with no change.
+  The element has to come after device detection and outside any parallel group,
+  and writes a warning when device detection comes after it, unless the pipeline
+  has a parallel group. Where device detection loads its results lazily, the
+  element waits for them as reading a property does, and sets nothing if that
+  wait times out, is canceled or fails.
 
 ### Names of environment variables and build options
 

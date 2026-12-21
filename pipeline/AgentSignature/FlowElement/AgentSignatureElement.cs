@@ -26,12 +26,14 @@ using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Core.TypedMap;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -49,6 +51,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
     /// A request with no signature reports the Absent status, which is the
     /// normal case, because only a handful of agents sign today. An absent
     /// signature is never evidence against a request.
+    ///
+    /// A request that carries a Web Bot Auth signature, verified or not,
+    /// also has IsCrawler set to true in Device Detection's Element Data,
+    /// so the element is added to the Pipeline after Device Detection and
+    /// outside any parallel group.
     /// </remarks>
     public class AgentSignatureElement :
         FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>
@@ -350,8 +357,203 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Constants.EVIDENCE_SIGNATURE_INPUT_NAME,
                 out var inputValue);
 
-            var outcome = Evaluate(data, source, signatureValue, inputValue);
+            var outcome = Evaluate(
+                data,
+                source,
+                signatureValue,
+                inputValue,
+                out var webBotAuth);
             Apply(outcome, elementData);
+
+            // A request that carries a Web Bot Auth signature says it comes
+            // from an agent, whether or not the signature checks out and
+            // whatever its User-Agent says. Setting IsCrawler where Device
+            // Detection put it lets every Flow Element after this one,
+            // Human Confidence among them, see that.
+            if (webBotAuth)
+            {
+                SetIsCrawler(data);
+            }
+        }
+
+        /// <summary>
+        /// Warns once, as the Pipeline is built, where Device Detection
+        /// comes after the element, so the element cannot set IsCrawler.
+        /// Such a Pipeline is still built, and the element still gives its
+        /// own properties.
+        /// </summary>
+        /// <remarks>
+        /// The Pipeline's list of Flow Elements puts the members of a
+        /// parallel group after every other element, so where the Pipeline
+        /// has a parallel group the order cannot be told from here, and no
+        /// warning is written. The rule against a parallel group is in the
+        /// class remarks and the builder's summary.
+        /// </remarks>
+        /// <param name="pipeline">The Pipeline the element is added to.</param>
+        public override void AddPipeline(IPipeline pipeline)
+        {
+            base.AddPipeline(pipeline);
+            if (pipeline != null &&
+                pipeline.IsConcurrent == false &&
+                pipeline.FlowElements != null &&
+                HasDeviceDetectionAfter(pipeline.FlowElements))
+            {
+                Logger.LogWarning(Messages.MessageIsCrawlerPosition);
+            }
+        }
+
+        /// <summary>
+        /// Whether Device Detection comes after the element.
+        /// </summary>
+        /// <param name="elements">
+        /// The Pipeline's Flow Elements, in the order they run.
+        /// </param>
+        /// <returns>True where the element cannot set IsCrawler.</returns>
+        private bool HasDeviceDetectionAfter(
+            IReadOnlyList<IFlowElement> elements)
+        {
+            var at = -1;
+            for (var i = 0; i < elements.Count; i++)
+            {
+                if (ReferenceEquals(elements[i], this))
+                {
+                    at = i;
+                }
+                else if (at >= 0 && string.Equals(
+                    elements[i].ElementDataKey,
+                    Constants.DEVICE_ELEMENT_DATA_KEY,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The key of Device Detection's Element Data, built once.
+        /// </summary>
+        private static readonly ITypedKey<IElementData> DeviceKey =
+            new TypedKey<IElementData>(Constants.DEVICE_ELEMENT_DATA_KEY);
+
+        /// <summary>
+        /// Set IsCrawler to true in Device Detection's Element Data. Where
+        /// the Pipeline has no Device Detection, there is nothing to set,
+        /// and that is not an error.
+        /// </summary>
+        /// <remarks>
+        /// The element runs after Device Detection, outside any parallel
+        /// group. Where Device Detection loads its data lazily, it may still
+        /// be writing on another thread, so the element waits for it as
+        /// reading a property does, and writes nothing where that wait does
+        /// not end in time.
+        /// </remarks>
+        /// <param name="data">The flow data.</param>
+        private static void SetIsCrawler(IFlowData data)
+        {
+            if (data.TryGetValue(DeviceKey, out var device) &&
+                device != null &&
+                HasFinishedWriting(device))
+            {
+                device[Constants.PROPERTY_IS_CRAWLER] =
+                    new AspectPropertyValue<bool>(true);
+            }
+        }
+
+        /// <summary>
+        /// Whether the engines that write Device Detection's Element Data
+        /// have finished, waiting for those that load lazily for as long
+        /// as the longest of their own property timeouts.
+        /// </summary>
+        /// <param name="device">Device Detection's Element Data.</param>
+        /// <returns>
+        /// False where a lazily loading engine has not finished in that
+        /// time, or failed.
+        /// </returns>
+        private static bool HasFinishedWriting(IElementData device)
+        {
+            var aspect = device as IAspectData;
+            if (aspect == null || aspect.ProcessTask == null)
+            {
+                return true;
+            }
+            var lazy = aspect.Engines
+                .Where(e => e?.LazyLoadingConfiguration != null)
+                .Select(e => e.LazyLoadingConfiguration)
+                .ToList();
+            if (lazy.Count == 0)
+            {
+                return true;
+            }
+            // -1 waits without end, as a property read with that timeout
+            // does. Anything lower is not a timeout, so the wait is taken
+            // as not finished, where a property read would throw.
+            var timeout = lazy.Max(c => c.PropertyTimeoutMs);
+            if (timeout < -1)
+            {
+                return false;
+            }
+            var tokens = lazy
+                .Where(c => c.CancellationToken.HasValue)
+                .Select(c => c.CancellationToken.Value)
+                .ToArray();
+            try
+            {
+                if (tokens.Length == 0)
+                {
+                    return aspect.ProcessTask.Wait(timeout);
+                }
+                using (var cancel =
+                    CancellationTokenSource.CreateLinkedTokenSource(tokens))
+                {
+                    return aspect.ProcessTask.Wait(timeout, cancel.Token);
+                }
+            }
+            catch (AggregateException)
+            {
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Whether the two headers carry a Web Bot Auth signature, being a
+        /// 'Signature-Input' member whose value is an Inner List tagged
+        /// web-bot-auth, and whose label is also a member of 'Signature'
+        /// whose value is a Byte Sequence. Section 4.1 of RFC 9421 has a
+        /// signature input be an Inner List of the covered components with
+        /// the signature's parameters on it, and section 5.2 of
+        /// draft-ietf-webbotauth-httpsig-protocol-01 makes the tag one of
+        /// those parameters, so a bare item with the tag is not a signature
+        /// input. Section 4.2 of RFC 9421 has a signature be a Byte
+        /// Sequence, so a member of another type is not the signature for
+        /// its label. Whether that signature checks out does not matter.
+        /// </summary>
+        /// <param name="input">The parsed 'Signature-Input' header.</param>
+        /// <param name="signature">The parsed 'Signature' header.</param>
+        /// <returns>True where at least one signature is tagged.</returns>
+        private static bool CarriesWebBotAuth(
+            SfDictionary input,
+            SfDictionary signature)
+        {
+            foreach (var entry in input.Members)
+            {
+                if (entry.Value.IsInnerList &&
+                    string.Equals(
+                        entry.Value.GetStringParameter("tag"),
+                        Constants.TAG_WEB_BOT_AUTH,
+                        StringComparison.Ordinal) &&
+                    signature.TryGetValue(entry.Key, out var member) &&
+                    member.IsInnerList == false &&
+                    member.Item.Value is byte[])
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -494,20 +696,30 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             IFlowData data,
             string source,
             string signatureHeader,
-            string inputHeader)
+            string inputHeader,
+            out bool webBotAuth)
         {
             var outcome = new AgentSignatureOutcome
             {
                 MissingDetailMessage = Messages.NoValueDetailNotSent,
             };
 
+            webBotAuth = false;
             if (signatureHeader == null ||
                 inputHeader == null ||
                 StructuredFieldParser.TryParseDictionary(
                     inputHeader, out var input) == false ||
                 StructuredFieldParser.TryParseDictionary(
-                    signatureHeader, out var signature) == false ||
-                SignatureCandidate.TryBuild(
+                    signatureHeader, out var signature) == false)
+            {
+                return Fail(
+                    outcome,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NoValueDetailMalformed);
+            }
+            webBotAuth = CarriesWebBotAuth(input, signature);
+            if (SignatureCandidate.TryBuild(
                     input, signature, out var candidates) == false)
             {
                 return Fail(
