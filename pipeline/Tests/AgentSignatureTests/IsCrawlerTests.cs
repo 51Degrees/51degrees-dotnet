@@ -246,6 +246,75 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// Section 2.1 of RFC 9421 has each component identifier occur only
+        /// once in a list of covered components, so a signature that lists
+        /// one twice is malformed and is not checked. It is still a Web Bot
+        /// Auth signature, so IsCrawler is set.
+        /// </summary>
+        [TestMethod]
+        public void RepeatedComponentIsMalformedAndCrawler()
+        {
+            using (var fixture = new Fixture(Outcome.Verified))
+            {
+                var options = new SigningOptions();
+                options.ExtraComponents.Add(
+                    new KeyValuePair<string, string>(
+                        "\"@authority\"", "example.com"));
+                var data = fixture.Process(Signed(options));
+
+                var signature = data.Get<IAgentSignatureData>();
+                Assert.AreEqual(
+                    Constants.STATUS_INVALID,
+                    signature.AgentSignature.Value);
+                Assert.AreEqual(
+                    Constants.REASON_MALFORMED,
+                    signature.AgentSignatureReason.Value);
+                AssertCrawler(data, true);
+            }
+        }
+
+        /// <summary>
+        /// A signature whose base would be longer than the limit is not
+        /// checked, even where every component is distinct and the
+        /// signature would check out. One under the limit is checked as
+        /// before. Either way IsCrawler is set.
+        /// </summary>
+        /// <param name="components">
+        /// How many distinct host components to add, each giving a line of
+        /// about 27 bytes.
+        /// </param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow(1000, Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow(
+            3000,
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_BASE_TOO_LARGE)]
+        public void BaseOverTheLimitIsNotCheckedAndCrawler(
+            int components,
+            string status,
+            string reason)
+        {
+            using (var fixture = new Fixture(Outcome.Verified))
+            {
+                var options = new SigningOptions();
+                for (var i = 0; i < components; i++)
+                {
+                    options.ExtraComponents.Add(
+                        new KeyValuePair<string, string>(
+                            "\"host\";x=" + i, "example.com"));
+                }
+                var data = fixture.Process(Signed(options));
+
+                var signature = data.Get<IAgentSignatureData>();
+                Assert.AreEqual(status, signature.AgentSignature.Value);
+                Assert.AreEqual(reason, signature.AgentSignatureReason.Value);
+                AssertCrawler(data, true);
+            }
+        }
+
+        /// <summary>
         /// The Signature-Agent header does not matter, so one that cannot
         /// be read does not stop IsCrawler being set.
         /// </summary>

@@ -232,6 +232,24 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The signature listed one part of the request more than once, so it was not checked.
+        /// </summary>
+        internal static string NoValueDetailRepeatedComponent {
+            get {
+                return ResourceManager.GetString("NoValueDetailRepeatedComponent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The signature covered more of the request than this element checks, so it was not checked.
+        /// </summary>
+        internal static string NoValueDetailBaseTooLarge {
+            get {
+                return ResourceManager.GetString("NoValueDetailBaseTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.
         /// </summary>
         internal static string LogRegistryIgnored {

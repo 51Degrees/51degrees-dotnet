@@ -307,6 +307,13 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const string REASON_SIGNATURE_MISMATCH = "SignatureMismatch";
 
         /// <summary>
+        /// The signature base would be longer than
+        /// <see cref="MAX_SIGNATURE_BASE_BYTES"/>, so the signature was
+        /// not checked.
+        /// </summary>
+        public const string REASON_BASE_TOO_LARGE = "BaseTooLarge";
+
+        /// <summary>
         /// The signature covers nothing that ties it to the request it
         /// arrived on, so the same signature would check out against any
         /// request sent to this site. The protocol draft requires an agent
@@ -502,6 +509,14 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// whoever sent the request, so the size has to be held down.
         /// </summary>
         public const int DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024;
+
+        /// <summary>
+        /// The most bytes a signature base may hold, counted as the UTF-8
+        /// bytes of every line including the '@signature-params' line. A
+        /// signature whose base would be longer is not checked. The base
+        /// of a Web Bot Auth signature is a few hundred bytes.
+        /// </summary>
+        public const int MAX_SIGNATURE_BASE_BYTES = 64 * 1024;
 
         /// <summary>
         /// The longest period any of the builder's period settings may be

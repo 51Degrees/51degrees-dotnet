@@ -138,6 +138,13 @@ Both products:
   has a parallel group. Where device detection loads its results lazily, the
   element waits for them as reading a property does, and sets nothing if that
   wait times out, is canceled or fails.
+- The agent signature element checks a signature only where its covered
+  components name each component identifier once, as RFC 9421 section 2.1
+  requires, and its signature base holds no more than 64 KB
+  (`Constants.MAX_SIGNATURE_BASE_BYTES`). A signature that repeats an
+  identifier is Invalid with the reason `Malformed`, and one whose base would
+  be longer is Unverified with the new reason `BaseTooLarge`. Either still
+  sets `IsCrawler` where the request carries a Web Bot Auth signature.
 
 ### Names of environment variables and build options
 

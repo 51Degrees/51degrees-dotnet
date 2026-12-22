@@ -837,6 +837,19 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             outcome.KeyId = candidate.KeyId;
             outcome.Nonce = candidate.Nonce;
             outcome.Algorithm = candidate.Algorithm;
+            // RFC 9421 section 2.1 has each component identifier occur
+            // only once in a list of covered components, so a list that
+            // repeats one breaks the standard, and the signature is not
+            // checked any further.
+            if (SignatureBase.HasRepeatedIdentifier(
+                candidate.CoveredComponents))
+            {
+                return Fail(
+                    outcome,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NoValueDetailRepeatedComponent);
+            }
             // A 'created' or 'expires' outside the range of times the
             // framework can hold is not a time at all, so the signature
             // parameters cannot be read. Carrying such a value forward as
@@ -936,8 +949,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 candidate.CoveredComponents,
                 candidate.SignatureParams,
                 resolver,
-                out var signatureBase) == false)
+                out var signatureBase,
+                out var tooLarge) == false)
             {
+                if (tooLarge)
+                {
+                    return Fail(
+                        outcome,
+                        Constants.STATUS_UNVERIFIED,
+                        Constants.REASON_BASE_TOO_LARGE,
+                        Messages.NoValueDetailBaseTooLarge);
+                }
                 return Fail(
                     outcome,
                     Constants.STATUS_UNVERIFIED,

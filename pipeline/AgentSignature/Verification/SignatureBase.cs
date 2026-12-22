@@ -67,6 +67,29 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         public const string SignatureParamsName = "@signature-params";
 
         /// <summary>
+        /// Whether a list of covered components names one component
+        /// identifier more than once. RFC 9421 section 2.1 has each occur
+        /// only once, and an identifier is distinct only where its name or
+        /// a parameter differs, so the strict serialisations are compared,
+        /// which also catches two spellings of one identifier.
+        /// </summary>
+        /// <param name="components">The covered components.</param>
+        /// <returns>True where an identifier is repeated.</returns>
+        public static bool HasRepeatedIdentifier(IList<SfItem> components)
+        {
+            var seen = new HashSet<string>();
+            foreach (var component in components)
+            {
+                if (seen.Add(StructuredFieldSerializer.Serialize(component))
+                    == false)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Build the signature base.
         /// </summary>
         /// <param name="components">
@@ -81,7 +104,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         /// </param>
         /// <param name="text">The signature base.</param>
         /// <returns>
-        /// False when one of the covered components could not be rebuilt.
+        /// False when one of the covered components could not be rebuilt,
+        /// or the base would be longer than
+        /// <see cref="Constants.MAX_SIGNATURE_BASE_BYTES"/>.
         /// </returns>
         public static bool TryBuild(
             IList<SfItem> components,
@@ -89,9 +114,52 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             IComponentResolver resolver,
             out string text)
         {
+            return TryBuild(
+                components, signatureParams, resolver, out text, out _);
+        }
+
+        /// <summary>
+        /// Build the signature base, where it holds no more than
+        /// <see cref="Constants.MAX_SIGNATURE_BASE_BYTES"/>.
+        /// </summary>
+        /// <remarks>
+        /// The length is added up as each value is found, before anything
+        /// is written, so a base over the limit is never built, and the
+        /// components after the one that passes the limit are not read.
+        /// </remarks>
+        /// <param name="components">
+        /// The covered components in the order the signer listed them.
+        /// </param>
+        /// <param name="signatureParams">
+        /// The signature parameters, being the strict serialisation of the
+        /// member value of the 'Signature-Input' header.
+        /// </param>
+        /// <param name="resolver">
+        /// The source of the component values.
+        /// </param>
+        /// <param name="text">The signature base.</param>
+        /// <param name="tooLarge">
+        /// True where the base was not built because it would be longer
+        /// than the limit.
+        /// </param>
+        /// <returns>
+        /// False when one of the covered components could not be rebuilt,
+        /// or the base would be longer than the limit.
+        /// </returns>
+        public static bool TryBuild(
+            IList<SfItem> components,
+            string signatureParams,
+            IComponentResolver resolver,
+            out string text,
+            out bool tooLarge)
+        {
             text = null;
-            var builder = new StringBuilder();
+            tooLarge = false;
+            var lines = new List<KeyValuePair<string, string>>(
+                components.Count);
             var seen = new HashSet<string>();
+            long length = Encoding.UTF8.GetByteCount(
+                "\"" + SignatureParamsName + "\": " + signatureParams);
             foreach (var component in components)
             {
                 if ((component.Value is string name) == false)
@@ -119,9 +187,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                 {
                     return false;
                 }
-                builder.Append(identifier);
+                // The identifier, ": ", the value and "\n".
+                length += Encoding.UTF8.GetByteCount(identifier) + 2 +
+                    Encoding.UTF8.GetByteCount(value) + 1;
+                if (length > Constants.MAX_SIGNATURE_BASE_BYTES)
+                {
+                    tooLarge = true;
+                    return false;
+                }
+                lines.Add(new KeyValuePair<string, string>(identifier, value));
+            }
+            var builder = new StringBuilder((int)length);
+            foreach (var line in lines)
+            {
+                builder.Append(line.Key);
                 builder.Append(": ");
-                builder.Append(value);
+                builder.Append(line.Value);
                 builder.Append("\n");
             }
             builder.Append("\"");

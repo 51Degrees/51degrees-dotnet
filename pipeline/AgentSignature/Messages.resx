@@ -115,6 +115,12 @@
   <data name="NoValueDetailInlineDirectory" xml:space="preserve">
     <value>The agent sent its key with the request rather than publishing it, which this element does not accept.</value>
   </data>
+  <data name="NoValueDetailRepeatedComponent" xml:space="preserve">
+    <value>The signature listed one part of the request more than once, so it was not checked.</value>
+  </data>
+  <data name="NoValueDetailBaseTooLarge" xml:space="preserve">
+    <value>The signature covered more of the request than this element checks, so it was not checked.</value>
+  </data>
   <data name="LogRegistryIgnored" xml:space="preserve">
     <value>The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.</value>
   </data>
