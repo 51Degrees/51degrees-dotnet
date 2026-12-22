@@ -51,7 +51,7 @@
     <!-- The same YAML library the Translation element uses. JSON is a subset
          of YAML 1.2, so one library reads both script formats and no second
          YAML dependency is added. -->
-    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>
