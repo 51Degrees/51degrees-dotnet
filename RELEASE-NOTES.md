@@ -154,6 +154,11 @@ Both products:
   that names that directory is Unverified with the reason
   `DirectoryUnavailable`, whichever of its keys the request names. Either still
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
+- In the .NET Standard 2.0 build, which .NET Framework loads, the agent
+  signature element builds each RSA public key once, the first time a
+  signature names it, and keeps it with the key directory it came from, within
+  that cache's size limit and expiry. Later signatures that name the same key
+  are checked without building it again.
 
 ### Names of environment variables and build options
 

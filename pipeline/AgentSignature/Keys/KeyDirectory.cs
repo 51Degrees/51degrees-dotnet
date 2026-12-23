@@ -21,8 +21,14 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Verification;
+#if NETSTANDARD2_0
+using Org.BouncyCastle.Crypto.Parameters;
+#endif
 using System;
 using System.Collections.Generic;
+#if NETSTANDARD2_0
+using System.Threading;
+#endif
 
 namespace FiftyOne.Pipeline.AgentSignature.Keys
 {
@@ -124,6 +130,44 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         private string _thumbprint;
+
+#if NETSTANDARD2_0
+        /// <summary>
+        /// The RSA public key as BouncyCastle checks a signature with it,
+        /// or null for a key outside the limits
+        /// <see cref="Constants.MAX_RSA_MODULUS_BITS"/> gives. It is built
+        /// the first time a signature names the key, and is kept with the
+        /// key, so it lasts as long as the cached directory that holds the
+        /// key, within the cache's size limit and expiry.
+        /// </summary>
+        internal RsaKeyParameters RsaPublicKey =>
+            LazyInitializer.EnsureInitialized(
+                ref _rsaPublicKey,
+                () => new RsaPublicKeyHolder(
+                    SignatureVerifier.BuildRsaPublicKey(this))).Key;
+
+        /// <summary>
+        /// The number of times <see cref="RsaPublicKey"/> has been built
+        /// for this key.
+        /// </summary>
+        internal int RsaPublicKeyBuilds;
+
+        private RsaPublicKeyHolder _rsaPublicKey;
+
+        /// <summary>
+        /// Holds the built key, which can be null, so that a key outside
+        /// the limits is also built only once.
+        /// </summary>
+        private sealed class RsaPublicKeyHolder
+        {
+            internal RsaPublicKeyHolder(RsaKeyParameters key)
+            {
+                Key = key;
+            }
+
+            internal RsaKeyParameters Key { get; }
+        }
+#endif
 
         /// <summary>
         /// Read a key from the parsed directory JSON.
