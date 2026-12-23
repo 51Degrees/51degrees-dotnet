@@ -126,9 +126,10 @@ Both products:
 - The agent signature element sets `IsCrawler` to true in the device detection
   results for a request that carries a Web Bot Auth signature, being both
   `Signature` and `Signature-Input` with at least one signature input, an Inner
-  List as RFC 9421 section 4.1 has it, tagged `web-bot-auth`, whose label is
-  also in `Signature` with a Byte Sequence value as section 4.2 has it, whether
-  or not the signature verifies. HumanConfidence then gives Low through its
+  List as RFC 9421 section 4.1 has it, whose `tag` is the String
+  `"web-bot-auth"` and not a Token, and whose label is also in `Signature` with
+  a Byte Sequence value as section 4.2 has it, whether or not the signature
+  verifies. HumanConfidence then gives Low through its
   crawler rule, except that with on-premise device detection it still has no
   value until the 51Degrees JavaScript has run, as above, so there a signed
   request that runs no JavaScript gets no value. A pipeline that already has

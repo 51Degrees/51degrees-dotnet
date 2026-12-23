@@ -137,6 +137,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         public string Tag { get; set; } = "web-bot-auth";
 
         /// <summary>
+        /// True to write the 'tag' parameter as a Token, without quotes,
+        /// rather than as the String RFC 9421 section 2.3 gives it.
+        /// </summary>
+        public bool TagAsToken { get; set; }
+
+        /// <summary>
         /// The nonce to send, or null to leave the 'nonce' parameter out.
         /// </summary>
         public string Nonce { get; set; }
@@ -259,7 +265,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             {
                 AppendQuoted(parameters, "nonce", options.Nonce);
             }
-            if (options.Tag != null)
+            if (options.Tag != null && options.TagAsToken)
+            {
+                Append(parameters, "tag", options.Tag);
+            }
+            else if (options.Tag != null)
             {
                 AppendQuoted(parameters, "tag", options.Tag);
             }

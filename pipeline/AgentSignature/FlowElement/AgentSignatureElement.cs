@@ -543,7 +543,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 if (entry.Value.IsInnerList &&
                     string.Equals(
-                        entry.Value.GetStringParameter("tag"),
+                        entry.Value.GetQuotedStringParameter("tag"),
                         Constants.TAG_WEB_BOT_AUTH,
                         StringComparison.Ordinal) &&
                     signature.TryGetValue(entry.Key, out var member) &&

@@ -155,6 +155,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow("Signature-Input alone")]
         [DataRow("Signature-Agent alone")]
         [DataRow("another tag")]
+        [DataRow("the tag as a Token")]
         [DataRow("no tag")]
         [DataRow("unreadable Signature-Input")]
         [DataRow("tagged label not in Signature")]
@@ -616,6 +617,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     return agent;
                 case "another tag":
                     return Signed(new SigningOptions { Tag = "other" });
+                case "the tag as a Token":
+                    return Signed(new SigningOptions { TagAsToken = true });
                 case "no tag":
                     return Signed(new SigningOptions { Tag = null });
                 case "unreadable Signature-Input":

@@ -390,6 +390,30 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The 'tag' parameter is a String. A Token that reads
+        /// 'web-bot-auth' is not the Web Bot Auth tag, so the element reads
+        /// Invalid with the TagMismatch reason, as for any other tag.
+        /// </summary>
+        [TestMethod]
+        public void TagAsATokenIsTagMismatch()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    TagAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_TAG_MISMATCH,
+                    "A signature whose tag is the Token web-bot-auth");
+            }
+        }
+
+        /// <summary>
         /// A signature with no 'keyid' parameter does not say which key it
         /// was made with, so there is nothing to look up and the element
         /// reads Invalid with the MissingParameter reason.

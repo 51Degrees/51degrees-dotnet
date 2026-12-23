@@ -116,7 +116,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 ? expires
                 : (long?)null;
             KeyId = input.GetStringParameter("keyid");
-            Tag = input.GetStringParameter("tag");
+            // RFC 9421 section 2.3 gives 'tag' as a String, so a Token
+            // that reads the same is not the tag.
+            Tag = input.GetQuotedStringParameter("tag");
             Nonce = input.GetStringParameter("nonce");
             Algorithm = input.GetStringParameter("alg");
         }

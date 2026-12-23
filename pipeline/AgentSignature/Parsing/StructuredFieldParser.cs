@@ -207,6 +207,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             return null;
         }
 
+        /// <summary>
+        /// Find a parameter by name and read it as text only where it was
+        /// written as a String, in quotes. A Token gives null.
+        /// </summary>
+        /// <param name="parameters">The parameters to search.</param>
+        /// <param name="name">The parameter name.</param>
+        /// <returns>
+        /// The parameter value, or null when the parameter was absent or
+        /// held anything but a String.
+        /// </returns>
+        public static string GetQuotedStringParameter(
+            IList<SfParameter> parameters,
+            string name)
+        {
+            return TryGetParameter(parameters, name, out var value)
+                ? value as string
+                : null;
+        }
+
         private static bool TryParseMemberValue(
             string input,
             ref int position,
