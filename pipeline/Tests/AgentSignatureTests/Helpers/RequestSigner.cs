@@ -20,8 +20,11 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Math;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -326,6 +329,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                     signer.BlockUpdate(content, 0, content.Length);
                     return signer.GenerateSignature();
                 }
+                if (keyType == "RSA" &&
+                    Decode(root.GetProperty("n").GetString()).Length * 8 >
+                        Constants.MAX_RSA_MODULUS_BITS)
+                {
+                    // Apple's RSA does not sign with the 8256 bit test key,
+                    // so a key over the element's limit is signed with
+                    // BouncyCastle, as RFC 9421 section 3.3.1 specifies:
+                    // SHA-512 for the hash and MGF1, and a 64 byte salt.
+                    var digest = new Sha512Digest();
+                    var signer = new PssSigner(
+                        new RsaEngine(), digest, digest.GetDigestSize());
+                    signer.Init(true, new RsaPrivateCrtKeyParameters(
+                        Integer(root, "n"), Integer(root, "e"),
+                        Integer(root, "d"), Integer(root, "p"),
+                        Integer(root, "q"), Integer(root, "dp"),
+                        Integer(root, "dq"), Integer(root, "qi")));
+                    signer.BlockUpdate(content, 0, content.Length);
+                    return signer.GenerateSignature();
+                }
                 if (keyType == "RSA")
                 {
 #if NETFRAMEWORK
@@ -356,17 +378,32 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// </summary>
         /// <param name="keyJson">The key as JSON.</param>
         /// <returns>The public key as JSON.</returns>
-        public static string PublicPart(string keyJson)
+        public static string PublicPart(string keyJson) =>
+            PublicPart(keyJson, null, null);
+
+        /// <summary>
+        /// Take the public part of a key with one of its members given
+        /// another value, so that a test can serve a key the element
+        /// should not use.
+        /// </summary>
+        /// <param name="keyJson">The key as JSON.</param>
+        /// <param name="name">The member to replace, such as 'e'.</param>
+        /// <param name="replacement">The member's new value.</param>
+        /// <returns>The public key as JSON.</returns>
+        public static string PublicPart(
+            string keyJson,
+            string name,
+            string replacement)
         {
             using (var document = JsonDocument.Parse(keyJson))
             {
                 var root = document.RootElement;
                 var builder = new StringBuilder("{");
                 var first = true;
-                foreach (var name in new[]
+                foreach (var member in new[]
                     { "kty", "kid", "use", "alg", "crv", "x", "y", "n", "e" })
                 {
-                    if (root.TryGetProperty(name, out var value) == false)
+                    if (root.TryGetProperty(member, out var value) == false)
                     {
                         continue;
                     }
@@ -375,8 +412,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                         builder.Append(",");
                     }
                     first = false;
-                    builder.Append("\"").Append(name).Append("\":\"")
-                        .Append(value.GetString()).Append("\"");
+                    builder.Append("\"").Append(member).Append("\":\"")
+                        .Append(member == name
+                            ? replacement
+                            : value.GetString())
+                        .Append("\"");
                 }
                 builder.Append("}");
                 return builder.ToString();
@@ -402,6 +442,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                     Decode(root.GetProperty("qi").GetString()), half),
             };
         }
+
+        private static BigInteger Integer(JsonElement root, string name) =>
+            new BigInteger(1, Decode(root.GetProperty(name).GetString()));
 
         private static byte[] Pad(byte[] value, int length)
         {

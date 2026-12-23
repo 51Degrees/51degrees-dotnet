@@ -445,6 +445,152 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         #region Keys the directory does not support
 
         /// <summary>
+        /// An RSA key of up to 8192 bits is checked, and a request signed
+        /// with it reads Verified. A larger key is not checked, so a request
+        /// signed with it reads Invalid with the SignatureMismatch reason.
+        /// </summary>
+        /// <param name="fixture">The test key's fixture file.</param>
+        /// <param name="keyId">The key's 'kid'.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("rsapss-8192.json", "rsa-8192",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("rsapss-8256.json", "rsa-8256",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOverTheLimitIsNotChecked(
+            string fixture,
+            string keyId,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText(fixture);
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = keyId,
+                        Algorithm = "rsa-pss-sha512",
+                    }));
+
+                AssertOutcome(result, status, reason,
+                    "A request signed with " + keyId);
+            }
+        }
+
+        /// <summary>
+        /// A key whose modulus is empty or zero, or whose exponent is
+        /// empty, one byte longer than the limit, or less than 2, is not
+        /// used, so the signature reads Invalid with the SignatureMismatch
+        /// reason. The first row is the 8192 bit test key as it is.
+        /// </summary>
+        /// <param name="member">The key member to replace, or null.</param>
+        /// <param name="value">The member's value, base64url.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow(null, null,
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("e", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQAAAAE",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQ",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "AAAA",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOutsideTheLimitsIsNotUsed(
+            string member,
+            string value,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText("rsapss-8192.json");
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key, member, value));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = "rsa-8192",
+                        Algorithm = "rsa-pss-sha512",
+                    }));
+
+                AssertOutcome(result, status, reason,
+                    "A key with '" + member + "' set to '" + value + "'");
+            }
+        }
+
+        /// <summary>
+        /// A key directory response signed with an RSA key over the limit
+        /// is not used, so a request that names any key in it reads
+        /// Unverified with the DirectoryUnavailable reason. The same
+        /// response signed with the 8192 bit key is used. The directory
+        /// holds both keys, and the request is signed with the 8192 bit
+        /// one each time.
+        /// </summary>
+        /// <param name="fixture">The key that signs the response.</param>
+        /// <param name="keyId">That key's 'kid'.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("rsapss-8192.json", "rsa-8192",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("rsapss-8256.json", "rsa-8256",
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE)]
+        public void ADirectorySignedWithAnRsaKeyOverTheLimitIsNotUsed(
+            string fixture,
+            string keyId,
+            string status,
+            string reason)
+        {
+            var small = Fixtures.ReadText("rsapss-8192.json");
+            var input = "sig1=();alg=\"rsa-pss-sha512\";keyid=\"" + keyId +
+                "\";tag=\"" + Constants.TAG_DIRECTORY + "\"";
+            var signatureBase = "\"@signature-params\": " +
+                input.Substring("sig1=".Length);
+            var response = new FakeResponse
+            {
+                Body = "{\"keys\":[" +
+                    RequestSigner.PublicPart(small) + "," +
+                    RequestSigner.PublicPart(
+                        Fixtures.ReadText("rsapss-8256.json")) + "]}",
+                MediaType = Constants.DIRECTORY_MEDIA_TYPE,
+            };
+            response.Headers["Signature-Input"] = input;
+            response.Headers["Signature"] = "sig1=:" +
+                Convert.ToBase64String(RequestSigner.SignBytes(
+                    Fixtures.ReadText(fixture),
+                    Encoding.ASCII.GetBytes(signatureBase))) + ":";
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.Add(
+                    Fixtures.SignatureAgentDirectoryUrl, response);
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = small,
+                        KeyId = "rsa-8192",
+                        Algorithm = "rsa-pss-sha512",
+                    }));
+
+                AssertOutcome(result, status, reason,
+                    "A directory signed with " + keyId);
+            }
+        }
+
+        /// <summary>
         /// A directory that does not publish the key the signature names is
         /// evidence that the key was withdrawn, so the element reads Invalid
         /// with the UnknownKey reason. Here the request is signed with the

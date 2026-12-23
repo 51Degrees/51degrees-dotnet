@@ -63,7 +63,8 @@
 
   <ItemGroup>
     <!-- The signing helper reads the RFC 9421 Ed25519 and RSA-PSS test
-         keys from the main test project's fixture folder, so the files
+         keys, and the 8192 and 8256 bit RSA keys made for the key size
+         tests, from the main test project's fixture folder, so the files
          travel to the output by link rather than by copy. -->
     <None
         Include="..\AgentSignatureTests\Fixtures\ed25519.json"
@@ -73,6 +74,16 @@
     <None
         Include="..\AgentSignatureTests\Fixtures\rsapss.json"
         Link="Fixtures\rsapss.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None
+        Include="..\AgentSignatureTests\Fixtures\rsapss-8192.json"
+        Link="Fixtures\rsapss-8192.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None
+        Include="..\AgentSignatureTests\Fixtures\rsapss-8256.json"
+        Link="Fixtures\rsapss-8256.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

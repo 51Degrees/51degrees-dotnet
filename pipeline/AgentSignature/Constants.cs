@@ -302,7 +302,8 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The signature did not check out against the key the agent
-        /// publishes.
+        /// publishes, or names an RSA key outside the limits
+        /// <see cref="MAX_RSA_MODULUS_BITS"/> gives, which is not checked.
         /// </summary>
         public const string REASON_SIGNATURE_MISMATCH = "SignatureMismatch";
 
@@ -517,6 +518,27 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// of a Web Bot Auth signature is a few hundred bytes.
         /// </summary>
         public const int MAX_SIGNATURE_BASE_BYTES = 64 * 1024;
+
+        /// <summary>
+        /// The largest RSA key, as the number of bits in its modulus, that
+        /// a signature is checked with. A key whose modulus is empty or
+        /// zero, or whose exponent is not one to
+        /// <see cref="MAX_RSA_EXPONENT_BYTES"/> bytes with a value of at
+        /// least 2, is not used either. A request signature that names
+        /// such a key is not checked, and reads Invalid with the
+        /// SignatureMismatch reason. A key directory whose response is
+        /// signed with such a key is not used, so a request that names
+        /// that directory reads Unverified with the DirectoryUnavailable
+        /// reason, whichever of its keys the request names.
+        /// </summary>
+        public const int MAX_RSA_MODULUS_BITS = 8192;
+
+        /// <summary>
+        /// The longest RSA exponent, in bytes, of a key a signature is
+        /// checked with. <see cref="MAX_RSA_MODULUS_BITS"/> says what
+        /// happens to a signature that names a key outside the limits.
+        /// </summary>
+        public const int MAX_RSA_EXPONENT_BYTES = 4;
 
         /// <summary>
         /// The longest period any of the builder's period settings may be

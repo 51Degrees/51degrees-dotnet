@@ -144,6 +144,97 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
+        /// An RSA key of up to 8192 bits is checked, and a request signed
+        /// with it reads Verified. A larger key is not checked, so a request
+        /// signed with it reads Invalid with the SignatureMismatch reason.
+        /// </summary>
+        /// <param name="fixture">The test key's fixture file.</param>
+        /// <param name="keyId">The key's 'kid'.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("rsapss-8192.json", "rsa-8192",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("rsapss-8256.json", "rsa-8256",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOverTheLimitIsNotChecked(
+            string fixture,
+            string keyId,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText(fixture);
+            using (var harness = StandardHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = keyId,
+                        Algorithm = Algorithm,
+                    }));
+
+                Assert.AreEqual(status, result.AgentSignature.Value,
+                    Describe(result));
+                Assert.AreEqual(reason, result.AgentSignatureReason.Value,
+                    Describe(result));
+            }
+        }
+
+        /// <summary>
+        /// A key whose modulus is empty or zero, or whose exponent is
+        /// empty, one byte longer than the limit, or less than 2, is not
+        /// used, so the signature reads Invalid with the SignatureMismatch
+        /// reason. The first row is the 8192 bit test key as it is.
+        /// </summary>
+        /// <param name="member">The key member to replace, or null.</param>
+        /// <param name="value">The member's value, base64url.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow(null, null,
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("e", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQAAAAE",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQ",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "AAAA",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOutsideTheLimitsIsNotUsed(
+            string member,
+            string value,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText("rsapss-8192.json");
+            using (var harness = StandardHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key, member, value));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = "rsa-8192",
+                        Algorithm = Algorithm,
+                    }));
+
+                Assert.AreEqual(status, result.AgentSignature.Value,
+                    Describe(result));
+                Assert.AreEqual(reason, result.AgentSignatureReason.Value,
+                    Describe(result));
+            }
+        }
+
+        /// <summary>
         /// A harness whose agent publishes the public part of the RSA test
         /// key.
         /// </summary>

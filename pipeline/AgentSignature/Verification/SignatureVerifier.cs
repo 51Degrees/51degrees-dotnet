@@ -274,7 +274,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             byte[] signature)
         {
             if (Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
-                Base64Url.TryDecode(key.Exponent, out var exponent) == false)
+                Base64Url.TryDecode(key.Exponent, out var exponent) == false ||
+                IsUsableRsaKey(modulus, exponent) == false)
             {
                 return false;
             }
@@ -309,6 +310,53 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                     RSASignaturePadding.Pss);
             }
 #endif
+        }
+
+        /// <summary>
+        /// Whether an RSA key is within the limits a signature is checked
+        /// with: a modulus of 1 to <see cref="Constants.MAX_RSA_MODULUS_BITS"/>
+        /// bits, and an exponent of 1 to
+        /// <see cref="Constants.MAX_RSA_EXPONENT_BYTES"/> bytes whose value
+        /// is at least 2.
+        /// </summary>
+        /// <param name="modulus">The modulus, most significant byte
+        /// first.</param>
+        /// <param name="exponent">The exponent, most significant byte
+        /// first.</param>
+        /// <returns>True where the key is within the limits.</returns>
+        internal static bool IsUsableRsaKey(byte[] modulus, byte[] exponent)
+        {
+            var bits = BitLength(modulus);
+            return bits > 0 &&
+                bits <= Constants.MAX_RSA_MODULUS_BITS &&
+                exponent.Length > 0 &&
+                exponent.Length <= Constants.MAX_RSA_EXPONENT_BYTES &&
+                BitLength(exponent) > 1;
+        }
+
+        /// <summary>
+        /// The number of bits in a big-endian unsigned integer, without its
+        /// leading zero bits.
+        /// </summary>
+        /// <param name="value">The integer, most significant byte
+        /// first.</param>
+        /// <returns>The number of bits, or 0 where the value is
+        /// zero or empty.</returns>
+        internal static int BitLength(byte[] value)
+        {
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] != 0)
+                {
+                    var bits = (value.Length - i - 1) * 8;
+                    for (var top = value[i]; top != 0; top >>= 1)
+                    {
+                        bits++;
+                    }
+                    return bits;
+                }
+            }
+            return 0;
         }
 
         private static bool VerifyEcdsa(

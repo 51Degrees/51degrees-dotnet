@@ -145,6 +145,15 @@ Both products:
   identifier is Invalid with the reason `Malformed`, and one whose base would
   be longer is Unverified with the new reason `BaseTooLarge`. Either still
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
+- The agent signature element checks an `rsa-pss-sha512` signature only with an
+  RSA key whose modulus has 1 to 8192 bits (`Constants.MAX_RSA_MODULUS_BITS`)
+  and whose exponent has 1 to 4 bytes (`Constants.MAX_RSA_EXPONENT_BYTES`) and
+  a value of at least 2. A request signature that names any other RSA key is
+  not checked, and is Invalid with the reason `SignatureMismatch`. A key
+  directory whose response is signed with such a key is not used, so a request
+  that names that directory is Unverified with the reason
+  `DirectoryUnavailable`, whichever of its keys the request names. Either still
+  sets `IsCrawler` where the request carries a Web Bot Auth signature.
 
 ### Names of environment variables and build options
 

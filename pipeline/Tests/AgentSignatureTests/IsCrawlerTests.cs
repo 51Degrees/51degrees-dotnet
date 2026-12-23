@@ -315,6 +315,46 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A signature that names an RSA key over the limit is not checked,
+        /// and one that names a key at the limit is checked as before.
+        /// Either way IsCrawler is set.
+        /// </summary>
+        /// <param name="fixture">The test key's fixture file.</param>
+        /// <param name="keyId">The key's 'kid'.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("rsapss-8192.json", "rsa-8192",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("rsapss-8256.json", "rsa-8256",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void RsaKeyOverTheLimitIsNotCheckedAndCrawler(
+            string fixture,
+            string keyId,
+            string status,
+            string reason)
+        {
+            using (var fixtureData = new Fixture(Outcome.Verified))
+            {
+                var key = Fixtures.ReadText(fixture);
+                fixtureData.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key));
+                var data = fixtureData.Process(Signed(new SigningOptions
+                {
+                    KeyJson = key,
+                    KeyId = keyId,
+                    Algorithm = "rsa-pss-sha512",
+                }));
+
+                var signature = data.Get<IAgentSignatureData>();
+                Assert.AreEqual(status, signature.AgentSignature.Value);
+                Assert.AreEqual(reason, signature.AgentSignatureReason.Value);
+                AssertCrawler(data, true);
+            }
+        }
+
+        /// <summary>
         /// The Signature-Agent header does not matter, so one that cannot
         /// be read does not stop IsCrawler being set.
         /// </summary>
@@ -634,6 +674,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private sealed class Fixture : IDisposable
         {
             private readonly FakeHttpHandler _handler = new FakeHttpHandler();
+
+            /// <summary>
+            /// The handler that serves the key directory, so that a test
+            /// can serve keys other than the Ed25519 test key.
+            /// </summary>
+            public FakeHttpHandler Handler => _handler;
             private readonly HttpClient _httpClient;
             private readonly IPipeline _pipeline;
             private readonly Outcome _outcome;
