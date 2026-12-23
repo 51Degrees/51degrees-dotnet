@@ -40,19 +40,21 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
     /// <summary>
     /// Cloud engine for the <c>derived</c> Element Data, which gives the
-    /// Human Confidence Properties HumanConfidence and
-    /// HumanConfidenceSource.
+    /// Human Confidence Properties HumanConfidence, HumanConfidenceSource,
+    /// and HumanConfidenceSealed.
     /// <para>
-    /// On a request that carries no sealed result, both are read from the
+    /// On a request that carries no sealed result, all are read from the
     /// <c>derived</c> member of the cloud service's response, and any text
     /// there other than High, Medium or Low gives HumanConfidence no value,
     /// with the reason. On a request
     /// that carries one, the <see cref="CloudRequestEngine"/> redeems it
-    /// through its own call, and the two Properties are the Value and the
+    /// through its own call, and the first two are the Value and the
     /// source, <c>Passive</c> or <c>Active</c>, that the response gives.
+    /// HumanConfidenceSealed then has no value, as each sealed result is
+    /// redeemed once.
     /// Where nothing was redeemed, HumanConfidence is <c>Medium</c> and
     /// HumanConfidenceSource has no value, with a message that says why.
-    /// A consumer only reads the two Properties.
+    /// A consumer only reads the Properties.
     /// </para>
     /// <para>
     /// In a Pipeline with no Cloud Request Engine nothing is redeemed, so
@@ -97,7 +99,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         };
 
         /// <summary>
-        /// The two Properties described locally, so the values in a cloud
+        /// The Properties described locally, so the values in a cloud
         /// response are given their types before the cloud's property
         /// list has been fetched.
         /// </summary>
@@ -112,6 +114,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             "and HumanConfidenceSource have a value only on a request that " +
             "carries a sealed result. Add a Cloud Request Engine before the " +
             "DerivedCloudEngine for other requests.";
+
+        /// <summary>
+        /// Why HumanConfidenceSealed has no value on a request that carries
+        /// a sealed result.
+        /// </summary>
+        internal const string SEALED_RESULT_SENT =
+            "No value: the request carries a sealed result, and each one is redeemed once.";
 
         // Why HumanConfidenceSource has no value on a request that carries
         // a sealed result the package did not redeem, one message for each
@@ -170,6 +179,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 Constants.HUMAN_CONFIDENCE,
                 Constants.HUMAN_CONFIDENCE_SOURCE,
+                Constants.HUMAN_CONFIDENCE_SEALED,
             }
             .Select(name => (IElementPropertyMetaData)new AspectPropertyMetaData(
                 this,
@@ -188,7 +198,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// The Properties the Cloud Request Engine's property list gives
         /// for this engine, or in a Pipeline with no Cloud Request Engine,
-        /// the two Properties described locally, so that Pipeline is built.
+        /// the Properties described locally, so that Pipeline is built.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
         /// </summary>
         public override IList<IAspectPropertyMetaData> Properties =>
@@ -247,6 +257,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     {
                         [Constants.HUMAN_CONFIDENCE] = NoValue(),
                         [Constants.HUMAN_CONFIDENCE_SOURCE] = NoValue(),
+                        [Constants.HUMAN_CONFIDENCE_SEALED] = NoValue(),
                     });
                     return;
                 }
@@ -259,11 +270,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 [Constants.HUMAN_CONFIDENCE] =
                     new AspectPropertyValue<string>(value),
                 [Constants.HUMAN_CONFIDENCE_SOURCE] = source,
+                [Constants.HUMAN_CONFIDENCE_SEALED] =
+                    new AspectPropertyValue<string>
+                    {
+                        NoValueMessage = SEALED_RESULT_SENT,
+                    },
             });
         }
 
         /// <summary>
-        /// A value of one of the two Properties with no value, and the
+        /// A value of one of the Properties with no value, and the
         /// reason, in a Pipeline with no Cloud Request Engine.
         /// </summary>
         private static AspectPropertyValue<string> NoValue() =>
@@ -287,7 +303,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return;
             }
-            // Only the two Properties, with the reason beside each where
+            // Only the Properties described here, with the reason beside each where
             // the cloud service gives it as null.
             var values = derived.Properties()
                 .Where(p => _propertyTypes.Any(t =>

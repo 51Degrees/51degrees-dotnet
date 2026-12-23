@@ -32,7 +32,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// The <see cref="IDerivedCloudData"/> that
     /// <see cref="FlowElements.DerivedCloudEngine"/> gives.
     /// </summary>
-    public class DerivedCloudData : AspectDataBase, IDerivedCloudData
+    public class DerivedCloudData :
+        AspectDataBase, IDerivedCloudData, INoCacheData
     {
         /// <summary>
         /// Constructor.
@@ -69,5 +70,22 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
                 Constants.HUMAN_CONFIDENCE_SOURCE);
             set => this[Constants.HUMAN_CONFIDENCE_SOURCE] = value;
         }
+
+        /// <inheritdoc/>
+        public IAspectPropertyValue<string> HumanConfidenceSealed
+        {
+            get => GetAs<IAspectPropertyValue<string>>(
+                Constants.HUMAN_CONFIDENCE_SEALED);
+            set => this[Constants.HUMAN_CONFIDENCE_SEALED] = value;
+        }
+
+        /// <summary>
+        /// True when the data holds a sealed result, which is made for one
+        /// request.
+        /// </summary>
+        public bool NoCache =>
+            AsDictionary().TryGetValue(
+                Constants.HUMAN_CONFIDENCE_SEALED, out var value) &&
+            value is IAspectPropertyValue text && text.HasValue;
     }
 }
