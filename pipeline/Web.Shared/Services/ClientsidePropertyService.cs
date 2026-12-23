@@ -241,6 +241,12 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             // not cached and carries no ETag.
             bool hadFailures = flowData.Errors?.Count > 0;
 
+            // A response built from data a browser must not cache is not
+            // cached and carries no ETag.
+            bool noCache = flowData.ElementDataAsEnumerable()
+                .OfType<FiftyOne.Pipeline.Engines.Data.INoCacheData>()
+                .Any(d => d.NoCache);
+
             IEvidenceKeyFilter pipelineEvidenceKeyFilter = null;
             try
             {
@@ -260,7 +266,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             bool matched = IfNoneMatchMatches(
                 context.Request.GetHeaderValue("If-None-Match"), eTag);
 
-            if (matched)
+            if (matched && noCache == false)
             {
                 WriteMatched(context, eTag);
             }
@@ -337,7 +343,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                     eTag,
                     length,
                     contentType == ContentType.JavaScript ? "x-javascript" : "json",
-                    !hadFailures);
+                    !hadFailures && !noCache);
 
                 context.Response.Write(content);
             }

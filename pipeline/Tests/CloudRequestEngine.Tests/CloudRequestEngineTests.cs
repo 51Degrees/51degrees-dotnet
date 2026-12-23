@@ -2223,6 +2223,43 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
+        /// A browser must not cache a page's script built from a pass-through
+        /// element that holds a script to run. One whose scripts are empty
+        /// does not stop it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("some script", true)]
+        [DataRow("", false)]
+        public void PassThrough_NoCache_OnlyWithAScript(
+            string script, bool expected)
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeName','Type': 'String','Category': 'Browser'}," +
+                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}]}}}";
+            _jsonResponse = "{'browserderived':{'somename':'a value'," +
+                "'somecheckjavascript':'" + script + "'}}";
+            ConfigureMockedClient(r => true);
+            var passThrough = new CloudPassThroughEngineBuilder(
+                _loggerFactory, "browserderived").Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(
+                    new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                        .SetResourceKey("resource_key")
+                        .Build())
+                .AddFlowElement(passThrough)
+                .Build();
+
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            Assert.AreEqual(expected, ((FiftyOne.Pipeline.Engines.Data.INoCacheData)
+                data.GetFromElement(passThrough)).NoCache);
+        }
+
+        /// <summary>
         /// With lazy loading and a results cache, Process returns before the
         /// cloud service answers, and whether the result is cached is decided
         /// once the answer has arrived. A response without a 51Did is then
