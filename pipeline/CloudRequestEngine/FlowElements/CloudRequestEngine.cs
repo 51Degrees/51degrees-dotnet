@@ -1215,6 +1215,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private const string HumanConfidenceMember = "humanconfidence";
 
         /// <summary>
+        /// The member, in any element, that holds the HumanConfidence value
+        /// sealed whatever else the response holds.
+        /// </summary>
+        private const string HumanConfidenceSealedMember =
+            "humanconfidencesealed";
+
+        /// <summary>
         /// The HumanConfidence values that are not sealed. Any other text in
         /// the HumanConfidence member is a sealed result.
         /// </summary>
@@ -1289,8 +1296,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         return true;
                     }
                     if (element.Properties().Any(p =>
-                        Named(p, HumanConfidenceMember) &&
-                            IsSealed(p.Value)))
+                        (Named(p, HumanConfidenceMember) &&
+                            IsSealed(p.Value)) ||
+                        (Named(p, HumanConfidenceSealedMember) &&
+                            HasValue(p.Value))))
                     {
                         return true;
                     }

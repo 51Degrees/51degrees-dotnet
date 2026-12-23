@@ -206,6 +206,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine
         public const string HUMAN_CONFIDENCE_SOURCE = "HumanConfidenceSource";
 
         /// <summary>
+        /// The name of the HumanConfidenceSealed Property.
+        /// </summary>
+        public const string HUMAN_CONFIDENCE_SEALED = "HumanConfidenceSealed";
+
+        /// <summary>
         /// The Evidence key a page sends the page id of the
         /// <see cref="FlowElements.HumanConfidencePage"/> it was given back
         /// under, beside its sealed result. It is a handle only, never the

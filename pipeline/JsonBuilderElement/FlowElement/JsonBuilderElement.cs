@@ -81,6 +81,8 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
         private List<IElementPropertyMetaData> _properties;
         private List<string> _propertyExclusionlist;
         private HashSet<string> _elementExclusionList;
+        private readonly HashSet<string> _notInJson =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Contains configuration information relating to a particular 
@@ -133,6 +135,36 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
             new IPAddressValueConverter(),
             new WeightedValueConverter(),
         };
+
+        /// <summary>
+        /// Constructor
+        /// </summary>
+        /// <param name="logger">
+        /// The logger for this instance to use.
+        /// </param>
+        /// <param name="jsonConverters">
+        /// A collection of <see cref="JsonConverter"/> instances that will
+        /// be used when serializing the data.
+        /// </param>
+        /// <param name="elementDataFactory">
+        /// The factory function to use when creating a new element data
+        /// instance.
+        /// </param>
+        /// <param name="excludedProperties">
+        /// The complete names of properties, such as `device.ismobile`,
+        /// that are left out of the JSON. Null for none.
+        /// </param>
+        public JsonBuilderElement(
+            ILogger<JsonBuilderElement> logger,
+            IEnumerable<JsonConverter> jsonConverters,
+            Func<IPipeline, FlowElementBase<IJsonBuilderElementData, IElementPropertyMetaData>,
+                IJsonBuilderElementData> elementDataFactory,
+            IEnumerable<string> excludedProperties)
+            : this(logger, jsonConverters, elementDataFactory)
+        {
+            _notInJson.UnionWith(
+                excludedProperties ?? Enumerable.Empty<string>());
+        }
 
         /// <summary>
         /// Constructor
@@ -737,6 +769,10 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
             var completeName = dataPath +
                 Core.Constants.EVIDENCE_SEPERATOR +
                 name;
+            if (_notInJson.Contains(completeName))
+            {
+                return;
+            }
             object propertyValue = null;
 
             if (value is IAspectPropertyValue aspectProperty)
