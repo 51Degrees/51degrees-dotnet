@@ -167,7 +167,7 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// a copy of its own, an <see cref="ICopyingFlowCache"/>, is taken.
         /// Engines that handle a cache in their own way override
         /// <see cref="OnSetCache"/>, which is called after that check.
-        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
         /// </summary>
         /// <param name="cache">
         /// The cache.
@@ -215,7 +215,7 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// engine could give one Element Data instance to more than one
         /// request. Every Flow Element is checked, at any depth of parallel
         /// Flow Elements.
-        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
         /// </summary>
         /// <param name="pipeline">
         /// The Pipeline that the engine has been added to

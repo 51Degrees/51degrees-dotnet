@@ -45,7 +45,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     /// one Element Data instance to more than one request, as the Pipeline
     /// is built and when a cache is set after. A cache that gives each
     /// request a copy of its own is taken.
-    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
     /// </summary>
     [TestClass]
     public class ResultsCacheTests

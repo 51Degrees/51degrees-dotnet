@@ -36,7 +36,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// for IPv4 and 9 October 2025 for IPv6. A row marked True inside a
     /// refused row stays reachable, as each registry's footnote on more
     /// specific allocations says.
-    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
     /// </summary>
     internal static class FetchAddresses
     {

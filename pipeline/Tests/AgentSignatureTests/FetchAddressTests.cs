@@ -37,7 +37,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     /// Address Registries do not mark as not globally reachable, and to no
     /// multicast address. The element's own client resolves a name once,
     /// checks each address, and connects only to an address that passed.
-    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
     /// </summary>
     [TestClass]
     public class FetchAddressTests

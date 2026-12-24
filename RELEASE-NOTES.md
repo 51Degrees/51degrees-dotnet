@@ -243,13 +243,22 @@ These changes can break code or scripts that name the old ones:
 
 ### Code written for the last release
 
-Code written for the last release keeps compiling and starting, with one
-exception. `AspectEngineBase.SetCache` is no longer virtual, so an engine that
-overrides it overrides `OnSetCache` instead, and an engine built against the
-last release's `FiftyOne.Pipeline.Engines` is rebuilt against this one. A
-Pipeline that pairs a Flow Element that writes into an engine's Element Data
-with a results cache that would share it no longer builds, as above. Elsewhere,
-where this release would otherwise throw, it goes on and logs one warning.
+Code written for the last release keeps compiling and starting, with two
+exceptions.
+
+- `AspectEngineBase.SetCache` is no longer virtual, so an engine that
+  overrides it overrides `OnSetCache` instead, and an engine built against the
+  last release's `FiftyOne.Pipeline.Engines` is rebuilt against this one. An
+  engine package from the last release does not load with this release's
+  `FiftyOne.Pipeline.Engines`: the runtime throws `TypeLoadException` when the
+  engine's type is loaded. This includes the cloud request engine and the cloud
+  device detection engine. Take every 51Degrees engine package from this
+  release together.
+- A Pipeline that pairs a Flow Element that writes into an engine's Element
+  Data with a results cache that would share it no longer builds, as above.
+
+Elsewhere, where this release would otherwise throw, it goes on and logs one
+warning.
 
 - Data updates with License Keys that hold several products ask for the
   product of the loaded data file when the Distributor lists it. When no
@@ -264,7 +273,7 @@ where this release would otherwise throw, it goes on and logs one warning.
   sharing add it last.
 - The Agent Signature Element ignores, with one warning, a registry address
   that is not HTTPS, carries user information or is written as an address the
-  element doesn't fetch from. The warning leaves out the address's user
+  element does not fetch from. The warning leaves out the address's user
   information and query. No agent card properties come from such a registry.
 - An Agent Signature Element built from an `AgentSignatureConfiguration`
   given to its constructor uses each period as given, as the last release

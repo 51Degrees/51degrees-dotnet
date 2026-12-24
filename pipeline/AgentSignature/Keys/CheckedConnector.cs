@@ -37,7 +37,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// and connects only to an address that passed, in the order the
     /// resolver gave them, never resolving the name again. Where none
     /// passes, it throws <see cref="RefusedAddressException"/>.
-    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
     /// </summary>
     internal sealed class CheckedConnector
     {

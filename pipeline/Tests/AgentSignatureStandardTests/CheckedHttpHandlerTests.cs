@@ -50,7 +50,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
     /// requests over a connection it makes to a checked address. It
     /// authenticates TLS against the host name, follows no redirect, reads
     /// each kind of body, and ends on the fetch's time limit.
-    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
     /// </summary>
     [TestClass]
     public class CheckedHttpHandlerTests

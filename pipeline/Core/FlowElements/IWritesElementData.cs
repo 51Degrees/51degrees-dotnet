@@ -30,7 +30,7 @@ namespace FiftyOne.Pipeline.Core.FlowElements
     /// whose Element Data is named refuses a results cache that would give
     /// one Element Data instance to more than one request. The keys are
     /// read once, when the Pipeline is built.
-    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
     /// </summary>
     public interface IWritesElementData
     {
