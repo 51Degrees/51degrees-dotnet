@@ -139,6 +139,40 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
+        /// The Host header of a URL that writes an IPv6 address keeps the
+        /// brackets.
+        /// </summary>
+        [TestMethod]
+        public async Task AnIPv6HostKeepsItsBrackets()
+        {
+            using (var server = new TlsServer("directory.example",
+                "HTTP/1.1 204 No Content\r\n\r\n"))
+            using (var client = server.Client(acceptAnyName: true))
+            using (await client.GetAsync("https://[2606:4700:4700::1111]/keys"))
+            {
+                StringAssert.Contains(server.Request,
+                    "\r\nHost: [2606:4700:4700::1111]\r\n");
+            }
+        }
+
+        /// <summary>
+        /// A body that ends before its stated length, or a chunk whose size
+        /// can't be read, fails the read rather than giving a short body.
+        /// </summary>
+        /// <param name="answer">The response.</param>
+        [TestMethod]
+        [DataRow("HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{\"keys\":[]}")]
+        [DataRow("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n{}\r\n0\r\n\r\n")]
+        public async Task ABrokenBodyFailsTheRead(string answer)
+        {
+            using (var server = new TlsServer("directory.example", answer))
+            using (var client = server.Client())
+            {
+                await AssertThrows<Exception>(() => client.GetStringAsync(Url));
+            }
+        }
+
+        /// <summary>
         /// A redirect is given back as it is and not followed, so the
         /// server sees one request.
         /// </summary>
@@ -251,6 +285,67 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
+        /// A connection whose reads and writes ignore the tokens they are
+        /// given, as a read on .NET Framework does once it has started.
+        /// </summary>
+        private sealed class TokenIgnoringStream : Stream
+        {
+            private readonly Stream _inner;
+
+            public TokenIgnoringStream(Stream inner)
+            {
+                _inner = inner;
+            }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => true;
+            public override long Length => throw new NotSupportedException();
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override void Flush() => _inner.Flush();
+
+            public override int Read(byte[] buffer, int offset, int count) =>
+                _inner.Read(buffer, offset, count);
+
+            public override Task<int> ReadAsync(
+                byte[] buffer, int offset, int count, CancellationToken token) =>
+                _inner.ReadAsync(buffer, offset, count, CancellationToken.None);
+
+#if NETCOREAPP
+            public override ValueTask<int> ReadAsync(
+                Memory<byte> buffer, CancellationToken token = default) =>
+                _inner.ReadAsync(buffer, CancellationToken.None);
+#endif
+
+            public override void Write(byte[] buffer, int offset, int count) =>
+                _inner.Write(buffer, offset, count);
+
+            public override Task WriteAsync(
+                byte[] buffer, int offset, int count, CancellationToken token) =>
+                _inner.WriteAsync(buffer, offset, count, CancellationToken.None);
+
+            public override long Seek(long offset, SeekOrigin origin) =>
+                throw new NotSupportedException();
+
+            public override void SetLength(long value) =>
+                throw new NotSupportedException();
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _inner.Dispose();
+                }
+                base.Dispose(disposing);
+            }
+        }
+
+        /// <summary>
         /// A stream whose every read and write fails.
         /// </summary>
         private sealed class FailingStream : MemoryStream
@@ -318,7 +413,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         /// <summary>
         /// The fetch's time limit ends the fetch at each stage: while the
         /// server never answers the TLS handshake, while it sends nothing
-        /// after the handshake, and while it sends the body slowly.
+        /// after the handshake, and while it sends the body slowly. The
+        /// connection ignores the tokens its reads are given, as a read on
+        /// .NET Framework does once it has started, so only the handler's
+        /// closing of the connection ends the fetch.
         /// </summary>
         /// <param name="stage">Where the server stops.</param>
         [TestMethod]
@@ -332,7 +430,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                 stage == "body"
                     ? "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"
                     : stage == "handshake" ? NoHandshake : null))
-            using (var client = server.Client())
+            using (var client = server.Client(ignoreTokens: true))
             using (var source = new CancellationTokenSource(
                 TimeSpan.FromMilliseconds(500)))
             {
@@ -435,7 +533,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
             /// A connector that resolves to the server's addresses and
             /// connects to the server.
             /// </summary>
-            public CheckedConnector Connector() =>
+            public CheckedConnector Connector(bool ignoreTokens = false) =>
                 new CheckedConnector(
                     (host, token) => Task.FromResult(
                         Array.ConvertAll(_addresses, IPAddress.Parse)),
@@ -448,7 +546,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                         var tcp = new TcpClient();
                         await tcp.ConnectAsync(IPAddress.Loopback,
                             ((IPEndPoint)_listener.LocalEndpoint).Port);
-                        return tcp.GetStream();
+                        return ignoreTokens
+                            ? new TokenIgnoringStream(tcp.GetStream())
+                            : (Stream)tcp.GetStream();
                     });
 
             /// <summary>
@@ -456,10 +556,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
             /// no system trusts the test certificates' roots, and keeps the
             /// check of the name.
             /// </summary>
-            public HttpClient Client() =>
+            public HttpClient Client(
+                bool ignoreTokens = false,
+                bool acceptAnyName = false) =>
                 new HttpClient(new CheckedHttpHandler(
-                    Connector(),
+                    Connector(ignoreTokens),
                     (sender, certificate, chain, errors) =>
+                        acceptAnyName ||
                         (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) ==
                             SslPolicyErrors.None));
 

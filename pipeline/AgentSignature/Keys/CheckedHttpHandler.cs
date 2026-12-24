@@ -142,8 +142,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 connection.Network = await _connector
                     .ConnectAsync(host, uri.Port, cancellationToken)
                     .ConfigureAwait(false);
+                // A cancel that came before the stream was held closed
+                // nothing, so it is checked again now.
+                cancellationToken.ThrowIfCancellationRequested();
                 connection.Tls = new SslStream(
                     connection.Network, false, _validate);
+                cancellationToken.ThrowIfCancellationRequested();
                 await connection.Tls.AuthenticateAsClientAsync(
                         host, null, Protocols, false)
                     .ConfigureAwait(false);
@@ -190,8 +194,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         {
             var text = new StringBuilder();
             text.Append("GET ").Append(uri.PathAndQuery).Append(" HTTP/1.1\r\n");
+            // Uri.Host keeps the brackets of an IPv6 address, as the header
+            // needs them.
+            var name = uri.HostNameType == UriHostNameType.IPv6
+                ? uri.Host
+                : uri.IdnHost;
             text.Append("Host: ").Append(
-                uri.IsDefaultPort ? uri.IdnHost : uri.IdnHost + ":" +
+                uri.IsDefaultPort ? name : name + ":" +
                     uri.Port.ToString(CultureInfo.InvariantCulture))
                 .Append("\r\n");
             foreach (var header in request.Headers)
@@ -476,6 +485,33 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     return 0;
                 }
+                // The token the request was sent with is no longer
+                // watched once the headers are read, and a read on .NET
+                // Framework checks its token only as it starts, so the
+                // token of each read closes the connection for as long as
+                // the read lasts.
+                using (cancellationToken.Register(Owner.Dispose))
+                {
+                    try
+                    {
+                        return await ReadBodyAsync(
+                                buffer, offset, count, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception) when (
+                        cancellationToken.IsCancellationRequested)
+                    {
+                        throw new OperationCanceledException(cancellationToken);
+                    }
+                }
+            }
+
+            private async Task<int> ReadBodyAsync(
+                byte[] buffer,
+                int offset,
+                int count,
+                CancellationToken cancellationToken)
+            {
                 if (_chunked && _remaining == 0)
                 {
                     _remaining = await NextChunkAsync(cancellationToken)
