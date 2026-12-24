@@ -213,6 +213,56 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
+        /// The TLS versions the handler asks for are taken by the runtime
+        /// it runs on, .NET Framework included, and none is older than
+        /// TLS 1.2. Over a stream that fails, the handshake fails on the
+        /// stream, never on the versions given.
+        /// </summary>
+        [TestMethod]
+        public async Task TheTlsVersionsAreTakenByTheRuntime()
+        {
+            var protocols = CheckedHttpHandler.Protocols;
+            Assert.IsTrue(
+                (protocols & SslProtocols.Tls12) == SslProtocols.Tls12,
+                "TLS 1.2 is offered.");
+#pragma warning disable CS0618, SYSLIB0039
+            var older = SslProtocols.Ssl2 | SslProtocols.Ssl3 |
+                SslProtocols.Tls | SslProtocols.Tls11;
+#pragma warning restore CS0618, SYSLIB0039
+            Assert.AreEqual(SslProtocols.None, protocols & older,
+                "Nothing older than TLS 1.2 is offered.");
+            using (var tls = new SslStream(new FailingStream(), false))
+            {
+                try
+                {
+                    await tls.AuthenticateAsClientAsync(
+                        Host, null, protocols, false);
+                    Assert.Fail("Expected the handshake to fail.");
+                }
+                catch (ArgumentException e)
+                {
+                    Assert.Fail("The runtime refused the versions: " + e);
+                }
+                catch (Exception)
+                {
+                    // The stream failed, as it should.
+                }
+            }
+        }
+
+        /// <summary>
+        /// A stream whose every read and write fails.
+        /// </summary>
+        private sealed class FailingStream : MemoryStream
+        {
+            public override int Read(byte[] buffer, int offset, int count) =>
+                throw new IOException("This stream fails.");
+
+            public override void Write(byte[] buffer, int offset, int count) =>
+                throw new IOException("This stream fails.");
+        }
+
+        /// <summary>
         /// With the handler's own check, the test certificate is refused,
         /// because no system trusts its root.
         /// </summary>

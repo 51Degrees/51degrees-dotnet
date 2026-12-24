@@ -27,6 +27,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Security;
+using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -60,6 +61,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The longest line read of a chunked body's size line or trailer.
         /// </summary>
         private const int MaxChunkLineBytes = 1024;
+
+        /// <summary>
+        /// TLS 1.3, which the .NET Standard 2.0 surface doesn't name.
+        /// </summary>
+        private const SslProtocols Tls13 = (SslProtocols)12288;
+
+        /// <summary>
+        /// The TLS versions the handler asks for: TLS 1.2 and later, the
+        /// same lowest version as the element's client in the other build
+        /// uses. .NET Framework refuses SslProtocols.None, which lets the
+        /// system choose, and takes TLS 1.3 only where Windows offers it, so
+        /// there the handler asks for TLS 1.2. Other runtimes are asked for
+        /// TLS 1.2 and 1.3.
+        /// </summary>
+        internal static SslProtocols Protocols { get; } =
+            RuntimeInformation.FrameworkDescription.StartsWith(
+                ".NET Framework", StringComparison.Ordinal)
+                ? SslProtocols.Tls12
+                : SslProtocols.Tls12 | Tls13;
 
         private readonly CheckedConnector _connector;
         private readonly RemoteCertificateValidationCallback _validate;
@@ -125,7 +145,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 connection.Tls = new SslStream(
                     connection.Network, false, _validate);
                 await connection.Tls.AuthenticateAsClientAsync(
-                        host, null, SslProtocols.None, false)
+                        host, null, Protocols, false)
                     .ConfigureAwait(false);
                 var head = Head(request, uri);
                 await connection.Tls
