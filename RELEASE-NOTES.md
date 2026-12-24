@@ -189,10 +189,11 @@ Both products:
   cache in its own way overrides instead. A subclass that overrode `SetCache`
   overrides `OnSetCache`.
 - In the .NET Standard 2.0 build, which .NET Framework loads, the agent
-  signature element builds each RSA public key once, the first time a
-  signature names it, and keeps it with the key directory it came from, within
-  that cache's size limit and expiry. Later signatures that name the same key
-  are checked without building it again.
+  signature element builds each RSA public key of a fetched key directory once,
+  the first time a signature names it, however many requests name it at once,
+  and keeps it with the directory, within that cache's size limit and expiry.
+  Later signatures that name the same key are checked without building it
+  again. A key the element refuses is also read once.
 
 ### Names of environment variables and build options
 

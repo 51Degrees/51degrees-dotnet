@@ -135,38 +135,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <summary>
         /// The RSA public key as BouncyCastle checks a signature with it,
         /// or null for a key outside the limits
-        /// <see cref="Constants.MAX_RSA_MODULUS_BITS"/> gives. It is built
-        /// the first time a signature names the key, and is kept with the
-        /// key, so it lasts as long as the cached directory that holds the
-        /// key, within the cache's size limit and expiry.
+        /// <see cref="Constants.MAX_RSA_MODULUS_BITS"/> gives or one
+        /// BouncyCastle refuses. It is built once, the first time a
+        /// signature names the key, however many requests name it at once,
+        /// and is kept with the key, so it lasts as long as the fetched
+        /// directory that holds the key is cached, within the cache's size
+        /// limit and expiry.
         /// </summary>
         internal RsaKeyParameters RsaPublicKey =>
             LazyInitializer.EnsureInitialized(
                 ref _rsaPublicKey,
-                () => new RsaPublicKeyHolder(
-                    SignatureVerifier.BuildRsaPublicKey(this))).Key;
+                ref _rsaPublicKeyBuilt,
+                ref _rsaPublicKeyLock,
+                () => SignatureVerifier.BuildRsaPublicKey(this));
 
         /// <summary>
         /// The number of times <see cref="RsaPublicKey"/> has been built
-        /// for this key.
+        /// for this key, which the tests read.
         /// </summary>
-        internal int RsaPublicKeyBuilds;
-
-        private RsaPublicKeyHolder _rsaPublicKey;
+        internal int RsaPublicKeyBuilds => Volatile.Read(ref _rsaPublicKeyBuilds);
 
         /// <summary>
-        /// Holds the built key, which can be null, so that a key outside
-        /// the limits is also built only once.
+        /// Count one build of <see cref="RsaPublicKey"/>.
         /// </summary>
-        private sealed class RsaPublicKeyHolder
-        {
-            internal RsaPublicKeyHolder(RsaKeyParameters key)
-            {
-                Key = key;
-            }
+        internal void CountRsaPublicKeyBuild() =>
+            Interlocked.Increment(ref _rsaPublicKeyBuilds);
 
-            internal RsaKeyParameters Key { get; }
-        }
+        private RsaKeyParameters _rsaPublicKey;
+        private bool _rsaPublicKeyBuilt;
+        private object _rsaPublicKeyLock;
+        private int _rsaPublicKeyBuilds;
 #endif
 
         /// <summary>

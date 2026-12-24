@@ -21,10 +21,18 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Keys;
+using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.AgentSignature.Verification;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Org.BouncyCastle.Math;
+using Org.BouncyCastle.Security;
+using System;
+using System.Net.Http;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
 {
@@ -92,8 +100,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
-        /// A directory gives the same key each time it is asked for one, so
-        /// the key built for it lasts as long as the cached directory.
+        /// A directory gives the same key each time it is asked for one.
         /// </summary>
         [TestMethod]
         public void ADirectoryGivesTheSameKeyEachTime()
@@ -106,6 +113,143 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                 directory.FindKey("rsa-8192"),
                 directory.FindKey("rsa-8192"));
         }
+
+        /// <summary>
+        /// Eight checks that reach a new key at once build it once, and
+        /// each check passes.
+        /// </summary>
+        [TestMethod]
+        public void AKeyIsBuiltOnceUnderConcurrentFirstChecks()
+        {
+            const int threads = 8;
+            var keyJson = Fixtures.ReadText("rsapss-8192.json");
+            var key = ReadKey(RequestSigner.PublicPart(keyJson));
+            var content = Encoding.ASCII.GetBytes("a signature base");
+            var signature = RequestSigner.SignBytes(keyJson, content);
+            var passed = 0;
+            using (var start = new Barrier(threads))
+            {
+                var checks = new Task[threads];
+                for (var i = 0; i < threads; i++)
+                {
+                    checks[i] = Task.Factory.StartNew(() =>
+                    {
+                        start.SignalAndWait();
+                        if (SignatureVerifier.Verify(
+                            Constants.ALGORITHM_RSA_PSS_SHA512,
+                            key,
+                            content,
+                            signature))
+                        {
+                            Interlocked.Increment(ref passed);
+                        }
+                    }, TaskCreationOptions.LongRunning);
+                }
+                Task.WaitAll(checks);
+            }
+            Assert.AreEqual(threads, passed);
+            Assert.AreEqual(1, key.RsaPublicKeyBuilds);
+        }
+
+        /// <summary>
+        /// A key within the limits that BouncyCastle refuses, for an even
+        /// exponent or a modulus that is prime, fails every check and is
+        /// also read only once.
+        /// </summary>
+        /// <param name="kind">Which key.</param>
+        [TestMethod]
+        [DataRow("an even exponent")]
+        [DataRow("a prime modulus")]
+        public void AKeyBouncyCastleRefusesIsReadOnce(string kind)
+        {
+            var keyJson = Fixtures.ReadText("rsapss-8192.json");
+            var served = kind == "an even exponent"
+                ? RequestSigner.PublicPart(keyJson, "e", "AQAA")
+                : RequestSigner.PublicPart(keyJson, "n", Base64Url(
+                    BigInteger.ProbablePrime(1024, new SecureRandom())
+                        .ToByteArrayUnsigned()));
+            var key = ReadKey(served);
+            var content = Encoding.ASCII.GetBytes("a signature base");
+            var signature = RequestSigner.SignBytes(keyJson, content);
+
+            for (var i = 0; i < Checks; i++)
+            {
+                Assert.IsFalse(
+                    SignatureVerifier.Verify(
+                        Constants.ALGORITHM_RSA_PSS_SHA512,
+                        key,
+                        content,
+                        signature),
+                    "Check " + (i + 1) + " should fail.");
+            }
+            Assert.AreEqual(1, key.RsaPublicKeyBuilds);
+        }
+
+        /// <summary>
+        /// The key directory cache gives each lookup of a fetched directory
+        /// the same key, so checks made through two lookups build it once,
+        /// and the directory is fetched once.
+        /// </summary>
+        [TestMethod]
+        public void ACachedDirectoryKeepsItsBuiltKey()
+        {
+            const string keysUrl = "https://directory.example/keys.json";
+            var keyJson = Fixtures.ReadText("rsapss-8192.json");
+            var content = Encoding.ASCII.GetBytes("a signature base");
+            var signature = RequestSigner.SignBytes(keyJson, content);
+            var now = DateTimeOffset.FromUnixTimeSeconds(1735689700);
+            using (var handler = new FakeHttpHandler())
+            using (var httpClient = new HttpClient(handler, false))
+            {
+                handler.Add(keysUrl, new FakeResponse
+                {
+                    Body = "{\"keys\":[" + RequestSigner.PublicPart(keyJson) + "]}",
+                    MediaType = "application/json",
+                });
+                var fetcher = new DirectoryFetcher(
+                    httpClient,
+                    NullLogger.Instance,
+                    () => now,
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES);
+                using (var cache = new DirectoryCache(
+                    fetcher,
+                    () => now,
+                    Constants.DEFAULT_CACHE_SIZE,
+                    TimeSpan.FromMinutes(10),
+                    TimeSpan.FromMinutes(5),
+                    TimeSpan.FromSeconds(10),
+                    TimeSpan.FromSeconds(10),
+                    1))
+                {
+                    Assert.IsTrue(SignatureAgentEntry.TryParse(
+                        "agent1=\"" + keysUrl + "\";type=jwks_uri",
+                        true,
+                        out var agents));
+                    JsonWebKey first = null;
+                    for (var i = 0; i < Checks; i++)
+                    {
+                        Assert.AreEqual(
+                            DirectoryLookupOutcome.Resolved,
+                            cache.Lookup(
+                                agents[0], CancellationToken.None, out var entry));
+                        var key = entry.Directory.FindKey("rsa-8192");
+                        first = first ?? key;
+                        Assert.AreSame(first, key);
+                        Assert.IsTrue(SignatureVerifier.Verify(
+                            Constants.ALGORITHM_RSA_PSS_SHA512,
+                            key,
+                            content,
+                            signature));
+                    }
+                    Assert.AreEqual(1, cache.FetchCount);
+                    Assert.AreEqual(1, first.RsaPublicKeyBuilds);
+                }
+            }
+        }
+
+        private static string Base64Url(byte[] value) =>
+            Convert.ToBase64String(value)
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
         /// <summary>
         /// Read one key from its JSON.

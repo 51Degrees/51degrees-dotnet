@@ -28,7 +28,6 @@ using Org.BouncyCastle.Crypto.Signers;
 using Org.BouncyCastle.Crypto.Digests;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Math;
-using System.Threading;
 #endif
 using System;
 using System.Security.Cryptography;
@@ -272,25 +271,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
 #if NETSTANDARD2_0
         /// <summary>
         /// Build the RSA public key BouncyCastle checks a signature with, or
-        /// null where the key is outside the limits. Building it reads the
-        /// modulus at length, so the key keeps what this returns, as
+        /// null where the key is outside the limits or BouncyCastle refuses
+        /// it. Building it takes time that grows with the modulus, so the
+        /// key keeps what this returns, as
         /// <see cref="JsonWebKey.RsaPublicKey"/>.
         /// </summary>
         /// <param name="key">The key from the directory.</param>
         /// <returns>The public key, or null.</returns>
         internal static RsaKeyParameters BuildRsaPublicKey(JsonWebKey key)
         {
-            Interlocked.Increment(ref key.RsaPublicKeyBuilds);
+            key.CountRsaPublicKeyBuild();
             if (Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
                 Base64Url.TryDecode(key.Exponent, out var exponent) == false ||
                 IsUsableRsaKey(modulus, exponent) == false)
             {
                 return null;
             }
-            return new RsaKeyParameters(
-                false,
-                new BigInteger(1, modulus),
-                new BigInteger(1, exponent));
+            try
+            {
+                return new RsaKeyParameters(
+                    false,
+                    new BigInteger(1, modulus),
+                    new BigInteger(1, exponent));
+            }
+            catch (ArgumentException)
+            {
+                // BouncyCastle refuses, among others, an even exponent and
+                // a modulus it finds is not composite. The refusal is kept,
+                // as a null key, so it isn't worked out again.
+                return null;
+            }
         }
 #endif
 
