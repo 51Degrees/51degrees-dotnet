@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.Core.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Text.RegularExpressions;
 using System.Net.Http;
 
 namespace FiftyOne.Pipeline.Core.Tests.Services
@@ -104,6 +105,32 @@ namespace FiftyOne.Pipeline.Core.Tests.Services
 
             Assert.IsFalse(result.Contains(Key));
             Assert.Contains(Masked, result);
+        }
+
+        /// <summary>
+        /// Where the key parameter pattern runs out of time, which a busy
+        /// machine can cause, the text is still returned, with everything
+        /// from the first parameter name onward masked, so no key is shown
+        /// and the caller isn't stopped by the pattern's exception.
+        /// </summary>
+        [TestMethod]
+        public void MaskKeyParameters_PatternTimesOut_MaskedFromTheName()
+        {
+            // A pattern that backtracks without end on this text, given a
+            // millisecond, times out every time.
+            var slow = new Regex(
+                "(?<name>a)(?<value>(a+)+)$",
+                RegexOptions.None,
+                TimeSpan.FromMilliseconds(1));
+            const string start = "https://example.com/update?";
+            var text = start + "LicenseKeys=" + new string('a', 40) + "!";
+
+            var masked = LicenseKeyMask.MaskKeyParameters(text, slow);
+
+            Assert.AreEqual(
+                start + new string(
+                    LicenseKeyMask.MaskCharacter, text.Length - start.Length),
+                masked);
         }
 
         [TestMethod]

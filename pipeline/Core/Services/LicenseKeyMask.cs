@@ -126,9 +126,38 @@ namespace FiftyOne.Pipeline.Core.Services
                 }
             }
 
-            return KeyParameter.Replace(result, match =>
-                match.Groups["name"].Value + "=" +
-                MaskValue(match.Groups["value"].Value));
+            return MaskKeyParameters(result, KeyParameter);
+        }
+
+        /// <summary>
+        /// Mask the value of each license key query parameter in some text.
+        /// Text that names no such parameter is returned as it is, without
+        /// the pattern being run. Where the pattern runs out of time, which
+        /// a busy machine can cause on any input, everything from the first
+        /// parameter name onward is masked, so a key is never shown and the
+        /// caller, such as a data update, still gets its text.
+        /// </summary>
+        /// <param name="text">The text to mask.</param>
+        /// <param name="pattern">The key parameter pattern.</param>
+        /// <returns>The text with each parameter's keys masked.</returns>
+        internal static string MaskKeyParameters(string text, Regex pattern)
+        {
+            var first = text.IndexOf("licen", StringComparison.OrdinalIgnoreCase);
+            if (first < 0)
+            {
+                return text;
+            }
+            try
+            {
+                return pattern.Replace(text, match =>
+                    match.Groups["name"].Value + "=" +
+                    MaskValue(match.Groups["value"].Value));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return text.Substring(0, first) +
+                    new string(MaskCharacter, text.Length - first);
+            }
         }
 
         /// <summary>
