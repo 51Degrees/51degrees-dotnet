@@ -589,11 +589,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// Check the signature a key directory response carries over itself,
-        /// which the directory draft says a server SHOULD send. A response
-        /// that carries no such signature is accepted, because the agents
-        /// signing today do not all send one.
+        /// Check the content digest and the signature a key directory
+        /// response carries over itself, which the directory draft says a
+        /// server SHOULD send. A response that carries no such signature is
+        /// accepted, because the agents signing today do not all send one.
         /// </summary>
+        /// <remarks>
+        /// As the specification's fetch section sets: a readable sha-256
+        /// digest is checked over the body whether or not the response is
+        /// signed, and one that cannot be read is not evidence against it.
+        /// A Signature-Input that cannot be read is no signature, and one
+        /// whose signatures carry another tag says nothing about the
+        /// directory. Only where a readable Signature-Input carries the
+        /// directory tag must the Signature member for that label be read
+        /// and check out.
+        /// </remarks>
         internal bool TryVerifyResponseSignature(
             string url,
             HttpResponseMessage response,
@@ -602,47 +612,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             out string failure)
         {
             failure = null;
-            var signatureHeader = GetHeader(response, "signature");
-            var inputHeader = GetHeader(response, "signature-input");
-            if (signatureHeader == null && inputHeader == null)
-            {
-                return true;
-            }
-            if (signatureHeader == null || inputHeader == null)
-            {
-                failure = "the response signature headers were incomplete";
-                return false;
-            }
-            if (StructuredFieldParser.TryParseDictionary(
-                    inputHeader, out var input) == false ||
-                StructuredFieldParser.TryParseDictionary(
-                    signatureHeader, out var signature) == false ||
-                SignatureCandidate.TryBuild(
-                    input, signature, out var candidates) == false)
-            {
-                failure = "the response signature headers could not be read";
-                return false;
-            }
-
-            SignatureCandidate candidate = null;
-            foreach (var possible in candidates)
-            {
-                if (string.Equals(
-                    possible.Tag,
-                    Constants.TAG_DIRECTORY,
-                    StringComparison.Ordinal))
-                {
-                    candidate = possible;
-                    break;
-                }
-            }
-            if (candidate == null)
-            {
-                // The response is signed for some other purpose, which says
-                // nothing about this directory either way.
-                return true;
-            }
-
             var digestHeader = GetHeader(response, "content-digest");
             if (digestHeader != null &&
                 DigestMatches(digestHeader, body) == false)
@@ -650,6 +619,49 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 failure = "the content digest did not match the body";
                 return false;
             }
+
+            var inputHeader = GetHeader(response, "signature-input");
+            if (inputHeader == null ||
+                StructuredFieldParser.TryParseDictionary(
+                    inputHeader, out var input) == false)
+            {
+                return true;
+            }
+            string label = null;
+            SfMember signed = null;
+            foreach (var entry in input.Members)
+            {
+                if (entry.Value.IsInnerList &&
+                    string.Equals(
+                        entry.Value.GetQuotedStringParameter("tag"),
+                        Constants.TAG_DIRECTORY,
+                        StringComparison.Ordinal))
+                {
+                    label = entry.Key;
+                    signed = entry.Value;
+                    break;
+                }
+            }
+            if (label == null)
+            {
+                // The response is signed for some other purpose, which says
+                // nothing about this directory either way.
+                return true;
+            }
+
+            var signatureHeader = GetHeader(response, "signature");
+            if (signatureHeader == null ||
+                StructuredFieldParser.TryParseDictionary(
+                    signatureHeader, out var signature) == false ||
+                signature.TryGetValue(label, out var member) == false ||
+                member.IsInnerList ||
+                (member.Item.Value is byte[] bytes) == false)
+            {
+                failure = "the response signature for the directory could " +
+                    "not be read";
+                return false;
+            }
+            var candidate = new SignatureCandidate(label, signed, bytes);
 
             var resolver = new ResponseComponentResolver(url, response);
             if (SignatureBase.TryBuild(
@@ -690,7 +702,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             if (StructuredFieldParser.TryParseDictionary(
                 header, out var dictionary) == false)
             {
-                return false;
+                // A digest this element cannot read is not evidence
+                // against the response either.
+                return true;
             }
             if (dictionary.TryGetValue("sha-256", out var member) == false ||
                 member.IsInnerList ||

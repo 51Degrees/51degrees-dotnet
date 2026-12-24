@@ -144,6 +144,14 @@ Both products:
   reason `TagMismatch`. A key directory response is checked only when its
   signature's tag is the String `"http-message-signatures-directory"`, and
   is otherwise used as an unsigned response is.
+- A key directory response's `Content-Digest` is checked over the body
+  whenever it has a `sha-256` member, whether or not the response is signed,
+  and a digest that doesn't match means the directory isn't used. A
+  `Content-Digest` or `Signature-Input` that can't be read no longer counts
+  against the response. Where a readable `Signature-Input` carries the
+  directory tag, the `Signature` member for that label must be read and check
+  out, or the directory isn't used. A `Signature` under any other tag is no
+  longer read.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`
   parameters, and a component's `key` parameter, as Strings only, as RFC 9421
   sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so

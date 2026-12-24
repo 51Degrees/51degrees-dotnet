@@ -1112,6 +1112,134 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 "signature base the same vector records, and it does not.");
         }
 
+        /// <summary>
+        /// How a directory response's signature and digest are read, as the
+        /// specification's fetch section sets, one row for each case. Each
+        /// row starts from the signed directory response vector and changes
+        /// one or two of its headers, or its body. "drop" leaves a header
+        /// out and null keeps the vector's own.
+        /// </summary>
+        /// <param name="input">The Signature-Input header.</param>
+        /// <param name="signature">The Signature header.</param>
+        /// <param name="digest">The Content-Digest header.</param>
+        /// <param name="tamper">True to change the body under the digest.</param>
+        /// <param name="accepted">Whether the response is accepted.</param>
+        /// <param name="what">What the row is.</param>
+        [TestMethod]
+        [DataRow("binding0=(((", null, null, false, true,
+            "a Signature-Input that cannot be read is no signature")]
+        [DataRow("drop", null, null, false, true,
+            "a Signature with no Signature-Input is no signature")]
+        [DataRow(null, "drop", null, false, false,
+            "a directory Signature-Input with no Signature does not pass")]
+        [DataRow(null, "binding0=(((", null, false, false,
+            "a directory Signature-Input with a Signature that cannot be " +
+            "read does not pass")]
+        [DataRow(null, "other=:AAAA:", null, false, false,
+            "a directory Signature-Input with no Signature member for its " +
+            "label does not pass")]
+        [DataRow("other-tag", "binding0=(((", null, false, true,
+            "under another tag, a Signature that cannot be read says " +
+            "nothing")]
+        [DataRow("drop", "drop", "sha-256=(((", false, true,
+            "a Content-Digest that cannot be read is not evidence")]
+        [DataRow(null, "bad-signature", "sha-256=(((", false, false,
+            "under a Content-Digest that cannot be read, the signature is " +
+            "still checked")]
+        [DataRow("drop", "drop", null, false, true,
+            "an unsigned response whose digest matches is accepted")]
+        [DataRow("drop", "drop", null, true, false,
+            "an unsigned response whose digest does not match is refused")]
+        [DataRow("other-tag", null, null, true, false,
+            "a response signed under another tag whose digest does not " +
+            "match is refused")]
+        public void DirectoryResponseSignatureAndDigestAreReadAsTheSpecificationSets(
+            string input,
+            string signature,
+            string digest,
+            bool tamper,
+            bool accepted,
+            string what)
+        {
+            var vector = Fixtures.DirectoryResponse();
+            Assert.IsTrue(
+                KeyDirectory.TryParse(vector.Body, out var directory),
+                "The body of the directory response vector '" +
+                vector.Name + "' could not be read as a key directory.");
+            var body = Encoding.UTF8.GetBytes(tamper
+                ? vector.Body.Replace("{\"keys\"", "{ \"keys\"")
+                : vector.Body);
+            var headers = new Dictionary<string, string>(
+                vector.Headers, StringComparer.OrdinalIgnoreCase);
+            if (input == "other-tag")
+            {
+                input = headers["Signature-Input"].Replace(
+                    "tag=\"" + Constants.TAG_DIRECTORY + "\"",
+                    "tag=\"some-other-purpose\"");
+                Assert.AreNotEqual(headers["Signature-Input"], input,
+                    "The vector's Signature-Input no longer carries the " +
+                    "directory tag, so the fixture has changed.");
+            }
+            if (signature == "bad-signature")
+            {
+                signature = "binding0=:" +
+                    Convert.ToBase64String(new byte[64]) + ":";
+            }
+            Set(headers, "Signature-Input", input);
+            Set(headers, "Signature", signature);
+            Set(headers, "content-digest", digest);
+
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            using (var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(body),
+            })
+            {
+                foreach (var header in headers)
+                {
+                    if (string.Equals(header.Key, "content-type",
+                        StringComparison.OrdinalIgnoreCase) == false)
+                    {
+                        response.Headers.TryAddWithoutValidation(
+                            header.Key, header.Value);
+                    }
+                }
+                var fetcher = new DirectoryFetcher(
+                    client,
+                    NullLogger.Instance,
+                    () => SigningTime,
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES);
+                var result = fetcher.TryVerifyResponseSignature(
+                    vector.TargetUrl,
+                    response,
+                    body,
+                    directory,
+                    out var failure);
+                Assert.AreEqual(
+                    accepted,
+                    result,
+                    "Expected " + what + ", so the response " +
+                    (accepted ? "accepted" : "refused") + ", yet it was " +
+                    (result ? "accepted" : "refused because " + failure) +
+                    ".");
+            }
+        }
+
+        private static void Set(
+            IDictionary<string, string> headers,
+            string name,
+            string value)
+        {
+            if (value == "drop")
+            {
+                headers.Remove(name);
+            }
+            else if (value != null)
+            {
+                headers[name] = value;
+            }
+        }
+
         #endregion
 
         #region Key times in milliseconds
