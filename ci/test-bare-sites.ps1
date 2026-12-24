@@ -48,8 +48,9 @@ if (-not $IsWindows) {
 
 # Packs FiftyOne.Pipeline.Web and its FiftyOne dependencies from the branch
 # into a folder, the way build-package.ps1 packs them. The nuspec takes the
-# assemblies build-project.ps1 built, which are the .NET Framework one from
-# msbuild and the net10.0 one from dotnet.
+# .NET Framework assembly build-project.ps1 built with msbuild, and the
+# net10.0 one from pipeline/Web's own build folder. msbuild builds only the
+# .NET Framework solutions, so the net10.0 one is built here first.
 function New-BranchPackages([string]$Root, [string]$Output, [string]$Configuration, [string]$Nuget) {
     $properties = Get-BranchVersionProperties
     $names = Get-PackageClosure @('FiftyOne.Pipeline.Web')
@@ -61,6 +62,15 @@ function New-BranchPackages([string]$Root, [string]$Output, [string]$Configurati
         Write-Host "::endgroup::"
     }
     $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
+    $project = $web.Projects | Where-Object { $_ -like 'pipeline/Web/*' }
+    Write-Host "::group::Building $project for net10.0"
+    dotnet build (Join-Path $Root $project) -c $Configuration -f net10.0 `
+        -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
+        @($properties | ForEach-Object { "-p:$_" })
+    Write-Host "::endgroup::"
+    if ($LASTEXITCODE -ne 0) {
+        throw "$project did not build for net10.0, so FiftyOne.Pipeline.Web can't be packed"
+    }
     & $Nuget pack (Join-Path $Root $web.Nuspec) -NonInteractive -OutputDirectory $Output `
         -Properties ((@("config=$Configuration") + $properties) -join ';') -Version $BranchVersion
 }
