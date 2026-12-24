@@ -28,11 +28,16 @@ using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Configuration;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
+using FiftyOne.Pipeline.Core.Configuration;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -238,6 +243,32 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A builder of the stand-in engine, whose cache options are those
+        /// every engine builder has.
+        /// </summary>
+        public class CachedDeviceEngineBuilder
+            : AspectEngineBuilderBase<CachedDeviceEngineBuilder, DeviceEngine>
+        {
+            /// <summary>
+            /// Make the builder.
+            /// </summary>
+            /// <param name="loggerFactory">Not used.</param>
+            public CachedDeviceEngineBuilder(ILoggerFactory loggerFactory)
+            {
+            }
+
+            /// <summary>
+            /// Build the engine.
+            /// </summary>
+            /// <returns>The engine.</returns>
+            public DeviceEngine Build() => BuildEngine();
+
+            /// <inheritdoc/>
+            protected override DeviceEngine NewEngine(List<string> properties) =>
+                new DeviceEngine();
+        }
+
+        /// <summary>
         /// A cache that says it gives each request a copy of its own, and
         /// so gives no request a stored instance.
         /// </summary>
@@ -353,6 +384,62 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 .Build())
             {
             }
+        }
+
+        /// <summary>
+        /// A cache given through an engine builder's cache option goes
+        /// through SetCache, so the engine holds it, and the Pipeline with
+        /// the element is refused.
+        /// </summary>
+        [TestMethod]
+        public void ACacheFromTheEngineBuilderIsRefusedAtBuild()
+        {
+            var engine = new CachedDeviceEngineBuilder(NullLoggerFactory.Instance)
+                .SetCacheSize(100)
+                .Build();
+            AssertRefused(() => Build(engine, Writer()));
+        }
+
+        /// <summary>
+        /// A Pipeline built from a configuration file goes through the same
+        /// check. The file names the stand-in engine's builder with a cache
+        /// size, and the element.
+        /// </summary>
+        [TestMethod]
+        public void APipelineFromAConfigurationFileIsRefused()
+        {
+            const string json = @"{ ""PipelineOptions"": { ""Elements"": [
+                { ""BuilderName"": ""CachedDeviceEngineBuilder"",
+                  ""BuildParameters"": { ""CacheSize"": ""100"" } },
+                { ""BuilderName"": ""AgentSignatureElementBuilder"" } ] } }";
+            PipelineOptions options;
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+            {
+                options = new ConfigurationBuilder()
+                    .AddJsonStream(stream)
+                    .Build()
+                    .GetSection("PipelineOptions")
+                    .Get<PipelineOptions>();
+            }
+            Exception thrown = null;
+            try
+            {
+                new PipelineBuilder(NullLoggerFactory.Instance)
+                    .BuildFromConfiguration(options)
+                    .Dispose();
+            }
+            catch (Exception e)
+            {
+                thrown = e;
+            }
+            Assert.IsNotNull(thrown, "Expected the Pipeline to be refused.");
+            var refused = false;
+            for (var e = thrown; e != null; e = e.InnerException)
+            {
+                refused |= e is PipelineConfigurationException &&
+                    e.Message.Contains("'device'");
+            }
+            Assert.IsTrue(refused, thrown.ToString());
         }
 
         /// <summary>
