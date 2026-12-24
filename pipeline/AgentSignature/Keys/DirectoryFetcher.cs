@@ -125,8 +125,27 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                return Failed(url, exception.Message);
+                return Failed(url, Reason(exception));
             }
+        }
+
+        /// <summary>
+        /// Why a fetch failed: that the address may not be fetched, where
+        /// the connection refused every address the name resolved to, or
+        /// the exception's own message.
+        /// </summary>
+        /// <param name="exception">The exception.</param>
+        /// <returns>The reason.</returns>
+        private static string Reason(Exception exception)
+        {
+            for (var inner = exception; inner != null; inner = inner.InnerException)
+            {
+                if (inner is RefusedAddressException)
+                {
+                    return "the address may not be fetched";
+                }
+            }
+            return exception.Message;
         }
 
         /// <summary>
@@ -212,7 +231,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                LogCardFailure(url, exception.Message);
+                LogCardFailure(url, Reason(exception));
                 return null;
             }
         }
@@ -266,7 +285,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                LogRegistryFailure(url, exception.Message);
+                LogRegistryFailure(url, Reason(exception));
                 return new List<string>();
             }
         }
@@ -538,14 +557,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// request is made rather than trusted.
         /// </summary>
         /// <remarks>
-        /// The check refuses anything that is not HTTPS, and refuses an
-        /// address written as an IP address in a range that only appears
-        /// inside a network, which is what an attacker reaches for when
-        /// trying to make a server fetch its own internal services. It
-        /// cannot refuse a name that resolves to such an address, because
-        /// the name is resolved later when the connection is made. Where
-        /// the element faces the public internet, point it at an outbound
-        /// proxy that enforces an allow list as well.
+        /// The check refuses anything that is not HTTPS, anything with user
+        /// information, and an IP address written in the URL that
+        /// <see cref="FetchAddresses"/> refuses. The addresses a name
+        /// resolves to are checked as the connection is made.
         /// </remarks>
         /// <param name="url">The URL.</param>
         /// <returns>True when the URL may be fetched.</returns>
@@ -568,59 +583,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             if (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address))
             {
-                return IsPrivateAddress(address) == false;
+                return FetchAddresses.IsRefused(address) == false;
             }
             return true;
-        }
-
-        /// <summary>
-        /// Whether an address is one that only appears inside a network,
-        /// covering loopback, link local (which carries the address cloud
-        /// providers answer machine credentials on), the private ranges
-        /// and the unspecified address.
-        /// </summary>
-        /// <param name="address">The address.</param>
-        /// <returns>True when the address is not a public one.</returns>
-        private static bool IsPrivateAddress(IPAddress address)
-        {
-            if (IPAddress.IsLoopback(address) ||
-                address.Equals(IPAddress.Any) ||
-                address.Equals(IPAddress.IPv6Any))
-            {
-                return true;
-            }
-            if (address.AddressFamily == AddressFamily.InterNetwork)
-            {
-                var octets = address.GetAddressBytes();
-                return octets[0] == 10 ||
-                    octets[0] == 127 ||
-                    (octets[0] == 172 &&
-                        octets[1] >= 16 && octets[1] <= 31) ||
-                    (octets[0] == 192 && octets[1] == 168) ||
-                    (octets[0] == 169 && octets[1] == 254) ||
-                    (octets[0] == 100 &&
-                        octets[1] >= 64 && octets[1] <= 127);
-            }
-            if (address.AddressFamily == AddressFamily.InterNetworkV6)
-            {
-                if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal)
-                {
-                    return true;
-                }
-                var bytes = address.GetAddressBytes();
-                // fc00::/7 is the range held back for use inside one
-                // network, and an IPv4 address mapped into IPv6 is checked
-                // as the IPv4 address it carries.
-                if ((bytes[0] & 0xFE) == 0xFC)
-                {
-                    return true;
-                }
-                if (address.IsIPv4MappedToIPv6)
-                {
-                    return IsPrivateAddress(address.MapToIPv4());
-                }
-            }
-            return false;
         }
 
         /// <summary>

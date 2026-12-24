@@ -173,16 +173,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
             _ownsHttpClient = configuration.HttpClient == null;
             // A client the element makes for itself does not follow
-            // redirects. The address fetched is chosen by whoever sent the
-            // request, and a redirect would move the fetch somewhere the
-            // checks made before the request never saw. A client supplied
-            // through the builder is used as it was given, so whoever
-            // supplies one decides that for themselves.
+            // redirects, and connects only to an address it has checked.
+            // The address fetched is chosen by whoever sent the request. A
+            // client supplied through the builder is used as it was given,
+            // so whoever supplies one decides that for themselves.
             _httpClient = configuration.HttpClient ??
-                new HttpClient(new HttpClientHandler()
-                {
-                    AllowAutoRedirect = false,
-                });
+                CheckedConnector.Default.CreateClient();
             _fetcher = new DirectoryFetcher(
                 _httpClient,
                 logger,

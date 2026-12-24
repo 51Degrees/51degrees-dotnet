@@ -48,8 +48,8 @@
     <!-- These helpers belong to the main test project and compile
          against the element's public surface alone, so they are shared
          by link rather than copied. The main project's ElementHarness is
-         not linked, because it reaches internal members that only the
-         main test assembly is granted access to. -->
+         not linked, because the harness here builds the element through
+         its public surface alone, as a .NET Framework application does. -->
     <Compile
         Include="..\AgentSignatureTests\Helpers\FakeHttpHandler.cs"
         Link="Helpers\FakeHttpHandler.cs" />
@@ -59,6 +59,15 @@
     <Compile
         Include="..\AgentSignatureTests\Helpers\Fixtures.cs"
         Link="Helpers\Fixtures.cs" />
+    <!-- These tests read the element's internal types, which this project
+         can see too, so they also run against the build .NET Framework
+         loads. -->
+    <Compile
+        Include="..\AgentSignatureTests\FetchAddressTests.cs"
+        Link="FetchAddressTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\RsaKeyLimitTests.cs"
+        Link="RsaKeyLimitTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

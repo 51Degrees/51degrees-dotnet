@@ -22,6 +22,7 @@
 
 using FiftyOne.Pipeline.AgentSignature.Data;
 using FiftyOne.Pipeline.AgentSignature.FlowElement;
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.Core.Configuration;
 using FiftyOne.Pipeline.Core.FlowElements;
@@ -1020,10 +1021,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// <summary>
         /// The client the element makes for itself follows no redirect, so
         /// a fetch cannot be moved to an address the checks made before it
-        /// never saw. A local server answers the first request with a
-        /// redirect to a second address, and the request through the
-        /// element's client ends with that redirect, the second address
-        /// never asked for.
+        /// never saw. The element makes it with
+        /// <see cref="CheckedConnector.CreateClient"/>, which this test
+        /// calls with a connector that resolves the name to a public
+        /// address and reaches a local server, since the element's own
+        /// connector refuses the loopback address. The server answers the
+        /// first request with a redirect to a second address, and the
+        /// request ends with that redirect, the second address never asked
+        /// for.
         /// </summary>
         [TestMethod]
         public void TheClientTheElementMakesFollowsNoRedirect()
@@ -1032,12 +1037,30 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 NullLoggerFactory.Instance).Build();
             try
             {
-                var client = OwnedClient(element);
                 Assert.IsNotNull(
-                    client,
+                    OwnedClient(element),
                     "Expected the element to have made a client of its own.");
-                using (var server = new RedirectServer())
-                using (var response = client.GetAsync(server.Address)
+            }
+            finally
+            {
+                element.Dispose();
+            }
+            using (var server = new RedirectServer())
+            {
+                var connector = new CheckedConnector(
+                    (host, token) => Task.FromResult(
+                        new[] { IPAddress.Parse("8.8.8.8") }),
+                    async (endPoint, token) =>
+                    {
+                        var tcp = new TcpClient();
+                        await tcp.ConnectAsync(
+                            IPAddress.Loopback, server.Address.Port);
+                        return (System.IO.Stream)tcp.GetStream();
+                    });
+                using (var client = connector.CreateClient())
+                using (var response = client.GetAsync(
+                        "http://directory.example:" + server.Address.Port +
+                        "/start")
                     .GetAwaiter().GetResult())
                 {
                     var status = response.StatusCode;
@@ -1054,10 +1077,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         "Expected the server to be asked once, and the " +
                         "redirect was followed.");
                 }
-            }
-            finally
-            {
-                element.Dispose();
             }
         }
 

@@ -155,6 +155,19 @@ Both products:
   that names that directory is Unverified with the reason
   `DirectoryUnavailable`, whichever of its keys the request names. Either still
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
+- The agent signature element fetches a key directory, an agent card or a
+  registry only from an address that the IANA IPv4 and IPv6 Special-Purpose
+  Address Registries do not mark as not globally reachable, and never from a
+  multicast address. An IPv6 address that carries an IPv4 address is held to
+  the same rule for that IPv4 address too. The rule applies to an address
+  written in the URL and to every address a name resolves to. The element's
+  own client resolves each name once, checks each address, and connects only
+  to an address that passed, in every build, and uses no proxy. In the .NET
+  Standard 2.0 build the element sends these requests itself, over TLS
+  authenticated against the host name. A client set with `SetHttpClient` is
+  used as given, and applies the same rule itself or sends the fetches through
+  a proxy that does. A site local IPv6 address, `fec0::/10`, which neither
+  registry lists, is no longer refused.
 - A Pipeline does not build, and throws `PipelineConfigurationException`, where
   a Flow Element in it writes into the Element Data of an engine that could
   give one Element Data instance to more than one request through a results

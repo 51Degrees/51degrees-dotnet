@@ -1,0 +1,300 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+using FiftyOne.Pipeline.AgentSignature.Keys;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace FiftyOne.Pipeline.AgentSignature.Tests
+{
+    /// <summary>
+    /// A fetch connects only to an address the IANA Special-Purpose
+    /// Address Registries do not mark as not globally reachable, and to no
+    /// multicast address. The element's own client resolves a name once,
+    /// checks each address, and connects only to an address that passed.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
+    /// </summary>
+    [TestClass]
+    public class FetchAddressTests
+    {
+        /// <summary>
+        /// An address in a block the registries mark as not globally
+        /// reachable, or a multicast address, is refused. Each row is in a
+        /// different refused block, or carries an IPv4 address in one. An
+        /// IPv4-mapped address is in such a block whatever it carries, so a
+        /// URL that writes one is refused. A name that resolves to one is
+        /// read as the IPv4 address, as OnlyCheckedAddressesAreKept shows.
+        /// </summary>
+        /// <param name="address">The address.</param>
+        [TestMethod]
+        [DataRow("0.1.2.3")]
+        [DataRow("10.0.0.1")]
+        [DataRow("100.64.0.1")]
+        [DataRow("127.0.0.1")]
+        [DataRow("169.254.169.254")]
+        [DataRow("172.16.0.1")]
+        [DataRow("192.0.0.1")]
+        [DataRow("192.0.2.1")]
+        [DataRow("192.88.99.1")]
+        [DataRow("192.168.1.1")]
+        [DataRow("198.18.0.1")]
+        [DataRow("198.51.100.1")]
+        [DataRow("203.0.113.1")]
+        [DataRow("240.0.0.1")]
+        [DataRow("255.255.255.255")]
+        [DataRow("224.0.0.1")]
+        [DataRow("239.255.255.250")]
+        [DataRow("::1")]
+        [DataRow("::")]
+        [DataRow("::ffff:10.0.0.1")]
+        [DataRow("::ffff:8.8.8.8")]
+        [DataRow("64:ff9b:1::1")]
+        [DataRow("100::1")]
+        [DataRow("2001::1")]
+        [DataRow("2001:2::1")]
+        [DataRow("2001:10::1")]
+        [DataRow("2001:db8::1")]
+        [DataRow("2002:808:808::1")]
+        [DataRow("3fff::1")]
+        [DataRow("5f00::1")]
+        [DataRow("fc00::1")]
+        [DataRow("fd00::1")]
+        [DataRow("fe80::1")]
+        [DataRow("ff02::1")]
+        [DataRow("::10.0.0.1")]
+        [DataRow("64:ff9b::a00:1")]
+        [DataRow("64:ff9b::7f00:1")]
+        public void AnAddressNotGloballyReachableIsRefused(string address)
+        {
+            Assert.IsTrue(FetchAddresses.IsRefused(IPAddress.Parse(address)));
+        }
+
+        /// <summary>
+        /// A public address is fetched, as is an address the registries
+        /// mark as globally reachable inside a block they refuse, and an
+        /// IPv6 address that carries a public IPv4 address.
+        /// </summary>
+        /// <param name="address">The address.</param>
+        [TestMethod]
+        [DataRow("8.8.8.8")]
+        [DataRow("1.1.1.1")]
+        [DataRow("192.0.0.9")]
+        [DataRow("192.0.0.10")]
+        [DataRow("2606:4700:4700::1111")]
+        [DataRow("2001:1::1")]
+        [DataRow("2001:3::1")]
+        [DataRow("2001:4:112::1")]
+        [DataRow("2001:20::1")]
+        [DataRow("::8.8.8.8")]
+        [DataRow("64:ff9b::808:808")]
+        public void AGloballyReachableAddressIsFetched(string address)
+        {
+            Assert.IsFalse(FetchAddresses.IsRefused(IPAddress.Parse(address)));
+        }
+
+        /// <summary>
+        /// The IPv4 address an IPv6 address carries is read from where each
+        /// form puts it.
+        /// </summary>
+        /// <param name="address">The IPv6 address.</param>
+        /// <param name="carried">The IPv4 address it carries.</param>
+        [TestMethod]
+        [DataRow("::ffff:1.2.3.4", "1.2.3.4")]
+        [DataRow("::1.2.3.4", "1.2.3.4")]
+        [DataRow("64:ff9b::102:304", "1.2.3.4")]
+        [DataRow("64:ff9b:1:102:3:400::", "1.2.3.4")]
+        [DataRow("2002:102:304::1", "1.2.3.4")]
+        public void TheCarriedIPv4AddressIsRead(string address, string carried)
+        {
+            var bytes = FetchAddresses.CarriedIPv4(
+                IPAddress.Parse(address).GetAddressBytes());
+            Assert.AreEqual(carried, new IPAddress(bytes).ToString());
+        }
+
+        /// <summary>
+        /// The addresses a name resolves to are kept in the resolver's
+        /// order, without those that are refused. An IPv4 address given in
+        /// its mapped form is read as the IPv4 address.
+        /// </summary>
+        [TestMethod]
+        public async Task OnlyCheckedAddressesAreKept()
+        {
+            var connector = new CheckedConnector(
+                Resolves("10.0.0.1", "::ffff:8.8.4.4", "fe80::1", "1.1.1.1"),
+                Refuses);
+            var addresses = await connector.CheckedAddressesAsync(
+                "directory.example", CancellationToken.None);
+            CollectionAssert.AreEqual(
+                new[] { "8.8.4.4", "1.1.1.1" },
+                addresses.Select(a => a.ToString()).ToArray());
+        }
+
+        /// <summary>
+        /// The connection goes to the first checked address that answers,
+        /// and to no refused address.
+        /// </summary>
+        [TestMethod]
+        public async Task TheConnectionGoesToACheckedAddress()
+        {
+            var tried = new List<IPEndPoint>();
+            var connector = new CheckedConnector(
+                Resolves("127.0.0.1", "9.9.9.9", "1.1.1.1"),
+                (endPoint, token) =>
+                {
+                    tried.Add(endPoint);
+                    if (endPoint.Address.Equals(IPAddress.Parse("9.9.9.9")))
+                    {
+                        throw new SocketException(
+                            (int)SocketError.ConnectionRefused);
+                    }
+                    return Task.FromResult<Stream>(new MemoryStream());
+                });
+            using (await connector.ConnectAsync(
+                "directory.example", 443, CancellationToken.None))
+            {
+            }
+            CollectionAssert.AreEqual(
+                new[] { "9.9.9.9:443", "1.1.1.1:443" },
+                tried.Select(e => e.ToString()).ToArray());
+        }
+
+        /// <summary>
+        /// Where no address of the name passes, nothing is connected to and
+        /// the connection fails as a refused address.
+        /// </summary>
+        /// <param name="host">The name, or an address written in it.</param>
+        [TestMethod]
+        [DataRow("directory.example")]
+        [DataRow("10.1.2.3")]
+        [DataRow("[::1]")]
+        public async Task ANameWithNoCheckedAddressIsRefused(string host)
+        {
+            var tried = 0;
+            var connector = new CheckedConnector(
+                Resolves("127.0.0.1", "192.168.0.1"),
+                (endPoint, token) =>
+                {
+                    tried++;
+                    return Task.FromResult<Stream>(new MemoryStream());
+                });
+            try
+            {
+                await connector.ConnectAsync(host, 443, CancellationToken.None);
+                Assert.Fail("Expected the connection to be refused.");
+            }
+            catch (RefusedAddressException)
+            {
+            }
+            Assert.AreEqual(0, tried);
+        }
+
+        /// <summary>
+        /// An address written in place of a name is checked as it is, and
+        /// the resolver is not asked.
+        /// </summary>
+        [TestMethod]
+        public async Task AnAddressWrittenInTheUrlIsNotResolved()
+        {
+            var resolved = 0;
+            var connector = new CheckedConnector(
+                (host, token) =>
+                {
+                    resolved++;
+                    return Task.FromResult(new IPAddress[0]);
+                },
+                Refuses);
+            var addresses = await connector.CheckedAddressesAsync(
+                "8.8.8.8", CancellationToken.None);
+            Assert.AreEqual(0, resolved);
+            Assert.AreEqual("8.8.8.8", addresses.Single().ToString());
+        }
+
+        /// <summary>
+        /// The element's own client fails a request to a name with no
+        /// checked address, with the refusal in the failure, and makes no
+        /// connection. In the .NET Standard 2.0 build the client is the
+        /// element's own handler, and in the other build the system's.
+        /// </summary>
+        [TestMethod]
+        public async Task TheOwnClientRefusesANameWithNoCheckedAddress()
+        {
+            var tried = 0;
+            var connector = new CheckedConnector(
+                Resolves("10.0.0.1", "fe80::1"),
+                (endPoint, token) =>
+                {
+                    tried++;
+                    return Task.FromResult<Stream>(new MemoryStream());
+                });
+            using (var client = connector.CreateClient())
+            {
+                try
+                {
+                    await client.GetAsync("https://directory.example/keys");
+                    Assert.Fail("Expected the request to be refused.");
+                }
+                catch (System.Exception exception)
+                {
+                    var refused = false;
+                    for (var e = exception; e != null; e = e.InnerException)
+                    {
+                        refused |= e is RefusedAddressException;
+                    }
+                    Assert.IsTrue(refused, exception.ToString());
+                }
+            }
+            Assert.AreEqual(0, tried);
+        }
+
+        /// <summary>
+        /// A URL that writes a refused address is refused before any
+        /// request, and one that writes a name or a public address is not.
+        /// </summary>
+        /// <param name="url">The URL.</param>
+        /// <param name="safe">Whether it may be fetched.</param>
+        [TestMethod]
+        [DataRow("https://198.18.0.1/keys", false)]
+        [DataRow("https://[64:ff9b::a00:1]/keys", false)]
+        [DataRow("https://[ff02::1]/keys", false)]
+        [DataRow("https://8.8.8.8/keys", true)]
+        [DataRow("https://directory.example/keys", true)]
+        public void AUrlWritingARefusedAddressIsRefused(string url, bool safe)
+        {
+            Assert.AreEqual(safe, DirectoryFetcher.IsSafeUrl(url));
+        }
+
+        private static System.Func<string, CancellationToken, Task<IPAddress[]>>
+            Resolves(params string[] addresses) =>
+            (host, token) => Task.FromResult(
+                addresses.Select(IPAddress.Parse).ToArray());
+
+        private static Task<Stream> Refuses(
+            IPEndPoint endPoint,
+            CancellationToken token) =>
+            throw new SocketException((int)SocketError.ConnectionRefused);
+    }
+}
