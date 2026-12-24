@@ -90,6 +90,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 AllowAutoRedirect = false,
                 UseProxy = false,
+                // TLS 1.2 and 1.3, as the handler of the other build asks
+                // for where the runtime takes both.
+                SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+                {
+                    EnabledSslProtocols =
+                        System.Security.Authentication.SslProtocols.Tls12 |
+                        System.Security.Authentication.SslProtocols.Tls13,
+                },
                 ConnectCallback = (context, token) =>
                     new ValueTask<Stream>(ConnectAsync(
                         context.DnsEndPoint.Host,

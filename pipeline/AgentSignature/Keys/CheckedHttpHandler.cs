@@ -68,12 +68,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private const SslProtocols Tls13 = (SslProtocols)12288;
 
         /// <summary>
-        /// The TLS versions the handler asks for: TLS 1.2 and later, the
-        /// same lowest version as the element's client in the other build
-        /// uses. .NET Framework refuses SslProtocols.None, which lets the
+        /// The TLS versions the handler asks for. Other runtimes are asked
+        /// for TLS 1.2 and 1.3, as the element's client in the other build
+        /// is. .NET Framework refuses SslProtocols.None, which lets the
         /// system choose, and takes TLS 1.3 only where Windows offers it, so
-        /// there the handler asks for TLS 1.2. Other runtimes are asked for
-        /// TLS 1.2 and 1.3.
+        /// there the handler asks for TLS 1.2 alone, and a key directory
+        /// that takes only TLS 1.3 is not fetched.
         /// </summary>
         internal static SslProtocols Protocols { get; } =
             RuntimeInformation.FrameworkDescription.StartsWith(

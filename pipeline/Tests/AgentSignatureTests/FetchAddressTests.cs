@@ -293,6 +293,32 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The element's own client asks for TLS 1.2 and 1.3 in each build,
+        /// and on .NET Framework for TLS 1.2 alone.
+        /// </summary>
+        [TestMethod]
+        public void TheOwnClientAsksForTls12And13()
+        {
+            var both = System.Security.Authentication.SslProtocols.Tls12 |
+                (System.Security.Authentication.SslProtocols)12288;
+#if NETCOREAPP && !STANDARD_TESTS
+            using (var handler = (SocketsHttpHandler)CheckedConnector.Default
+                .CreateHandler())
+            {
+                Assert.AreEqual(both, handler.SslOptions.EnabledSslProtocols);
+            }
+#else
+            Assert.AreEqual(
+                System.Runtime.InteropServices.RuntimeInformation
+                    .FrameworkDescription.StartsWith(
+                        ".NET Framework", System.StringComparison.Ordinal)
+                    ? System.Security.Authentication.SslProtocols.Tls12
+                    : both,
+                CheckedHttpHandler.Protocols);
+#endif
+        }
+
+        /// <summary>
         /// A URL that writes a refused address is refused before any
         /// request, and one that writes a name or a public address is not.
         /// </summary>
