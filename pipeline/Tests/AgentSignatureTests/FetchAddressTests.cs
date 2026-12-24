@@ -25,6 +25,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -74,6 +75,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow("::ffff:8.8.8.8")]
         [DataRow("64:ff9b:1::1")]
         [DataRow("100::1")]
+        [DataRow("100:0:0:1::1")]
         [DataRow("2001::1")]
         [DataRow("2001:2::1")]
         [DataRow("2001:10::1")]
@@ -109,6 +111,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow("2001:3::1")]
         [DataRow("2001:4:112::1")]
         [DataRow("2001:20::1")]
+        [DataRow("2001:30::1")]
         [DataRow("::8.8.8.8")]
         [DataRow("64:ff9b::808:808")]
         public void AGloballyReachableAddressIsFetched(string address)
@@ -268,6 +271,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 }
             }
             Assert.AreEqual(0, tried);
+        }
+
+        /// <summary>
+        /// The element's own client uses no proxy, since through one the
+        /// element would never see the address it connects to. In the .NET
+        /// Standard 2.0 build its handler sends each request itself, and in
+        /// the other build the system's handler is told to use none.
+        /// </summary>
+        [TestMethod]
+        public void TheOwnClientUsesNoProxy()
+        {
+            using (var handler = CheckedConnector.Default.CreateHandler())
+            {
+#if NETCOREAPP && !STANDARD_TESTS
+                Assert.IsFalse(((SocketsHttpHandler)handler).UseProxy);
+#else
+                Assert.IsInstanceOfType(handler, typeof(CheckedHttpHandler));
+#endif
+            }
         }
 
         /// <summary>

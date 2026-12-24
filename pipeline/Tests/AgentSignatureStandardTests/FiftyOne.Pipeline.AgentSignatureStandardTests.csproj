@@ -10,6 +10,9 @@
     <IsPackable>false</IsPackable>
 
     <Platforms>AnyCPU</Platforms>
+    <!-- Tests linked from the main project read this to know they run
+         against the .NET Standard 2.0 build of the element. -->
+    <DefineConstants>$(DefineConstants);STANDARD_TESTS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

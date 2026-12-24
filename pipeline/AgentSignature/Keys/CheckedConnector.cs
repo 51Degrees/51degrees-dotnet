@@ -73,14 +73,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// would never see the address it connects to.
         /// </summary>
         /// <returns>The client.</returns>
+        public HttpClient CreateClient() => new HttpClient(CreateHandler());
+
+        /// <summary>
+        /// The handler of <see cref="CreateClient"/>.
+        /// </summary>
+        /// <returns>The handler.</returns>
 #if NETSTANDARD2_0
         // HttpClientHandler in this build has no way to choose the address
         // it connects to, so the element sends its requests itself.
-        public HttpClient CreateClient() =>
-            new HttpClient(new CheckedHttpHandler(this));
+        internal HttpMessageHandler CreateHandler() =>
+            new CheckedHttpHandler(this);
 #else
-        public HttpClient CreateClient() =>
-            new HttpClient(new SocketsHttpHandler
+        internal HttpMessageHandler CreateHandler() =>
+            new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,
                 UseProxy = false,
@@ -89,7 +95,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         context.DnsEndPoint.Host,
                         context.DnsEndPoint.Port,
                         token)),
-            });
+            };
 #endif
 
         /// <summary>
@@ -171,9 +177,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 #if NETSTANDARD2_0
             // The resolver here takes no token, so the wait for it does.
             var resolving = Dns.GetHostAddressesAsync(host);
-            var cancelled = Task.Delay(Timeout.Infinite, token);
-            if (await Task.WhenAny(resolving, cancelled)
-                .ConfigureAwait(false) == cancelled)
+            var canceled = Task.Delay(Timeout.Infinite, token);
+            if (await Task.WhenAny(resolving, canceled)
+                .ConfigureAwait(false) == canceled)
             {
                 token.ThrowIfCancellationRequested();
             }
@@ -199,7 +205,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
 #if NETSTANDARD2_0
                 // The connect here takes no token, so closing the socket
-                // ends it when the token is cancelled.
+                // ends it when the token is canceled.
                 using (token.Register(socket.Dispose))
                 {
                     await socket.ConnectAsync(endPoint).ConfigureAwait(false);
