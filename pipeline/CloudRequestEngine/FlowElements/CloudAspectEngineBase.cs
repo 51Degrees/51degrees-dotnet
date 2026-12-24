@@ -333,7 +333,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <param name="cache">
         /// The cache, which is not used.
         /// </param>
-        public override void SetCache(IFlowCache cache)
+        protected override void OnSetCache(IFlowCache cache)
         {
             if (Interlocked.Exchange(ref _cacheIgnoredLogged, 1) == 0)
             {

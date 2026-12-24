@@ -1159,11 +1159,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/caching.md#values-created-for-one-request">Specification</see>
         /// </summary>
         /// <param name="cache">The cache.</param>
-        public override void SetCache(IFlowCache cache)
+        protected override void OnSetCache(IFlowCache cache)
         {
-            base.SetCache(new PageIterationAwareCache(
+            base.OnSetCache(new PageIterationAwareCache(
                 new SealedResultFlowCache(
-                    cache ?? throw new ArgumentNullException(nameof(cache)),
+                    cache,
                     HumanConfidenceCall.IsForOneRequest),
                 IsListed));
         }

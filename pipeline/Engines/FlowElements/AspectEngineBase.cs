@@ -61,6 +61,15 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         private bool _cacheHitOrMiss;
 
         /// <summary>
+        /// The keys of the Element Data that Flow Elements in this engine's
+        /// Pipelines declare they write into, copied once as each Pipeline
+        /// is built, so a key a Flow Element gives later changes nothing.
+        /// </summary>
+        private readonly HashSet<string> _writtenKeys =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly object _writtenKeysLock = new object();
+
+        /// <summary>
         /// <see cref="FlowElementBase{T, TMeta}.CreateElementData"/> as the
         /// delegate that GetOrAdd takes, made once rather than for every
         /// request.
@@ -152,6 +161,12 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// that was provided.
         /// If the same evidence is provided again then the cached response
         /// is returned without needing to call the engine itself.
+        /// Where a Flow Element in a Pipeline this engine is in writes into
+        /// this engine's Element Data, only a cache that gives each request
+        /// a copy of its own, an <see cref="ICopyingFlowCache"/>, is taken.
+        /// Engines that handle a cache in their own way override
+        /// <see cref="OnSetCache"/>, which is called after that check.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
         /// </summary>
         /// <param name="cache">
         /// The cache.
@@ -159,10 +174,127 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <exception cref="ArgumentNullException">
         /// Thrown if the parameter is null
         /// </exception>
-        public virtual void SetCache(IFlowCache cache)
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown where another Flow Element writes into this engine's
+        /// Element Data and the cache does not give each request a copy
+        /// </exception>
+        public void SetCache(IFlowCache cache)
         {
-            _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+            if (cache == null)
+            {
+                throw new ArgumentNullException(nameof(cache));
+            }
+            if (cache is ICopyingFlowCache == false && IsWritten())
+            {
+                throw new PipelineConfigurationException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    Messages.ExceptionCacheWithWrittenElementData,
+                    GetType().Name,
+                    ElementDataKeyTyped.Name));
+            }
+            OnSetCache(cache);
+        }
+
+        /// <summary>
+        /// Called by <see cref="SetCache"/> once the cache has passed its
+        /// check. Keeps the cache and uses it for every request that follows.
+        /// </summary>
+        /// <param name="cache">
+        /// The cache, which is never null.
+        /// </param>
+        protected virtual void OnSetCache(IFlowCache cache)
+        {
+            _cache = cache;
             _cache.FlowElement = this;
+        }
+
+        /// <summary>
+        /// Checks, as each Pipeline this engine is in is built, that no Flow
+        /// Element in it writes into this engine's Element Data while this
+        /// engine could give one Element Data instance to more than one
+        /// request. Every Flow Element is checked, at any depth of parallel
+        /// Flow Elements.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
+        /// </summary>
+        /// <param name="pipeline">
+        /// The Pipeline that the engine has been added to
+        /// </param>
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown where a Flow Element writes into this engine's Element
+        /// Data and the engine could give one instance to more than one
+        /// request
+        /// </exception>
+        public override void AddPipeline(IPipeline pipeline)
+        {
+            if (pipeline != null)
+            {
+                foreach (var element in pipeline.AllFlowElements())
+                {
+                    if (ReferenceEquals(element, this) == false &&
+                        element is IWritesElementData writer &&
+                        writer.WrittenElementDataKeys != null)
+                    {
+                        lock (_writtenKeysLock)
+                        {
+                            foreach (var key in writer.WrittenElementDataKeys)
+                            {
+                                _writtenKeys.Add(key);
+                            }
+                        }
+                    }
+                }
+                if (IsWritten() && SharesElementData())
+                {
+                    throw new PipelineConfigurationException(string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.ExceptionCacheWithWrittenElementData,
+                        GetType().Name,
+                        ElementDataKeyTyped.Name));
+                }
+            }
+            base.AddPipeline(pipeline);
+        }
+
+        /// <summary>
+        /// True where an engine that overrides
+        /// <see cref="FlowElementBase{T, TMeta}.Process(IFlowData)"/> gives
+        /// each request Element Data of its own, so the check that runs as
+        /// a Pipeline is built need not treat the override as a cache.
+        /// </summary>
+        protected virtual bool ProcessGivesEachRequestItsOwnData => false;
+
+        /// <summary>
+        /// Whether a Flow Element in one of this engine's Pipelines
+        /// declares that it writes into this engine's Element Data. The
+        /// engine's key is read as <see cref="FlowElementBase{T, TMeta}.ElementDataKeyTyped"/>,
+        /// which does not change once made.
+        /// </summary>
+        private bool IsWritten()
+        {
+            lock (_writtenKeysLock)
+            {
+                return _writtenKeys.Contains(ElementDataKeyTyped.Name);
+            }
+        }
+
+        /// <summary>
+        /// Whether this engine could give one Element Data instance to more
+        /// than one request: it holds a cache that does not give each
+        /// request a copy, or it overrides
+        /// <see cref="FlowElementBase{T, TMeta}.Process(IFlowData)"/> and
+        /// does not say that the override gives each request its own.
+        /// </summary>
+        private bool SharesElementData()
+        {
+            if (_cache != null && _cache is ICopyingFlowCache == false)
+            {
+                return true;
+            }
+            var process = GetType().GetMethod(
+                nameof(Process), new[] { typeof(IFlowData) });
+            return process != null &&
+                process.DeclaringType != process.GetBaseDefinition().DeclaringType &&
+                ProcessGivesEachRequestItsOwnData == false;
         }
 
         /// <summary>

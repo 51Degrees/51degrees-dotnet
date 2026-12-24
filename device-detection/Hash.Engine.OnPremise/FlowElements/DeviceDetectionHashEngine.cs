@@ -220,7 +220,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// </summary>
         /// <param name="cache">Not used.</param>
         /// <exception cref="NotSupportedException">Always thrown.</exception>
-        public override void SetCache(IFlowCache cache)
+        protected override void OnSetCache(IFlowCache cache)
         {
             throw new NotSupportedException(Messages.ExceptionSetCache);
         }

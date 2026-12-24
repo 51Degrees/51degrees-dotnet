@@ -58,8 +58,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
     /// outside any parallel group.
     /// </remarks>
     public class AgentSignatureElement :
-        FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>
+        FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>,
+        IWritesElementData
     {
+        /// <summary>
+        /// The Element Data the element writes IsCrawler into, which an
+        /// Engine with a results cache that shares its Element Data then
+        /// refuses.
+        /// </summary>
+        private static readonly IReadOnlyCollection<string> WrittenKeys =
+            new[] { Constants.DEVICE_ELEMENT_DATA_KEY };
+
         private readonly IEvidenceKeyFilter _evidenceKeyFilter;
         private readonly IList<IElementPropertyMetaData> _properties;
         private readonly AgentSignatureConfiguration _configuration;
@@ -375,6 +384,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 SetIsCrawler(data);
             }
         }
+
+        /// <summary>
+        /// Device Detection's Element Data, which the element writes
+        /// IsCrawler into.
+        /// </summary>
+        public IReadOnlyCollection<string> WrittenElementDataKeys =>
+            WrittenKeys;
 
         /// <summary>
         /// Warns once, as the Pipeline is built, where Device Detection

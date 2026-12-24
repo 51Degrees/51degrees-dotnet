@@ -155,6 +155,26 @@ Both products:
   that names that directory is Unverified with the reason
   `DirectoryUnavailable`, whichever of its keys the request names. Either still
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
+- A Pipeline does not build, and throws `PipelineConfigurationException`, where
+  a Flow Element in it writes into the Element Data of an engine that could
+  give one Element Data instance to more than one request through a results
+  cache, at any depth of parallel groups. Such an engine also refuses a cache
+  set after the Pipeline is built. A cache that gives each request a copy of
+  its own, an `ICopyingFlowCache`, is taken. The agent signature element
+  writes IsCrawler into Device Detection's Element Data, so an engine under
+  the `device` key with a results cache is refused. The on-premise Device
+  Detection engine already refused a cache, and cloud device detection keeps
+  none, so their Pipelines build as before. These checks cover every supported
+  way of building and configuring a Pipeline.
+- A Flow Element that writes into another Flow Element's Element Data says so
+  with `IWritesElementData`, whose keys are read once, as the Pipeline is
+  built. An engine that overrides `Process` counts as having a cache for this
+  check, unless it overrides `ProcessGivesEachRequestItsOwnData` to say that
+  each request gets Element Data of its own.
+- `AspectEngineBase.SetCache` is no longer virtual. It runs the check, then
+  calls the new `protected virtual OnSetCache`, which an engine that handles a
+  cache in its own way overrides instead. A subclass that overrode `SetCache`
+  overrides `OnSetCache`.
 - In the .NET Standard 2.0 build, which .NET Framework loads, the agent
   signature element builds each RSA public key once, the first time a
   signature names it, and keeps it with the key directory it came from, within
