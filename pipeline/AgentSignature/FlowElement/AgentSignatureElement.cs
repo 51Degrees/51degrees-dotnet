@@ -1131,7 +1131,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     continue;
                 }
-                var label = component.GetStringParameter("key");
+                // RFC 9421 section 2.1.2 gives 'key' "as a String value",
+                // so a key written as a Token names no agent.
+                var label = component.GetQuotedStringParameter("key");
+                if (label == null && component.TryGetParameter("key", out _))
+                {
+                    return null;
+                }
                 if (label == null)
                 {
                     // The whole header is covered, so it has to name one
@@ -1529,11 +1535,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     return false;
                 }
-                var label = component.GetStringParameter("key");
+                // RFC 9421 section 2.1.2 gives 'key' "as a String value",
+                // so a key written as a Token names no member to rebuild.
+                var label = component.GetQuotedStringParameter("key");
                 if (label != null)
                 {
                     return TryResolveDictionaryMember(
                         header, label, out value);
+                }
+                if (component.TryGetParameter("key", out _))
+                {
+                    return false;
                 }
                 // The strict and byte sequence forms would need the header
                 // re-serialised, which this element does not do.

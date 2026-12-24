@@ -143,6 +143,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
         /// </returns>
         public string GetStringParameter(string name) =>
             StructuredFieldParser.GetStringParameter(Parameters, name);
+
+        /// <summary>
+        /// Get the value of the named parameter only where it was written
+        /// as a String, in quotes.
+        /// </summary>
+        /// <param name="name">The parameter name.</param>
+        /// <returns>
+        /// The parameter value, or null when the parameter was absent or
+        /// held anything but a String, a Token included.
+        /// </returns>
+        public string GetQuotedStringParameter(string name) =>
+            StructuredFieldParser.GetQuotedStringParameter(Parameters, name);
     }
 
     /// <summary>

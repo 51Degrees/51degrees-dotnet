@@ -144,6 +144,14 @@ Both products:
   reason `TagMismatch`. A key directory response is checked only when its
   signature's tag is the String `"http-message-signatures-directory"`, and
   is otherwise used as an unsigned response is.
+- The agent signature element also takes the `keyid`, `alg` and `nonce`
+  parameters, and a component's `key` parameter, as Strings only, as RFC 9421
+  sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so
+  the signature is Invalid with the reason `MissingParameter`. An `alg` or
+  `nonce` that is a Token is not read. A `signature-agent` component whose
+  `key` is a Token names no member, so the signature is Unverified with the
+  reason `NoAgent`. The type of a `Signature-Agent` member is still read as a
+  String or a Token.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB

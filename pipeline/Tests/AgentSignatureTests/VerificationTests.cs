@@ -414,6 +414,109 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The 'keyid' parameter is a String. A Token is no key id, so the
+        /// element reads Invalid with the MissingParameter reason, as for a
+        /// signature with no 'keyid' at all.
+        /// </summary>
+        [TestMethod]
+        public void KeyIdAsATokenIsMissingParameter()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    KeyIdAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MISSING_PARAMETER,
+                    "A signature whose keyid is a Token");
+            }
+        }
+
+        /// <summary>
+        /// The 'nonce' parameter is a String. A Token is not read, so the
+        /// signature still verifies and no nonce is reported.
+        /// </summary>
+        [TestMethod]
+        public void NonceAsATokenIsNotReported()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    Nonce = "abc",
+                    NonceAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_VERIFIED,
+                    Constants.REASON_VERIFIED,
+                    "A signature whose nonce is a Token");
+                Assert.IsFalse(
+                    result.AgentSignatureNonce.HasValue,
+                    "Expected no nonce from a Token, but read '" +
+                    (result.AgentSignatureNonce.HasValue
+                        ? result.AgentSignatureNonce.Value
+                        : null) + "'.");
+            }
+        }
+
+        /// <summary>
+        /// The 'alg' parameter is a String. A Token is not read, so one
+        /// that names an algorithm other than the key's does not stop an
+        /// Ed25519 signature verifying.
+        /// </summary>
+        [TestMethod]
+        public void AlgorithmAsATokenIsNotRead()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    Algorithm = "rsa-pss-sha512",
+                    AlgorithmAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_VERIFIED,
+                    Constants.REASON_VERIFIED,
+                    "A signature whose alg is the Token rsa-pss-sha512");
+            }
+        }
+
+        /// <summary>
+        /// The 'key' parameter of a component is a String. A
+        /// 'signature-agent' component whose key is a Token names no
+        /// member, so the element reads Unverified with the NoAgent reason.
+        /// </summary>
+        [TestMethod]
+        public void ComponentKeyAsATokenNamesNoAgent()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    ComponentKeyAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_NO_AGENT,
+                    "A signature-agent component whose key is a Token");
+            }
+        }
+
+        /// <summary>
         /// A signature with no 'keyid' parameter does not say which key it
         /// was made with, so there is nothing to look up and the element
         /// reads Invalid with the MissingParameter reason.

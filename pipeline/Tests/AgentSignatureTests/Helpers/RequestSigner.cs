@@ -143,6 +143,31 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         public bool TagAsToken { get; set; }
 
         /// <summary>
+        /// True to write the 'keyid' parameter as a Token, without quotes,
+        /// rather than as the String RFC 9421 section 2.3 gives it.
+        /// </summary>
+        public bool KeyIdAsToken { get; set; }
+
+        /// <summary>
+        /// True to write the 'alg' parameter as a Token, without quotes,
+        /// rather than as the String RFC 9421 section 2.3 gives it.
+        /// </summary>
+        public bool AlgorithmAsToken { get; set; }
+
+        /// <summary>
+        /// True to write the 'nonce' parameter as a Token, without quotes,
+        /// rather than as the String RFC 9421 section 2.3 gives it.
+        /// </summary>
+        public bool NonceAsToken { get; set; }
+
+        /// <summary>
+        /// True to write the 'key' parameter of the 'signature-agent'
+        /// component as a Token, rather than as the String RFC 9421 section
+        /// 2.1.2 gives it.
+        /// </summary>
+        public bool ComponentKeyAsToken { get; set; }
+
+        /// <summary>
         /// The nonce to send, or null to leave the 'nonce' parameter out.
         /// </summary>
         public string Nonce { get; set; }
@@ -223,8 +248,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                         (options.SignatureAgentHeaderParameters ??
                             string.Empty);
                     components.Add(new KeyValuePair<string, string>(
-                        "\"signature-agent\";key=\"" +
-                            options.SignatureAgentLabel + "\"",
+                        options.ComponentKeyAsToken
+                            ? "\"signature-agent\";key=" +
+                                options.SignatureAgentLabel
+                            : "\"signature-agent\";key=\"" +
+                                options.SignatureAgentLabel + "\"",
                         signed));
                 }
             }
@@ -255,15 +283,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                         CultureInfo.InvariantCulture));
             if (options.OmitKeyId == false)
             {
-                AppendQuoted(parameters, "keyid", options.KeyId);
+                AppendText(parameters, "keyid", options.KeyId,
+                    options.KeyIdAsToken);
             }
             if (options.Algorithm != null)
             {
-                AppendQuoted(parameters, "alg", options.Algorithm);
+                AppendText(parameters, "alg", options.Algorithm,
+                    options.AlgorithmAsToken);
             }
             if (options.Nonce != null)
             {
-                AppendQuoted(parameters, "nonce", options.Nonce);
+                AppendText(parameters, "nonce", options.Nonce,
+                    options.NonceAsToken);
             }
             if (options.Tag != null && options.TagAsToken)
             {
@@ -500,6 +531,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         {
             builder.Append(";").Append(name).Append("=\"")
                 .Append(value).Append("\"");
+        }
+
+        private static void AppendText(
+            StringBuilder builder,
+            string name,
+            string value,
+            bool asToken)
+        {
+            if (asToken)
+            {
+                Append(builder, name, value);
+            }
+            else
+            {
+                AppendQuoted(builder, name, value);
+            }
         }
     }
 }
