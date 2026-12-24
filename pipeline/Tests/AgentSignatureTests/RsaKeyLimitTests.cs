@@ -20,8 +20,17 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Crypto.Engines;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Math;
+using System;
+using System.Text;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
 {
@@ -125,8 +134,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// An exponent of 1 to 4 bytes whose value is at least 2 is within
-        /// the limits, leading zero bytes and all, and any other is not.
+        /// An exponent of 1 to 4 bytes whose value is from 2 to 2^31 - 1 is
+        /// within the limits, leading zero bytes and all, and any other is
+        /// not.
         /// </summary>
         /// <param name="exponent">The exponent.</param>
         /// <param name="usable">Whether the key is within the limits.</param>
@@ -134,7 +144,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow(new byte[] { 1, 0, 1 }, true)]
         [DataRow(new byte[] { 2 }, true)]
         [DataRow(new byte[] { 0, 0, 0, 3 }, true)]
-        [DataRow(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, true)]
+        [DataRow(new byte[] { 0x7F, 0xFF, 0xFF, 0xFF }, true)]
+        [DataRow(new byte[] { 0x80, 0x00, 0x00, 0x01 }, false)]
+        [DataRow(new byte[] { 0xFF, 0xFF, 0xFF, 0xFB }, false)]
+        [DataRow(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, false)]
         [DataRow(new byte[] { 0, 0, 0, 0, 3 }, false)]
         [DataRow(new byte[] { 1, 0, 0, 0, 1 }, false)]
         [DataRow(new byte[] { 1 }, false)]
@@ -148,6 +161,44 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 usable,
                 SignatureVerifier.IsUsableRsaKey(
                     Modulus(1024, 0x80), exponent));
+        }
+
+        /// <summary>
+        /// The test signer signs with a key over the limit through
+        /// BouncyCastle, and BouncyCastle's own verifier, outside the
+        /// element, finds the signature good, so the rows that expect such
+        /// a key to be refused are refused for its size alone.
+        /// </summary>
+        [TestMethod]
+        public void TheSignatureMadeWithAKeyOverTheLimitIsGood()
+        {
+            var keyJson = Fixtures.ReadText("rsapss-8256.json");
+            var content = Encoding.ASCII.GetBytes("a signature base");
+            var signature = RequestSigner.SignBytes(keyJson, content);
+            using (var document = JsonDocument.Parse(keyJson))
+            {
+                var root = document.RootElement;
+                var digest = new Sha512Digest();
+                var verifier = new PssSigner(
+                    new RsaEngine(), digest, digest.GetDigestSize());
+                verifier.Init(false, new RsaKeyParameters(
+                    false,
+                    Integer(root, "n"),
+                    Integer(root, "e")));
+                verifier.BlockUpdate(content, 0, content.Length);
+                Assert.IsTrue(verifier.VerifySignature(signature));
+            }
+        }
+
+        private static BigInteger Integer(JsonElement root, string name)
+        {
+            var text = root.GetProperty(name).GetString()
+                .Replace('-', '+').Replace('_', '/');
+            while (text.Length % 4 != 0)
+            {
+                text += "=";
+            }
+            return new BigInteger(1, Convert.FromBase64String(text));
         }
     }
 }

@@ -523,8 +523,9 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// The largest RSA key, as the number of bits in its modulus, that
         /// a signature is checked with. A key whose modulus is empty or
         /// zero, or whose exponent is not one to
-        /// <see cref="MAX_RSA_EXPONENT_BYTES"/> bytes with a value of at
-        /// least 2, is not used either. A request signature that names
+        /// <see cref="MAX_RSA_EXPONENT_BYTES"/> bytes with a value from 2 to
+        /// 2^31 - 1, <see cref="MAX_RSA_EXPONENT_BITS"/> bits, is not used
+        /// either. A request signature that names
         /// such a key is not checked, and reads Invalid with the
         /// SignatureMismatch reason. A key directory whose response is
         /// signed with such a key is not used, so a request that names
@@ -539,6 +540,13 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// happens to a signature that names a key outside the limits.
         /// </summary>
         public const int MAX_RSA_EXPONENT_BYTES = 4;
+
+        /// <summary>
+        /// The most bits an RSA exponent's value may have, so the largest
+        /// value is 2^31 - 1. <see cref="MAX_RSA_MODULUS_BITS"/> says what
+        /// happens to a signature that names a key outside the limits.
+        /// </summary>
+        public const int MAX_RSA_EXPONENT_BITS = 31;
 
         /// <summary>
         /// The longest period any of the builder's period settings may be

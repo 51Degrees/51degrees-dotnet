@@ -35,6 +35,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
@@ -351,6 +352,53 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 var signature = data.Get<IAgentSignatureData>();
                 Assert.AreEqual(status, signature.AgentSignature.Value);
                 Assert.AreEqual(reason, signature.AgentSignatureReason.Value);
+                AssertCrawler(data, true);
+            }
+        }
+
+        /// <summary>
+        /// A key directory whose response is signed with an RSA key over
+        /// the limit is not used, so the request reads Unverified, and
+        /// IsCrawler is still set.
+        /// </summary>
+        [TestMethod]
+        public void ADirectorySignedWithAKeyOverTheLimitIsCrawler()
+        {
+            var small = Fixtures.ReadText("rsapss-8192.json");
+            var input = "sig1=();alg=\"rsa-pss-sha512\";keyid=\"rsa-8256\";tag=\"" +
+                Constants.TAG_DIRECTORY + "\"";
+            var response = new FakeResponse
+            {
+                Body = "{\"keys\":[" +
+                    RequestSigner.PublicPart(small) + "," +
+                    RequestSigner.PublicPart(
+                        Fixtures.ReadText("rsapss-8256.json")) + "]}",
+                MediaType = Constants.DIRECTORY_MEDIA_TYPE,
+            };
+            response.Headers["Signature-Input"] = input;
+            response.Headers["Signature"] = "sig1=:" +
+                Convert.ToBase64String(RequestSigner.SignBytes(
+                    Fixtures.ReadText("rsapss-8256.json"),
+                    Encoding.ASCII.GetBytes("\"@signature-params\": " +
+                        input.Substring("sig1=".Length)))) + ":";
+            using (var fixture = new Fixture(Outcome.Verified))
+            {
+                fixture.Handler.Add(
+                    Fixtures.SignatureAgentDirectoryUrl, response);
+                var data = fixture.Process(Signed(new SigningOptions
+                {
+                    KeyJson = small,
+                    KeyId = "rsa-8192",
+                    Algorithm = "rsa-pss-sha512",
+                }));
+
+                var signature = data.Get<IAgentSignatureData>();
+                Assert.AreEqual(
+                    Constants.STATUS_UNVERIFIED,
+                    signature.AgentSignature.Value);
+                Assert.AreEqual(
+                    Constants.REASON_DIRECTORY_UNAVAILABLE,
+                    signature.AgentSignatureReason.Value);
                 AssertCrawler(data, true);
             }
         }
@@ -677,16 +725,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private sealed class Fixture : IDisposable
         {
             private readonly FakeHttpHandler _handler = new FakeHttpHandler();
+            private readonly HttpClient _httpClient;
+            private readonly IPipeline _pipeline;
+            private readonly Outcome _outcome;
+            private readonly List<IFlowData> _data = new List<IFlowData>();
 
             /// <summary>
             /// The handler that serves the key directory, so that a test
             /// can serve keys other than the Ed25519 test key.
             /// </summary>
             public FakeHttpHandler Handler => _handler;
-            private readonly HttpClient _httpClient;
-            private readonly IPipeline _pipeline;
-            private readonly Outcome _outcome;
-            private readonly List<IFlowData> _data = new List<IFlowData>();
 
             /// <summary>
             /// The values the stand in for Device Detection adds, a new

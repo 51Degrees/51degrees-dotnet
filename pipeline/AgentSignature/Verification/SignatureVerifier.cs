@@ -345,7 +345,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         /// with: a modulus of 1 to <see cref="Constants.MAX_RSA_MODULUS_BITS"/>
         /// bits, and an exponent of 1 to
         /// <see cref="Constants.MAX_RSA_EXPONENT_BYTES"/> bytes whose value
-        /// is at least 2.
+        /// is from 2 to 2^31 - 1.
         /// </summary>
         /// <param name="modulus">The modulus, most significant byte
         /// first.</param>
@@ -355,11 +355,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         internal static bool IsUsableRsaKey(byte[] modulus, byte[] exponent)
         {
             var bits = BitLength(modulus);
+            var exponentBits = BitLength(exponent);
             return bits > 0 &&
                 bits <= Constants.MAX_RSA_MODULUS_BITS &&
                 exponent.Length > 0 &&
                 exponent.Length <= Constants.MAX_RSA_EXPONENT_BYTES &&
-                BitLength(exponent) > 1;
+                exponentBits > 1 &&
+                exponentBits <= Constants.MAX_RSA_EXPONENT_BITS;
         }
 
         /// <summary>

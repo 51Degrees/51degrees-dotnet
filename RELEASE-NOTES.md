@@ -149,7 +149,7 @@ Both products:
 - The agent signature element checks an `rsa-pss-sha512` signature only with an
   RSA key whose modulus has 1 to 8192 bits (`Constants.MAX_RSA_MODULUS_BITS`)
   and whose exponent has 1 to 4 bytes (`Constants.MAX_RSA_EXPONENT_BYTES`) and
-  a value of at least 2. A request signature that names any other RSA key is
+  a value from 2 to 2^31 - 1 (`Constants.MAX_RSA_EXPONENT_BITS`). A request signature that names any other RSA key is
   not checked, and is Invalid with the reason `SignatureMismatch`. A key
   directory whose response is signed with such a key is not used, so a request
   that names that directory is Unverified with the reason
