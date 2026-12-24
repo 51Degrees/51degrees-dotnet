@@ -520,9 +520,18 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const int MAX_SIGNATURE_BASE_BYTES = 64 * 1024;
 
         /// <summary>
+        /// The smallest RSA key, as the number of bits in its modulus, that
+        /// a signature is checked with. The specification counts a shorter
+        /// key as one the element cannot read.
+        /// <see cref="MAX_RSA_MODULUS_BITS"/> says what happens to a
+        /// signature that names a key outside the limits.
+        /// </summary>
+        public const int MIN_RSA_MODULUS_BITS = 2048;
+
+        /// <summary>
         /// The largest RSA key, as the number of bits in its modulus, that
-        /// a signature is checked with. A key whose modulus is empty or
-        /// zero, or whose exponent is not one to
+        /// a signature is checked with. A key shorter than
+        /// <see cref="MIN_RSA_MODULUS_BITS"/>, or whose exponent is not one to
         /// <see cref="MAX_RSA_EXPONENT_BYTES"/> bytes with a value from 2 to
         /// 2^31 - 1, <see cref="MAX_RSA_EXPONENT_BITS"/> bits, is not used
         /// either. A request signature that names

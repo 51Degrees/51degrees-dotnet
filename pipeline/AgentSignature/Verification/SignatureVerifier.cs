@@ -366,7 +366,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         {
             var bits = BitLength(modulus);
             var exponentBits = BitLength(exponent);
-            return bits > 0 &&
+            return bits >= Constants.MIN_RSA_MODULUS_BITS &&
                 bits <= Constants.MAX_RSA_MODULUS_BITS &&
                 exponent.Length > 0 &&
                 exponent.Length <= Constants.MAX_RSA_EXPONENT_BYTES &&

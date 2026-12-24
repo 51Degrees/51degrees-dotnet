@@ -144,9 +144,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
-        /// An RSA key of up to 8192 bits is checked, and a request signed
-        /// with it reads Verified. A larger key is not checked, so a request
-        /// signed with it reads Invalid with the SignatureMismatch reason.
+        /// An RSA key of 2048 to 8192 bits is checked, and a request signed
+        /// with it reads Verified. A shorter or larger key is not checked, so
+        /// a request signed with it reads Invalid with the SignatureMismatch
+        /// reason. The shorter key is 1536 bits, because RSA-PSS with SHA-512
+        /// and a 64 byte salt cannot sign with a 1024 bit key.
         /// </summary>
         /// <param name="fixture">The test key's fixture file.</param>
         /// <param name="keyId">The key's 'kid'.</param>
@@ -157,7 +159,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
             Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
         [DataRow("rsapss-8256.json", "rsa-8256",
             Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
-        public void AnRsaKeyOverTheLimitIsNotChecked(
+        [DataRow("rsapss-1536.json", "rsa-1536",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOutsideTheLimitsIsNotChecked(
             string fixture,
             string keyId,
             string status,

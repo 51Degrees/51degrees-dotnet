@@ -98,6 +98,11 @@
         Link="Fixtures\rsapss-8256.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None
+        Include="..\AgentSignatureTests\Fixtures\rsapss-1536.json"
+        Link="Fixtures\rsapss-1536.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 </Project>

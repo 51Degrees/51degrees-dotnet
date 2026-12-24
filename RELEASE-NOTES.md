@@ -160,8 +160,8 @@ Both products:
   be longer is Unverified with the new reason `BaseTooLarge`. Either still
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
 - The agent signature element checks an `rsa-pss-sha512` signature only with an
-  RSA key whose modulus has 1 to 8192 bits (`Constants.MAX_RSA_MODULUS_BITS`)
-  and whose exponent has 1 to 4 bytes (`Constants.MAX_RSA_EXPONENT_BYTES`) and
+  RSA key whose modulus has 2048 to 8192 bits (`Constants.MIN_RSA_MODULUS_BITS`
+  and `Constants.MAX_RSA_MODULUS_BITS`) and whose exponent has 1 to 4 bytes (`Constants.MAX_RSA_EXPONENT_BYTES`) and
   a value from 2 to 2^31 - 1 (`Constants.MAX_RSA_EXPONENT_BITS`). A request
   signature that names any other RSA key is not checked, and is Invalid with
   the reason `SignatureMismatch`. A key

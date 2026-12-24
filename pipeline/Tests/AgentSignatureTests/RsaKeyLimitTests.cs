@@ -99,8 +99,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// A modulus of 1 to 8192 bits is within the limit, counted without
-        /// its leading zero bytes, and an empty, zero or longer one is not.
+        /// A modulus of 2048 to 8192 bits is within the limits, counted
+        /// without its leading zero bytes, and an empty, zero, shorter or
+        /// longer one is not.
         /// </summary>
         /// <param name="bytes">The number of bytes.</param>
         /// <param name="first">The first byte.</param>
@@ -108,6 +109,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         [DataRow(1024, (byte)0x80, true)]
         [DataRow(1025, (byte)0x00, true)]
+        [DataRow(256, (byte)0x80, true)]
+        [DataRow(257, (byte)0x00, true)]
+        [DataRow(256, (byte)0x40, false)]
+        [DataRow(192, (byte)0x80, false)]
         [DataRow(1025, (byte)0x01, false)]
         [DataRow(1032, (byte)0x40, false)]
         [DataRow(1032, (byte)0x80, false)]
