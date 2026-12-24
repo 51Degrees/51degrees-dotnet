@@ -154,8 +154,9 @@ Both products:
 - The agent signature element checks an `rsa-pss-sha512` signature only with an
   RSA key whose modulus has 1 to 8192 bits (`Constants.MAX_RSA_MODULUS_BITS`)
   and whose exponent has 1 to 4 bytes (`Constants.MAX_RSA_EXPONENT_BYTES`) and
-  a value from 2 to 2^31 - 1 (`Constants.MAX_RSA_EXPONENT_BITS`). A request signature that names any other RSA key is
-  not checked, and is Invalid with the reason `SignatureMismatch`. A key
+  a value from 2 to 2^31 - 1 (`Constants.MAX_RSA_EXPONENT_BITS`). A request
+  signature that names any other RSA key is not checked, and is Invalid with
+  the reason `SignatureMismatch`. A key
   directory whose response is signed with such a key is not used, so a request
   that names that directory is Unverified with the reason
   `DirectoryUnavailable`, whichever of its keys the request names. Either still
@@ -192,7 +193,12 @@ Both products:
 - `AspectEngineBase.SetCache` is no longer virtual. It runs the check, then
   calls the new `protected virtual OnSetCache`, which an engine that handles a
   cache in its own way overrides instead. A subclass that overrode `SetCache`
-  overrides `OnSetCache`.
+  overrides `OnSetCache`. `SetCache(null)` throws `ArgumentNullException` on
+  every engine. On an engine whose Element Data a Flow Element in its Pipeline
+  writes, a cache set after the Pipeline is built throws
+  `PipelineConfigurationException`, on the on-premise Device Detection and IP
+  Intelligence engines and on cloud device detection too, where it threw
+  `NotSupportedException` or logged a warning before.
 - In the .NET Standard 2.0 build, which .NET Framework loads, the agent
   signature element builds each RSA public key of a fetched key directory once,
   the first time a signature names it, however many requests name it at once,
@@ -237,8 +243,13 @@ These changes can break code or scripts that name the old ones:
 
 ### Code written for the last release
 
-Code written for the last release keeps compiling and starting. Where this
-release would otherwise throw, it goes on and logs one warning.
+Code written for the last release keeps compiling and starting, with one
+exception. `AspectEngineBase.SetCache` is no longer virtual, so an engine that
+overrides it overrides `OnSetCache` instead, and an engine built against the
+last release's `FiftyOne.Pipeline.Engines` is rebuilt against this one. A
+Pipeline that pairs a Flow Element that writes into an engine's Element Data
+with a results cache that would share it no longer builds, as above. Elsewhere,
+where this release would otherwise throw, it goes on and logs one warning.
 
 - Data updates with License Keys that hold several products ask for the
   product of the loaded data file when the Distributor lists it. When no
@@ -252,9 +263,9 @@ release would otherwise throw, it goes on and logs one warning.
   in a parallel group, is built with one warning. The builders that add usage
   sharing add it last.
 - The Agent Signature Element ignores, with one warning, a registry address
-  that is not HTTPS, carries user information or is written as a private
-  address. The warning leaves out the address's user information and query.
-  No agent card properties come from such a registry.
+  that is not HTTPS, carries user information or is written as an address the
+  element doesn't fetch from. The warning leaves out the address's user
+  information and query. No agent card properties come from such a registry.
 - An Agent Signature Element built from an `AgentSignatureConfiguration`
   given to its constructor uses each period as given, as the last release
   did, so `Timeout.InfiniteTimeSpan` as `WaitBudget` or `FetchTimeout` still

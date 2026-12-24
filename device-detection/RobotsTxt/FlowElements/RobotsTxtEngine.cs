@@ -150,6 +150,13 @@ namespace FiftyOne.DeviceDetection.RobotsTxt.FlowElements
         }
 
         /// <summary>
+        /// The Process override only decides whether to process, from the
+        /// evidence, and the base class gives each request Element Data of
+        /// its own.
+        /// </summary>
+        protected override bool ProcessGivesEachRequestItsOwnData => true;
+
+        /// <summary>
         /// Only processes if there are evidence keys for this engine
         /// available.
         /// </summary>

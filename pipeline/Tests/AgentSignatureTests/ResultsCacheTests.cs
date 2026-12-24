@@ -300,6 +300,23 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A Pipeline that is refused leaves nothing on the engine, so the
+        /// same engine with its cache then builds in a Pipeline of its own.
+        /// </summary>
+        [TestMethod]
+        public void ARefusedPipelineLeavesNothingOnTheEngine()
+        {
+            var engine = new DeviceEngine();
+            engine.SetCache(Cache());
+            AssertRefused(() => Build(engine, Writer()));
+            using (new PipelineBuilder(NullLoggerFactory.Instance)
+                .AddFlowElement(engine)
+                .Build())
+            {
+            }
+        }
+
+        /// <summary>
         /// The same Pipeline does not build where the engine is in a group
         /// of parallel Flow Elements.
         /// </summary>

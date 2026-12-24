@@ -228,28 +228,30 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         {
             if (pipeline != null)
             {
+                // The keys are kept only once the check passes, so a
+                // Pipeline that is refused leaves nothing on the engine.
+                var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var element in pipeline.AllFlowElements())
                 {
                     if (ReferenceEquals(element, this) == false &&
                         element is IWritesElementData writer &&
                         writer.WrittenElementDataKeys != null)
                     {
-                        lock (_writtenKeysLock)
-                        {
-                            foreach (var key in writer.WrittenElementDataKeys)
-                            {
-                                _writtenKeys.Add(key);
-                            }
-                        }
+                        keys.UnionWith(writer.WrittenElementDataKeys);
                     }
                 }
-                if (IsWritten() && SharesElementData())
+                if ((keys.Contains(ElementDataKeyTyped.Name) || IsWritten()) &&
+                    SharesElementData())
                 {
                     throw new PipelineConfigurationException(string.Format(
                         CultureInfo.InvariantCulture,
                         Messages.ExceptionCacheWithWrittenElementData,
                         GetType().Name,
                         ElementDataKeyTyped.Name));
+                }
+                lock (_writtenKeysLock)
+                {
+                    _writtenKeys.UnionWith(keys);
                 }
             }
             base.AddPipeline(pipeline);
