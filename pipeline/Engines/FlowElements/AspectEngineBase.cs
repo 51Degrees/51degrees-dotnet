@@ -31,6 +31,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -228,8 +229,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         {
             if (pipeline != null)
             {
-                // The keys are kept only once the check passes, so a
-                // Pipeline that is refused leaves nothing on the engine.
+                // The keys are kept only once this engine's check passes,
+                // so a Pipeline this engine refuses leaves nothing on it.
+                // An engine checked before another that refuses keeps them.
                 var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var element in pipeline.AllFlowElements())
                 {
@@ -261,7 +263,10 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// True where an engine that overrides
         /// <see cref="FlowElementBase{T, TMeta}.Process(IFlowData)"/> gives
         /// each request Element Data of its own, so the check that runs as
-        /// a Pipeline is built need not treat the override as a cache.
+        /// a Pipeline is built need not treat the override as a cache. It
+        /// counts only for the override declared in the same class or one
+        /// it derives from, so a subclass that overrides Process again says
+        /// so again.
         /// </summary>
         protected virtual bool ProcessGivesEachRequestItsOwnData => false;
 
@@ -294,9 +299,20 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
             }
             var process = GetType().GetMethod(
                 nameof(Process), new[] { typeof(IFlowData) });
-            return process != null &&
-                process.DeclaringType != process.GetBaseDefinition().DeclaringType &&
-                ProcessGivesEachRequestItsOwnData == false;
+            if (process == null ||
+                process.DeclaringType == process.GetBaseDefinition().DeclaringType)
+            {
+                return false;
+            }
+            // The answer is read from the class that declares it, which has
+            // to be the class of the Process override or below it.
+            var answer = GetType().GetProperty(
+                nameof(ProcessGivesEachRequestItsOwnData),
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetMethod;
+            var answered = answer != null &&
+                (answer.DeclaringType == process.DeclaringType ||
+                    answer.DeclaringType.IsSubclassOf(process.DeclaringType));
+            return answered == false || ProcessGivesEachRequestItsOwnData == false;
         }
 
         /// <summary>

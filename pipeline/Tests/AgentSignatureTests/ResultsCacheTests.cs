@@ -214,6 +214,30 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// An engine derived from one that says its Process override gives
+        /// each request its own data, which overrides Process again and
+        /// says nothing.
+        /// </summary>
+        public class OverriddenAgainEngine : OwnDataEngine
+        {
+            /// <inheritdoc/>
+            public override void Process(IFlowData data)
+            {
+                base.Process(data);
+            }
+        }
+
+        /// <summary>
+        /// The same, saying again that its override gives each request its
+        /// own data.
+        /// </summary>
+        public class RestatedEngine : OverriddenAgainEngine
+        {
+            /// <inheritdoc/>
+            protected override bool ProcessGivesEachRequestItsOwnData => true;
+        }
+
+        /// <summary>
         /// A cache that says it gives each request a copy of its own, and
         /// so gives no request a stored instance.
         /// </summary>
@@ -297,6 +321,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             var engine = new DeviceEngine();
             engine.SetCache(Cache());
             AssertRefused(() => Build(engine, Writer()));
+        }
+
+        /// <summary>
+        /// A subclass that overrides Process again counts as having a cache
+        /// unless it says again that its override gives each request its
+        /// own data, whatever the class above it said of its own override.
+        /// </summary>
+        [TestMethod]
+        public void AProcessOverriddenAgainNeedsItsOwnAnswer()
+        {
+            AssertRefused(() => Build(new OverriddenAgainEngine(), Writer()));
+            using (var pipeline = Build(new RestatedEngine(), Writer()))
+            {
+                AssertNotShared(pipeline);
+            }
         }
 
         /// <summary>
