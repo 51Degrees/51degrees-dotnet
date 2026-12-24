@@ -556,6 +556,51 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A key directory response is checked only where its signature's
+        /// tag is the String 'http-message-signatures-directory'. With the
+        /// tag as a Token, the signature is not the directory's, so the
+        /// response is used as an unsigned one is, and the request reads
+        /// Verified even though that signature is not good. With the tag as
+        /// a String, the same signature is checked, and the directory is
+        /// not used.
+        /// </summary>
+        /// <param name="tag">The tag as the response writes it.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("http-message-signatures-directory",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("\"http-message-signatures-directory\"",
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE)]
+        public void ADirectoryIsCheckedOnlyUnderTheStringTag(
+            string tag,
+            string status,
+            string reason)
+        {
+            var response = new FakeResponse
+            {
+                Body = "{\"keys\":[" +
+                    RequestSigner.PublicPart(Fixtures.Ed25519Key()) + "]}",
+                MediaType = Constants.DIRECTORY_MEDIA_TYPE,
+            };
+            response.Headers["Signature-Input"] = "sig1=();keyid=\"" +
+                Fixtures.Ed25519Thumbprint + "\";alg=\"ed25519\";tag=" + tag;
+            response.Headers["Signature"] = "sig1=:" +
+                Convert.ToBase64String(new byte[64]) + ":";
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.Add(
+                    Fixtures.SignatureAgentDirectoryUrl, response);
+                var result = harness.ProcessSigned(
+                    RequestSigner.Sign(new SigningOptions()));
+
+                AssertOutcome(result, status, reason,
+                    "A directory signed under the tag " + tag);
+            }
+        }
+
+        /// <summary>
         /// A key directory response signed with an RSA key over the limit
         /// is not used, so a request that names any key in it reads
         /// Unverified with the DirectoryUnavailable reason. The same

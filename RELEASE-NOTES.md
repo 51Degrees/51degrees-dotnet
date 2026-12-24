@@ -139,6 +139,11 @@ Both products:
   has a parallel group. Where device detection loads its results lazily, the
   element waits for them as reading a property does, and sets nothing if that
   wait times out, is canceled or fails.
+- The agent signature element takes the `tag` parameter as a String only. A
+  signature whose `tag` is a Token is not checked, and is Invalid with the
+  reason `TagMismatch`. A key directory response is checked only when its
+  signature's tag is the String `"http-message-signatures-directory"`, and
+  is otherwise used as an unsigned response is.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB

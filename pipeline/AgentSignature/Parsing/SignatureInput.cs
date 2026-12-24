@@ -76,7 +76,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
 
         /// <summary>
         /// The 'tag' parameter, which Web Bot Auth requires to be
-        /// 'web-bot-auth', or null when absent.
+        /// 'web-bot-auth', or null when absent or not a String.
         /// </summary>
         public string Tag { get; }
 
