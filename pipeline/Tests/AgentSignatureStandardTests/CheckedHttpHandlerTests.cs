@@ -168,7 +168,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
             using (var server = new TlsServer("directory.example", answer))
             using (var client = server.Client())
             {
-                await AssertThrows<Exception>(() => client.GetStringAsync(Url));
+                var e = await AssertThrows<Exception>(
+                    () => client.GetStringAsync(Url));
+                Assert.IsTrue(
+                    e is IOException || e is HttpRequestException,
+                    "Expected the read to fail on the body, got " + e);
+                Assert.AreEqual(1, server.Requests,
+                    "Expected the request to reach the server.");
             }
         }
 
