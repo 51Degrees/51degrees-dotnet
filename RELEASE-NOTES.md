@@ -249,11 +249,11 @@ exceptions.
 - `AspectEngineBase.SetCache` is no longer virtual, so an engine that
   overrides it overrides `OnSetCache` instead, and an engine built against the
   last release's `FiftyOne.Pipeline.Engines` is rebuilt against this one. An
-  engine package from the last release does not load with this release's
-  `FiftyOne.Pipeline.Engines`: the runtime throws `TypeLoadException` when the
-  engine's type is loaded. This includes the cloud request engine and the cloud
-  device detection engine. Take every 51Degrees engine package from this
-  release together.
+  engine package from the last release whose engine overrides `SetCache` does
+  not load with this release's `FiftyOne.Pipeline.Engines`: the runtime throws
+  `TypeLoadException` when the engine's type is loaded. The cloud request engine
+  and the cloud device detection engine are two such packages. Take every
+  51Degrees engine package from this release together.
 - A Pipeline that pairs a Flow Element that writes into an engine's Element
   Data with a results cache that would share it no longer builds, as above.
 
