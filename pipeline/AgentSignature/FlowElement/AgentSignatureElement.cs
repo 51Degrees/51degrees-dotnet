@@ -778,6 +778,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // long header.
             AgentSignatureOutcome firstTagged = null;
             var checked_ = 0;
+            // One wait budget for the whole request, however many
+            // signatures it carries and whatever each waits on, so three
+            // signatures against a slow directory never wait three budgets.
+            var wait = new RequestWait(_configuration.WaitBudgetUsed);
             foreach (var possible in candidates)
             {
                 if (string.Equals(
@@ -798,7 +802,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Agent = outcome.Agent,
                 };
                 var result = EvaluateCandidate(
-                    data, source, possible, agents, attempt);
+                    data, source, possible, agents, attempt, wait);
                 if (string.Equals(
                     result.Status,
                     Constants.STATUS_VERIFIED,
@@ -838,13 +842,18 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// the header was not sent.
         /// </param>
         /// <param name="outcome">The outcome being filled in.</param>
+        /// <param name="wait">
+        /// The request's one wait budget, shared by every signature it
+        /// carries.
+        /// </param>
         /// <returns>The outcome.</returns>
         private AgentSignatureOutcome EvaluateCandidate(
             IFlowData data,
             string source,
             SignatureCandidate candidate,
             IList<SignatureAgentEntry> agents,
-            AgentSignatureOutcome outcome)
+            AgentSignatureOutcome outcome,
+            RequestWait wait)
         {
             outcome.KeyId = candidate.KeyId;
             outcome.Nonce = candidate.Nonce;
@@ -980,7 +989,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             var lookup = _cache.Lookup(
-                agent, data.GetStopToken(), out var entry);
+                agent, data.GetStopToken(), wait.Remaining(), out var entry);
             if (lookup == DirectoryLookupOutcome.Pending)
             {
                 LogDirectoryPending(agent.KeyUrl);
@@ -1001,7 +1010,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
             outcome.DirectoryWasRead = true;
             outcome.Purpose = entry.Directory.Purpose;
-            ApplyCard(outcome, entry, agent, data.GetStopToken());
+            ApplyCard(outcome, entry, agent, data.GetStopToken(), wait);
 
             var key = entry.Directory.FindKey(candidate.KeyId);
             if (key == null)
@@ -1161,10 +1170,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             AgentSignatureOutcome outcome,
             DirectoryEntry entry,
             SignatureAgentEntry agent,
-            CancellationToken stopToken)
+            CancellationToken stopToken,
+            RequestWait wait)
         {
             var card = entry.Card ??
-                FindCardInRegistries(agent.KeyUrl, stopToken);
+                FindCardInRegistries(agent.KeyUrl, stopToken, wait);
             if (card == null)
             {
                 return;
@@ -1180,7 +1190,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         private AgentCard FindCardInRegistries(
             string keyUrl,
-            CancellationToken stopToken)
+            CancellationToken stopToken,
+            RequestWait wait)
         {
             if (_registries.Count == 0 || keyUrl == null)
             {
@@ -1196,7 +1207,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // it is on the directory wait, so a request whose caller
                 // has already gone does not sit out the budget.
                 if (task.Wait(
-                    (int)_configuration.WaitBudgetUsed.TotalMilliseconds,
+                    (int)wait.Remaining().TotalMilliseconds,
                     stopToken) == false)
                 {
                     return null;

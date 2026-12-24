@@ -152,6 +152,23 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public DirectoryLookupOutcome Lookup(
             SignatureAgentEntry agent,
             CancellationToken stopToken,
+            out DirectoryEntry entry) =>
+            Lookup(agent, stopToken, _waitBudget, out entry);
+
+        /// <summary>
+        /// Find the directory for an agent, waiting for a fetch no longer
+        /// than the time given, which is what is left of the request's own
+        /// wait budget.
+        /// </summary>
+        /// <param name="agent">The agent the signature names.</param>
+        /// <param name="stopToken">Cancelled when the request is given up.</param>
+        /// <param name="waitBudget">The longest this lookup may wait.</param>
+        /// <param name="entry">The directory, when one was available.</param>
+        /// <returns>Whether an entry was available.</returns>
+        public DirectoryLookupOutcome Lookup(
+            SignatureAgentEntry agent,
+            CancellationToken stopToken,
+            TimeSpan waitBudget,
             out DirectoryEntry entry)
         {
             if (agent.InlineDirectory != null)
@@ -168,7 +185,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 _clock,
                 _lifetime,
                 _negativeLifetime,
-                _waitBudget,
+                waitBudget,
                 stopToken);
             return entry == null
                 ? DirectoryLookupOutcome.Pending

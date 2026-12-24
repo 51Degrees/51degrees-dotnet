@@ -152,6 +152,12 @@ Both products:
   directory tag, the `Signature` member for that label must be read and check
   out, or the directory isn't used. A `Signature` under any other tag is no
   longer read.
+- A request waits for its fetches for one wait budget in all, counted from
+  its first wait. Before, each signature waited a budget of its own for the
+  key directory and another for a registry's agent card, so a request with
+  three signatures could wait six. A request with several signatures can now
+  read Timeout sooner, where a later signature would otherwise have found its
+  directory in time.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`
   parameters, and a component's `key` parameter, as Strings only, as RFC 9421
   sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so
