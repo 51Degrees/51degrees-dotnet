@@ -136,4 +136,19 @@ Describe 'run-integration-tests.ps1' {
         $text | Should -Not -Match '_51DEGREES_CLOUD_ENDPOINT\s*='
         $text | Should -Not -Match 'cloud\.51degrees\.com'
     }
+
+    # With no Platform the shared projects are built twice into one folder,
+    # and the two builds can write the same file at once. That fails only on
+    # some runs, so the script's calls are read rather than run.
+    It 'names a Platform for every example the contract builds' {
+        $tree = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
+        $calls = @($tree.FindAll({ param ($node)
+            $node -is [Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'Invoke-ContractTests' }, $true))
+
+        $calls.Count | Should -Be 2
+        foreach ($call in $calls) {
+            $call.Extent.Text | Should -Match '-p:Platform=[$\w]'
+        }
+    }
 }
