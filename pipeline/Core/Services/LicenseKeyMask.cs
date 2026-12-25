@@ -171,8 +171,8 @@ namespace FiftyOne.Pipeline.Core.Services
         /// Text that names no such parameter is returned as it is, without
         /// the pattern being run. Where the pattern runs out of time, which
         /// a busy machine can cause on any input, everything from the first
-        /// parameter name onward is masked, so a key is never shown and the
-        /// caller, such as a data update, still gets its text.
+        /// "licen" in the text onward is masked, so a key is never shown and
+        /// the caller, such as a data update, still gets its text.
         /// </summary>
         /// <param name="text">The text to mask.</param>
         /// <param name="pattern">The key parameter pattern.</param>
@@ -185,6 +185,10 @@ namespace FiftyOne.Pipeline.Core.Services
             Regex pattern,
             ILogger logger)
         {
+            // The pattern's IgnoreCase with CultureInvariant and this
+            // ordinal comparison treat the letters of "licen" alike: no
+            // other character matches any of them in the pattern, so text
+            // the pattern would mask is never returned here as it is.
             var first = text.IndexOf("licen", StringComparison.OrdinalIgnoreCase);
             if (first < 0)
             {
@@ -203,9 +207,9 @@ namespace FiftyOne.Pipeline.Core.Services
                 {
                     logger.LogWarning(
                         "Masking license keys took longer than its pattern " +
-                        "allows, so everything from the first license key " +
-                        "parameter onward is hidden in this message and any " +
-                        "like it. This is logged once.");
+                        "allows, so everything from the first \"licen\" " +
+                        "onward is hidden in this message and any like it. " +
+                        "This is logged once.");
                 }
                 return text.Substring(0, first) +
                     new string(MaskCharacter, text.Length - first);
