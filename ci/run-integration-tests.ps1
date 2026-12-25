@@ -166,8 +166,11 @@ $failed = @()
 $cloudProject = "$RepoName/examples/device-detection/Cloud/GettingStarted-Web"
 $onPremiseProject = "$RepoName/examples/device-detection/OnPremise/GettingStarted-Web"
 try {
+    # Platform is named, as build-package.ps1 does. Without it the shared
+    # projects are built twice into one folder, once with no Platform and
+    # once as AnyCPU, and the two builds can write the same file at once.
     Invoke-ContractTests -Label 'cloud' -Project $cloudProject -Port 8095 `
-        -BuildArgs (@('-c', $Configuration) + $references) `
+        -BuildArgs (@('-c', $Configuration, '-p:Platform=AnyCPU') + $references) `
         -ExampleEnv @{ _51DEGREES_RESOURCE_KEY = $resourceKey }
 } catch {
     Write-Host "::error title=Selenium contract (cloud)::$_"
