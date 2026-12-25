@@ -47,6 +47,25 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         }
 
         /// <summary>
+        /// Opens one of the example's pages, and fails the test when the page
+        /// is not the example's. The tests skip where a browser or the data
+        /// has nothing to verify, and an error page looks the same to them.
+        /// </summary>
+        /// <param name="url">The page's address.</param>
+        /// <param name="variable">
+        /// A global variable the page's script declares as the page loads.
+        /// </param>
+        private void OpenPage(string url, string variable)
+        {
+            Driver.Navigate().GoToUrl(url);
+            Assert.IsTrue(
+                (bool)((IJavaScriptExecutor)Driver).ExecuteScript(
+                    "return arguments[0] in window", variable),
+                $"'{url}' did not load the example's page, as its script " +
+                $"declares '{variable}' and the page has no such variable.");
+        }
+
+        /// <summary>
         /// Verifies that the 51d cookie is populated.
         /// </summary>
         /// <param name="url"></param>
@@ -61,7 +80,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             }
 
             // Act
-            Driver.Navigate().GoToUrl(url + STATIC_HTML_PATH);
+            OpenPage(url + STATIC_HTML_PATH, "ghe");
 
             // Firefox has no navigator.userAgentData, so there are no high
             // entropy values and no cookie to wait for. Asking once here
@@ -128,16 +147,15 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             // missing and Single() below throws "Sequence contains no
             // elements".
             IReadOnlyList<BiDiCookie> cookies = null;
-            BiDiCookie fod_cookie = null;
+            string highEntropyValues = null;
             var noScript = false;
             try
             {
                 new WebDriverWait(Driver, TEST_TIMEOUT).Until(driver =>
                 {
                     cookies = Network.GetAllCookiesAsync().Result;
-                    fod_cookie = cookies.FirstOrDefault(c =>
-                        c.Name == "51D_GetHighEntropyValues");
-                    if (fod_cookie != null)
+                    highEntropyValues = FindHighEntropyValues(cookies);
+                    if (string.IsNullOrEmpty(highEntropyValues) == false)
                     {
                         return true;
                     }
@@ -172,8 +190,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             // Assert
 
             // Turn the cookie into a byte array.
-            Assert.IsNotNull(fod_cookie);
-            var bytes = Convert.FromBase64String(fod_cookie.Value);
+            Assert.IsNotNull(highEntropyValues);
+            var bytes = Convert.FromBase64String(highEntropyValues);
             Assert.IsNotNull(bytes);
             Assert.IsTrue(bytes.Length > 0);
 
@@ -226,7 +244,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
 
             // Act
             // Do a cross origin request
-            Driver.Navigate().GoToUrl(url + STATIC_HTML_PATH);
+            OpenPage(url + STATIC_HTML_PATH, "ghe");
 
             try
             {
@@ -247,6 +265,19 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             Assert.IsTrue(
                 headerValuePairs[KEY].Equals(url) ||
                 headerValuePairs[KEY].Equals("*"));
+        }
+
+        /// <summary>
+        /// Finds the high entropy values the example's script kept, which are
+        /// in a cookie unless the example keeps them elsewhere.
+        /// </summary>
+        /// <param name="cookies">The browser's cookies.</param>
+        /// <returns>The value, or null when there is none yet.</returns>
+        protected virtual string FindHighEntropyValues(
+            IEnumerable<BiDiCookie> cookies)
+        {
+            return cookies.FirstOrDefault(c =>
+                c.Name == "51D_GetHighEntropyValues")?.Value;
         }
 
         /// <summary>
@@ -365,7 +396,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         public void VerifyExample_GetHighEntropyValues_Fod_Completes(string url)
         {
             // Act
-            Driver.Navigate().GoToUrl(url + TEST_PAGE_PATH);
+            OpenPage(url + TEST_PAGE_PATH, "test");
 
             string detectedBrowserName = null;
             string detectedBrowserVersion = null;
