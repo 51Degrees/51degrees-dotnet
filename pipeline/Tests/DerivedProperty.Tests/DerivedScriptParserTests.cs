@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.DerivedProperty.Data;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.DerivedProperty.Tests;
 
@@ -190,6 +191,38 @@ public class DerivedScriptParserTests
     // ------------------------------------------------------------------
     // Cases the JavaScript file cannot express.
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Text nested more deeply than the parser reads raises a parse
+    /// failure that says the text is not valid, naming YAML or JSON as the
+    /// first brace decides, for each way of nesting, as any other text
+    /// that cannot be read does. YamlDotNet 18.1.2 stops such text with an
+    /// InvalidOperationException, "The maximum depth has been exceeded.",
+    /// not a YamlException, so the failure carries that exception and its
+    /// message, which only the parser's catch for it gives.
+    /// </summary>
+    [TestMethod]
+    [DataRow("[", "", "YAML")]
+    [DataRow("{a: ", "x", "JSON")]
+    [DataRow("- ", "x", "YAML")]
+    [DataRow("? ", "x", "YAML")]
+    public void Parse_TextNestedTooDeeply_RaisesAParseFailure(
+        string level,
+        string end,
+        string format)
+    {
+        var text = string.Concat(
+            Enumerable.Repeat(level, 100000 / level.Length)) + end;
+
+        var exception = Assert.ThrowsExactly<DerivedScriptParseException>(
+            () => DerivedScriptParser.Parse(text));
+
+        StringAssert.Contains(exception.Message, "not valid " + format);
+        Assert.IsInstanceOfType<InvalidOperationException>(
+            exception.InnerException);
+        StringAssert.Contains(
+            exception.Message, "The maximum depth has been exceeded.");
+    }
 
     /// <summary>
     /// Keys are matched without regard to case, so two keys that differ
