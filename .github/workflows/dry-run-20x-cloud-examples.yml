@@ -1,0 +1,147 @@
+# Temporary. Runs the live cloud example tests that failed in November and
+# December 20 times in a row at rc, on the images the failed jobs used. Only CI has the key. It changes no product or test code.
+# It runs on a push to this branch, because a workflow_dispatch workflow has
+# to be on the default branch to be dispatched. Read the result, then delete
+# the branch. Nothing merges.
+#
+# Each suite stops at its first run that isn't clean, and the other suites
+# still run. A skipped or missing test isn't clean, so each run has to pass
+# exactly the number of tests given here.
+
+name: Dry run 20x cloud examples (temporary)
+
+on:
+  push:
+    branches: [ci/dry-run-20x-cloud-examples]
+
+permissions:
+  contents: read
+
+jobs:
+  examples-20x:
+    name: Cloud examples 20x (${{ matrix.os }}, ${{ matrix.configuration }}, ${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, configuration: Release, platform: AnyCPU, rows: all }
+          - { os: windows-latest, configuration: Release, platform: AnyCPU, rows: windows }
+          - { os: windows-latest, configuration: Debug, platform: AnyCPU, rows: windows }
+          # Only the two hardware lookups failed on these.
+          - { os: windows-latest, configuration: Release, platform: x86, rows: lookups }
+          - { os: macos-latest, configuration: Release, platform: AnyCPU, rows: lookups }
+          - { os: ubuntu-22.04-arm, configuration: Release, platform: AnyCPU, rows: lookups }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      CONFIGURATION: ${{ matrix.configuration }}
+      # Not named Platform, which MSBuild would read as a property.
+      BUILD_PLATFORM: ${{ matrix.platform }}
+      ROWS: ${{ matrix.rows }}
+      RUNS: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      # The x86 tests run as a 32-bit process on the 32-bit runtime that comes
+      # with the image, as they do in the x86 job. This installs only x64.
+      - if: ${{ matrix.platform != 'x86' }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        shell: pwsh
+        run: |
+          # The web tests serve https, as ci/setup-environment.ps1 sets up.
+          dotnet dev-certs https
+          $projects = @('examples/device-detection/Tests/Example.Tests.Cloud')
+          if ($env:ROWS -ne 'lookups') {
+            $projects += 'location/Tests/Example.Tests'
+          }
+          if ($env:ROWS -eq 'all') {
+            $projects += @(
+              'examples/device-detection/Tests/Example.Tests.Web.Cloud'
+              'examples/device-detection/Tests/Example.Tests.Web.Cloud.ClientOnly'
+              'examples/ip-intelligence/Tests/Example.Tests.Cloud'
+              # The IP Intelligence tests start these from their own builds.
+              'examples/ip-intelligence/Cloud/GetAllProperties-Console'
+              'examples/ip-intelligence/Cloud/Metadata-Console'
+              'examples/ip-intelligence/Cloud/Mixed/GettingStarted-Console'
+              'pipeline/Tests/CloudRequestEngine.Examples.Tests'
+              'pipeline/Tests/HumanConfidence.Examples.Tests'
+            )
+          }
+          foreach ($project in $projects) {
+            dotnet build $project -c $env:CONFIGURATION "-p:Platform=$env:BUILD_PLATFORM" -p:_51DEGREES_REFERENCES=Project
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::$project did not build."; exit 1 }
+          }
+      - name: Run each suite 20 times in a row
+        shell: pwsh
+        env:
+          _51DEGREES_RESOURCE_KEY_BESPOKE: ${{ secrets._51DEGREES_RESOURCE_KEY_BESPOKE }}
+          _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
+        run: |
+          if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {
+            Remove-Item -Path 'Env:_51DEGREES_CLOUD_ENDPOINT' -ErrorAction SilentlyContinue
+          }
+          if (-not $env:_51DEGREES_RESOURCE_KEY_BESPOKE) {
+            Write-Host '::error::_51DEGREES_RESOURCE_KEY_BESPOKE is empty or missing.'
+            exit 1
+          }
+          Write-Host "51degrees-dotnet $(git rev-parse HEAD), dotnet $(dotnet --version)"
+          $web = 'FullyQualifiedName~GettingStartedTest.VerifyExample_'
+          $suites = @()
+          if ($env:ROWS -ne 'lookups') {
+            $suites += @{ Path = 'location/Tests/Example.Tests'; Dll = 'FiftyOne.GeoLocation.Example.Tests'; Tests = 2
+              Filter = 'Name=CombiningServices|Name=GettingStarted' }
+          }
+          if ($env:ROWS -eq 'all') {
+            $suites += @(
+              @{ Path = 'examples/device-detection/Tests/Example.Tests.Cloud'; Dll = 'FiftyOne.DeviceDetection.Example.Tests.Cloud'; Tests = 6
+                 Filter = 'Name~Example_Cloud_' }
+              @{ Path = 'examples/ip-intelligence/Tests/Example.Tests.Cloud'; Dll = 'FiftyOne.IpIntelligence.Example.Tests.Cloud'; Tests = 4
+                 Filter = 'Name~Example_Cloud_&Name!~Web' }
+              @{ Path = 'examples/device-detection/Tests/Example.Tests.Web.Cloud'; Dll = 'FiftyOne.DeviceDetection.Example.Tests.Web.Cloud'; Tests = 117
+                 Filter = "${web}ProfileId_Override|${web}PropertyValue_Override|${web}Returns_Status_Code_200" }
+              @{ Path = 'examples/device-detection/Tests/Example.Tests.Web.Cloud.ClientOnly'; Dll = 'FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly'; Tests = 3
+                 Filter = "${web}Returns_Status_Code_200" }
+              @{ Path = 'pipeline/Tests/CloudRequestEngine.Examples.Tests'; Dll = 'FiftyOne.Pipeline.CloudRequestEngine.Examples.Tests'; Tests = 1
+                 Filter = 'Name=TestCloudEngineExample' }
+              @{ Path = 'pipeline/Tests/HumanConfidence.Examples.Tests'; Dll = 'FiftyOne.HumanConfidence.Examples.Tests'; Tests = 1
+                 Filter = 'Name=TheKeyCarriesHumanConfidence' }
+            )
+          } elseif ($env:ROWS -eq 'lookups') {
+            $suites += @{ Path = 'examples/device-detection/Tests/Example.Tests.Cloud'; Dll = 'FiftyOne.DeviceDetection.Example.Tests.Cloud'; Tests = 2
+              Filter = 'Name=Example_Cloud_NativeModelLookup|Name=Example_Cloud_TacLookup' }
+          } else {
+            $suites += @{ Path = 'examples/device-detection/Tests/Example.Tests.Cloud'; Dll = 'FiftyOne.DeviceDetection.Example.Tests.Cloud'; Tests = 3
+              Filter = 'Name=Example_Cloud_NativeModelLookup|Name=Example_Cloud_TacLookup|Name=Example_Cloud_GettingStarted' }
+          }
+          # An x86 build goes in a folder of its own.
+          $bin = $env:BUILD_PLATFORM -eq 'AnyCPU' ? "bin/$env:CONFIGURATION" : "bin/$env:BUILD_PLATFORM/$env:CONFIGURATION"
+          $runs = [int]$env:RUNS
+          $clean = $true
+          foreach ($suite in $suites) {
+            $passed = 0
+            foreach ($run in 1..$runs) {
+              $output = @(dotnet test "$($suite.Path)/$bin/net10.0/$($suite.Dll).dll" `
+                --filter $suite.Filter --logger 'console;verbosity=normal' 2>&1 | ForEach-Object { "$_" })
+              $code = $LASTEXITCODE
+              $count = @{}
+              foreach ($outcome in 'Passed', 'Failed', 'Skipped') {
+                $count[$outcome] = @($output -match "^\s+$outcome \S+.*\[.*\]\s*$").Count
+              }
+              if ($code -ne 0 -or $count.Passed -ne $suite.Tests -or $count.Failed -or $count.Skipped) {
+                Write-Host "::error::$($suite.Dll) run $run of ${runs}: exit $code, $($count.Passed) of $($suite.Tests) passed, $($count.Failed) failed, $($count.Skipped) skipped."
+                Write-Host "::group::$($suite.Dll) run $run, last 300 lines"
+                $output | Select-Object -Last 300 | ForEach-Object { Write-Host $_ }
+                Write-Host '::endgroup::'
+                $clean = $false
+                break
+              }
+              $passed++
+            }
+            Write-Host "PASSED $passed of $runs in a row, $($suite.Tests) tests a run: $($suite.Dll), $env:CONFIGURATION $env:BUILD_PLATFORM."
+          }
+          if (-not $clean) { exit 1 }
