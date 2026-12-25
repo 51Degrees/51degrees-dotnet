@@ -66,8 +66,9 @@ $Exclude = @(
 ) -join '|'
 # Tests FiftyOne.Pipeline.Web in bare .NET Framework sites like a
 # customer's, which test-bare-sites.ps1 describes. On a publish that is
-# the package about to be published. On a pull request it is the one
-# packed from the branch, on the Windows x64 msbuild job. A failure is
+# the package about to be published. On a pull request, or a nightly that
+# builds no FiftyOne.Pipeline.Web package, it is the one packed from the
+# branch, on the Windows x64 msbuild job. A failure is
 # raised when this script ends, so the example tests and the contract
 # still run.
 $bareSites = $null
