@@ -27,7 +27,8 @@ $env:_51DEGREES_WARNINGS_AS_ERRORS = "true"
 # once by packages.config. It hosts each site in the ASP.NET runtime and
 # fails unless the site answers an ordinary page and the 51Degrees
 # JavaScript. The package is the one about to be published, or on a pull
-# request the one packed from the branch. The runtime runs ASP.NET's classic
+# request or a nightly that builds no FiftyOne.Pipeline.Web package, the one
+# packed from the branch. The runtime runs ASP.NET's classic
 # pipeline, where the module the package registers runs as it would under IIS
 # in classic mode. IIS's integrated pipeline is not tested here, and so
 # neither is the system.webServer section the package's Web.config transform
@@ -80,7 +81,7 @@ function New-BranchPackages([string]$Root, [string]$Output, [string]$Configurati
     $framework = $web.Projects | Where-Object { $_ -like 'pipeline/Web.Framework/*' }
     Write-Host "::group::Building $framework with msbuild"
     msbuild (Join-Path $Root $framework) -t:build -restore -verbosity:minimal `
-        "-p:Configuration=$Configuration" "-p:Platform=Any CPU" -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
+        "-p:Configuration=$Configuration" -p:Platform=AnyCPU -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
         @($properties | ForEach-Object { "-p:$_" })
     Write-Host "::endgroup::"
     if ($LASTEXITCODE -ne 0) {
