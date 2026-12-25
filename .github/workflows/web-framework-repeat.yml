@@ -1,0 +1,74 @@
+name: Web Framework Tests Repeat
+
+# A temporary workflow on its own branch, removed with the branch. It builds
+# pipeline/FiftyOne.Pipeline.Web.sln with msbuild as ci/build-project.ps1
+# does, then runs four FiftyOne.Pipeline.Web.Framework.Tests tests with
+# vstest 20 times in a row, on x64 and on x86, stopping at the first
+# failure. Each run is a fresh vstest host.
+
+on:
+  push:
+    branches: [test/web-framework-repeat]
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    name: Repeat - ${{ matrix.arch }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # FiftyOne.Pipeline.Core copies its schema from the configuration
+      # validation submodule, and the JavaScript and derived property
+      # projects read theirs. Nothing in the Web solution needs the others.
+      - name: Submodules the pipeline needs
+        shell: pwsh
+        run: |
+          git submodule update --init pipeline/Core/Configuration/Validation `
+            pipeline/JavaScriptBuilderElement/Templates `
+            pipeline/DerivedProperty/Scripts
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: microsoft/setup-msbuild@v2
+      # As ci/build-project.ps1 builds a Framework solution of a family
+      # with no Platform: Get-SolutionPlatform gives "Any CPU".
+      - name: Build pipeline/FiftyOne.Pipeline.Web.sln with msbuild
+        shell: pwsh
+        run: |
+          msbuild pipeline/FiftyOne.Pipeline.Web.sln -t:build -restore -verbosity:minimal `
+            "-p:Configuration=Release" "-p:Platform=Any CPU" `
+            "-p:_51DEGREES_REFERENCES=Project" "-p:_51DEGREES_BUILT_ON_CI=true"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Four tests, 20 runs in a row
+        shell: pwsh
+        run: |
+          $installation = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $vstest = Join-Path $installation 'Common7\IDE\CommonExtensions\Microsoft\TestWindow\vstest.console.exe'
+          $assembly = 'pipeline/Tests/Web.Framework.Tests/bin/Release/FiftyOne.Pipeline.Web.Framework.Tests.dll'
+          $filter = @(
+            'IfNoneMatchNotMatching_LeftToProcessing',
+            'MatchingIfNoneMatch_NotModifiedAndNotProcessed',
+            'MathExample',
+            'UsageSharingConfigured_PipelineEndsWithIt'
+          ) | ForEach-Object { "FullyQualifiedName~$_" }
+          $filter = $filter -join '|'
+          for ($run = 1; $run -le 20; $run++) {
+            $output = & $vstest $assembly "/Platform:${{ matrix.arch }}" "/TestCaseFilter:$filter" 2>&1
+            $code = $LASTEXITCODE
+            $summary = $output | Select-String -Pattern '^\s*(Total tests|Passed|Failed|Skipped):' | ForEach-Object { $_.Line.Trim() }
+            Write-Host "run ${run}: exit $code; $($summary -join '; ')"
+            if ($code -ne 0) {
+              $output | ForEach-Object { Write-Host $_ }
+              Write-Host "::error::Run $run of 20 failed on ${{ matrix.arch }}"
+              exit $code
+            }
+          }
+          Write-Host "20 of 20 runs passed on ${{ matrix.arch }}"
