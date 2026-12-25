@@ -1,4 +1,4 @@
-# 51Degrees Device Detection Engines
+# 51Degrees Device Detection for .NET
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-dotnet/main/.github/images/logo-160.png "Data rewards the curious")
 **Pipeline API**
