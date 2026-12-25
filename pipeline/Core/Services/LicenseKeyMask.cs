@@ -26,6 +26,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text.RegularExpressions;
+using System.Threading;
+using Microsoft.Extensions.Logging;
 
 namespace FiftyOne.Pipeline.Core.Services
 {
@@ -47,6 +49,9 @@ namespace FiftyOne.Pipeline.Core.Services
         public const char MaskCharacter = '*';
 
         private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+
+        // 1 once the fallback's warning has been logged in this process.
+        internal static int TimeoutLogged;
 
         // A query parameter that holds license keys, such as LicenseKeys=a|b.
         private static readonly Regex KeyParameter = new Regex(
@@ -105,6 +110,39 @@ namespace FiftyOne.Pipeline.Core.Services
                 return text;
             }
 
+            var result = MaskKnownKeys(text, knownKeys);
+
+            return MaskKeyParameters(result, KeyParameter, null);
+        }
+
+        /// <summary>
+        /// Mask the license keys in some text, as
+        /// <see cref="MaskText(string, IEnumerable{string})"/> does, and log a
+        /// warning the first time in this process that the key parameter
+        /// pattern runs out of time and the fallback hides the rest of the
+        /// text.
+        /// </summary>
+        /// <param name="text">The text to mask.</param>
+        /// <param name="knownKeys">Keys to mask wherever they appear.</param>
+        /// <param name="logger">The logger the warning is written to.</param>
+        /// <returns>The text with each key masked.</returns>
+        public static string MaskText(
+            string text,
+            IEnumerable<string> knownKeys,
+            ILogger logger)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return text;
+            }
+            return MaskKeyParameters(
+                MaskKnownKeys(text, knownKeys), KeyParameter, logger);
+        }
+
+        private static string MaskKnownKeys(
+            string text,
+            IEnumerable<string> knownKeys)
+        {
             var result = text;
             if (knownKeys != null)
             {
@@ -125,10 +163,57 @@ namespace FiftyOne.Pipeline.Core.Services
                     }
                 }
             }
+            return result;
+        }
 
-            return KeyParameter.Replace(result, match =>
-                match.Groups["name"].Value + "=" +
-                MaskValue(match.Groups["value"].Value));
+        /// <summary>
+        /// Mask the value of each license key query parameter in some text.
+        /// Text that names no such parameter is returned as it is, without
+        /// the pattern being run. Where the pattern runs out of time, which
+        /// a busy machine can cause on any input, everything from the first
+        /// "licen" in the text onward is masked, so a key is never shown and
+        /// the caller, such as a data update, still gets its text.
+        /// </summary>
+        /// <param name="text">The text to mask.</param>
+        /// <param name="pattern">The key parameter pattern.</param>
+        /// <param name="logger">
+        /// Where the fallback's one warning goes, or null for none.
+        /// </param>
+        /// <returns>The text with each parameter's keys masked.</returns>
+        internal static string MaskKeyParameters(
+            string text,
+            Regex pattern,
+            ILogger logger)
+        {
+            // The pattern's IgnoreCase with CultureInvariant and this
+            // ordinal comparison treat the letters of "licen" alike: no
+            // other character matches any of them in the pattern, so text
+            // the pattern would mask is never returned here as it is.
+            var first = text.IndexOf("licen", StringComparison.OrdinalIgnoreCase);
+            if (first < 0)
+            {
+                return text;
+            }
+            try
+            {
+                return pattern.Replace(text, match =>
+                    match.Groups["name"].Value + "=" +
+                    MaskValue(match.Groups["value"].Value));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                if (logger != null &&
+                    Interlocked.Exchange(ref TimeoutLogged, 1) == 0)
+                {
+                    logger.LogWarning(
+                        "Masking license keys took longer than its pattern " +
+                        "allows, so everything from the first \"licen\" " +
+                        "onward is hidden in this message and any like it. " +
+                        "This is logged once.");
+                }
+                return text.Substring(0, first) +
+                    new string(MaskCharacter, text.Length - first);
+            }
         }
 
         /// <summary>
@@ -145,6 +230,23 @@ namespace FiftyOne.Pipeline.Core.Services
             IEnumerable<string> knownKeys = null)
         {
             return uri == null ? null : MaskText(uri.AbsoluteUri, knownKeys);
+        }
+
+        /// <summary>
+        /// Mask the license keys in a URL, logging a warning the first time
+        /// in this process that the fallback has to hide the rest of it. See
+        /// <see cref="MaskText(string, IEnumerable{string}, ILogger)"/>.
+        /// </summary>
+        /// <param name="uri">The URL.</param>
+        /// <param name="knownKeys">Keys to mask wherever they appear.</param>
+        /// <param name="logger">The logger the warning is written to.</param>
+        /// <returns>The URL as text with each key masked.</returns>
+        public static string MaskUri(
+            Uri uri,
+            IEnumerable<string> knownKeys,
+            ILogger logger)
+        {
+            return uri == null ? null : MaskText(uri.AbsoluteUri, knownKeys, logger);
         }
 
         /// <summary>
