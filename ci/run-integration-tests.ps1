@@ -65,10 +65,11 @@ $Exclude = @(
     if (-not $WebExamples) { '^FiftyOne\.DeviceDetection\.Example\.Tests\.Web\.' }
 ) -join '|'
 # Tests FiftyOne.Pipeline.Web in bare .NET Framework sites like a
-# customer's, which test-bare-sites.ps1 describes. On a publish that is
-# the package about to be published. On a pull request, or a nightly that
-# builds no FiftyOne.Pipeline.Web package, it is the one packed from the
-# branch, on the Windows x64 msbuild job. A failure is
+# customer's, which test-bare-sites.ps1 describes. On a publish that
+# releases FiftyOne.Pipeline.Web, that is the package about to be published.
+# On a pull request, or a nightly or publish that builds no
+# FiftyOne.Pipeline.Web package, it is the one packed from the branch, on
+# the Windows x64 msbuild job. A failure is
 # raised when this script ends, so the example tests and the contract
 # still run.
 $bareSites = $null

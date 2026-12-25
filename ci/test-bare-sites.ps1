@@ -3,7 +3,7 @@ param (
     # published.
     [string]$PackageFolder = "$pwd/package",
     # The job's build, as build-project.ps1 had it. When there is no package
-    # to publish, as on a pull request or a nightly that builds no
+    # to test, as on a pull request, or a nightly or publish that builds no
     # FiftyOne.Pipeline.Web package, the package is packed from the branch on
     # the Windows x64 msbuild job, building its two assemblies first.
     [string]$Configuration = "Release",
@@ -27,8 +27,8 @@ $env:_51DEGREES_WARNINGS_AS_ERRORS = "true"
 # once by packages.config. It hosts each site in the ASP.NET runtime and
 # fails unless the site answers an ordinary page and the 51Degrees
 # JavaScript. The package is the one about to be published, or on a pull
-# request or a nightly that builds no FiftyOne.Pipeline.Web package, the one
-# packed from the branch. The runtime runs ASP.NET's classic
+# request, or a nightly or publish that builds no FiftyOne.Pipeline.Web
+# package, the one packed from the branch. The runtime runs ASP.NET's classic
 # pipeline, where the module the package registers runs as it would under IIS
 # in classic mode. IIS's integrated pipeline is not tested here, and so
 # neither is the system.webServer section the package's Web.config transform
