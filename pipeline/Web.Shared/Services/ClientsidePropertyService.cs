@@ -268,6 +268,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             {
                 // Otherwise, return the requested content to the client.
                 string content = null;
+                bool singleUse = false;
                 Func<IJsonBuilderElementData> GetJsonData = () =>
                 {
                     var jsonElement = flowData.Pipeline.GetElement<JsonBuilderElement>();
@@ -315,7 +316,14 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                 switch (contentType)
                 {
                     case ContentType.JavaScript:
-                        content = GetJsData()?.JavaScript;
+                        var jsData = GetJsData();
+                        content = jsData?.JavaScript;
+                        // A script for one page view alone is never cached.
+                        if (jsData is JavaScriptBuilderElementData scriptData &&
+                            scriptData.SingleUse)
+                        {
+                            singleUse = true;
+                        }
                         break;
                     case ContentType.Json:
                         content = GetJsonData()?.Json;
@@ -337,7 +345,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                     eTag,
                     length,
                     contentType == ContentType.JavaScript ? "x-javascript" : "json",
-                    !hadFailures);
+                    !hadFailures && !singleUse);
 
                 context.Response.Write(content);
             }
