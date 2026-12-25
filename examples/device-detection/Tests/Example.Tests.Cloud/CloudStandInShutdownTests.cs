@@ -49,6 +49,12 @@ public class CloudStandInShutdownTests
     /// </summary>
     private const int TakeMilliseconds = 5000;
 
+    /// <summary>
+    /// How long one stand-in is given to shut down. It takes milliseconds,
+    /// so one still going after this is stuck.
+    /// </summary>
+    private const int ShutdownMilliseconds = 30000;
+
     [TestMethod]
     public void Dispose_PortTakenAsSoonAsFreed_DoesNotThrow()
     {
@@ -63,7 +69,9 @@ public class CloudStandInShutdownTests
             trying.Wait();
             try
             {
-                standIn.Dispose();
+                Assert.IsTrue(
+                    Task.Run(standIn.Dispose).Wait(ShutdownMilliseconds),
+                    $"Stand-in {i + 1} of {StandIns} never shut down.");
             }
             finally
             {
