@@ -1,0 +1,107 @@
+name: Browser tests 20 times on Windows and macOS (temporary)
+
+# A temporary workflow on its own branch, removed with the branch. It runs the
+# browser tests that failed on Windows and macOS in November and December 20
+# times in a row at rc, in Chrome and Edge, on the builds they failed on. The
+# browser settings are the ones #474 leaves, so Selenium Manager uses the
+# browsers the runner has installed.
+#
+# It needs no key. The on-premise example runs on the free data file, where the
+# IsHeadless, HasWebDriver, and IsVisible tests skip, as the file doesn't have
+# those properties. The skipped tests are listed, and don't count as passed.
+
+on:
+  push:
+    branches: [test/browsers-20x]
+
+permissions:
+  contents: read
+
+jobs:
+  browsers:
+    name: Browsers 20x - ${{ matrix.build }} - ${{ matrix.suite }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [Windows_x64_Release, Windows_x64_Debug, Windows_x86_Release, Mac_arm64_Release, Mac_x64_Release]
+        suite: [on-premise, stall]
+        include:
+          - { build: Windows_x64_Release, os: windows-latest, configuration: Release, platform: x64 }
+          - { build: Windows_x64_Debug, os: windows-latest, configuration: Debug, platform: x64 }
+          - { build: Windows_x86_Release, os: windows-latest, configuration: Release, platform: x86 }
+          - { build: Mac_arm64_Release, os: macos-latest, configuration: Release, platform: AnyCPU }
+          - { build: Mac_x64_Release, os: macos-15-intel, configuration: Release, platform: AnyCPU }
+          - { suite: on-premise, project: Example.Tests.Web.OnPremise, dll: FiftyOne.DeviceDetection.Example.Tests.Web.OnPremise, least: 10, filter: '(FullyQualifiedName~GettingStartedChromeTest|FullyQualifiedName~GettingStartedEdgeTest)&(Name~GetHighEntropyValues|Name~IsHeadless|Name~HasWebDriver)' }
+          - { suite: stall, project: Example.Tests.Web.Cloud.ClientOnly, dll: FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly, least: 2, filter: 'FullyQualifiedName~BrowserStallChromeTest|FullyQualifiedName~BrowserStallEdgeTest' }
+    env:
+      RUNS: 20
+      CONFIGURATION: ${{ matrix.configuration }}
+      # Not named Platform, which MSBuild would read as a property.
+      BUILD_PLATFORM: ${{ matrix.platform }}
+      PROJECT: ${{ matrix.project }}
+      DLL: ${{ matrix.dll }}
+      LEAST: ${{ matrix.least }}
+      FILTER: ${{ matrix.filter }}
+      SE_SKIP_DRIVER_IN_PATH: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      # The x86 tests run on the 32-bit runtime that comes with the image. This
+      # installs only x64.
+      - if: ${{ matrix.platform != 'x86' }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Fetch the free data file
+        shell: bash
+        run: sh cxx/data/get-data-files.sh 51Degrees-LiteV4.1.hash
+      - name: Build
+        shell: pwsh
+        run: |
+          # The CMake that ci/options.json gives the macOS builds, as the engine
+          # doesn't build with the one on the image.
+          if ($IsMacOS) { ./ci/install-cmake.ps1 -Version 3.31.6 }
+          dotnet dev-certs https
+          dotnet build "examples/device-detection/Tests/$env:PROJECT" -c $env:CONFIGURATION "-p:Platform=$env:BUILD_PLATFORM" -p:_51DEGREES_REFERENCES=Project
+      - name: Run the tests 20 times in a row
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          Write-Host "51degrees-dotnet $(git rev-parse HEAD), dotnet $(dotnet --version)"
+          try { & ./ci/start-chrome-once.ps1 } catch { Write-Host "Chrome not started: $_" }
+          $bin = $env:BUILD_PLATFORM -eq 'AnyCPU' ? "bin/$env:CONFIGURATION" : "bin/$env:BUILD_PLATFORM/$env:CONFIGURATION"
+          $runs = [int]$env:RUNS
+          $passed = 0
+          $first = $null
+          foreach ($run in 1..$runs) {
+            $output = @(dotnet test "examples/device-detection/Tests/$env:PROJECT/$bin/net10.0/$env:DLL.dll" `
+              --filter $env:FILTER --logger 'console;verbosity=normal' 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $lines = @{}
+            foreach ($outcome in 'Passed', 'Failed', 'Skipped') {
+              $lines[$outcome] = @($output -match "^  $outcome \w+( \(.*\))?( \[.*\])?\s*$" |
+                ForEach-Object { ($_ -replace ' \[[^\]]*\]\s*$').Trim() } | Sort-Object)
+            }
+            Write-Host "RUN $run exit $code, $($lines.Passed.Count) passed, $($lines.Failed.Count) failed, $($lines.Skipped.Count) skipped"
+            $names = ($lines.Passed + $lines.Skipped) -join "`n"
+            if ($run -eq 1) {
+              $first = $names
+              Write-Host $names
+            }
+            if ($code -ne 0 -or $lines.Failed.Count -or $lines.Passed.Count -lt [int]$env:LEAST -or $names -ne $first) {
+              Write-Host "::error::Run $run of $runs isn't clean. It needs $env:LEAST or more passed, none failed, and the same results as run 1."
+              $lines.Failed | ForEach-Object { Write-Host $_ }
+              $output -match 'Exception: |Exception\b.*:|Assert\.|Inconclusive' | Select-Object -Unique -First 8 | ForEach-Object {
+                Write-Host "  $($_.Substring(0, [Math]::Min(400, $_.Length)))"
+              }
+              break
+            }
+            $passed++
+          }
+          Write-Host "PASSED $passed of $runs in a row, $env:CONFIGURATION $env:BUILD_PLATFORM."
+          if ($passed -ne $runs) { exit 1 }
+          exit 0
