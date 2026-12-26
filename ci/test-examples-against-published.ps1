@@ -56,7 +56,6 @@ $env:_51DEGREES_IPI_PATH = Join-Path $Data 'ip-intelligence' '51Degrees-LiteV41.
 # sets up for the other runs.
 dotnet dev-certs https
 $env:SE_SKIP_DRIVER_IN_PATH = "true"
-$env:SE_BROWSER_VERSION = "stable"
 try {
     & "$PSScriptRoot/start-chrome-once.ps1"
 } catch {
