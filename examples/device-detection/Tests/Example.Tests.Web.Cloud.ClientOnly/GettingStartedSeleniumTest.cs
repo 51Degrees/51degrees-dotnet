@@ -71,25 +71,62 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
         }
 
         /// <summary>
-        /// Reads the script the cloud service gave the page, which names the
-        /// value it collects.
+        /// Asks the cloud service for the page's script a second time, and
+        /// fails if it writes the 51D_GetHighEntropyValues value.
         /// </summary>
         protected override void AssertNoHighEntropyScript()
         {
-            var script = (string)((IJavaScriptExecutor)Driver)
-                .ExecuteAsyncScript(@"
-                    var done = arguments[arguments.length - 1];
-                    var source = document.querySelector(
-                        'script[src*=""/api/v4/""]').src;
-                    fetch(source)
-                        .then(response => response.text())
-                        .then(done, () => done(null));");
+            var script = ReadCloudScript(out var problem);
             Assert.IsNotNull(script,
-                "The cloud service's script could not be read again.");
+                "The cloud service's script could not be read again to see " +
+                $"if it collects the high entropy values: {problem}.");
+            // The script writes the value as a cookie string of this form,
+            // which the cloud service's code around it then stores.
             Assert.IsFalse(
                 script.Contains("51D_GetHighEntropyValues="),
                 "The cloud service's script collects the high entropy " +
                 $"values, but session storage has no '{HIGH_ENTROPY_KEY}'.");
+        }
+
+        /// <summary>
+        /// Reads the text of the page's cloud service script.
+        /// </summary>
+        /// <param name="problem">Why there is no text, or null.</param>
+        /// <returns>The text, or null if it could not be read.</returns>
+        private static string ReadCloudScript(out string problem)
+        {
+            var timeouts = Driver.Manage().Timeouts();
+            var originalTimeout = timeouts.AsynchronousJavaScript;
+            try
+            {
+                timeouts.AsynchronousJavaScript = TEST_TIMEOUT;
+                var result = (Dictionary<string, object>)
+                    ((IJavaScriptExecutor)Driver).ExecuteAsyncScript(@"
+                        var done = arguments[arguments.length - 1];
+                        var fail = why => done({ text: null, problem: why });
+                        var tag = document.querySelector(
+                            'script[src*=""/api/v4/""][src$="".js""]');
+                        if (!tag) {
+                            fail('the page has no script from it');
+                            return;
+                        }
+                        fetch(tag.src).then(response => response.ok ?
+                            response.text().then(
+                                text => done({ text: text, problem: null })) :
+                            fail('it answered ' + response.status))
+                            .catch(() => fail('the request failed'));");
+                problem = (string)result["problem"];
+                return (string)result["text"];
+            }
+            catch (WebDriverTimeoutException)
+            {
+                problem = $"no answer in {TEST_TIMEOUT.TotalSeconds} seconds";
+                return null;
+            }
+            finally
+            {
+                timeouts.AsynchronousJavaScript = originalTimeout;
+            }
         }
     }
 }

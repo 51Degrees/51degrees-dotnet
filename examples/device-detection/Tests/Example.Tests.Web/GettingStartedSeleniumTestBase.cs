@@ -174,6 +174,13 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             }
             if (noScript)
             {
+                // The value can arrive after the wait last looked for it and
+                // before the result was cached.
+                cookies = Network.GetAllCookiesAsync().Result;
+                highEntropyValues = FindHighEntropyValues(cookies);
+            }
+            if (noScript && highEntropyValues == null)
+            {
                 AssertNoHighEntropyScript();
                 Assert.Inconclusive(
                     "The data file gives this browser no " +
@@ -282,8 +289,9 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         }
 
         /// <summary>
-        /// Fails the test if the browser was given a script that collects the
-        /// high entropy values after all. Called when no value was found and
+        /// Overridden to fail the test if the browser was given a script that
+        /// collects the high entropy values after all, and does nothing
+        /// unless it is. Called when no value was found and
         /// the cached result has no script, which is also what is left when
         /// the script has run and its value was looked for in the wrong
         /// place.
