@@ -868,7 +868,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     outcome,
                     Constants.STATUS_INVALID,
                     Constants.REASON_MALFORMED,
-                    Messages.NoValueDetailRepeatedComponent);
+                    Messages.NoValueDetailMalformed);
             }
             // A 'created' or 'expires' outside the range of times the
             // framework can hold is not a time at all, so the signature
@@ -978,7 +978,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         outcome,
                         Constants.STATUS_UNVERIFIED,
                         Constants.REASON_BASE_TOO_LARGE,
-                        Messages.NoValueDetailBaseTooLarge);
+                        Messages.NoValueDetailNotSent);
                 }
                 return Fail(
                     outcome,
