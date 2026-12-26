@@ -297,6 +297,55 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
         }
 
         /// <summary>
+        /// A value is read only for a key the filter wants, so a header,
+        /// cookie or parameter that nothing asks for costs no read.
+        /// </summary>
+        [TestMethod]
+        public void CheckAndAddAll_ReadsOnlyTheValuesOfWantedKeys()
+        {
+            var filter = Substitute.For<IEvidenceKeyFilter>();
+            filter.Include(Arg.Any<string>())
+                .Returns(x => (string)x[0] == "header.wanted");
+            var fakeData = Substitute.For<IFlowData>();
+            fakeData.EvidenceKeyFilter.Returns(filter);
+            var read = new List<string>();
+
+            var filler = new WebPipeline.EvidenceFiller(fakeData);
+            filler.CheckAndAddAll(
+                "header.",
+                new[] { "wanted", "unwanted" },
+                k => { read.Add(k); return "value"; });
+
+            CollectionAssert.AreEqual(new[] { "wanted" }, read);
+            fakeData.Received(1).AddEvidence("header.wanted", "value");
+            fakeData.DidNotReceive().AddEvidence(
+                "header.unwanted", Arg.Any<object>());
+        }
+
+        /// <summary>
+        /// Whether anything is wanted under a prefix is the filter's
+        /// answer, and a filler that keeps every value for usage sharing
+        /// wants every prefix.
+        /// </summary>
+        [TestMethod]
+        public void WantsAnyWithPrefix_IsTheFiltersAnswer()
+        {
+            var filter = Substitute.For<IEvidenceKeyFilter>();
+            filter.IncludesAnyWithPrefix("query").Returns(false);
+            filter.IncludesAnyWithPrefix("header").Returns(true);
+            var fakeData = Substitute.For<IFlowData>();
+            fakeData.EvidenceKeyFilter.Returns(filter);
+
+            var filler = new WebPipeline.EvidenceFiller(fakeData);
+
+            Assert.IsFalse(filler.WantsAnyWithPrefix("query"));
+            Assert.IsTrue(filler.WantsAnyWithPrefix("header"));
+            Assert.IsTrue(WebPipeline.EvidenceFiller.ForValues(
+                new Dictionary<string, object>())
+                .WantsAnyWithPrefix("query"));
+        }
+
+        /// <summary>
         /// Where no element asks for the request line, none of it is added
         /// and none of it is worked out. This is what keeps the values out
         /// of every pipeline that holds no element needing them.

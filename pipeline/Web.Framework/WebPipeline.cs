@@ -447,9 +447,12 @@ namespace FiftyOne.Pipeline.Web.Framework
                 filler.AddSessionToEvidence(session);
             }
 
-            // Add form parameters to the evidence.
+            // Add form parameters to the evidence. Reading the form parses
+            // the body, so it is read only when something wants evidence
+            // under the prefix the parameters go under.
             if (request.HttpMethod == Shared.Constants.METHOD_POST &&
-                FormContentType.IsForm(request.ContentType))
+                FormContentType.IsForm(request.ContentType) &&
+                filler.WantsAnyWithPrefix(Core.Constants.EVIDENCE_QUERY_PREFIX))
             {
                 filler.CheckAndAddParameters(QueryPrefix, request.Form);
             }
@@ -550,6 +553,18 @@ namespace FiftyOne.Pipeline.Web.Framework
                 _values != null || _evidenceKeyFilter.Include(key);
 
             /// <summary>
+            /// True if a value for some key under the prefix could be kept,
+            /// such as 'query' for the parameters of a form.
+            /// </summary>
+            /// <param name="prefix">
+            /// The prefix, without the separator that follows it.
+            /// </param>
+            /// <returns>True if a value could be kept.</returns>
+            public bool WantsAnyWithPrefix(string prefix) =>
+                _values != null ||
+                _evidenceKeyFilter.IncludesAnyWithPrefix(prefix);
+
+            /// <summary>
             /// Check if the given key is needed by the given flowdata.
             /// If it is then add it as evidence.
             /// </summary>
@@ -574,12 +589,59 @@ namespace FiftyOne.Pipeline.Web.Framework
                 }
                 catch (Exception ex)
                 {
-                    if (_errors is null)
-                    {
-                        _errors = new List<Exception>();
-                    }
-                    _errors.Add(ex);
+                    AddError(ex);
                 }
+            }
+
+            /// <summary>
+            /// True if a value for the key would be kept. An error from the
+            /// filter is kept in <see cref="Errors"/>, as
+            /// <see cref="CheckAndAdd(string, object)"/> keeps it, and the
+            /// key is not wanted.
+            /// </summary>
+            private bool TryWants(string key)
+            {
+                try
+                {
+                    return Wants(key);
+                }
+                catch (Exception ex)
+                {
+                    AddError(ex);
+                    return false;
+                }
+            }
+
+            /// <summary>
+            /// Keep the value of a key that <see cref="TryWants"/> has
+            /// accepted.
+            /// </summary>
+            private void Add(string key, object value)
+            {
+                try
+                {
+                    if (_values != null)
+                    {
+                        _values[key] = value;
+                    }
+                    else
+                    {
+                        _flowData.AddEvidence(key, value);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AddError(ex);
+                }
+            }
+
+            private void AddError(Exception ex)
+            {
+                if (_errors is null)
+                {
+                    _errors = new List<Exception>();
+                }
+                _errors.Add(ex);
             }
 
             /// <summary>
@@ -606,7 +668,12 @@ namespace FiftyOne.Pipeline.Web.Framework
             {
                 foreach (string k in keys)
                 {
-                    CheckAndAdd(keyPrefix + k, valueGetter(k));
+                    // The value is read only once the key is wanted.
+                    var key = keyPrefix + k;
+                    if (TryWants(key))
+                    {
+                        Add(key, valueGetter(k));
+                    }
                 }
             }
 
@@ -641,7 +708,12 @@ namespace FiftyOne.Pipeline.Web.Framework
                     }
                     else
                     {
-                        CheckAndAdd(keyPrefix + name, parameters[name]);
+                        // The value is read only once the key is wanted.
+                        var key = keyPrefix + name;
+                        if (TryWants(key))
+                        {
+                            Add(key, parameters[name]);
+                        }
                     }
                 }
             }
