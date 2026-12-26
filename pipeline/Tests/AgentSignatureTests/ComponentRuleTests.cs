@@ -99,7 +99,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         /// <summary>
         /// A key directory response's own components follow the same rule,
-        /// and a directory whose signature covers one is not used.
+        /// and a 'key', which asks for one member of a header, is not
+        /// rebuilt there either. A directory whose signature covers one is
+        /// not used, whether it was made over the member or the whole
+        /// header.
         /// </summary>
         /// <param name="identifier">The component.</param>
         /// <param name="value">Its plain value.</param>
@@ -110,6 +113,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow("\"x-parts\";sf", "a=1, b=2")]
         [DataRow("\"x-parts\";bs", "a=1, b=2")]
         [DataRow("\"x-parts\";tr", "a=1, b=2")]
+        [DataRow("\"x-parts\";key=\"a\"", "1")]
+        [DataRow("\"x-parts\";key=\"a\"", "a=1, b=2")]
+        [DataRow("\"x-parts\";key=\"c\"", "a=1, b=2")]
+        [DataRow("\"x-parts\";key=a", "a=1, b=2")]
         public void AResponseComponentInAnotherFormIsUnavailable(
             string identifier,
             string value)
@@ -232,6 +239,64 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 string.Empty,
                 Constants.STATUS_UNVERIFIED,
                 Constants.REASON_COMPONENT_UNAVAILABLE);
+        }
+
+        /// <summary>
+        /// A Host header that starts with a colon names no host, so neither
+        /// the authority nor the target address can be rebuilt from it.
+        /// </summary>
+        /// <param name="host">The Host header.</param>
+        /// <param name="signed">The authority signed.</param>
+        [TestMethod]
+        [DataRow(":443", "")]
+        [DataRow(" \t:443", "")]
+        [DataRow(":", ":")]
+        [DataRow(":80", ":80")]
+        [DataRow(":8443", ":8443")]
+        [DataRow("::1", "::1")]
+        public void AHostThatStartsWithAColonIsUnavailable(
+            string host,
+            string signed)
+        {
+            AssertAuthority(
+                host,
+                signed,
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE);
+
+            var options = new SigningOptions
+            {
+                SignatureAgent = RuleRequest.AgentOrigin,
+                CoverAuthority = false,
+            };
+            options.ExtraComponents.Add(new KeyValuePair<string, string>(
+                "\"@target-uri\"", "https://" + signed + "/p?a=b"));
+            var evidence = RuleRequest.Evidence(options);
+            evidence["header.host"] = host;
+            RuleRequest.AssertOutcome(
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE,
+                RuleRequest.Run(evidence));
+        }
+
+        /// <summary>
+        /// A colon after the host's name is a port, as before, and the
+        /// colons of an IPv6 address are in its brackets.
+        /// </summary>
+        /// <param name="host">The Host header.</param>
+        /// <param name="signed">The authority signed.</param>
+        [TestMethod]
+        [DataRow("a:443", "a")]
+        [DataRow("a:8443", "a:8443")]
+        [DataRow("[::1]", "[::1]")]
+        [DataRow("[::1]:443", "[::1]")]
+        public void AHostWithANameIsRebuilt(string host, string signed)
+        {
+            AssertAuthority(
+                host,
+                signed,
+                Constants.STATUS_VERIFIED,
+                Constants.REASON_VERIFIED);
         }
 
         /// <summary>

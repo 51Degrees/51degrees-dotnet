@@ -929,6 +929,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     // back from the request it sent.
                     return false;
                 }
+                if (component.TryGetParameter("key", out _))
+                {
+                    // One member of a header rather than the whole of it,
+                    // which is not rebuilt for a response.
+                    return false;
+                }
                 value = SignatureBase.TrimHeader(
                     GetHeader(_response, name));
                 return value != null;

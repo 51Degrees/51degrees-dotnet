@@ -305,7 +305,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         public static string BuildAuthority(string host, string scheme)
         {
             var authority = LowerIfAscii(TrimHeader(host));
-            if (string.IsNullOrEmpty(authority))
+            // RFC 9110 sections 4.2.1 and 4.2.2 have an address with no host
+            // refused, and one that starts with a colon has only a port.
+            if (string.IsNullOrEmpty(authority) || authority[0] == ':')
             {
                 return null;
             }
