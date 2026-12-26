@@ -24,7 +24,6 @@ using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -51,21 +50,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private readonly string _userAgent;
         private readonly int _maxResponseBytes;
 
-        /// <summary>
-        /// The number of addresses a failed fetch is written at Warning
-        /// for, for key directories and again for agent cards.
-        /// </summary>
-        private const int MAXIMUM_LOGGED_ADDRESSES = 1000;
-
         private const string RefusedReason = "the address may not be fetched";
 
-        private readonly ConcurrentDictionary<string, bool>
-            _directoriesLogged =
-                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, bool> _cardsLogged =
-            new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
-        private int _directoryWarnings;
-        private int _cardWarnings;
+        private readonly WarnedItems _directoriesWarned;
+        private readonly WarnedItems _cardsWarned;
 
         /// <summary>
         /// Construct a fetcher.
@@ -80,15 +68,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="maxResponseBytes">
         /// The number of bytes read from a response before it is abandoned.
         /// </param>
+        /// <param name="timestamp">
+        /// The clock the limit on warnings is timed with, as
+        /// <see cref="WarnedItems"/> takes it, which the tests replace.
+        /// </param>
         public DirectoryFetcher(
             HttpClient httpClient,
             ILogger logger,
             Func<DateTimeOffset> clock,
-            int maxResponseBytes)
+            int maxResponseBytes,
+            Func<long> timestamp = null)
         {
             _httpClient = httpClient;
             _logger = logger;
             _clock = clock;
+            _directoriesWarned = new WarnedItems(timestamp);
+            _cardsWarned = new WarnedItems(timestamp);
             _maxResponseBytes = maxResponseBytes;
             var version = typeof(DirectoryFetcher)
                 .GetTypeInfo().Assembly.GetName().Version;
@@ -823,8 +818,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private DirectoryEntry Failed(string url, string reason)
         {
             LogFetchFailure(
-                Messages.LogDirectoryFetchFailed, _directoriesLogged,
-                ref _directoryWarnings, url, reason, false);
+                Messages.LogDirectoryFetchFailed, _directoriesWarned,
+                url, reason, false);
             return DirectoryEntry.Failed(_clock(), reason);
         }
 
@@ -834,8 +829,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private DirectoryEntry Refused(string url, string reason)
         {
             LogFetchFailure(
-                Messages.LogDirectoryFetchFailed, _directoriesLogged,
-                ref _directoryWarnings, url, reason, true);
+                Messages.LogDirectoryFetchFailed, _directoriesWarned,
+                url, reason, true);
             return DirectoryEntry.Failed(_clock(), reason);
         }
 
@@ -845,24 +840,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             bool refused = false)
         {
             LogFetchFailure(
-                Messages.LogCardFetchFailed, _cardsLogged,
-                ref _cardWarnings, url, reason, refused);
+                Messages.LogCardFetchFailed, _cardsWarned,
+                url, reason, refused);
         }
 
         /// <summary>
         /// Write that a fetch failed. The sender of a request chooses the
-        /// address, so each address is written at Warning once, and only
-        /// the first <see cref="MAXIMUM_LOGGED_ADDRESSES"/> of them. Every
-        /// other line is Debug, and so is the line of an address that was
-        /// refused and not fetched, which takes none of the warnings. The
-        /// address is cleaned and shortened first, which also bounds what
-        /// is remembered. The reason is the element's own words, and any
-        /// other text in it was cleaned as it was put there.
+        /// address, so <see cref="WarnedItems"/> limits which are
+        /// written at Warning. Every other line is Debug, and so is the
+        /// line of an address that was refused and not fetched, which takes
+        /// none of the warnings. The address is cleaned and shortened first, which
+        /// also bounds what is remembered. The reason is the element's own
+        /// words, and any other text in it was cleaned as it was put there.
         /// </summary>
         private void LogFetchFailure(
             string message,
-            ConcurrentDictionary<string, bool> logged,
-            ref int warnings,
+            WarnedItems warned,
             string url,
             string reason,
             bool refused)
@@ -872,18 +865,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return;
             }
             var warn = refused == false &&
-                _logger.IsEnabled(LogLevel.Warning) &&
-                Volatile.Read(ref warnings) < MAXIMUM_LOGGED_ADDRESSES;
+                _logger.IsEnabled(LogLevel.Warning);
             if (warn == false && _logger.IsEnabled(LogLevel.Debug) == false)
             {
                 return;
             }
             var address = LogText.CleanQuoted(url);
-            warn = warn &&
-                logged.TryAdd(address, true) &&
-                Interlocked.Increment(ref warnings) <=
-                    MAXIMUM_LOGGED_ADDRESSES;
-            var level = warn ? LogLevel.Warning : LogLevel.Debug;
+            var level = warn && warned.TryTake(address)
+                ? LogLevel.Warning
+                : LogLevel.Debug;
             if (_logger.IsEnabled(level))
             {
                 _logger.Log(level, string.Format(

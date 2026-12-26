@@ -162,17 +162,19 @@ Both products:
   key directory of every signature checked, and only for the signature the
   request reports. Where the budget runs out first, the card's properties have
   no value and the signature's status stands.
-- A key directory or an agent card whose fetch fails is logged as a
-  warning once for each address, for at most 1,000 addresses each, and at
-  debug level after that. An address the element does not fetch, because the
-  address itself, the addresses its name resolves to, or the address an agent
-  card names may not be fetched, is logged at debug level and does not count
-  toward the 1,000. A client set with `SetHttpClient` cannot tell the element
-  that it refused a name's addresses, so that is still a warning. The start up
-  reachability check logs its own line only. An address or key id that a request
-  names, a media type that a response gives, and the message of an exception are
-  each shortened to 200 characters in these lines, and a quote mark, a
-  backslash, or a character that does not print is written as an escape.
+- A key directory or an agent card whose fetch fails is logged as a warning
+  once for each address, for at most 1,000 addresses each, and at debug level
+  after that. The addresses are forgotten every 60 minutes, so one that still
+  fails after that is a warning again. An address the element does not fetch,
+  because the address itself, the addresses its name resolves to, or the
+  address an agent card names may not be fetched, is logged at debug level and
+  does not count toward the 1,000. A client set with `SetHttpClient` cannot
+  tell the element that it refused a name's addresses, so that is still a
+  warning. The start up reachability check logs its own line only. An address
+  or key id that a request names, a media type that a response gives, and the
+  message of an exception are each shortened to 200 characters in these lines,
+  and a quote mark, a backslash, or a character that does not print is written
+  as an escape.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`
   parameters, and a component's `key` parameter, as Strings only, as RFC 9421
   sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so

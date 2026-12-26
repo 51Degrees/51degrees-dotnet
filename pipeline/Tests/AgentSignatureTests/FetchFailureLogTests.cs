@@ -27,6 +27,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
@@ -221,6 +222,101 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Assert.AreEqual(card ? 2 : 1, loggers.Warnings.Count);
                 Assert.IsTrue(loggers.Warnings.All(
                     line => line.Contains("'" + outage + "'")));
+            }
+        }
+
+        /// <summary>
+        /// The addresses warned of are forgotten after 60 minutes. Inside
+        /// them an address is warned of once, and one that still fails
+        /// after them is warned of again.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void AnAddressIsWarnedOfAgainAfterAnHour(bool card)
+        {
+            var time = 5L;
+            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            {
+                Fetch(fetcher, card, "https://8.8.8.8/a");
+                time += Hour - 1;
+                Fetch(fetcher, card, "https://8.8.8.8/a");
+                Fetch(fetcher, card, "https://8.8.8.8/b");
+                Assert.AreEqual(2, loggers.Warnings.Count);
+
+                time++;
+                Fetch(fetcher, card, "https://8.8.8.8/a");
+                Fetch(fetcher, card, "https://8.8.8.8/a");
+                Assert.AreEqual(3, loggers.Warnings.Count);
+                Fetch(fetcher, card, "https://8.8.8.8/b");
+                Assert.AreEqual(4, loggers.Warnings.Count);
+            });
+        }
+
+        /// <summary>
+        /// All the warnings are free again after the 60 minutes, and no
+        /// more than that where many requests fail at that moment.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void AFullHoursWarningsAreFreeAgain(bool card)
+        {
+            var time = 5L;
+            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            {
+                for (var hour = 1; hour <= 3; hour++)
+                {
+                    Parallel.For(0, Limit * 2, i => Fetch(
+                        fetcher, card, "https://8.8.8.8/" + i));
+                    Assert.AreEqual(Limit * hour, loggers.Warnings.Count);
+                    time += Hour;
+                }
+            });
+        }
+
+        /// <summary>
+        /// The 60 minutes do not follow the system clock, so setting it back
+        /// or forward changes nothing.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, -30)]
+        [DataRow(false, 30)]
+        [DataRow(true, -30)]
+        [DataRow(true, 30)]
+        public void SettingTheSystemClockChangesNothing(bool card, int days)
+        {
+            var now = RuleRequest.Now;
+            var time = 5L;
+            WithClocks(() => now, () => time, (fetcher, loggers) =>
+            {
+                Fetch(fetcher, card, "https://8.8.8.8/a");
+                now = now.AddDays(days);
+                Fetch(fetcher, card, "https://8.8.8.8/a");
+                Assert.AreEqual(1, loggers.Warnings.Count);
+                Assert.AreEqual(1, loggers.Debugs.Count);
+            });
+        }
+
+        // An hour on the clock the element measures the period with.
+        private static readonly long Hour = 3600 * Stopwatch.Frequency;
+
+        private static void WithClocks(
+            Func<DateTimeOffset> clock,
+            Func<long> timestamp,
+            Action<DirectoryFetcher, PositionTests.WarningLoggerFactory> test)
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            {
+                test(
+                    new DirectoryFetcher(
+                        client,
+                        loggers.CreateLogger<AgentSignatureElement>(),
+                        clock,
+                        Constants.DEFAULT_MAX_RESPONSE_BYTES,
+                        timestamp),
+                    loggers);
             }
         }
 
