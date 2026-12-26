@@ -247,8 +247,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                         ? Constants.ALGORITHM_ED25519
                         : OtherCurve(key);
                 case "EC":
+                    // A P-256 in another case names no other algorithm. It
+                    // is a key that cannot be read, which IsOfType finds as
+                    // the signature is checked.
                     return string.Equals(
-                        key.Curve, "P-256", StringComparison.Ordinal)
+                        key.Curve, "P-256", StringComparison.OrdinalIgnoreCase)
                         ? Constants.ALGORITHM_ECDSA_P256_SHA256
                         : OtherCurve(key);
                 case "oct":

@@ -160,6 +160,45 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             }
         }
 
+        /// <summary>
+        /// A curve that is P-256 but for its case is not another algorithm.
+        /// The key cannot be read, so the signature did not check out. A
+        /// curve the element does not verify with is still another
+        /// algorithm.
+        /// </summary>
+        /// <param name="crv">The curve.</param>
+        /// <param name="named">The 'alg' of the signature, or null.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        /// <param name="reported">The algorithm reported.</param>
+        [TestMethod]
+        [DataRow("p-256", "ecdsa-p256-sha256", Constants.STATUS_INVALID,
+            Constants.REASON_SIGNATURE_MISMATCH, "ecdsa-p256-sha256")]
+        [DataRow("p-256", null, Constants.STATUS_INVALID,
+            Constants.REASON_SIGNATURE_MISMATCH, "ecdsa-p256-sha256")]
+        [DataRow("P-384", "ecdsa-p256-sha256", Constants.STATUS_UNVERIFIED,
+            Constants.REASON_UNSUPPORTED_ALGORITHM, "ecdsa-p256-sha256")]
+        [DataRow("P-384", null, Constants.STATUS_UNVERIFIED,
+            Constants.REASON_UNSUPPORTED_ALGORITHM, "p-384")]
+        [DataRow("p-256", "ed25519", Constants.STATUS_UNVERIFIED,
+            Constants.REASON_UNSUPPORTED_ALGORITHM, "ed25519")]
+        public void ACurveInAnotherCaseIsNotAnotherAlgorithm(
+            string crv,
+            string named,
+            string status,
+            string reason,
+            string reported)
+        {
+            var coordinate = Encode(new byte[32]);
+            var result = Run(
+                Fixtures.Ed25519Key(),
+                named,
+                "{\"kty\":\"EC\",\"crv\":\"" + crv + "\",\"x\":\"" +
+                    coordinate + "\",\"y\":\"" + coordinate + "\"");
+            RuleRequest.AssertOutcome(status, reason, result);
+            Assert.AreEqual(reported, result.AgentSignatureAlgorithm.Value);
+        }
+
         private static IAgentSignatureData Run(
             string keyJson,
             string algorithm,
