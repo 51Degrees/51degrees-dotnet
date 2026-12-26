@@ -58,8 +58,10 @@ function New-BranchPackages([string]$Root, [string]$Output, [string]$Configurati
     $names = Get-PackageClosure @('FiftyOne.Pipeline.Web')
     foreach ($package in $PackageList | Where-Object { $_.Name -in $names -and -not $_.Nuspec }) {
         Write-Host "::group::Packing $($package.Name) $BranchVersion from the branch"
+        # Platform is named, as build-package.ps1 does, so a project two of
+        # these packages share is built once.
         dotnet pack (Join-Path $Root $package.Project) -c $Configuration -o $Output `
-            -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
+            -p:Platform=AnyCPU -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
             @($properties | ForEach-Object { "-p:$_" })
         Write-Host "::endgroup::"
     }
