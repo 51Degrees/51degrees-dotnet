@@ -202,7 +202,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // lock for it.
             _cardsByKeyUrl =
                 new Lazy<Task<IDictionary<string, AgentCard>>>(
-                    () => Task.Run(LoadCards));
+                    () => Lines.StartAndWriteAfter(LoadCards));
             _createData = CreateElementData;
             StartReachabilityCheck();
         }
@@ -1259,8 +1259,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
         }
 
-        private async Task<IDictionary<string, AgentCard>> LoadCards()
+        private async Task<IDictionary<string, AgentCard>> LoadCards(
+            GuardedLogger lines)
         {
+            var fetcher = _fetcher.With(lines);
             var result = new Dictionary<string, AgentCard>(
                 StringComparer.Ordinal);
             try
@@ -1280,7 +1282,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         {
                             break;
                         }
-                        var cardUrls = await _fetcher
+                        var cardUrls = await fetcher
                             .FetchRegistryAsync(registry, source.Token)
                             .ConfigureAwait(false);
                         var read = 0;
@@ -1290,7 +1292,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                             {
                                 break;
                             }
-                            var card = await _fetcher
+                            var card = await fetcher
                                 .FetchCardAsync(cardUrl, source.Token)
                                 .ConfigureAwait(false);
                             if (card == null)
@@ -1307,7 +1309,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         // that could not be read, and has no other line.
                         if (read < cardUrls.Count)
                         {
-                            Lines.Write(LogLevel.Warning, string.Format(
+                            lines.Write(LogLevel.Warning, string.Format(
                                 CultureInfo.InvariantCulture,
                                 Messages.LogRegistryCardsNotRead,
                                 cardUrls.Count - read,
@@ -1326,7 +1328,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // Result, and an agent card never changes whether a signature
                 // is valid, so a registry that cannot be read must cost the
                 // request nothing more than the card properties.
-                Lines.Write(LogLevel.Warning, string.Format(
+                lines.Write(LogLevel.Warning, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
                     string.Join(", ", _registries),

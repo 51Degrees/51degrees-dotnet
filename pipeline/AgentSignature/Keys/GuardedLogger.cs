@@ -22,6 +22,8 @@
 
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.AgentSignature.Keys
 {
@@ -83,12 +85,45 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// Do the work of writing a line.
+        /// Do the work of writing a line, which here is at once.
         /// </summary>
         /// <param name="line">The work.</param>
         protected virtual void Do(Action line)
         {
             Guard(line);
+        }
+
+        /// <summary>
+        /// Start work whose result others wait for, such as a fetch, and
+        /// write its lines once they have the result, so that a slow logger
+        /// does not hold them up.
+        /// </summary>
+        /// <typeparam name="T">The result.</typeparam>
+        /// <param name="work">
+        /// The work, given the logger it is to write its lines through.
+        /// </param>
+        /// <returns>The task for the result.</returns>
+        public Task<T> StartAndWriteAfter<T>(Func<GuardedLogger, Task<T>> work)
+        {
+            var lines = new LaterLines(_logger);
+            var result = new TaskCompletionSource<T>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    result.SetResult(await work(lines).ConfigureAwait(false));
+                }
+#pragma warning disable CA1031 // Do not catch general exception types
+                catch (Exception exception)
+#pragma warning restore CA1031
+                {
+                    // For whoever waits for the result.
+                    result.SetException(exception);
+                }
+                lines.WriteAll();
+            });
+            return result.Task;
         }
 
         /// <inheritdoc/>
@@ -154,6 +189,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 // The logger is what failed, so there is nowhere to say so.
             }
         }
+    }
+
+    /// <summary>
+    /// The same, but keeps the lines until told to write them.
+    /// </summary>
+    internal sealed class LaterLines : GuardedLogger
+    {
+        private readonly List<Action> _lines = new List<Action>();
+
+        /// <summary>
+        /// Construct a logger.
+        /// </summary>
+        /// <param name="logger">The logger to pass lines to.</param>
+        public LaterLines(ILogger logger) : base(logger)
+        {
+        }
+
+        /// <summary>
+        /// Write the lines kept, in order.
+        /// </summary>
+        public void WriteAll()
+        {
+            foreach (var line in _lines)
+            {
+                Guard(line);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override void Do(Action line) => _lines.Add(line);
     }
 
     /// <summary>

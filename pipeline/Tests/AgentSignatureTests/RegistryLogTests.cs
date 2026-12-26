@@ -70,6 +70,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 "# agents\n\nhttps://10.0.0.1/card\n" + Good + "\n" +
                     Refused + "\n" + Slow + "\n" + Skipped + "\n",
                 TimeSpan.FromSeconds(5));
+            WaitForClosing(loggers);
             Assert.AreEqual(
                 "3 of the 4 agent cards in the registry at " +
                 @"'https://registry.example/agents\x27.txt' " +
@@ -95,6 +96,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Missing + "\n" + Good + "\n",
                 TimeSpan.FromSeconds(30));
             Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
+            WaitForClosing(loggers);
             StringAssert.StartsWith(
                 loggers.Warnings.Single(line => line.Contains(Closing)),
                 "1 of the 2 ");
@@ -112,7 +114,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             var loggers = new PositionTests.WarningLoggerFactory();
             Run(loggers, lines, TimeSpan.FromSeconds(30));
+            // Time for a line that ought not to be there.
+            Thread.Sleep(100);
             Assert.AreEqual(0, loggers.Warnings.Count);
+        }
+
+        // The lines of a read follow its result, and this one is the last.
+        private static void WaitForClosing(
+            PositionTests.WarningLoggerFactory loggers)
+        {
+            Assert.IsTrue(SpinWait.SpinUntil(
+                () =>
+                {
+                    lock (loggers.Warnings)
+                    {
+                        return loggers.Warnings.Any(
+                            line => line.Contains(Closing));
+                    }
+                },
+                TimeSpan.FromSeconds(30)));
         }
 
         internal static IAgentSignatureData Run(

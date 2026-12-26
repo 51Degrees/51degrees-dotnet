@@ -59,7 +59,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <summary>
         /// What writes the lines.
         /// </summary>
-        internal GuardedLogger Lines { get; }
+        internal GuardedLogger Lines { get; private set; }
+
+        /// <summary>
+        /// This fetcher, with its limits on warnings, writing its lines
+        /// through another logger.
+        /// </summary>
+        /// <param name="lines">What is to write the lines.</param>
+        /// <returns>The fetcher.</returns>
+        internal DirectoryFetcher With(GuardedLogger lines)
+        {
+            var fetcher = (DirectoryFetcher)MemberwiseClone();
+            fetcher.Lines = lines;
+            return fetcher;
+        }
 
         /// <summary>
         /// Construct a fetcher.

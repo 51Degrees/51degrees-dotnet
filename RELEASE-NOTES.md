@@ -190,6 +190,8 @@ Both products:
   request that led to a warning could end in the logger's exception, a key
   directory that was read could be reported as not available, and the rest of a
   registry's cards were not read.
+- The lines of a fetch or of a read of a registry are written once the requests
+  that wait for it have the result, so a slow logger does not hold them up.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other

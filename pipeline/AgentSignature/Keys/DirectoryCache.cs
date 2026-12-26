@@ -234,21 +234,26 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// Counts the fetch and queues it on the thread pool. A slot calls
         /// this inside Lazy's lock, and starting a network request can
         /// block, so the request starts on another thread and no other
-        /// request for the agent waits on the lock for it.
+        /// request for the agent waits on the lock for it. The lines the
+        /// fetch writes follow its result.
         /// </summary>
         private Task<DirectoryEntry> Start(string url, string type)
         {
             Interlocked.Increment(ref _fetchCount);
-            return Task.Run(() => Load(url, type));
+            return _fetcher.Lines.StartAndWriteAfter(
+                lines => Load(_fetcher.With(lines), url, type));
         }
 
-        private async Task<DirectoryEntry> Load(string url, string type)
+        private async Task<DirectoryEntry> Load(
+            DirectoryFetcher fetcher,
+            string url,
+            string type)
         {
             try
             {
                 using (var source = new CancellationTokenSource(_fetchTimeout))
                 {
-                    return await _fetcher
+                    return await fetcher
                         .FetchAsync(url, type, source.Token)
                         .ConfigureAwait(false);
                 }
