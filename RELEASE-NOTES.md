@@ -210,6 +210,13 @@ Both products:
 - The lines of a fetch are written once the requests that wait for it have the
   result, and those of a registry as soon as that registry has been read, on a
   thread that no request waits for. A slow logger does not hold up either.
+- `FiftyOne.Pipeline.Web` keeps the empty lines of a `Signature`,
+  `Signature-Input`, or `Signature-Agent` header that a request sends as
+  several lines, and joins the lines with a comma and a space. A request with an
+  empty line beside a good one is Invalid with the reason `Malformed`, and a
+  signature that covers the whole of a
+  `Signature-Agent` header sent as two lines can be Verified. The text of every
+  other header is as it was.
 - Once the element is disposed, every line about a request, a fetch, a read of a
   registry, or the start up reachability check is at debug level and does not
   count toward the 1,000, because a shutdown says nothing about an address.

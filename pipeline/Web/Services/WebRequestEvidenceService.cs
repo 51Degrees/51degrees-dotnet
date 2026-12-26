@@ -29,6 +29,7 @@ using FiftyOne.Pipeline.Web.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Primitives;
 
 namespace FiftyOne.Pipeline.Web.Services
 {
@@ -39,6 +40,18 @@ namespace FiftyOne.Pipeline.Web.Services
     /// </summary>
     public class WebRequestEvidenceService : IWebRequestEvidenceService
     {
+        /// <summary>
+        /// The headers whose empty lines are kept. All three are
+        /// Dictionaries that the agent signature element reads.
+        /// </summary>
+        private static readonly HashSet<string> KeepsEmptyLines =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Signature",
+                "Signature-Input",
+                "Signature-Agent",
+            };
+
         /// <summary>
         /// Logger
         /// </summary>
@@ -117,7 +130,8 @@ namespace FiftyOne.Pipeline.Web.Services
                 {
                     string evidenceKey = Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
                         Core.Constants.EVIDENCE_SEPERATOR + header.Key;
-                    target.CheckAndAdd(evidenceKey, header.Value.ToString());
+                    target.CheckAndAdd(
+                        evidenceKey, GetText(header.Key, header.Value));
                 }
                 foreach (var cookie in httpRequest.Cookies)
                 {
@@ -197,6 +211,27 @@ namespace FiftyOne.Pipeline.Web.Services
                 _logger.LogWarning(ex, Messages.MessageEvidenceError);
             }
         }
+
+        /// <summary>
+        /// The text of a header, which can be sent as several lines.
+        /// </summary>
+        /// <remarks>
+        /// 'StringValues.ToString' leaves out an empty line and puts a comma
+        /// alone between the others, and elements read the text of most
+        /// headers that way. It is wrong for the three that carry a
+        /// signature. By RFC 9110 section 5.2 an empty line keeps its comma,
+        /// which by RFC 9651 section 4.2.2 is a Dictionary that cannot be
+        /// read, and without it the element would read headers other than
+        /// the ones that were sent. By RFC 9421 section 2.1 a signature over
+        /// the whole of a header has a comma and a space between the lines.
+        /// </remarks>
+        /// <param name="name">The name of the header.</param>
+        /// <param name="lines">The value of each line.</param>
+        /// <returns>The text.</returns>
+        private static string GetText(string name, StringValues lines) =>
+            lines.Count > 1 && KeepsEmptyLines.Contains(name)
+                ? string.Join(", ", (IEnumerable<string>)lines)
+                : lines.ToString();
 
         /// <summary>
         /// Where the values of a request go, being the evidence of a flow
