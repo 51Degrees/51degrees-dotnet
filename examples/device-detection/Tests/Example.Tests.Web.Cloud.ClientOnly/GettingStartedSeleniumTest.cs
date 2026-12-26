@@ -79,13 +79,18 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
         /// </summary>
         protected override void AssertNoHighEntropyScript()
         {
-            // One failed or slow answer says nothing about the example, so
-            // the request, and only the request, is made once more.
-            var script = ReadCloudScript(1, out var answer) ??
-                ReadCloudScript(2, out answer);
+            // One error or dropped connection says nothing about the example,
+            // so the request, and only the request, is made once more. A
+            // request that times out fails the test and isn't repeated.
+            var script = ReadCloudScript(1, out var answers);
+            if (script == null)
+            {
+                script = ReadCloudScript(2, out var second);
+                answers += $", then {second}";
+            }
             Assert.IsNotNull(script,
                 "The cloud service's script could not be read again to see " +
-                $"if it collects the high entropy values: {answer}.");
+                $"if it collects the high entropy values: {answers}.");
             // The script writes the value as a cookie string of this form,
             // which the cloud service's code around it then stores.
             Assert.IsFalse(
@@ -96,9 +101,9 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
 
         /// <summary>
         /// Requests the page's cloud service script, and writes the answer
-        /// and the time it took for the build log. The address stays in the
-        /// browser, because it holds the Resource Key and the driver log
-        /// would show it.
+        /// and the time it took for the build log. Fails the test if no answer
+        /// comes within <see cref="SeleniumTestsBase.TEST_TIMEOUT"/>. The
+        /// address holds the Resource Key, so it stays in the browser.
         /// </summary>
         /// <param name="attempt">The attempt's number, for the log.</param>
         /// <param name="answer">The status, or why there is none.</param>
@@ -108,10 +113,12 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
             var timeouts = Driver.Manage().Timeouts();
             var originalTimeout = timeouts.AsynchronousJavaScript;
             string script = null;
-            var timer = Stopwatch.StartNew();
+            var timedOut = false;
+            var timer = new Stopwatch();
             try
             {
                 timeouts.AsynchronousJavaScript = TEST_TIMEOUT;
+                timer.Start();
                 var result = (Dictionary<string, object>)
                     ((IJavaScriptExecutor)Driver).ExecuteAsyncScript(@"
                         var done = arguments[arguments.length - 1];
@@ -127,6 +134,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
                                 answer: 'status ' + response.status })))
                             .catch(() => done({
                                 text: null, answer: 'the request failed' }));");
+                timer.Stop();
                 Assert.IsNotNull(result,
                     "The page has no script tag for the cloud service.");
                 answer = (string)result["answer"];
@@ -134,7 +142,9 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
             }
             catch (WebDriverTimeoutException)
             {
-                answer = $"no answer in {TEST_TIMEOUT.TotalSeconds} seconds";
+                timer.Stop();
+                timedOut = true;
+                answer = "no answer";
             }
             finally
             {
@@ -143,7 +153,11 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
             Console.WriteLine(
                 $"Build log: {GetType().Name}, the cloud service's script, " +
                 $"attempt {attempt}: {answer}, " +
-                $"{timer.ElapsedMilliseconds} ms");
+                $"{timer.ElapsedMilliseconds} ms.");
+            Assert.IsFalse(timedOut,
+                "The cloud service didn't answer when asked for its script " +
+                $"again. Attempt {attempt} waited " +
+                $"{timer.Elapsed.TotalSeconds:0.0} seconds.");
             return script;
         }
     }
