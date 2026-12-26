@@ -32,7 +32,10 @@ using System.Net.Http;
 namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 {
     /// <summary>
-    /// Builder for the <see cref="AgentSignatureElement"/>.
+    /// Builder for the <see cref="AgentSignatureElement"/>. Add the element
+    /// after Device Detection and outside any parallel group, because it
+    /// sets IsCrawler in Device Detection's results for a request that
+    /// carries a Web Bot Auth signature.
     /// </summary>
     /// <remarks>
     /// Most options can also be set from a pipeline configuration file, by
@@ -78,8 +81,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// <summary>
         /// Set the client the element fetches key directories and agent
         /// cards with. By default the element makes a client of its own and
-        /// disposes it with itself. A client set here is not disposed by the
-        /// element, because whoever supplied it owns it.
+        /// disposes it with itself. That client resolves each name once,
+        /// connects only to an address the IANA Special-Purpose Address
+        /// Registries do not mark as not globally reachable, follows no
+        /// redirect and uses no proxy. A client set here is used as it is
+        /// given, and the element still refuses such an address written in
+        /// a URL before calling it. Such a client resolves names itself, so
+        /// it resolves each name once, checks every address against the
+        /// same rule, and connects only to a checked address, or it sends
+        /// the fetches through a proxy that does. A client set here is not
+        /// disposed by the element, because whoever supplied it owns it.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
         /// </summary>
         /// <param name="httpClient">The client.</param>
         /// <returns>This builder.</returns>

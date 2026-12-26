@@ -390,6 +390,133 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The 'tag' parameter is a String. A Token that reads
+        /// 'web-bot-auth' is not the Web Bot Auth tag, so the element reads
+        /// Invalid with the TagMismatch reason, as for any other tag.
+        /// </summary>
+        [TestMethod]
+        public void TagAsATokenIsTagMismatch()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    TagAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_TAG_MISMATCH,
+                    "A signature whose tag is the Token web-bot-auth");
+            }
+        }
+
+        /// <summary>
+        /// The 'keyid' parameter is a String. A Token is no key id, so the
+        /// element reads Invalid with the MissingParameter reason, as for a
+        /// signature with no 'keyid' at all.
+        /// </summary>
+        [TestMethod]
+        public void KeyIdAsATokenIsMissingParameter()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    KeyIdAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MISSING_PARAMETER,
+                    "A signature whose keyid is a Token");
+            }
+        }
+
+        /// <summary>
+        /// The 'nonce' parameter is a String. A Token is not read, so the
+        /// signature still verifies and no nonce is reported.
+        /// </summary>
+        [TestMethod]
+        public void NonceAsATokenIsNotReported()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    Nonce = "abc",
+                    NonceAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_VERIFIED,
+                    Constants.REASON_VERIFIED,
+                    "A signature whose nonce is a Token");
+                Assert.IsFalse(
+                    result.AgentSignatureNonce.HasValue,
+                    "Expected no nonce from a Token, but read '" +
+                    (result.AgentSignatureNonce.HasValue
+                        ? result.AgentSignatureNonce.Value
+                        : null) + "'.");
+            }
+        }
+
+        /// <summary>
+        /// The 'alg' parameter is a String. A Token is not read, so one
+        /// that names an algorithm other than the key's does not stop an
+        /// Ed25519 signature verifying.
+        /// </summary>
+        [TestMethod]
+        public void AlgorithmAsATokenIsNotRead()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    Algorithm = "rsa-pss-sha512",
+                    AlgorithmAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_VERIFIED,
+                    Constants.REASON_VERIFIED,
+                    "A signature whose alg is the Token rsa-pss-sha512");
+            }
+        }
+
+        /// <summary>
+        /// The 'key' parameter of a component is a String. A
+        /// 'signature-agent' component whose key is a Token names no
+        /// member, so the element reads Unverified with the NoAgent reason.
+        /// </summary>
+        [TestMethod]
+        public void ComponentKeyAsATokenNamesNoAgent()
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions
+                {
+                    ComponentKeyAsToken = true,
+                });
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_NO_AGENT,
+                    "A signature-agent component whose key is a Token");
+            }
+        }
+
+        /// <summary>
         /// A signature with no 'keyid' parameter does not say which key it
         /// was made with, so there is nothing to look up and the element
         /// reads Invalid with the MissingParameter reason.
@@ -443,6 +570,201 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         #endregion
 
         #region Keys the directory does not support
+
+        /// <summary>
+        /// An RSA key of 2048 to 8192 bits is checked, and a request signed
+        /// with it reads Verified. A shorter or larger key is not checked, so
+        /// a request signed with it reads Invalid with the SignatureMismatch
+        /// reason. The shorter key is 1536 bits, because RSA-PSS with SHA-512
+        /// and a 64 byte salt cannot sign with a 1024 bit key.
+        /// </summary>
+        /// <param name="fixture">The test key's fixture file.</param>
+        /// <param name="keyId">The key's 'kid'.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("rsapss-8192.json", "rsa-8192",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("rsapss-8256.json", "rsa-8256",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("rsapss-1536.json", "rsa-1536",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOutsideTheLimitsIsNotChecked(
+            string fixture,
+            string keyId,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText(fixture);
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = keyId,
+                        Algorithm = "rsa-pss-sha512",
+                    }));
+
+                AssertOutcome(result, status, reason,
+                    "A request signed with " + keyId);
+            }
+        }
+
+        /// <summary>
+        /// A key whose modulus is empty or zero, or whose exponent is
+        /// empty, one byte longer than the limit, or less than 2, is not
+        /// used, so the signature reads Invalid with the SignatureMismatch
+        /// reason. The first row is the 8192 bit test key as it is.
+        /// </summary>
+        /// <param name="member">The key member to replace, or null.</param>
+        /// <param name="value">The member's value, base64url.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow(null, null,
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("e", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQAAAAE",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQ",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "AAAA",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOutsideTheLimitsIsNotUsed(
+            string member,
+            string value,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText("rsapss-8192.json");
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key, member, value));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = "rsa-8192",
+                        Algorithm = "rsa-pss-sha512",
+                    }));
+
+                AssertOutcome(result, status, reason,
+                    "A key with '" + member + "' set to '" + value + "'");
+            }
+        }
+
+        /// <summary>
+        /// A key directory response is checked only where its signature's
+        /// tag is the String 'http-message-signatures-directory'. With the
+        /// tag as a Token, the signature is not the directory's, so the
+        /// response is used as an unsigned one is, and the request reads
+        /// Verified even though that signature is not good. With the tag as
+        /// a String, the same signature is checked, and the directory is
+        /// not used.
+        /// </summary>
+        /// <param name="tag">The tag as the response writes it.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("http-message-signatures-directory",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("\"http-message-signatures-directory\"",
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE)]
+        public void ADirectoryIsCheckedOnlyUnderTheStringTag(
+            string tag,
+            string status,
+            string reason)
+        {
+            var response = new FakeResponse
+            {
+                Body = "{\"keys\":[" +
+                    RequestSigner.PublicPart(Fixtures.Ed25519Key()) + "]}",
+                MediaType = Constants.DIRECTORY_MEDIA_TYPE,
+            };
+            response.Headers["Signature-Input"] = "sig1=();keyid=\"" +
+                Fixtures.Ed25519Thumbprint + "\";alg=\"ed25519\";tag=" + tag;
+            response.Headers["Signature"] = "sig1=:" +
+                Convert.ToBase64String(new byte[64]) + ":";
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.Add(
+                    Fixtures.SignatureAgentDirectoryUrl, response);
+                var result = harness.ProcessSigned(
+                    RequestSigner.Sign(new SigningOptions()));
+
+                AssertOutcome(result, status, reason,
+                    "A directory signed under the tag " + tag);
+            }
+        }
+
+        /// <summary>
+        /// A key directory response signed with an RSA key over the limit
+        /// is not used, so a request that names any key in it reads
+        /// Unverified with the DirectoryUnavailable reason. The same
+        /// response signed with the 8192 bit key is used. The directory
+        /// holds both keys, and the request is signed with the 8192 bit
+        /// one each time.
+        /// </summary>
+        /// <param name="fixture">The key that signs the response.</param>
+        /// <param name="keyId">That key's 'kid'.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("rsapss-8192.json", "rsa-8192",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("rsapss-8256.json", "rsa-8256",
+            Constants.STATUS_UNVERIFIED,
+            Constants.REASON_DIRECTORY_UNAVAILABLE)]
+        public void ADirectorySignedWithAnRsaKeyOverTheLimitIsNotUsed(
+            string fixture,
+            string keyId,
+            string status,
+            string reason)
+        {
+            var small = Fixtures.ReadText("rsapss-8192.json");
+            var input = "sig1=();alg=\"rsa-pss-sha512\";keyid=\"" + keyId +
+                "\";tag=\"" + Constants.TAG_DIRECTORY + "\"";
+            var signatureBase = "\"@signature-params\": " +
+                input.Substring("sig1=".Length);
+            var response = new FakeResponse
+            {
+                Body = "{\"keys\":[" +
+                    RequestSigner.PublicPart(small) + "," +
+                    RequestSigner.PublicPart(
+                        Fixtures.ReadText("rsapss-8256.json")) + "]}",
+                MediaType = Constants.DIRECTORY_MEDIA_TYPE,
+            };
+            response.Headers["Signature-Input"] = input;
+            response.Headers["Signature"] = "sig1=:" +
+                Convert.ToBase64String(RequestSigner.SignBytes(
+                    Fixtures.ReadText(fixture),
+                    Encoding.ASCII.GetBytes(signatureBase))) + ":";
+            using (var harness = ElementHarness.Create())
+            {
+                harness.Handler.Add(
+                    Fixtures.SignatureAgentDirectoryUrl, response);
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = small,
+                        KeyId = "rsa-8192",
+                        Algorithm = "rsa-pss-sha512",
+                    }));
+
+                AssertOutcome(result, status, reason,
+                    "A directory signed with " + keyId);
+            }
+        }
 
         /// <summary>
         /// A directory that does not publish the key the signature names is
@@ -788,6 +1110,134 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 "The signature the directory response vector '" +
                 vector.Name + "' records should check out against the " +
                 "signature base the same vector records, and it does not.");
+        }
+
+        /// <summary>
+        /// How a directory response's signature and digest are read, as the
+        /// specification's fetch section sets, one row for each case. Each
+        /// row starts from the signed directory response vector and changes
+        /// one or two of its headers, or its body. "drop" leaves a header
+        /// out and null keeps the vector's own.
+        /// </summary>
+        /// <param name="input">The Signature-Input header.</param>
+        /// <param name="signature">The Signature header.</param>
+        /// <param name="digest">The Content-Digest header.</param>
+        /// <param name="tamper">True to change the body under the digest.</param>
+        /// <param name="accepted">Whether the response is accepted.</param>
+        /// <param name="what">What the row is.</param>
+        [TestMethod]
+        [DataRow("binding0=(((", null, null, false, true,
+            "a Signature-Input that cannot be read is no signature")]
+        [DataRow("drop", null, null, false, true,
+            "a Signature with no Signature-Input is no signature")]
+        [DataRow(null, "drop", null, false, false,
+            "a directory Signature-Input with no Signature does not pass")]
+        [DataRow(null, "binding0=(((", null, false, false,
+            "a directory Signature-Input with a Signature that cannot be " +
+            "read does not pass")]
+        [DataRow(null, "other=:AAAA:", null, false, false,
+            "a directory Signature-Input with no Signature member for its " +
+            "label does not pass")]
+        [DataRow("other-tag", "binding0=(((", null, false, true,
+            "under another tag, a Signature that cannot be read says " +
+            "nothing")]
+        [DataRow("drop", "drop", "sha-256=(((", false, true,
+            "a Content-Digest that cannot be read is not evidence")]
+        [DataRow(null, "bad-signature", "sha-256=(((", false, false,
+            "under a Content-Digest that cannot be read, the signature is " +
+            "still checked")]
+        [DataRow("drop", "drop", null, false, true,
+            "an unsigned response whose digest matches is accepted")]
+        [DataRow("drop", "drop", null, true, false,
+            "an unsigned response whose digest does not match is refused")]
+        [DataRow("other-tag", null, null, true, false,
+            "a response signed under another tag whose digest does not " +
+            "match is refused")]
+        public void DirectoryResponseSignatureAndDigestAreReadAsTheSpecificationSets(
+            string input,
+            string signature,
+            string digest,
+            bool tamper,
+            bool accepted,
+            string what)
+        {
+            var vector = Fixtures.DirectoryResponse();
+            Assert.IsTrue(
+                KeyDirectory.TryParse(vector.Body, out var directory),
+                "The body of the directory response vector '" +
+                vector.Name + "' could not be read as a key directory.");
+            var body = Encoding.UTF8.GetBytes(tamper
+                ? vector.Body.Replace("{\"keys\"", "{ \"keys\"")
+                : vector.Body);
+            var headers = new Dictionary<string, string>(
+                vector.Headers, StringComparer.OrdinalIgnoreCase);
+            if (input == "other-tag")
+            {
+                input = headers["Signature-Input"].Replace(
+                    "tag=\"" + Constants.TAG_DIRECTORY + "\"",
+                    "tag=\"some-other-purpose\"");
+                Assert.AreNotEqual(headers["Signature-Input"], input,
+                    "The vector's Signature-Input no longer carries the " +
+                    "directory tag, so the fixture has changed.");
+            }
+            if (signature == "bad-signature")
+            {
+                signature = "binding0=:" +
+                    Convert.ToBase64String(new byte[64]) + ":";
+            }
+            Set(headers, "Signature-Input", input);
+            Set(headers, "Signature", signature);
+            Set(headers, "content-digest", digest);
+
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            using (var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(body),
+            })
+            {
+                foreach (var header in headers)
+                {
+                    if (string.Equals(header.Key, "content-type",
+                        StringComparison.OrdinalIgnoreCase) == false)
+                    {
+                        response.Headers.TryAddWithoutValidation(
+                            header.Key, header.Value);
+                    }
+                }
+                var fetcher = new DirectoryFetcher(
+                    client,
+                    NullLogger.Instance,
+                    () => SigningTime,
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES);
+                var result = fetcher.TryVerifyResponseSignature(
+                    vector.TargetUrl,
+                    response,
+                    body,
+                    directory,
+                    out var failure);
+                Assert.AreEqual(
+                    accepted,
+                    result,
+                    "Expected " + what + ", so the response " +
+                    (accepted ? "accepted" : "refused") + ", yet it was " +
+                    (result ? "accepted" : "refused because " + failure) +
+                    ".");
+            }
+        }
+
+        private static void Set(
+            IDictionary<string, string> headers,
+            string name,
+            string value)
+        {
+            if (value == "drop")
+            {
+                headers.Remove(name);
+            }
+            else if (value != null)
+            {
+                headers[name] = value;
+            }
         }
 
         #endregion

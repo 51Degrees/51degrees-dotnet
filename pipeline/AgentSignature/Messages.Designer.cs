@@ -61,6 +61,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The agent signature element sets IsCrawler in Device Detection&apos;s data, so it has to come after Device Detection and outside any parallel group. In this Pipeline Device Detection comes after it, so a signed request keeps the IsCrawler value Device Detection gives it.
+        /// </summary>
+        internal static string MessageIsCrawlerPosition {
+            get {
+                return ResourceManager.GetString("MessageIsCrawlerPosition", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to No signature headers were present in the request.
         /// </summary>
         internal static string NoValueDetailAbsent {
@@ -219,6 +228,24 @@ namespace FiftyOne.Pipeline.AgentSignature {
         internal static string NoValueDetailInlineDirectory {
             get {
                 return ResourceManager.GetString("NoValueDetailInlineDirectory", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The signature listed one part of the request more than once, so it was not checked.
+        /// </summary>
+        internal static string NoValueDetailRepeatedComponent {
+            get {
+                return ResourceManager.GetString("NoValueDetailRepeatedComponent", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The signature covered more of the request than this element checks, so it was not checked.
+        /// </summary>
+        internal static string NoValueDetailBaseTooLarge {
+            get {
+                return ResourceManager.GetString("NoValueDetailBaseTooLarge", resourceCulture);
             }
         }
 

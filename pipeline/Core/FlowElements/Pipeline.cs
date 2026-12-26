@@ -222,6 +222,13 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         private readonly object _flowElementsLock = new object();
         private IReadOnlyList<IFlowElement> _allPublicFlowElements;
 
+        /// <summary>
+        /// The Flow Elements as they were added, groups of parallel Flow
+        /// Elements included, whatever the visibility of their types.
+        /// </summary>
+        internal IReadOnlyList<IFlowElement> AddedFlowElements =>
+            _flowElements;
+
         private IReadOnlyList<IFlowElement> GetAllPublicFlowElements()
         {
             if (_flowElements.Any(i =>

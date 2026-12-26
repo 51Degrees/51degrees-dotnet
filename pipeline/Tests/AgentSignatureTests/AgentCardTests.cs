@@ -387,6 +387,65 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The wait for a registry's card comes out of the same one wait
+        /// budget as every other wait the request makes. With the registry
+        /// held, three signatures that each reach the card wait read their
+        /// outcome within the one budget, not three.
+        /// </summary>
+        [TestMethod]
+        public void ThreeSignaturesWaitOneBudgetForAHeldRegistry()
+        {
+            var budget = TimeSpan.FromMilliseconds(500);
+            using (var harness = ElementHarness.Create(
+                builder => builder
+                    .SetRegistry(RegistryUrl)
+                    .SetWaitBudget(budget)))
+            {
+                harness.Handler.Add(
+                    RegistryUrl, CardUrl + "\n", "text/plain");
+                harness.Handler.AddDirectory(
+                    CardKeyUrl,
+                    RequestSigner.PublicPart(Fixtures.Ed25519Key()));
+                harness.Handler.HoldOnCallingThread(RegistryUrl);
+                try
+                {
+                    SignedRequest Sign(string label) =>
+                        MultipleSignatureTests.Corrupt(RequestSigner.Sign(
+                            new SigningOptions
+                            {
+                                Label = label,
+                                SignatureAgent = CardOrigin,
+                                SignatureAgentLabel = AgentLabel,
+                            }));
+                    var three = MultipleSignatureTests.Merge(
+                        Sign("sig1"), Sign("sig2"), Sign("sig3"));
+                    var watch = Stopwatch.StartNew();
+                    var result = harness.ProcessSigned(three);
+                    watch.Stop();
+                    Console.WriteLine(
+                        "Three signatures against a held registry took " +
+                        watch.ElapsedMilliseconds + " ms on a " +
+                        budget.TotalMilliseconds + " ms budget.");
+
+                    Assert.AreEqual(
+                        Constants.STATUS_INVALID,
+                        result.AgentSignature.Value,
+                        "Expected Invalid, because each signature was " +
+                        "changed after it was made.");
+                    Assert.IsTrue(
+                        watch.Elapsed < budget + budget,
+                        "Expected the request to wait one budget in all, " +
+                        budget.TotalMilliseconds + " ms, yet it took " +
+                        watch.ElapsedMilliseconds + " ms.");
+                }
+                finally
+                {
+                    harness.Handler.Release();
+                }
+            }
+        }
+
+        /// <summary>
         /// A registry at an address the element does not fetch is ignored
         /// and never requested, while an HTTPS registry given beside it is
         /// read and its card is applied.

@@ -61,6 +61,15 @@ namespace FiftyOne.Pipeline.Engines {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} could give one instance of its Element Data &apos;{1}&apos; to more than one request, through a results cache or an override of Process, and a Flow Element in its Pipeline writes into that Element Data. Remove the cache or use one that gives each request a copy of its own, or, where the Process override gives each request its own data, say so with ProcessGivesEachRequestItsOwnData..
+        /// </summary>
+        internal static string ExceptionCacheWithWrittenElementData {
+            get {
+                return ResourceManager.GetString("ExceptionCacheWithWrittenElementData", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Error during check for data update.
         /// </summary>
         internal static string ExceptionAutoUpdate {

@@ -123,6 +123,110 @@ Both products:
   .NET Framework application with a binding redirect for it, raises them to
   match. A derived property script nested more deeply than YamlDotNet reads is
   refused as not valid, as any other script that cannot be read is.
+- The agent signature element sets `IsCrawler` to true in the device detection
+  results for a request that carries a Web Bot Auth signature, being both
+  `Signature` and `Signature-Input` with at least one signature input, an Inner
+  List as RFC 9421 section 4.1 has it, whose `tag` is the String
+  `"web-bot-auth"` and not a Token, and whose label is also in `Signature` with
+  a Byte Sequence value as section 4.2 has it, whether or not the signature
+  verifies. HumanConfidence then gives Low through its
+  crawler rule, except that with on-premise device detection it still has no
+  value until the 51Degrees JavaScript has run, as above, so there a signed
+  request that runs no JavaScript gets no value. A pipeline that already has
+  device detection before the agent signature element gets this with no change.
+  The element has to come after device detection and outside any parallel group,
+  and writes a warning when device detection comes after it, unless the pipeline
+  has a parallel group. Where device detection loads its results lazily, the
+  element waits for them as reading a property does, and sets nothing if that
+  wait times out, is canceled or fails.
+- The agent signature element takes the `tag` parameter as a String only. A
+  signature whose `tag` is a Token is not checked, and is Invalid with the
+  reason `TagMismatch`. A key directory response is checked only when its
+  signature's tag is the String `"http-message-signatures-directory"`, and
+  is otherwise used as an unsigned response is.
+- A key directory response's `Content-Digest` is checked over the body
+  whenever it has a `sha-256` member, whether or not the response is signed,
+  and a digest that doesn't match means the directory isn't used. A
+  `Content-Digest` or `Signature-Input` that can't be read no longer counts
+  against the response. Where a readable `Signature-Input` carries the
+  directory tag, the `Signature` member for that label must be read and check
+  out, or the directory isn't used. A `Signature` under any other tag is no
+  longer read.
+- A request waits for its fetches for one wait budget in all, counted from
+  its first wait. Before, each signature waited a budget of its own for the
+  key directory and another for a registry's agent card, so a request with
+  three signatures could wait six. A request with several signatures can now
+  read Timeout sooner, where a later signature would otherwise have found its
+  directory in time.
+- The agent signature element also takes the `keyid`, `alg` and `nonce`
+  parameters, and a component's `key` parameter, as Strings only, as RFC 9421
+  sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so
+  the signature is Invalid with the reason `MissingParameter`. An `alg` or
+  `nonce` that is a Token is not read. A `signature-agent` component whose
+  `key` is a Token names no member, so the signature is Unverified with the
+  reason `NoAgent`. The type of a `Signature-Agent` member is still read as a
+  String or a Token.
+- The agent signature element checks a signature only where its covered
+  components name each component identifier once, as RFC 9421 section 2.1
+  requires, and its signature base holds no more than 64 KB
+  (`Constants.MAX_SIGNATURE_BASE_BYTES`). A signature that repeats an
+  identifier is Invalid with the reason `Malformed`, and one whose base would
+  be longer is Unverified with the new reason `BaseTooLarge`. Either still
+  sets `IsCrawler` where the request carries a Web Bot Auth signature.
+- The agent signature element checks an `rsa-pss-sha512` signature only with an
+  RSA key whose modulus has 2048 to 8192 bits (`Constants.MIN_RSA_MODULUS_BITS`
+  and `Constants.MAX_RSA_MODULUS_BITS`) and whose exponent has 1 to 4 bytes (`Constants.MAX_RSA_EXPONENT_BYTES`) and
+  a value from 2 to 2^31 - 1 (`Constants.MAX_RSA_EXPONENT_BITS`). A request
+  signature that names any other RSA key is not checked, and is Invalid with
+  the reason `SignatureMismatch`. A key
+  directory whose response is signed with such a key is not used, so a request
+  that names that directory is Unverified with the reason
+  `DirectoryUnavailable`, whichever of its keys the request names. Either still
+  sets `IsCrawler` where the request carries a Web Bot Auth signature.
+- The agent signature element fetches a key directory, an agent card or a
+  registry only from an address that the IANA IPv4 and IPv6 Special-Purpose
+  Address Registries do not mark as not globally reachable, and never from a
+  multicast address. An IPv6 address that carries an IPv4 address is held to
+  the same rule for that IPv4 address too. The rule applies to an address
+  written in the URL and to every address a name resolves to. The element's
+  own client resolves each name once, checks each address, and connects only
+  to an address that passed, in every build, and uses no proxy. In the .NET
+  Standard 2.0 build the element sends these requests itself, over TLS
+  authenticated against the host name. A client set with `SetHttpClient` is
+  used as given, and applies the same rule itself or sends the fetches through
+  a proxy that does. A site local IPv6 address, `fec0::/10`, which neither
+  registry lists, is no longer refused.
+- A Pipeline does not build, and throws `PipelineConfigurationException`, where
+  a Flow Element in it writes into the Element Data of an engine that could
+  give one Element Data instance to more than one request through a results
+  cache, at any depth of parallel groups. Such an engine also refuses a cache
+  set after the Pipeline is built. A cache that gives each request a copy of
+  its own, an `ICopyingFlowCache`, is taken. The agent signature element
+  writes IsCrawler into Device Detection's Element Data, so an engine under
+  the `device` key with a results cache is refused. The on-premise Device
+  Detection engine already refused a cache, and cloud device detection keeps
+  none, so their Pipelines build as before. These checks cover every supported
+  way of building and configuring a Pipeline.
+- A Flow Element that writes into another Flow Element's Element Data says so
+  with `IWritesElementData`, whose keys are read once, as the Pipeline is
+  built. An engine that overrides `Process` counts as having a cache for this
+  check, unless it overrides `ProcessGivesEachRequestItsOwnData` to say that
+  each request gets Element Data of its own.
+- `AspectEngineBase.SetCache` is no longer virtual. It runs the check, then
+  calls the new `protected virtual OnSetCache`, which an engine that handles a
+  cache in its own way overrides instead. A subclass that overrode `SetCache`
+  overrides `OnSetCache`. `SetCache(null)` throws `ArgumentNullException` on
+  every engine. On an engine whose Element Data a Flow Element in its Pipeline
+  writes, a cache set after the Pipeline is built throws
+  `PipelineConfigurationException`, on the on-premise Device Detection and IP
+  Intelligence engines and on cloud device detection too, where it threw
+  `NotSupportedException` or logged a warning before.
+- In the .NET Standard 2.0 build, which .NET Framework loads, the agent
+  signature element builds each RSA public key of a fetched key directory once,
+  the first time a signature names it, however many requests name it at once,
+  and keeps it with the directory, within that cache's size limit and expiry.
+  Later signatures that name the same key are checked without building it
+  again. A key the element refuses is also read once.
 
 ### Names of environment variables and build options
 
@@ -161,8 +265,22 @@ These changes can break code or scripts that name the old ones:
 
 ### Code written for the last release
 
-Code written for the last release keeps compiling and starting. Where this
-release would otherwise throw, it goes on and logs one warning.
+Code written for the last release keeps compiling and starting, with two
+exceptions.
+
+- `AspectEngineBase.SetCache` is no longer virtual, so an engine that
+  overrides it overrides `OnSetCache` instead, and an engine built against the
+  last release's `FiftyOne.Pipeline.Engines` is rebuilt against this one. An
+  engine package from the last release whose engine overrides `SetCache` does
+  not load with this release's `FiftyOne.Pipeline.Engines`: the runtime throws
+  `TypeLoadException` when the engine's type is loaded. The cloud request engine
+  and the cloud device detection engine are two such packages. Take every
+  51Degrees engine package from this release together.
+- A Pipeline that pairs a Flow Element that writes into an engine's Element
+  Data with a results cache that would share it no longer builds, as above.
+
+Elsewhere, where this release would otherwise throw, it goes on and logs one
+warning.
 
 - Data updates with License Keys that hold several products ask for the
   product of the loaded data file when the Distributor lists it. When no
@@ -176,9 +294,9 @@ release would otherwise throw, it goes on and logs one warning.
   in a parallel group, is built with one warning. The builders that add usage
   sharing add it last.
 - The Agent Signature Element ignores, with one warning, a registry address
-  that is not HTTPS, carries user information or is written as a private
-  address. The warning leaves out the address's user information and query.
-  No agent card properties come from such a registry.
+  that is not HTTPS, carries user information or is written as an address the
+  element does not fetch from. The warning leaves out the address's user
+  information and query. No agent card properties come from such a registry.
 - An Agent Signature Element built from an `AgentSignatureConfiguration`
   given to its constructor uses each period as given, as the last release
   did, so `Timeout.InfiniteTimeSpan` as `WaitBudget` or `FetchTimeout` still

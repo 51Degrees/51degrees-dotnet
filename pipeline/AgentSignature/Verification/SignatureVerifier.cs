@@ -268,31 +268,70 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             return signer.VerifySignature(signature);
         }
 
+#if NETSTANDARD2_0
+        /// <summary>
+        /// Build the RSA public key BouncyCastle checks a signature with, or
+        /// null where the key is outside the limits or BouncyCastle refuses
+        /// it. Building it takes time that grows with the modulus, so the
+        /// key keeps what this returns, as
+        /// <see cref="JsonWebKey.RsaPublicKey"/>.
+        /// </summary>
+        /// <param name="key">The key from the directory.</param>
+        /// <returns>The public key, or null.</returns>
+        internal static RsaKeyParameters BuildRsaPublicKey(JsonWebKey key)
+        {
+            key.CountRsaPublicKeyBuild();
+            if (Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
+                Base64Url.TryDecode(key.Exponent, out var exponent) == false ||
+                IsUsableRsaKey(modulus, exponent) == false)
+            {
+                return null;
+            }
+            try
+            {
+                return new RsaKeyParameters(
+                    false,
+                    new BigInteger(1, modulus),
+                    new BigInteger(1, exponent));
+            }
+            catch (ArgumentException)
+            {
+                // BouncyCastle refuses, among others, an even exponent and
+                // a modulus it finds is not composite. The refusal is kept,
+                // as a null key, so it isn't worked out again.
+                return null;
+            }
+        }
+#endif
+
         private static bool VerifyRsaPss(
             JsonWebKey key,
             byte[] signatureBase,
             byte[] signature)
         {
-            if (Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
-                Base64Url.TryDecode(key.Exponent, out var exponent) == false)
-            {
-                return false;
-            }
 #if NETSTANDARD2_0
             // .NET Framework loads this build, and there RSA.Create() gives
             // RSACryptoServiceProvider, which cannot verify PSS padding.
             // RFC 9421 section 3.3.1 specifies SHA-512 for both the hash and
             // MGF1, and a salt of 64 bytes, the length of the hash.
+            var publicKey = key.RsaPublicKey;
+            if (publicKey == null)
+            {
+                return false;
+            }
             var digest = new Sha512Digest();
             var signer = new PssSigner(
                 new RsaEngine(), digest, digest.GetDigestSize());
-            signer.Init(false, new RsaKeyParameters(
-                false,
-                new BigInteger(1, modulus),
-                new BigInteger(1, exponent)));
+            signer.Init(false, publicKey);
             signer.BlockUpdate(signatureBase, 0, signatureBase.Length);
             return signer.VerifySignature(signature);
 #else
+            if (Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
+                Base64Url.TryDecode(key.Exponent, out var exponent) == false ||
+                IsUsableRsaKey(modulus, exponent) == false)
+            {
+                return false;
+            }
             using (var rsa = RSA.Create())
             {
                 rsa.ImportParameters(new RSAParameters
@@ -309,6 +348,55 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                     RSASignaturePadding.Pss);
             }
 #endif
+        }
+
+        /// <summary>
+        /// Whether an RSA key is within the limits a signature is checked
+        /// with: a modulus of 1 to <see cref="Constants.MAX_RSA_MODULUS_BITS"/>
+        /// bits, and an exponent of 1 to
+        /// <see cref="Constants.MAX_RSA_EXPONENT_BYTES"/> bytes whose value
+        /// is from 2 to 2^31 - 1.
+        /// </summary>
+        /// <param name="modulus">The modulus, most significant byte
+        /// first.</param>
+        /// <param name="exponent">The exponent, most significant byte
+        /// first.</param>
+        /// <returns>True where the key is within the limits.</returns>
+        internal static bool IsUsableRsaKey(byte[] modulus, byte[] exponent)
+        {
+            var bits = BitLength(modulus);
+            var exponentBits = BitLength(exponent);
+            return bits >= Constants.MIN_RSA_MODULUS_BITS &&
+                bits <= Constants.MAX_RSA_MODULUS_BITS &&
+                exponent.Length > 0 &&
+                exponent.Length <= Constants.MAX_RSA_EXPONENT_BYTES &&
+                exponentBits > 1 &&
+                exponentBits <= Constants.MAX_RSA_EXPONENT_BITS;
+        }
+
+        /// <summary>
+        /// The number of bits in a big-endian unsigned integer, without its
+        /// leading zero bits.
+        /// </summary>
+        /// <param name="value">The integer, most significant byte
+        /// first.</param>
+        /// <returns>The number of bits, or 0 where the value is
+        /// zero or empty.</returns>
+        internal static int BitLength(byte[] value)
+        {
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] != 0)
+                {
+                    var bits = (value.Length - i - 1) * 8;
+                    for (var top = value[i]; top != 0; top >>= 1)
+                    {
+                        bits++;
+                    }
+                    return bits;
+                }
+            }
+            return 0;
         }
 
         private static bool VerifyEcdsa(

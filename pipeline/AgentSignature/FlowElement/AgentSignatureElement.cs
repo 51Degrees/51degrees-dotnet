@@ -26,12 +26,14 @@ using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Core.TypedMap;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -49,10 +51,24 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
     /// A request with no signature reports the Absent status, which is the
     /// normal case, because only a handful of agents sign today. An absent
     /// signature is never evidence against a request.
+    ///
+    /// A request that carries a Web Bot Auth signature, verified or not,
+    /// also has IsCrawler set to true in Device Detection's Element Data,
+    /// so the element is added to the Pipeline after Device Detection and
+    /// outside any parallel group.
     /// </remarks>
     public class AgentSignatureElement :
-        FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>
+        FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>,
+        IWritesElementData
     {
+        /// <summary>
+        /// The Element Data the element writes IsCrawler into, which an
+        /// Engine with a results cache that shares its Element Data then
+        /// refuses.
+        /// </summary>
+        private static readonly IReadOnlyCollection<string> WrittenKeys =
+            new[] { Constants.DEVICE_ELEMENT_DATA_KEY };
+
         private readonly IEvidenceKeyFilter _evidenceKeyFilter;
         private readonly IList<IElementPropertyMetaData> _properties;
         private readonly AgentSignatureConfiguration _configuration;
@@ -157,16 +173,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
             _ownsHttpClient = configuration.HttpClient == null;
             // A client the element makes for itself does not follow
-            // redirects. The address fetched is chosen by whoever sent the
-            // request, and a redirect would move the fetch somewhere the
-            // checks made before the request never saw. A client supplied
-            // through the builder is used as it was given, so whoever
-            // supplies one decides that for themselves.
+            // redirects, and connects only to an address it has checked.
+            // The address fetched is chosen by whoever sent the request. A
+            // client supplied through the builder is used as it was given,
+            // so whoever supplies one decides that for themselves.
             _httpClient = configuration.HttpClient ??
-                new HttpClient(new HttpClientHandler()
-                {
-                    AllowAutoRedirect = false,
-                });
+                CheckedConnector.Default.CreateClient();
             _fetcher = new DirectoryFetcher(
                 _httpClient,
                 logger,
@@ -350,8 +362,210 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Constants.EVIDENCE_SIGNATURE_INPUT_NAME,
                 out var inputValue);
 
-            var outcome = Evaluate(data, source, signatureValue, inputValue);
+            var outcome = Evaluate(
+                data,
+                source,
+                signatureValue,
+                inputValue,
+                out var webBotAuth);
             Apply(outcome, elementData);
+
+            // A request that carries a Web Bot Auth signature says it comes
+            // from an agent, whether or not the signature checks out and
+            // whatever its User-Agent says. Setting IsCrawler where Device
+            // Detection put it lets every Flow Element after this one,
+            // Human Confidence among them, see that.
+            if (webBotAuth)
+            {
+                SetIsCrawler(data);
+            }
+        }
+
+        /// <summary>
+        /// Device Detection's Element Data, which the element writes
+        /// IsCrawler into.
+        /// </summary>
+        public IReadOnlyCollection<string> WrittenElementDataKeys =>
+            WrittenKeys;
+
+        /// <summary>
+        /// Warns once, as the Pipeline is built, where Device Detection
+        /// comes after the element, so the element cannot set IsCrawler.
+        /// Such a Pipeline is still built, and the element still gives its
+        /// own properties.
+        /// </summary>
+        /// <remarks>
+        /// The Pipeline's list of Flow Elements puts the members of a
+        /// parallel group after every other element, so where the Pipeline
+        /// has a parallel group the order cannot be told from here, and no
+        /// warning is written. The rule against a parallel group is in the
+        /// class remarks and the builder's summary.
+        /// </remarks>
+        /// <param name="pipeline">The Pipeline the element is added to.</param>
+        public override void AddPipeline(IPipeline pipeline)
+        {
+            base.AddPipeline(pipeline);
+            if (pipeline != null &&
+                pipeline.IsConcurrent == false &&
+                pipeline.FlowElements != null &&
+                HasDeviceDetectionAfter(pipeline.FlowElements))
+            {
+                Logger.LogWarning(Messages.MessageIsCrawlerPosition);
+            }
+        }
+
+        /// <summary>
+        /// Whether Device Detection comes after the element.
+        /// </summary>
+        /// <param name="elements">
+        /// The Pipeline's Flow Elements, in the order they run.
+        /// </param>
+        /// <returns>True where the element cannot set IsCrawler.</returns>
+        private bool HasDeviceDetectionAfter(
+            IReadOnlyList<IFlowElement> elements)
+        {
+            var at = -1;
+            for (var i = 0; i < elements.Count; i++)
+            {
+                if (ReferenceEquals(elements[i], this))
+                {
+                    at = i;
+                }
+                else if (at >= 0 && string.Equals(
+                    elements[i].ElementDataKey,
+                    Constants.DEVICE_ELEMENT_DATA_KEY,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The key of Device Detection's Element Data, built once.
+        /// </summary>
+        private static readonly ITypedKey<IElementData> DeviceKey =
+            new TypedKey<IElementData>(Constants.DEVICE_ELEMENT_DATA_KEY);
+
+        /// <summary>
+        /// Set IsCrawler to true in Device Detection's Element Data. Where
+        /// the Pipeline has no Device Detection, there is nothing to set,
+        /// and that is not an error.
+        /// </summary>
+        /// <remarks>
+        /// The element runs after Device Detection, outside any parallel
+        /// group. Where Device Detection loads its data lazily, it may still
+        /// be writing on another thread, so the element waits for it as
+        /// reading a property does, and writes nothing where that wait does
+        /// not end in time.
+        /// </remarks>
+        /// <param name="data">The flow data.</param>
+        private static void SetIsCrawler(IFlowData data)
+        {
+            if (data.TryGetValue(DeviceKey, out var device) &&
+                device != null &&
+                HasFinishedWriting(device))
+            {
+                device[Constants.PROPERTY_IS_CRAWLER] =
+                    new AspectPropertyValue<bool>(true);
+            }
+        }
+
+        /// <summary>
+        /// Whether the engines that write Device Detection's Element Data
+        /// have finished, waiting for those that load lazily for as long
+        /// as the longest of their own property timeouts.
+        /// </summary>
+        /// <param name="device">Device Detection's Element Data.</param>
+        /// <returns>
+        /// False where a lazily loading engine has not finished in that
+        /// time, or failed.
+        /// </returns>
+        private static bool HasFinishedWriting(IElementData device)
+        {
+            var aspect = device as IAspectData;
+            if (aspect == null || aspect.ProcessTask == null)
+            {
+                return true;
+            }
+            var lazy = aspect.Engines
+                .Where(e => e?.LazyLoadingConfiguration != null)
+                .Select(e => e.LazyLoadingConfiguration)
+                .ToList();
+            if (lazy.Count == 0)
+            {
+                return true;
+            }
+            // -1 waits without end, as a property read with that timeout
+            // does. Anything lower is not a timeout, so the wait is taken
+            // as not finished, where a property read would throw.
+            var timeout = lazy.Max(c => c.PropertyTimeoutMs);
+            if (timeout < -1)
+            {
+                return false;
+            }
+            var tokens = lazy
+                .Where(c => c.CancellationToken.HasValue)
+                .Select(c => c.CancellationToken.Value)
+                .ToArray();
+            try
+            {
+                if (tokens.Length == 0)
+                {
+                    return aspect.ProcessTask.Wait(timeout);
+                }
+                using (var cancel =
+                    CancellationTokenSource.CreateLinkedTokenSource(tokens))
+                {
+                    return aspect.ProcessTask.Wait(timeout, cancel.Token);
+                }
+            }
+            catch (AggregateException)
+            {
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Whether the two headers carry a Web Bot Auth signature, being a
+        /// 'Signature-Input' member whose value is an Inner List tagged
+        /// web-bot-auth, and whose label is also a member of 'Signature'
+        /// whose value is a Byte Sequence. Section 4.1 of RFC 9421 has a
+        /// signature input be an Inner List of the covered components with
+        /// the signature's parameters on it, and section 5.2 of
+        /// draft-ietf-webbotauth-httpsig-protocol-01 makes the tag one of
+        /// those parameters, so a bare item with the tag is not a signature
+        /// input. Section 4.2 of RFC 9421 has a signature be a Byte
+        /// Sequence, so a member of another type is not the signature for
+        /// its label. Whether that signature checks out does not matter.
+        /// </summary>
+        /// <param name="input">The parsed 'Signature-Input' header.</param>
+        /// <param name="signature">The parsed 'Signature' header.</param>
+        /// <returns>True where at least one signature is tagged.</returns>
+        private static bool CarriesWebBotAuth(
+            SfDictionary input,
+            SfDictionary signature)
+        {
+            foreach (var entry in input.Members)
+            {
+                if (entry.Value.IsInnerList &&
+                    string.Equals(
+                        entry.Value.GetQuotedStringParameter("tag"),
+                        Constants.TAG_WEB_BOT_AUTH,
+                        StringComparison.Ordinal) &&
+                    signature.TryGetValue(entry.Key, out var member) &&
+                    member.IsInnerList == false &&
+                    member.Item.Value is byte[])
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -494,20 +708,30 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             IFlowData data,
             string source,
             string signatureHeader,
-            string inputHeader)
+            string inputHeader,
+            out bool webBotAuth)
         {
             var outcome = new AgentSignatureOutcome
             {
                 MissingDetailMessage = Messages.NoValueDetailNotSent,
             };
 
+            webBotAuth = false;
             if (signatureHeader == null ||
                 inputHeader == null ||
                 StructuredFieldParser.TryParseDictionary(
                     inputHeader, out var input) == false ||
                 StructuredFieldParser.TryParseDictionary(
-                    signatureHeader, out var signature) == false ||
-                SignatureCandidate.TryBuild(
+                    signatureHeader, out var signature) == false)
+            {
+                return Fail(
+                    outcome,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NoValueDetailMalformed);
+            }
+            webBotAuth = CarriesWebBotAuth(input, signature);
+            if (SignatureCandidate.TryBuild(
                     input, signature, out var candidates) == false)
             {
                 return Fail(
@@ -554,6 +778,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // long header.
             AgentSignatureOutcome firstTagged = null;
             var checked_ = 0;
+            // One wait budget for the whole request, however many
+            // signatures it carries and whatever each waits on, so three
+            // signatures against a slow directory never wait three budgets.
+            var wait = new RequestWait(_configuration.WaitBudgetUsed);
             foreach (var possible in candidates)
             {
                 if (string.Equals(
@@ -574,7 +802,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Agent = outcome.Agent,
                 };
                 var result = EvaluateCandidate(
-                    data, source, possible, agents, attempt);
+                    data, source, possible, agents, attempt, wait);
                 if (string.Equals(
                     result.Status,
                     Constants.STATUS_VERIFIED,
@@ -614,17 +842,35 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// the header was not sent.
         /// </param>
         /// <param name="outcome">The outcome being filled in.</param>
+        /// <param name="wait">
+        /// The request's one wait budget, shared by every signature it
+        /// carries.
+        /// </param>
         /// <returns>The outcome.</returns>
         private AgentSignatureOutcome EvaluateCandidate(
             IFlowData data,
             string source,
             SignatureCandidate candidate,
             IList<SignatureAgentEntry> agents,
-            AgentSignatureOutcome outcome)
+            AgentSignatureOutcome outcome,
+            RequestWait wait)
         {
             outcome.KeyId = candidate.KeyId;
             outcome.Nonce = candidate.Nonce;
             outcome.Algorithm = candidate.Algorithm;
+            // RFC 9421 section 2.1 has each component identifier occur
+            // only once in a list of covered components, so a list that
+            // repeats one breaks the standard, and the signature is not
+            // checked any further.
+            if (SignatureBase.HasRepeatedIdentifier(
+                candidate.CoveredComponents))
+            {
+                return Fail(
+                    outcome,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NoValueDetailRepeatedComponent);
+            }
             // A 'created' or 'expires' outside the range of times the
             // framework can hold is not a time at all, so the signature
             // parameters cannot be read. Carrying such a value forward as
@@ -724,8 +970,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 candidate.CoveredComponents,
                 candidate.SignatureParams,
                 resolver,
-                out var signatureBase) == false)
+                out var signatureBase,
+                out var tooLarge) == false)
             {
+                if (tooLarge)
+                {
+                    return Fail(
+                        outcome,
+                        Constants.STATUS_UNVERIFIED,
+                        Constants.REASON_BASE_TOO_LARGE,
+                        Messages.NoValueDetailBaseTooLarge);
+                }
                 return Fail(
                     outcome,
                     Constants.STATUS_UNVERIFIED,
@@ -734,7 +989,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             var lookup = _cache.Lookup(
-                agent, data.GetStopToken(), out var entry);
+                agent, data.GetStopToken(), wait.Remaining(), out var entry);
             if (lookup == DirectoryLookupOutcome.Pending)
             {
                 LogDirectoryPending(agent.KeyUrl);
@@ -755,7 +1010,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
             outcome.DirectoryWasRead = true;
             outcome.Purpose = entry.Directory.Purpose;
-            ApplyCard(outcome, entry, agent, data.GetStopToken());
+            ApplyCard(outcome, entry, agent, data.GetStopToken(), wait);
 
             var key = entry.Directory.FindKey(candidate.KeyId);
             if (key == null)
@@ -885,7 +1140,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     continue;
                 }
-                var label = component.GetStringParameter("key");
+                // RFC 9421 section 2.1.2 gives 'key' "as a String value",
+                // so a key written as a Token names no agent.
+                var label = component.GetQuotedStringParameter("key");
+                if (label == null && component.TryGetParameter("key", out _))
+                {
+                    return null;
+                }
                 if (label == null)
                 {
                     // The whole header is covered, so it has to name one
@@ -909,10 +1170,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             AgentSignatureOutcome outcome,
             DirectoryEntry entry,
             SignatureAgentEntry agent,
-            CancellationToken stopToken)
+            CancellationToken stopToken,
+            RequestWait wait)
         {
             var card = entry.Card ??
-                FindCardInRegistries(agent.KeyUrl, stopToken);
+                FindCardInRegistries(agent.KeyUrl, stopToken, wait);
             if (card == null)
             {
                 return;
@@ -928,7 +1190,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         private AgentCard FindCardInRegistries(
             string keyUrl,
-            CancellationToken stopToken)
+            CancellationToken stopToken,
+            RequestWait wait)
         {
             if (_registries.Count == 0 || keyUrl == null)
             {
@@ -944,7 +1207,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // it is on the directory wait, so a request whose caller
                 // has already gone does not sit out the budget.
                 if (task.Wait(
-                    (int)_configuration.WaitBudgetUsed.TotalMilliseconds,
+                    (int)wait.Remaining().TotalMilliseconds,
                     stopToken) == false)
                 {
                     return null;
@@ -1283,11 +1546,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     return false;
                 }
-                var label = component.GetStringParameter("key");
+                // RFC 9421 section 2.1.2 gives 'key' "as a String value",
+                // so a key written as a Token names no member to rebuild.
+                var label = component.GetQuotedStringParameter("key");
                 if (label != null)
                 {
                     return TryResolveDictionaryMember(
                         header, label, out value);
+                }
+                if (component.TryGetParameter("key", out _))
+                {
+                    return false;
                 }
                 // The strict and byte sequence forms would need the header
                 // re-serialised, which this element does not do.

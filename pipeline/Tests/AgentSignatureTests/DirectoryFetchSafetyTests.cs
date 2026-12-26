@@ -180,8 +180,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             "address it carries")]
         [DataRow(
             "https://[::ffff:93.184.216.34]/keys",
-            true,
-            "the IPv4 address it carries is a public one")]
+            false,
+            "the registries mark IPv4-mapped addresses as not globally " +
+            "reachable, whatever they carry")]
         [DataRow(
             "https://[2606:2800:220:1:248:1893:25c8:1946]/keys",
             true,

@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Diagnostics;
 using System.Linq;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
@@ -213,13 +214,66 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A request waits for its fetches for one wait budget in all,
+        /// counted from when it starts waiting, however many signatures it
+        /// carries. Three signatures against a directory held open read
+        /// Timeout within the one budget, not three.
+        /// </summary>
+        [TestMethod]
+        public void ThreeSignaturesWaitOneBudgetInAll()
+        {
+            var budget = TimeSpan.FromMilliseconds(500);
+            using (var harness = ElementHarness.CreateWithTestKey(
+                builder => builder.SetWaitBudget(budget)))
+            {
+                harness.Handler.Hold();
+                try
+                {
+                    var three = Merge(
+                        RequestSigner.Sign(new SigningOptions()),
+                        RequestSigner.Sign(new SigningOptions
+                        {
+                            Label = "sig2",
+                        }),
+                        RequestSigner.Sign(new SigningOptions
+                        {
+                            Label = "sig3",
+                        }));
+                    var watch = Stopwatch.StartNew();
+                    var result = harness.ProcessSigned(three);
+                    watch.Stop();
+                    Console.WriteLine(
+                        "Three signatures against a held directory took " +
+                        watch.ElapsedMilliseconds + " ms on a " +
+                        budget.TotalMilliseconds + " ms budget.");
+
+                    Assert.AreEqual(
+                        Constants.STATUS_TIMEOUT,
+                        result.AgentSignature.Value,
+                        "Expected Timeout, because the directory was held " +
+                        "open. The status was '" +
+                        result.AgentSignature.Value + "'.");
+                    Assert.IsTrue(
+                        watch.Elapsed < budget + budget,
+                        "Expected the request to wait one budget in all, " +
+                        budget.TotalMilliseconds + " ms, yet it took " +
+                        watch.ElapsedMilliseconds + " ms.");
+                }
+                finally
+                {
+                    harness.Handler.Release();
+                }
+            }
+        }
+
+        /// <summary>
         /// Join several independently signed requests into one request
         /// carrying every signature. Each was signed under its own label,
         /// so the two headers join as ordinary dictionary members, and
         /// the 'Signature-Agent' header is the same for all so the first
         /// is kept.
         /// </summary>
-        private static SignedRequest Merge(params SignedRequest[] signed)
+        internal static SignedRequest Merge(params SignedRequest[] signed)
         {
             return new SignedRequest
             {
@@ -236,7 +290,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// Flip one bit of a signature so the signature no longer checks
         /// out against the key.
         /// </summary>
-        private static SignedRequest Corrupt(SignedRequest signed)
+        internal static SignedRequest Corrupt(SignedRequest signed)
         {
             var first = signed.Signature.IndexOf(':');
             var last = signed.Signature.LastIndexOf(':');

@@ -302,9 +302,17 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The signature did not check out against the key the agent
-        /// publishes.
+        /// publishes, or names an RSA key outside the limits
+        /// <see cref="MAX_RSA_MODULUS_BITS"/> gives, which is not checked.
         /// </summary>
         public const string REASON_SIGNATURE_MISMATCH = "SignatureMismatch";
+
+        /// <summary>
+        /// The signature base would be longer than
+        /// <see cref="MAX_SIGNATURE_BASE_BYTES"/>, so the signature was
+        /// not checked.
+        /// </summary>
+        public const string REASON_BASE_TOO_LARGE = "BaseTooLarge";
 
         /// <summary>
         /// The signature covers nothing that ties it to the request it
@@ -342,6 +350,19 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// The tag the signature over a key directory response carries.
         /// </summary>
         public const string TAG_DIRECTORY = "http-message-signatures-directory";
+
+        /// <summary>
+        /// The key of Device Detection's Element Data, in which the element
+        /// sets IsCrawler where a request carries a Web Bot Auth signature.
+        /// </summary>
+        public const string DEVICE_ELEMENT_DATA_KEY = "device";
+
+        /// <summary>
+        /// The Property of Device Detection's Element Data that says whether
+        /// the source of a request identifies itself as operating without
+        /// human interaction.
+        /// </summary>
+        public const string PROPERTY_IS_CRAWLER = "IsCrawler";
 
         /// <summary>
         /// The path a key directory is served from, relative to the origin
@@ -489,6 +510,52 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// whoever sent the request, so the size has to be held down.
         /// </summary>
         public const int DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024;
+
+        /// <summary>
+        /// The most bytes a signature base may hold, counted as the UTF-8
+        /// bytes of every line including the '@signature-params' line. A
+        /// signature whose base would be longer is not checked. The base
+        /// of a Web Bot Auth signature is a few hundred bytes.
+        /// </summary>
+        public const int MAX_SIGNATURE_BASE_BYTES = 64 * 1024;
+
+        /// <summary>
+        /// The smallest RSA key, as the number of bits in its modulus, that
+        /// a signature is checked with. The specification counts a shorter
+        /// key as one the element cannot read.
+        /// <see cref="MAX_RSA_MODULUS_BITS"/> says what happens to a
+        /// signature that names a key outside the limits.
+        /// </summary>
+        public const int MIN_RSA_MODULUS_BITS = 2048;
+
+        /// <summary>
+        /// The largest RSA key, as the number of bits in its modulus, that
+        /// a signature is checked with. A key shorter than
+        /// <see cref="MIN_RSA_MODULUS_BITS"/>, or whose exponent is not one to
+        /// <see cref="MAX_RSA_EXPONENT_BYTES"/> bytes with a value from 2 to
+        /// 2^31 - 1, <see cref="MAX_RSA_EXPONENT_BITS"/> bits, is not used
+        /// either. A request signature that names
+        /// such a key is not checked, and reads Invalid with the
+        /// SignatureMismatch reason. A key directory whose response is
+        /// signed with such a key is not used, so a request that names
+        /// that directory reads Unverified with the DirectoryUnavailable
+        /// reason, whichever of its keys the request names.
+        /// </summary>
+        public const int MAX_RSA_MODULUS_BITS = 8192;
+
+        /// <summary>
+        /// The longest RSA exponent, in bytes, of a key a signature is
+        /// checked with. <see cref="MAX_RSA_MODULUS_BITS"/> says what
+        /// happens to a signature that names a key outside the limits.
+        /// </summary>
+        public const int MAX_RSA_EXPONENT_BYTES = 4;
+
+        /// <summary>
+        /// The most bits an RSA exponent's value may have, so the largest
+        /// value is 2^31 - 1. <see cref="MAX_RSA_MODULUS_BITS"/> says what
+        /// happens to a signature that names a key outside the limits.
+        /// </summary>
+        public const int MAX_RSA_EXPONENT_BITS = 31;
 
         /// <summary>
         /// The longest period any of the builder's period settings may be

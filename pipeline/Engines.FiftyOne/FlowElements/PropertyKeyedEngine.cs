@@ -153,6 +153,13 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         }
 
         /// <summary>
+        /// The Process override only decides whether to process, from the
+        /// evidence, and the base class gives each request Element Data of
+        /// its own.
+        /// </summary>
+        protected override bool ProcessGivesEachRequestItsOwnData => true;
+
+        /// <summary>
         /// Checks that at least one of the evidence keys are present.
         /// </summary>
         /// <param name="data"></param>

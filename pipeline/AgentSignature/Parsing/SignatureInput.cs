@@ -76,7 +76,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
 
         /// <summary>
         /// The 'tag' parameter, which Web Bot Auth requires to be
-        /// 'web-bot-auth', or null when absent.
+        /// 'web-bot-auth', or null when absent or not a String.
         /// </summary>
         public string Tag { get; }
 
@@ -115,10 +115,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             Expires = input.TryGetLongParameter("expires", out var expires)
                 ? expires
                 : (long?)null;
-            KeyId = input.GetStringParameter("keyid");
-            Tag = input.GetStringParameter("tag");
-            Nonce = input.GetStringParameter("nonce");
-            Algorithm = input.GetStringParameter("alg");
+            // RFC 9421 section 2.3 gives 'keyid', 'tag', 'nonce' and 'alg'
+            // each as "a String value", so a Token is read as no value. A
+            // keyid that is a Token is then missing, and a tag that is a
+            // Token is not the tag.
+            KeyId = input.GetQuotedStringParameter("keyid");
+            Tag = input.GetQuotedStringParameter("tag");
+            Nonce = input.GetQuotedStringParameter("nonce");
+            Algorithm = input.GetQuotedStringParameter("alg");
         }
 
         /// <summary>

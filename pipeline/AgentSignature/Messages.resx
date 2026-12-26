@@ -58,6 +58,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="MessageIsCrawlerPosition" xml:space="preserve">
+    <value>The agent signature element sets IsCrawler in Device Detection's data, so it has to come after Device Detection and outside any parallel group. In this Pipeline Device Detection comes after it, so a signed request keeps the IsCrawler value Device Detection gives it.</value>
+  </data>
   <data name="NoValueDetailAbsent" xml:space="preserve">
     <value>No signature headers were present in the request</value>
   </data>
@@ -111,6 +114,12 @@
   </data>
   <data name="NoValueDetailInlineDirectory" xml:space="preserve">
     <value>The agent sent its key with the request rather than publishing it, which this element does not accept.</value>
+  </data>
+  <data name="NoValueDetailRepeatedComponent" xml:space="preserve">
+    <value>The signature listed one part of the request more than once, so it was not checked.</value>
+  </data>
+  <data name="NoValueDetailBaseTooLarge" xml:space="preserve">
+    <value>The signature covered more of the request than this element checks, so it was not checked.</value>
   </data>
   <data name="LogRegistryIgnored" xml:space="preserve">
     <value>The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.</value>
