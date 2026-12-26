@@ -22,102 +22,20 @@
 
 using FiftyOne.Example.Tests.Shared;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System;
-using System.Net;
-using System.Net.Sockets;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace FiftyOne.DeviceDetection.Example.Tests.Cloud;
 
 /// <summary>
-/// A stand-in shuts down cleanly when another socket takes its port as
-/// soon as the stand-in lets the port go, as another test or process can.
+/// The shutdown of <see cref="CloudStandIn"/>, as another socket takes its port.
 /// </summary>
 [TestClass]
 public class CloudStandInShutdownTests
 {
-    /// <summary>
-    /// The number of stand-ins started and shut down. The other socket
-    /// tries for the port throughout each shutdown.
-    /// </summary>
-    private const int StandIns = 20;
-
-    /// <summary>
-    /// How long the other socket is given to take the port after the
-    /// stand-in has shut down.
-    /// </summary>
-    private const int TakeMilliseconds = 5000;
-
-    /// <summary>
-    /// How long one stand-in is given to shut down. It takes milliseconds,
-    /// so one still going after this is stuck.
-    /// </summary>
-    private const int ShutdownMilliseconds = 30000;
-
     [TestMethod]
     public void Dispose_PortTakenAsSoonAsFreed_DoesNotThrow()
     {
-        var taken = 0;
-        for (var i = 0; i < StandIns; i++)
-        {
-            var standIn = new CloudStandIn();
-            var port = new Uri(standIn.EndPoint).Port;
-            using var trying = new ManualResetEventSlim();
-            using var give = new CancellationTokenSource();
-            var taker = Task.Run(() => Take(port, trying, give.Token));
-            trying.Wait();
-            try
-            {
-                Assert.IsTrue(
-                    Task.Run(standIn.Dispose).Wait(ShutdownMilliseconds),
-                    $"Stand-in {i + 1} of {StandIns} never shut down.");
-            }
-            finally
-            {
-                give.CancelAfter(TakeMilliseconds);
-                var held = taker.Result;
-                if (held != null)
-                {
-                    taken++;
-                    held.Dispose();
-                }
-            }
-        }
-        if (taken == 0)
-        {
-            Assert.Inconclusive(
-                "The other socket never took a stand-in's port, so no " +
-                "shutdown ran with its port taken.");
-        }
-    }
-
-    /// <summary>
-    /// Binds the port on the address the stand-ins listen on as soon as
-    /// it is free, or gives up when <paramref name="give"/> is cancelled.
-    /// </summary>
-    private static Socket Take(
-        int port,
-        ManualResetEventSlim trying,
-        CancellationToken give)
-    {
-        var endPoint = new IPEndPoint(LoopbackHttpListener.Address, port);
-        trying.Set();
-        while (give.IsCancellationRequested == false)
-        {
-            var socket = new Socket(
-                endPoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
-            try
-            {
-                socket.Bind(endPoint);
-                socket.Listen();
-                return socket;
-            }
-            catch (SocketException)
-            {
-                socket.Dispose();
-            }
-        }
-        return null;
+        StandInShutdown.Check(
+            () => new CloudStandIn(),
+            standIn => standIn.EndPoint);
     }
 }
