@@ -1,4 +1,4 @@
-# 51Degrees Pipeline API
+# 51Degrees Pipeline for .NET
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-dotnet/main/.github/images/logo-160.png "Data rewards the curious") **Pipeline API**
 
