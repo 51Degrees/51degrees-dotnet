@@ -82,10 +82,10 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
             // One error or dropped connection says nothing about the example,
             // so the request, and only the request, is made once more. A
             // request that times out fails the test and isn't repeated.
-            var script = ReadCloudScript(1, out var answers);
+            var script = ReadCloudScript(null, out var answers);
             if (script == null)
             {
-                script = ReadCloudScript(2, out var second);
+                script = ReadCloudScript(answers, out var second);
                 answers += $", then {second}";
             }
             Assert.IsNotNull(script,
@@ -105,11 +105,14 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
         /// comes within <see cref="SeleniumTestsBase.TEST_TIMEOUT"/>. The
         /// address holds the Resource Key, so it stays in the browser.
         /// </summary>
-        /// <param name="attempt">The attempt's number, for the log.</param>
+        /// <param name="earlier">
+        /// The first attempt's answer, or null if this is the first.
+        /// </param>
         /// <param name="answer">The status, or why there is none.</param>
         /// <returns>The script, or null if the request failed.</returns>
-        private string ReadCloudScript(int attempt, out string answer)
+        private string ReadCloudScript(string earlier, out string answer)
         {
+            var attempt = earlier == null ? 1 : 2;
             var timeouts = Driver.Manage().Timeouts();
             var originalTimeout = timeouts.AsynchronousJavaScript;
             string script = null;
@@ -157,7 +160,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
             Assert.IsFalse(timedOut,
                 "The cloud service didn't answer when asked for its script " +
                 $"again. Attempt {attempt} waited " +
-                $"{timer.Elapsed.TotalSeconds:0.0} seconds.");
+                $"{timer.Elapsed.TotalSeconds:0.0} seconds" +
+                (earlier == null ? "." : $", after {earlier} on attempt 1."));
             return script;
         }
     }
