@@ -120,6 +120,37 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
         }
 
         /// <summary>
+        /// A response built from data that a browser must not cache is
+        /// served, but is not cached and carries no ETag, even where the
+        /// request's If-None-Match matches.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void Javascript_NoCacheData_NotCached(bool ifNoneMatch)
+        {
+            Configure();
+            var data = new Mock<IElementData>();
+            data.As<FiftyOne.Pipeline.Engines.Data.INoCacheData>()
+                .Setup(d => d.NoCache).Returns(true);
+            _flowData.Setup(d => d.ElementDataAsEnumerable())
+                .Returns(new[] { data.Object });
+            if (ifNoneMatch)
+            {
+                _request.Setup(r => r.GetHeaderValue("If-None-Match"))
+                    .Returns(DEFAULT_ETAG);
+            }
+
+            _service.ServeJavascript(_context.Object, _flowData.Object);
+
+            Assert.AreEqual(200, _response.Object.StatusCode);
+            _response.Verify(r => r.Write(JS_CONTENT));
+            _response.Verify(r => r.SetHeader("Cache-Control", "private, no-cache"));
+            _response.Verify(r => r.SetHeader("Cache-Control", "private,max-age=1800"), Times.Never);
+            _response.Verify(r => r.SetHeader("ETag", It.IsAny<string>()), Times.Never);
+        }
+
+        /// <summary>
         /// Verify the response is as expected for a JavaScript request
         /// where the  'If-None-Match' header matches the current 
         /// flow data.
