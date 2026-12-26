@@ -367,7 +367,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             // so the address it names is checked in the same way as the
             // header's own, rather than trusted because it arrived in a
             // document rather than in a header.
-            if (IsSafeUrl(card.JwksUri) == false)
+            if (AgentAddress.TryParse(card.JwksUri, out _) == false ||
+                IsSafeUrl(card.JwksUri) == false)
             {
                 return Failed(
                     url, "the agent card names an address that may not " +
@@ -591,8 +592,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             // Anything before an '@' in the authority names a user rather
             // than a host, and is a well worn way of writing a URL that
-            // reads as one host and connects to another.
-            if (string.IsNullOrEmpty(uri.UserInfo) == false)
+            // reads as one host and connects to another. An '@' with
+            // nothing before it leaves UserInfo empty, so the text is
+            // looked at as well.
+            if (string.IsNullOrEmpty(uri.UserInfo) == false ||
+                HasUserPart(url))
             {
                 return false;
             }
@@ -601,6 +605,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return FetchAddresses.IsRefused(address) == false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Whether there is an '@' between the '//' of a URL and what
+        /// follows its host.
+        /// </summary>
+        private static bool HasUserPart(string url)
+        {
+            var start = url.IndexOf("//", StringComparison.Ordinal) + 2;
+            var end = url.IndexOfAny(new[] { '/', '\\', '?', '#' }, start);
+            return url.IndexOf(
+                '@', start, (end < 0 ? url.Length : end) - start) >= 0;
         }
 
         /// <summary>

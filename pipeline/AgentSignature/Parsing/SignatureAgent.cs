@@ -32,6 +32,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
     /// </summary>
     internal sealed class SignatureAgentEntry
     {
+        private const string DataPrefix = "data:";
+
         /// <summary>
         /// The label of the member, which the covered component
         /// '"signature-agent";key="&lt;label&gt;"' names. The bare quoted
@@ -178,15 +180,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 return false;
             }
 
-            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) == false)
-            {
-                return false;
-            }
-
             // A directory may be carried inline in a 'data:' URI, which
             // needs no fetch at all.
-            if (string.Equals(
-                uri.Scheme, "data", StringComparison.OrdinalIgnoreCase))
+            if (value.StartsWith(
+                DataPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 if (string.Equals(
                         type, Constants.AGENT_TYPE_DIRECTORY,
@@ -203,9 +200,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             // A key fetched over plain HTTP proves nothing about the agent,
             // so this element requires HTTPS even though the draft allows
             // HTTP.
-            if (string.Equals(
-                uri.Scheme, Uri.UriSchemeHttps,
-                StringComparison.OrdinalIgnoreCase) == false)
+            if (AgentAddress.TryParse(value, out var address) == false)
             {
                 return false;
             }
@@ -221,14 +216,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 // by joining text, so a member ending in '#' or '?' would
                 // turn the well known path into a fragment or a query and
                 // let the sender choose the whole address fetched.
-                if (uri.PathAndQuery != "/" ||
-                    string.IsNullOrEmpty(uri.Fragment) == false ||
-                    string.IsNullOrEmpty(uri.UserInfo) == false)
+                if (address.IsOrigin == false)
                 {
                     return false;
                 }
-                keyUrl = uri.GetLeftPart(UriPartial.Authority) +
-                    Constants.DIRECTORY_PATH;
+                keyUrl = address.Origin + Constants.DIRECTORY_PATH;
             }
             else
             {
@@ -247,7 +239,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             {
                 return false;
             }
-            var metadata = value.Substring(5, comma - 5);
+            var metadata = value.Substring(
+                DataPrefix.Length, comma - DataPrefix.Length);
             var payload = value.Substring(comma + 1);
             var isBase64 = metadata.EndsWith(
                 ";base64", StringComparison.OrdinalIgnoreCase);

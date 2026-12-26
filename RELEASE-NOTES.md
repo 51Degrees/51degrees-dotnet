@@ -178,6 +178,20 @@ Both products:
 - A `Signature-Agent` member whose `type` parameter is there but is neither a
   String nor a Token, such as `;type` or `;type=1`, makes the header
   unreadable, so the signature is Invalid with the reason `Malformed`.
+- A `Signature-Agent` member that names an address to fetch must be a URI as
+  RFC 3986 defines it. A character that RFC 3986 does not allow, such as a
+  space, a backslash, or `|`, or a `%` with no two hexadecimal digits after it,
+  makes the header unreadable, so the signature is Invalid with the reason
+  `Malformed`.
+- The host in a `Signature-Agent` member must be a name or an IPv6 address in
+  square brackets with no zone identifier. A name is one or more labels of
+  ASCII letters, digits, hyphens, and underscores, with a single dot between
+  labels and one more allowed at the end. Each label starts with a letter or a
+  digit and has 63 characters at most. Any other host is Invalid with the
+  reason `Malformed`.
+- A `Signature-Agent` member of type `directory` must be a bare origin as it is
+  written. A path of dots, such as `/.`, a `?`, a `#`, or an `@` with nothing
+  beside it is Invalid with the reason `Malformed`.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB
