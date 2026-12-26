@@ -255,7 +255,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         Fail("the request was redirected");
                         return null;
                     }
-                    var bytes = await ReadBodyAsync(response, token)
+                    var bytes = await EndAtLimitAsync(
+                        () => ReadBodyAsync(response, token), token)
                         .ConfigureAwait(false);
                     if (bytes == null)
                     {
@@ -314,7 +315,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                                 (int)response.StatusCode));
                         return new List<string>();
                     }
-                    var bytes = await ReadBodyAsync(response, token)
+                    var bytes = await EndAtLimitAsync(
+                        () => ReadBodyAsync(response, token), token)
                         .ConfigureAwait(false);
                     if (bytes == null)
                     {
@@ -475,7 +477,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                             LogText.CleanQuoted(mediaType ?? "absent")));
                 }
 
-                var body = await ReadBodyAsync(response, token)
+                var body = await EndAtLimitAsync(
+                        () => ReadBodyAsync(response, token), token)
                     .ConfigureAwait(false);
                 if (body == null)
                 {
@@ -541,8 +544,77 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             // response over. The limit on response bytes only limits what is
             // pulled from the network at all when the counting read in
             // ReadBodyAsync is the first read there is.
-            return _httpClient.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, token);
+            return EndAtLimitAsync(
+                () => _httpClient.SendAsync(
+                    request, HttpCompletionOption.ResponseHeadersRead, token),
+                token);
+        }
+
+        /// <summary>
+        /// Wait for part of a fetch no longer than its time limit, whether
+        /// or not the client takes notice of the token. A client the site
+        /// supplies might not, and the fetch would otherwise never end.
+        /// </summary>
+        /// <typeparam name="T">What the part gives.</typeparam>
+        /// <param name="start">
+        /// Starts the part. It is started on another thread, because a
+        /// client can also hold the thread that calls it.
+        /// </param>
+        /// <param name="token">
+        /// A token that cancels when the fetch has taken too long.
+        /// </param>
+        /// <returns>What the part gave.</returns>
+        /// <exception cref="TaskCanceledException">
+        /// Thrown when the part had not finished at the limit.
+        /// </exception>
+        private static async Task<T> EndAtLimitAsync<T>(
+            Func<Task<T>> start,
+            CancellationToken token)
+        {
+            var part = Task.Run(start);
+            var limit = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            using (token.Register(() => limit.TrySetResult(true)))
+            {
+                var first = await Task.WhenAny(part, limit.Task)
+                    .ConfigureAwait(false);
+                if (first != part)
+                {
+                    _ = part.ContinueWith(
+                        late => LeaveLate(late),
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                    throw new TaskCanceledException();
+                }
+            }
+            return await part.ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Clear up after a part of a fetch that finished past the limit,
+        /// when nothing waits for it. A response is disposed, and an
+        /// exception is read so that it does not count as unobserved. The
+        /// failure was logged at the limit, so nothing is logged here.
+        /// </summary>
+        private static void LeaveLate<T>(Task<T> part)
+        {
+            if (part.Status != TaskStatus.RanToCompletion)
+            {
+                _ = part.Exception;
+                return;
+            }
+            try
+            {
+                (part.Result as IDisposable)?.Dispose();
+            }
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // The client's own response failed to close, and there is
+                // no request left to tell.
+            }
         }
 
         /// <summary>

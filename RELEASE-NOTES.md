@@ -177,6 +177,11 @@ Both products:
   exception are each shortened to 200 characters in these lines, and a quote
   mark, a backslash, or a character that does not print is written as an
   escape.
+- A fetch ends at `FetchTimeout` where a client set with `SetHttpClient` takes
+  no notice of the canceled token, so the request reports that the key
+  directory is not available and the failure is logged. Such a fetch did not
+  end before, nothing said it had failed, and every request from that agent
+  reported Timeout.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other

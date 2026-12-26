@@ -78,6 +78,12 @@
         Include="..\AgentSignatureTests\SignatureAgentMemberTests.cs"
         Link="SignatureAgentMemberTests.cs" />
     <Compile
+        Include="..\AgentSignatureTests\StuckFetchTests.cs"
+        Link="StuckFetchTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\Helpers\StuckHandler.cs"
+        Link="Helpers\StuckHandler.cs" />
+    <Compile
         Include="..\AgentSignatureTests\JsonDepthTests.cs"
         Link="JsonDepthTests.cs" />
     <Compile

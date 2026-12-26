@@ -30,6 +30,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -220,6 +221,111 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 StringAssert.Contains(
                     loggers.Warnings.Single(), "'" + outage + "'");
             }
+        }
+
+        /// <summary>
+        /// A client can take no notice of the request's token, and never
+        /// answer. The fetch still ends at its time limit and is warned of
+        /// once. Where the client answers later on, that writes nothing
+        /// more, leaves no exception unobserved, and leaves no response
+        /// open.
+        /// </summary>
+        /// <param name="step">The step that does not finish.</param>
+        /// <param name="card">True for an agent card.</param>
+        /// <param name="fails">
+        /// True where the late answer is a failure.
+        /// </param>
+        [TestMethod]
+        [DataRow(StuckStep.Response, false, false)]
+        [DataRow(StuckStep.Response, false, true)]
+        [DataRow(StuckStep.Response, true, false)]
+        [DataRow(StuckStep.Response, true, true)]
+        [DataRow(StuckStep.Call, false, false)]
+        [DataRow(StuckStep.Call, false, true)]
+        [DataRow(StuckStep.Body, false, false)]
+        [DataRow(StuckStep.Body, false, true)]
+        [DataRow(StuckStep.Read, false, false)]
+        [DataRow(StuckStep.Read, false, true)]
+        [DataRow(StuckStep.Read, true, false)]
+        [DataRow(StuckStep.Read, true, true)]
+        public void AFetchThatNeverSettlesIsWarnedOf(
+            StuckStep step,
+            bool card,
+            bool fails)
+        {
+            var late = "late " + Guid.NewGuid();
+            var unobserved = 0;
+            EventHandler<UnobservedTaskExceptionEventArgs> seen = (_, e) =>
+            {
+                if (e.Exception.ToString().Contains(late))
+                {
+                    Interlocked.Increment(ref unobserved);
+                }
+            };
+            var loggers = new PositionTests.WarningLoggerFactory();
+            TaskScheduler.UnobservedTaskException += seen;
+            try
+            {
+                FetchTwiceAndSettle(step, card, fails ? late : null, loggers);
+                for (var i = 0; i < 10; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    Thread.Sleep(20);
+                }
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= seen;
+            }
+            Assert.AreEqual(0, unobserved);
+            Assert.AreEqual(1, loggers.Warnings.Count);
+            Assert.AreEqual(1, loggers.Debugs.Count);
+        }
+
+        // Not inlined, so that nothing here still holds the tasks when the
+        // caller collects them.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void FetchTwiceAndSettle(
+            StuckStep step,
+            bool card,
+            string late,
+            PositionTests.WarningLoggerFactory loggers)
+        {
+            var handler = new StuckHandler(step);
+            try
+            {
+                using (var client = new HttpClient(handler, false))
+                {
+                    var fetcher = Fetcher(client, loggers);
+                    for (var i = 0; i < 2; i++)
+                    {
+                        using (var limit = new CancellationTokenSource(100))
+                        {
+                            var fetch = Task.Run(() => fetcher.FetchAsync(
+                                "https://8.8.8.8/a",
+                                card
+                                    ? Constants.AGENT_TYPE_CIMD
+                                    : Constants.AGENT_TYPE_DIRECTORY,
+                                limit.Token));
+                            Assert.IsTrue(
+                                fetch.Wait(TimeSpan.FromSeconds(5)),
+                                "The fetch did not end at its limit.");
+                            Assert.IsFalse(fetch.Result.Success);
+                        }
+                    }
+                    Assert.AreEqual(1, loggers.Warnings.Count);
+                    Assert.AreEqual(1, loggers.Debugs.Count);
+                }
+            }
+            finally
+            {
+                handler.Settle(late);
+            }
+            Assert.IsTrue(SpinWait.SpinUntil(
+                () => handler.Settled == 2 &&
+                    (late != null || handler.Disposed >= 2),
+                TimeSpan.FromSeconds(5)));
         }
 
         /// <summary>
