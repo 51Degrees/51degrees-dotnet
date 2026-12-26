@@ -45,7 +45,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void AfterDeviceDetectionNoWarning()
         {
-            Assert.AreEqual(0, Warnings(
+            Assert.AreEqual(0, WarningCount(
                 (builder, element, device) => builder
                     .AddFlowElement(device)
                     .AddFlowElement(element)));
@@ -57,48 +57,93 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void BeforeDeviceDetectionWarns()
         {
-            Assert.AreEqual(1, Warnings(
+            Assert.AreEqual(1, WarningCount(
                 (builder, element, device) => builder
                     .AddFlowElement(element)
                     .AddFlowElement(device)));
         }
 
         /// <summary>
-        /// Where the Pipeline has a parallel group, the order its Flow
-        /// Elements run in cannot be told from the list the Pipeline gives,
-        /// so the element writes no warning, whether Device Detection is in
-        /// a group before it, it is in a group before Device Detection, or
-        /// both are in one group.
+        /// A parallel group anywhere in the Pipeline does not hide the
+        /// order its Flow Elements run in. Where Device Detection comes
+        /// after the element there is one warning, and where the two share
+        /// a group there is one that says so.
         /// </summary>
         [TestMethod]
-        [DataRow("Device Detection in a group before the element")]
-        [DataRow("the element in a group before Device Detection")]
-        [DataRow("both in one group")]
-        public void WithAParallelGroupNoWarning(string layout)
+        [DataRow("Device Detection in a group before the element", 0, 0)]
+        [DataRow("both after an unrelated group, in order", 0, 0)]
+        [DataRow("the element in a group before Device Detection", 1, 0)]
+        [DataRow("Device Detection in a group after the element", 1, 0)]
+        [DataRow("the two in groups of their own, wrong order", 1, 0)]
+        [DataRow("an unrelated group first, wrong order", 1, 0)]
+        [DataRow("an unrelated group last, wrong order", 1, 0)]
+        [DataRow("both in one group", 0, 1)]
+        [DataRow("both in one group, the element last", 0, 1)]
+        public void WithAParallelGroup(string layout, int after, int beside)
         {
-            var other = new SourceElement(
-                "other", new Dictionary<string, object>());
-            Assert.AreEqual(0, Warnings(
-                (builder, element, device) =>
+            using (var one = Other("one"))
+            using (var two = Other("two"))
+            {
+                var warnings = Warnings((builder, element, device) =>
                 {
                     switch (layout)
                     {
                         case "Device Detection in a group before the element":
                             builder
-                                .AddFlowElementsParallel(device, other)
+                                .AddFlowElementsParallel(device, one)
+                                .AddFlowElement(element);
+                            break;
+                        case "both after an unrelated group, in order":
+                            builder
+                                .AddFlowElementsParallel(one, two)
+                                .AddFlowElement(device)
                                 .AddFlowElement(element);
                             break;
                         case "the element in a group before Device Detection":
                             builder
-                                .AddFlowElementsParallel(element, other)
+                                .AddFlowElementsParallel(element, one)
                                 .AddFlowElement(device);
                             break;
-                        default:
+                        case "Device Detection in a group after the element":
+                            builder
+                                .AddFlowElement(element)
+                                .AddFlowElementsParallel(one, device);
+                            break;
+                        case "the two in groups of their own, wrong order":
+                            builder
+                                .AddFlowElementsParallel(one, element)
+                                .AddFlowElementsParallel(device, two);
+                            break;
+                        case "an unrelated group first, wrong order":
+                            builder
+                                .AddFlowElementsParallel(one, two)
+                                .AddFlowElement(element)
+                                .AddFlowElement(device);
+                            break;
+                        case "an unrelated group last, wrong order":
+                            builder
+                                .AddFlowElement(element)
+                                .AddFlowElement(device)
+                                .AddFlowElementsParallel(one, two);
+                            break;
+                        case "both in one group":
                             builder.AddFlowElementsParallel(element, device);
                             break;
+                        default:
+                            builder.AddFlowElementsParallel(device, element);
+                            break;
                     }
-                }), layout);
-            other.Dispose();
+                });
+                Assert.AreEqual(
+                    after,
+                    warnings.Count(w => w.Contains("comes after it")),
+                    layout + ", Device Detection after the element");
+                Assert.AreEqual(
+                    beside,
+                    warnings.Count(w => w.Contains("in one parallel group")),
+                    layout + ", the two in one group");
+                Assert.AreEqual(after + beside, warnings.Count, layout);
+            }
         }
 
         /// <summary>
@@ -108,17 +153,24 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void NoDeviceDetectionNoWarning()
         {
-            Assert.AreEqual(0, Warnings(
+            Assert.AreEqual(0, WarningCount(
                 (builder, element, device) => builder
                     .AddFlowElement(element)));
         }
 
+        private static SourceElement Other(string key) =>
+            new SourceElement(key, new Dictionary<string, object>());
+
+        private static int WarningCount(
+            Action<PipelineBuilder, IFlowElement, IFlowElement> arrange) =>
+            Warnings(arrange).Count;
+
         /// <summary>
         /// Builds a Pipeline as <paramref name="arrange"/> places the
-        /// element and a stand in for Device Detection, and counts the
+        /// element and a stand in for Device Detection, and gives the
         /// element's placement warnings.
         /// </summary>
-        private static int Warnings(
+        private static IList<string> Warnings(
             Action<PipelineBuilder, IFlowElement, IFlowElement> arrange)
         {
             var loggers = new WarningLoggerFactory();
@@ -131,8 +183,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 arrange(builder, element, device);
                 using (builder.Build())
                 {
-                    return loggers.Warnings.Count(w =>
-                        w.Contains("IsCrawler"));
+                    return loggers.Warnings
+                        .Where(w => w.Contains("IsCrawler"))
+                        .ToList();
                 }
             }
         }

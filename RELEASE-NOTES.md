@@ -134,9 +134,10 @@ Both products:
   value until the 51Degrees JavaScript has run, as above, so there a signed
   request that runs no JavaScript gets no value. A pipeline that already has
   device detection before the agent signature element gets this with no change.
-  The element has to come after device detection and outside any parallel group,
-  and writes a warning when device detection comes after it, unless the pipeline
-  has a parallel group. Where device detection loads its results lazily, the
+  The element has to come after device detection and outside any parallel group.
+  It writes one warning, as the pipeline is built, when device detection comes
+  after it or is in the same parallel group, and the pipeline is still built.
+  Where device detection loads its results lazily, the
   element waits for them as reading a property does, and sets nothing if that
   wait times out, is canceled or fails.
 - The agent signature element takes the `tag` parameter as a String only. A

@@ -390,57 +390,54 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// Warns once, as the Pipeline is built, where Device Detection
-        /// comes after the element, so the element cannot set IsCrawler.
-        /// Such a Pipeline is still built, and the element still gives its
-        /// own properties.
+        /// comes after the element, or is in the same parallel group as it,
+        /// so the element cannot be relied on to set IsCrawler. Such a
+        /// Pipeline is still built, and the element still gives its own
+        /// properties.
         /// </summary>
         /// <remarks>
-        /// The Pipeline's list of Flow Elements puts the members of a
-        /// parallel group after every other element, so where the Pipeline
-        /// has a parallel group the order cannot be told from here, and no
-        /// warning is written. The rule against a parallel group is in the
-        /// class remarks and the builder's summary.
+        /// A parallel group is one step of the run order, at the place it
+        /// was added, so the order is known with or without one. No warning
+        /// is written only where the Pipeline is another implementation
+        /// that runs Flow Elements in parallel, because its list does not
+        /// say in what order.
         /// </remarks>
         /// <param name="pipeline">The Pipeline the element is added to.</param>
         public override void AddPipeline(IPipeline pipeline)
         {
             base.AddPipeline(pipeline);
-            if (pipeline != null &&
-                pipeline.IsConcurrent == false &&
-                pipeline.FlowElements != null &&
-                HasDeviceDetectionAfter(pipeline.FlowElements))
+            var steps = pipeline?.RunSteps();
+            if (steps == null)
             {
-                Logger.LogWarning(Messages.MessageIsCrawlerPosition);
+                return;
+            }
+            var at = -1;
+            var beside = false;
+            for (var i = 0; i < steps.Count; i++)
+            {
+                var hasDevice = steps[i].Any(IsDeviceDetection);
+                if (at >= 0 && hasDevice)
+                {
+                    Logger.LogWarning(Messages.MessageIsCrawlerPosition);
+                    return;
+                }
+                if (at < 0 && steps[i].Any(e => ReferenceEquals(e, this)))
+                {
+                    at = i;
+                    beside = hasDevice;
+                }
+            }
+            if (beside)
+            {
+                Logger.LogWarning(Messages.MessageIsCrawlerBeside);
             }
         }
 
-        /// <summary>
-        /// Whether Device Detection comes after the element.
-        /// </summary>
-        /// <param name="elements">
-        /// The Pipeline's Flow Elements, in the order they run.
-        /// </param>
-        /// <returns>True where the element cannot set IsCrawler.</returns>
-        private bool HasDeviceDetectionAfter(
-            IReadOnlyList<IFlowElement> elements)
-        {
-            var at = -1;
-            for (var i = 0; i < elements.Count; i++)
-            {
-                if (ReferenceEquals(elements[i], this))
-                {
-                    at = i;
-                }
-                else if (at >= 0 && string.Equals(
-                    elements[i].ElementDataKey,
-                    Constants.DEVICE_ELEMENT_DATA_KEY,
-                    StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
+        private static bool IsDeviceDetection(IFlowElement element) =>
+            string.Equals(
+                element.ElementDataKey,
+                Constants.DEVICE_ELEMENT_DATA_KEY,
+                StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// The key of Device Detection's Element Data, built once.
