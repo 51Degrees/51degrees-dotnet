@@ -214,6 +214,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         }
 
         /// <summary>
+        /// Whether a covered component asks for a form of its value that
+        /// this element does not rebuild, being the parameters 'sf', 'bs'
+        /// and 'tr' of RFC 9421 section 2.1.
+        /// </summary>
+        /// <param name="component">The component.</param>
+        /// <returns>True where it carries any of the three.</returns>
+        public static bool AsksForAnotherForm(SfItem component)
+        {
+            return component.TryGetParameter("sf", out _) ||
+                component.TryGetParameter("bs", out _) ||
+                component.TryGetParameter("tr", out _);
+        }
+
+        /// <summary>
         /// Build the '\@authority' derived component from the value of the
         /// Host header, as RFC 9421 section 2.2.3 describes. The host is
         /// lower cased and a port that is the default for the scheme is

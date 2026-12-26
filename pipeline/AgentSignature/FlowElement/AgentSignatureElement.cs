@@ -1552,6 +1552,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     return false;
                 }
+                // The strict and byte sequence forms and a trailer field
+                // are not rebuilt, whichever component asks for one and
+                // whatever else it carries.
+                if (SignatureBase.AsksForAnotherForm(component))
+                {
+                    return false;
+                }
                 if (name[0] == '@')
                 {
                     return TryResolveDerived(name, component, out value);
@@ -1576,14 +1583,6 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         header, label, out value);
                 }
                 if (component.TryGetParameter("key", out _))
-                {
-                    return false;
-                }
-                // The strict and byte sequence forms would need the header
-                // re-serialised, which this element does not do.
-                if (component.TryGetParameter("sf", out _) ||
-                    component.TryGetParameter("bs", out _) ||
-                    component.TryGetParameter("tr", out _))
                 {
                     return false;
                 }

@@ -196,6 +196,12 @@ Both products:
   `application/http-message-signatures-directory+json` exactly, with nothing
   after it but parameters, and its base64 must have no space in it. Otherwise
   the signature is Invalid with the reason `Malformed`.
+- A covered component with the parameter `sf`, `bs`, or `tr` is not rebuilt,
+  whichever component it is, so the signature is Unverified with the reason
+  `ComponentUnavailable`. That covers a derived component, such as
+  `"@path";sf`, and a component that also has a `key`. The same goes for a
+  component of a key directory
+  response's own signature, and the directory is then not used.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB

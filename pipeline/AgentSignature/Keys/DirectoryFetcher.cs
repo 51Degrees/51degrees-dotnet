@@ -903,6 +903,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 out string value)
             {
                 value = null;
+                if (SignatureBase.AsksForAnotherForm(component))
+                {
+                    return false;
+                }
                 if (string.Equals(
                     name, "@authority", StringComparison.Ordinal))
                 {
