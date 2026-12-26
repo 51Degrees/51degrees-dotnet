@@ -149,7 +149,7 @@ dotnet pack [Project] -o "[PackagesFolder]" /p:PackageVersion=0.0.0 -c [Configur
 
 ##### ⚠️ Notes on packaging `FiftyOne.DeviceDetection.Hash.Engine.OnPremise`
 
-📝 Using `AnyCPU` might prevent the unmanaged (C++) code from being built into `.Native.dll` library. Use `x86`/`x64`/`arm64` specifically.
+📝 Built as `AnyCPU`, the project compiles the unmanaged (C++) code into a `.Native.dll` library for the machine it is built on. On Windows, name `x86`, `x64`, or `ARM64` to build it for that platform.
 
 📝 If creating cross-platform package from multiple native dlls, put all 6x `FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Native.dll` into respective folders:
 
