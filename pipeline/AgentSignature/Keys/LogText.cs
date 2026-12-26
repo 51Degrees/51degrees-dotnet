@@ -41,7 +41,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// is written as an escape, so the entry stays on one line, and so
         /// is a quote mark, so it cannot close the message's own. A
         /// backslash is written as two, so an escape and the same
-        /// characters sent as text read apart. No more than
+        /// characters sent as text read apart, and is never cut. No more than
         /// <see cref="MAXIMUM_CHARACTERS"/> are kept, with '...' after them
         /// where there were more.
         /// </summary>
@@ -65,7 +65,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 var characters = part.Length == width ? 1 : part.Length;
                 if (kept + characters > MAXIMUM_CHARACTERS)
                 {
-                    clean.Append(part, 0, MAXIMUM_CHARACTERS - kept);
                     return clean.Append("...").ToString();
                 }
                 clean.Append(part);

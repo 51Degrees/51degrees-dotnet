@@ -225,6 +225,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// An escape is written whole or not at all. One that ends at 200
+        /// characters is kept, and the text stops before one that would
+        /// pass them.
+        /// </summary>
+        /// <param name="character">The character.</param>
+        /// <param name="escape">How it is written.</param>
+        [TestMethod]
+        [DataRow("\\", @"\\")]
+        [DataRow("'", @"\x27")]
+        [DataRow("\u202e", "\\u202e")]
+        [DataRow("\udbff\udfff", "\\U0010ffff")]
+        public void AnEscapeIsNotCut(string character, string escape)
+        {
+            var room = LogText.MAXIMUM_CHARACTERS - escape.Length;
+            Assert.AreEqual(
+                new string('a', room) + escape,
+                LogText.CleanQuoted(new string('a', room) + character));
+            Assert.AreEqual(
+                new string('a', room) + escape + "...",
+                LogText.CleanQuoted(new string('a', room) + character + "a"));
+            for (var over = 1; over <= escape.Length; over++)
+            {
+                var before = new string('a', room + over);
+                Assert.AreEqual(
+                    before + "...",
+                    LogText.CleanQuoted(before + character + "a"));
+            }
+        }
+
+        /// <summary>
         /// Text in the reason that came from an exception is cleaned as the
         /// address is, in the lines for a key directory, an agent card and
         /// a registry, so it cannot start a line or close a quote mark.
