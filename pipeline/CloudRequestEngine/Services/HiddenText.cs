@@ -22,9 +22,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
-using System.Text.RegularExpressions;
+using System.Text;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 {
@@ -43,10 +44,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 
         /// <summary>
         /// The text with each value replaced whole by
-        /// <see cref="HIDDEN"/>, whether plain or encoded for a form or a
-        /// URL, and in any letter case. The longest value goes first, so a
-        /// shorter value that is part of a longer one cannot leave the rest
-        /// of the longer one in the text.
+        /// <see cref="HIDDEN"/>, whether plain or encoded for a form, a
+        /// URL or JSON, and in any letter case. The longest value goes
+        /// first, so a shorter value that is part of a longer one cannot
+        /// leave the rest of the longer one in the text. The values are
+        /// searched for and never made into an expression, because a sealed
+        /// result comes from the browser and can be any length.
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="values">
@@ -66,18 +69,75 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                     v,
                     Uri.EscapeDataString(v),
                     WebUtility.UrlEncode(v),
+                    JsonEscaped(v),
                 })
                 .Distinct()
-                .OrderByDescending(f => f.Length)
-                .Select(Regex.Escape)
+                .OrderByDescending(f => f.Length);
+            foreach (var form in forms)
+            {
+                text = Replace(text, form);
+            }
+            return text;
+        }
+
+        /// <summary>
+        /// The values to hide for a License Key setting, being the whole
+        /// setting and, where it has several keys joined with a comma or a
+        /// vertical bar, each key.
+        /// </summary>
+        /// <param name="setting">The setting, or null.</param>
+        /// <returns>The values, none of them empty.</returns>
+        public static IReadOnlyList<string> LicenseKeys(string setting) =>
+            new[] { setting ?? string.Empty }
+                .Concat((setting ?? string.Empty).Split(',', '|'))
+                .Select(k => k.Trim())
+                .Where(k => k.Length > 0)
+                .Distinct()
                 .ToList();
-            return forms.Count == 0
-                ? text
-                : Regex.Replace(
-                    text,
-                    string.Join("|", forms),
-                    HIDDEN,
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// The text with each occurrence of the form, in any letter case,
+        /// replaced by <see cref="HIDDEN"/>.
+        /// </summary>
+        private static string Replace(string text, string form)
+        {
+            var found = text.IndexOf(form, StringComparison.OrdinalIgnoreCase);
+            if (found < 0)
+            {
+                return text;
+            }
+            var result = new StringBuilder(text.Length);
+            var start = 0;
+            while (found >= 0)
+            {
+                result.Append(text, start, found - start).Append(HIDDEN);
+                start = found + form.Length;
+                found = text.IndexOf(
+                    form, start, StringComparison.OrdinalIgnoreCase);
+            }
+            return result.Append(text, start, text.Length - start).ToString();
+        }
+
+        /// <summary>
+        /// The value with the symbols some JSON writers escape written as a
+        /// <c>\u</c> escape.
+        /// </summary>
+        private static string JsonEscaped(string value)
+        {
+            var result = new StringBuilder(value.Length);
+            foreach (var c in value)
+            {
+                if ("+&<>'\"`".IndexOf(c) >= 0)
+                {
+                    result.Append("\\u").Append(((int)c).ToString(
+                        "x4", CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    result.Append(c);
+                }
+            }
+            return result.ToString();
         }
     }
 }

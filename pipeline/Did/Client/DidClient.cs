@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
@@ -548,13 +549,13 @@ namespace FiftyOne.Did.Client
                     if (errors is not null)
                     {
                         throw new ArgumentException(
-                            CloudCall.ForMessage(errors, new[] { _licenceKey }),
+                            CloudCall.ForMessage(errors, CloudCall.LicenseKeys(_licenceKey)),
                             "fodId");
                     }
                 }
             }
             throw CloudCall.Unexpected(
-                "51Did verify", status, body, new[] { _licenceKey });
+                "51Did verify", status, body, CloudCall.LicenseKeys(_licenceKey));
         }
 
         /// <summary>
@@ -791,7 +792,8 @@ namespace FiftyOne.Did.Client
                 $"The service at {Endpoint} does not support the "
                     + "51Did creator context.",
                 "fodId",
-                new[] { _licenceKey, sealedResult, transaction });
+                CloudCall.LicenseKeys(_licenceKey)
+                    .Concat(new[] { sealedResult, transaction }));
             return RedeemResult.FromResponse((int)status, body);
         }
 
@@ -1029,7 +1031,7 @@ namespace FiftyOne.Did.Client
             if (status != HttpStatusCode.OK)
             {
                 throw CloudCall.Unexpected(
-                    "51Did key", status, body, new[] { _licenceKey });
+                    "51Did key", status, body, CloudCall.LicenseKeys(_licenceKey));
             }
             _keys = Merge(_keys, ParseKeys(body));
             if (since is null)

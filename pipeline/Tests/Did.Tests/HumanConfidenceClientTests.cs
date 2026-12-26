@@ -249,6 +249,26 @@ namespace FiftyOne.Did.Tests
         }
 
         /// <summary>
+        /// Each License Key of several set as one string is hidden in an
+        /// error.
+        /// </summary>
+        [TestMethod]
+        [DataRow("KEYONE111,SECRETTWO22222")]
+        [DataRow("KEYONE111|SECRETTWO22222")]
+        public async Task OneLicenseKeyOfSeveral_IsInNoError(string keys)
+        {
+            _handler.Enqueue(
+                HttpStatusCode.InternalServerError, "Refused secrettwo22222.");
+            using var client = new HumanConfidenceClient(
+                keys, Api, _handler.Client);
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(Sealed, Transaction));
+
+            StringAssert.Contains(error.Message, "Refused [hidden].");
+        }
+
+        /// <summary>
         /// The License Key is hidden in an error in any letter case.
         /// </summary>
         [TestMethod]

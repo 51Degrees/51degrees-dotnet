@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
+using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
@@ -192,6 +193,48 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 Assert.AreEqual(
                     answer.Replace("KEY", "(hidden)"), ProcessOnce(engine));
             }
+        }
+
+        /// <summary>
+        /// Each License Key of several set as one string is hidden, on its
+        /// own as well as joined.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("KEY+ONE111,SECRETTWO22222", "KEY+ONE111")]
+        [DataRow("KEY+ONE111, SECRETTWO22222", "secrettwo22222")]
+        [DataRow("KEY+ONE111|SECRETTWO22222", "key\\u002bone111")]
+        [DataRow("KEY+ONE111|SECRETTWO22222", "KEY+ONE111|SECRETTWO22222")]
+        public void Process_AnswerRepeatsOneKeyOfSeveral_KeyHidden(
+            string keys, string sent)
+        {
+            const string answer = "{\"device\":{\"ismobile\":null," +
+                "\"ismobilenullreason\":\"Not with KEY.\"}}";
+            _handler.DataAnswer = answer.Replace("KEY", sent);
+            using (var engine = NewBuilder()
+                .SetLicenseKey(keys)
+                .SetRequestedProperties(new List<string> { "device.ismobile" })
+                .Build())
+            {
+                Assert.AreEqual(
+                    answer.Replace("KEY", "(hidden)"), ProcessOnce(engine));
+            }
+        }
+
+        /// <summary>
+        /// A License Key is hidden in the text of an error as JSON escapes
+        /// it, and beside a sealed result of any length.
+        /// </summary>
+        [TestMethod]
+        public void HiddenText_EscapedKeyAndLongValue_BothHidden()
+        {
+            var sealedResult = new string('S', 400000);
+
+            var hidden = HiddenText.Hide(
+                "a SECRET\\u002BKEY123 b secret+key123 c " + sealedResult,
+                HiddenText.LicenseKeys("SECRET+KEY123,OTHER")
+                    .Concat(new[] { sealedResult }));
+
+            Assert.AreEqual("a (hidden) b (hidden) c (hidden)", hidden);
         }
 
         /// <summary>

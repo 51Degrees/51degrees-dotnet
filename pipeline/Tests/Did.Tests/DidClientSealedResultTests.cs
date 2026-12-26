@@ -1029,6 +1029,34 @@ namespace FiftyOne.Did.Tests
         }
 
         /// <summary>
+        /// No error holds one License Key of several set as one string.
+        /// </summary>
+        [TestMethod]
+        [DataRow("KEYONE111,SECRETTWO22222")]
+        [DataRow("KEYONE111 | SECRETTWO22222")]
+        public async Task OneLicenseKeyOfSeveral_IsInNoError(string keys)
+        {
+            using var client = new DidClient(
+                Resource, keys, Endpoint, _handler.Client);
+            foreach (var sent in new[] { "KEYONE111", "secrettwo22222" })
+            {
+                foreach (var call in new Func<Task>[]
+                {
+                    () => client.RedeemSealedResultAsync(Signed(), "sealed"),
+                    () => client.VerifyDetailedAsync(Signed()),
+                })
+                {
+                    _handler.Enqueue(
+                        HttpStatusCode.InternalServerError, "Refused " + sent + ".");
+
+                    var error = await Assert.ThrowsAsync<Exception>(call);
+
+                    StringAssert.Contains(error.Message, "Refused [hidden].");
+                }
+            }
+        }
+
+        /// <summary>
         /// No error of a call that sends the License Key holds any of it,
         /// whether the answer repeats it in its errors or as text, as
         /// written, in lower case, or escaped by JSON or for a URL.

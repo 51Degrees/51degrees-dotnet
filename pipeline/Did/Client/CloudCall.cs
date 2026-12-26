@@ -95,6 +95,21 @@ namespace FiftyOne.Did.Client
         }
 
         /// <summary>
+        /// The values to hide for a License Key setting, being the whole
+        /// setting and, where it has several keys joined with a comma or a
+        /// vertical bar, each key.
+        /// </summary>
+        /// <param name="setting">The setting, or null.</param>
+        /// <returns>The values, none of them empty.</returns>
+        internal static IReadOnlyList<string> LicenseKeys(string? setting) =>
+            new[] { setting ?? string.Empty }
+                .Concat((setting ?? string.Empty).Split(',', '|')
+                    .Select(k => k.Trim()))
+                .Where(k => k.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+        /// <summary>
         /// Text from an answer for an error message: the values hidden
         /// first, and then cut short where it is long, so the cut never
         /// leaves part of a value behind.
