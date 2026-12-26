@@ -162,9 +162,15 @@ Both products:
   key directory of every signature checked, and only for the signature the
   request reports. Where the budget runs out first, the card's properties have
   no value and the signature's status stands.
-- A key directory or an agent card that cannot be fetched is logged as a
+- A key directory or an agent card whose fetch fails is logged as a
   warning once for each address, for at most 1,000 addresses each, and at
-  debug level after that. An address or key id that a request names is
+  debug level after that. An address the element does not fetch, because the
+  address itself, the addresses its name resolves to, or the address an agent
+  card names may not be fetched, is logged at debug level and does not count
+  toward the 1,000. A client set with `SetHttpClient` cannot tell the element
+  that it refused a name's addresses, so that is still a warning. The start up
+  reachability check logs its own line only. An
+  address or key id that a request names is
   shortened to 200 characters in the log, and a quote mark, a backslash, or a
   character that does not print is written as an escape.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`

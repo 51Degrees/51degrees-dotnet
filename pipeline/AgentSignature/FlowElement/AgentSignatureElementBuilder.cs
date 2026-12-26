@@ -89,8 +89,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// a URL before calling it. Such a client resolves names itself, so
         /// it resolves each name once, checks every address against the
         /// same rule, and connects only to a checked address, or it sends
-        /// the fetches through a proxy that does. A client set here is not
-        /// disposed by the element, because whoever supplied it owns it.
+        /// the fetches through a proxy that does. Such a client cannot
+        /// tell the element that it refused a name's addresses, so the
+        /// element logs that refusal as a warning, as it does an outage. A
+        /// client set here is not disposed by the element, because whoever
+        /// supplied it owns it.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
         /// </summary>
         /// <param name="httpClient">The client.</param>

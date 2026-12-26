@@ -38,7 +38,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     /// The sender of a request chooses the address its keys are fetched
     /// from, so the log line for a fetch that failed is written at Warning
     /// a limited number of times, and carries the address cleaned and
-    /// shortened.
+    /// shortened. An address that may not be fetched is written at Debug.
     /// </summary>
     [TestClass]
     public class FetchFailureLogTests
@@ -59,7 +59,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void TheWarningsForManyAddressesAreLimited(bool card)
         {
             var loggers = FailEach(card, Enumerable.Range(0, Limit + 200)
-                .Select(i => "https://10.0.0.1/' FAKE " + i + "\n"));
+                .Select(i => "https://8.8.8.8/' FAKE " + i + "\n"));
 
             Assert.AreEqual(Limit, loggers.Warnings.Count);
             Assert.AreEqual(200, loggers.Debugs.Count);
@@ -81,7 +81,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             {
                 var fetcher = Fetcher(client, loggers);
                 Parallel.For(0, Limit * 2, i => Fetch(
-                    fetcher, false, "https://10.0.0.1/" + i));
+                    fetcher, false, "https://8.8.8.8/" + i));
             }
 
             Assert.AreEqual(Limit, loggers.Warnings.Count);
@@ -97,7 +97,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void OneAddressIsWarnedOfOnce(bool card)
         {
             var loggers = FailEach(
-                card, Enumerable.Repeat("https://10.0.0.1/same", 5));
+                card, Enumerable.Repeat("https://8.8.8.8/same", 5));
 
             Assert.AreEqual(1, loggers.Warnings.Count);
             Assert.AreEqual(4, loggers.Debugs.Count);
@@ -122,7 +122,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             foreach (var card in new[] { false, true })
             {
-                var line = FailEach(card, new[] { address }).Warnings.Single();
+                // The key directory's address may not be fetched, so its
+                // line is at Debug.
+                var loggers = FailEach(card, new[] { address });
+                var line = loggers.Warnings.Concat(loggers.Debugs).Single();
                 Assert.IsTrue(
                     line.Contains(" at '" + logged + "' "),
                     line);
@@ -151,12 +154,131 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow(12000, true)]
         public void ALongAddressIsShortened(int length, bool shortened)
         {
-            var address = "https://10.0.0.1/".PadRight(length, 'a');
+            var address = "https://8.8.8.8/".PadRight(length, 'a');
             var line = FailEach(false, new[] { address }).Warnings.Single();
             Assert.IsTrue(
                 line.Contains(" at '" + address.Substring(0, 200) +
                     (shortened ? "..." : "") + "' "),
                 line);
+        }
+
+        /// <summary>
+        /// An address the element does not fetch is written at Debug and
+        /// takes none of the warnings, whether its own text refuses it, the
+        /// addresses its name resolves to do, or it is named by an agent
+        /// card. Nor does a key directory carried in the header that cannot
+        /// be read. An outage after more of them than the limit is then
+        /// still warned of.
+        /// </summary>
+        /// <param name="card">
+        /// True for members that name an agent card, false for a key
+        /// directory.
+        /// </param>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void RefusedAddressesTakeNoWarning(bool card)
+        {
+            const string outage = "https://outage.example/keys";
+            var type = card
+                ? Constants.AGENT_TYPE_CIMD
+                : Constants.AGENT_TYPE_DIRECTORY;
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(new RefusingHandler(), true))
+            {
+                var fetcher = Fetcher(client, loggers);
+                void Fails(string address) =>
+                    Assert.IsFalse(fetcher.FetchAsync(
+                        address, type, CancellationToken.None).Result.Success);
+
+                for (var i = 0; i <= Limit; i++)
+                {
+                    Fails("https://10.0.0.1/" + i);
+                }
+                Assert.AreEqual(Limit + 1, loggers.Debugs.Count);
+                for (var i = 0; i <= Limit; i++)
+                {
+                    Fails("https://refused.example/" + i);
+                    Fails("https://wrapped.example/" + i);
+                    Assert.IsFalse(fetcher.ReadInline(
+                        "data:," + i, new byte[] { 0x61 }).Success);
+                }
+                if (card)
+                {
+                    for (var i = 0; i <= Limit; i++)
+                    {
+                        Fails("https://card.example/private/" + i);
+                        Fails("https://card.example/refused/" + i);
+                    }
+                }
+                Assert.AreEqual(
+                    0, loggers.Warnings.Count,
+                    loggers.Warnings.FirstOrDefault());
+
+                Fails(outage);
+                // A card has a line of its own as well as the line for the
+                // keys it leads to.
+                Assert.AreEqual(card ? 2 : 1, loggers.Warnings.Count);
+                Assert.IsTrue(loggers.Warnings.All(
+                    line => line.Contains("'" + outage + "'")));
+            }
+        }
+
+        /// <summary>
+        /// A key directory carried in the header itself is not fetched, so
+        /// one that cannot be read takes no warning either.
+        /// </summary>
+        [TestMethod]
+        public void AnInlineDirectoryTakesNoWarning()
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            {
+                Assert.IsFalse(Fetcher(client, loggers)
+                    .ReadInline("data:,a", new byte[] { 0x61 }).Success);
+            }
+            Assert.AreEqual(0, loggers.Warnings.Count);
+            Assert.AreEqual(1, loggers.Debugs.Count);
+        }
+
+        /// <summary>
+        /// Stands for a client whose connections go only to addresses that
+        /// may be fetched, with one host that is down and one that gives
+        /// agent cards.
+        /// </summary>
+        private sealed class RefusingHandler : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request,
+                CancellationToken cancellationToken)
+            {
+                var url = request.RequestUri;
+                switch (url.Host)
+                {
+                    case "refused.example":
+                        throw new RefusedAddressException(url.Host);
+                    case "wrapped.example":
+                        throw new HttpRequestException(
+                            "The request failed.",
+                            new HttpRequestException(
+                                "The connection failed.",
+                                new RefusedAddressException(url.Host)));
+                    case "card.example":
+                        var keys = url.AbsolutePath.StartsWith(
+                            "/private/", StringComparison.Ordinal)
+                            ? "https://10.0.0.1/keys"
+                            : "https://refused.example/keys";
+                        return Task.FromResult(new HttpResponseMessage
+                        {
+                            RequestMessage = request,
+                            Content = new StringContent(
+                                "{\"client_id\":\"" + url +
+                                "\",\"jwks_uri\":\"" + keys + "\"}"),
+                        });
+                    default:
+                        throw new HttpRequestException("The host is down.");
+                }
+            }
         }
 
         private static PositionTests.WarningLoggerFactory FailEach(

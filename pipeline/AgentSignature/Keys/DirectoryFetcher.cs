@@ -57,6 +57,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </summary>
         private const int MAXIMUM_LOGGED_ADDRESSES = 1000;
 
+        private const string RefusedReason = "the address may not be fetched";
+
         private readonly ConcurrentDictionary<string, bool>
             _directoriesLogged =
                 new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
@@ -126,7 +128,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 if (IsSafeUrl(url) == false)
                 {
-                    return Failed(url, "the address may not be fetched");
+                    return Refused(url, RefusedReason);
                 }
                 if (string.Equals(
                     type, Constants.AGENT_TYPE_CIMD,
@@ -140,27 +142,40 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                return Failed(url, Reason(exception));
+                return IsRefusal(exception)
+                    ? Refused(url, RefusedReason)
+                    : Failed(url, Reason(exception));
             }
         }
 
         /// <summary>
-        /// Why a fetch failed: that the address may not be fetched, where
-        /// the connection refused every address the name resolved to, or
-        /// the exception's own message.
+        /// Whether a fetch failed because no address the name resolved to
+        /// may be fetched, so nothing was asked for. A client can wrap the
+        /// connection's own exception in others.
         /// </summary>
         /// <param name="exception">The exception.</param>
-        /// <returns>The reason.</returns>
-        private static string Reason(Exception exception)
+        /// <returns>True where no connection was tried.</returns>
+        private static bool IsRefusal(Exception exception)
         {
             for (var inner = exception; inner != null; inner = inner.InnerException)
             {
                 if (inner is RefusedAddressException)
                 {
-                    return "the address may not be fetched";
+                    return true;
                 }
             }
-            return exception.Message;
+            return false;
+        }
+
+        /// <summary>
+        /// Why a fetch failed: that the address may not be fetched, or the
+        /// exception's own message.
+        /// </summary>
+        /// <param name="exception">The exception.</param>
+        /// <returns>The reason.</returns>
+        private static string Reason(Exception exception)
+        {
+            return IsRefusal(exception) ? RefusedReason : exception.Message;
         }
 
         /// <summary>
@@ -181,11 +196,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (ArgumentException exception)
             {
-                return Failed(url, exception.Message);
+                return Refused(url, exception.Message);
             }
             if (KeyDirectory.TryParse(json, out var directory) == false)
             {
-                return Failed(url, "the directory could not be read");
+                // Nothing was fetched, so this takes no warning.
+                return Refused(url, "the directory could not be read");
             }
             ReportMillisecondTimes(url, directory);
             return DirectoryEntry.Succeeded(directory, null, _clock(), null);
@@ -203,6 +219,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             CancellationToken token)
         {
+            return (await TryFetchCardAsync(url, token)
+                .ConfigureAwait(false)).Card;
+        }
+
+        /// <summary>
+        /// Fetch one agent card, and say whether a card that could not be
+        /// read was at an address that may not be fetched.
+        /// </summary>
+        private async Task<(AgentCard Card, bool Refused)> TryFetchCardAsync(
+            string url,
+            CancellationToken token)
+        {
             try
             {
                 using (var response = await SendAsync(
@@ -217,7 +245,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                                 CultureInfo.InvariantCulture,
                                 "the response status was {0}",
                                 (int)response.StatusCode));
-                        return null;
+                        return (null, false);
                     }
                     // The registry draft says a card is returned directly
                     // with a 200, so a card reached through a redirect is
@@ -225,7 +253,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     if (WasRedirected(response, url))
                     {
                         LogCardFailure(url, "the request was redirected");
-                        return null;
+                        return (null, false);
                     }
                     var bytes = await ReadBodyAsync(response, token)
                         .ConfigureAwait(false);
@@ -233,21 +261,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     {
                         LogCardFailure(
                             url, "the card was too long to read");
-                        return null;
+                        return (null, false);
                     }
                     var body = Encoding.UTF8.GetString(bytes);
                     if (AgentCard.TryParse(body, url, out var card) == false)
                     {
                         LogCardFailure(url, "the card could not be read");
-                        return null;
+                        return (null, false);
                     }
-                    return card;
+                    return (card, false);
                 }
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                LogCardFailure(url, Reason(exception));
-                return null;
+                var refused = IsRefusal(exception);
+                LogCardFailure(url, Reason(exception), refused);
+                return (null, refused);
             }
         }
 
@@ -348,11 +377,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             CancellationToken token)
         {
-            var card = await FetchCardAsync(url, token)
+            var (card, refused) = await TryFetchCardAsync(url, token)
                 .ConfigureAwait(false);
             if (card == null)
             {
-                return Failed(url, "the agent card could not be read");
+                const string unread = "the agent card could not be read";
+                return refused ? Refused(url, unread) : Failed(url, unread);
             }
             if (card.Jwks != null)
             {
@@ -370,7 +400,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             if (AgentAddress.TryParse(card.JwksUri, out _) == false ||
                 IsSafeUrl(card.JwksUri) == false)
             {
-                return Failed(
+                return Refused(
                     url, "the agent card names an address that may not " +
                     "be fetched");
             }
@@ -783,26 +813,45 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             return null;
         }
 
+        /// <summary>
+        /// The entry for a fetch that was tried and failed.
+        /// </summary>
         private DirectoryEntry Failed(string url, string reason)
         {
             LogFetchFailure(
                 Messages.LogDirectoryFetchFailed, _directoriesLogged,
-                ref _directoryWarnings, url, reason);
+                ref _directoryWarnings, url, reason, false);
             return DirectoryEntry.Failed(_clock(), reason);
         }
 
-        private void LogCardFailure(string url, string reason)
+        /// <summary>
+        /// The entry for a directory that was not fetched at all.
+        /// </summary>
+        private DirectoryEntry Refused(string url, string reason)
+        {
+            LogFetchFailure(
+                Messages.LogDirectoryFetchFailed, _directoriesLogged,
+                ref _directoryWarnings, url, reason, true);
+            return DirectoryEntry.Failed(_clock(), reason);
+        }
+
+        private void LogCardFailure(
+            string url,
+            string reason,
+            bool refused = false)
         {
             LogFetchFailure(
                 Messages.LogCardFetchFailed, _cardsLogged,
-                ref _cardWarnings, url, reason);
+                ref _cardWarnings, url, reason, refused);
         }
 
         /// <summary>
         /// Write that a fetch failed. The sender of a request chooses the
         /// address, so each address is written at Warning once, and only
         /// the first <see cref="MAXIMUM_LOGGED_ADDRESSES"/> of them. Every
-        /// other line is Debug. The address and the reason are cleaned and
+        /// other line is Debug, and so is the line of an address that was
+        /// refused and not fetched, which takes none of the warnings. The
+        /// address and the reason are cleaned and
         /// shortened first, which also bounds what is remembered.
         /// </summary>
         private void LogFetchFailure(
@@ -810,13 +859,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             ConcurrentDictionary<string, bool> logged,
             ref int warnings,
             string url,
-            string reason)
+            string reason,
+            bool refused)
         {
             if (_logger == null)
             {
                 return;
             }
-            var warn = _logger.IsEnabled(LogLevel.Warning) &&
+            var warn = refused == false &&
+                _logger.IsEnabled(LogLevel.Warning) &&
                 Volatile.Read(ref warnings) < MAXIMUM_LOGGED_ADDRESSES;
             if (warn == false && _logger.IsEnabled(LogLevel.Debug) == false)
             {

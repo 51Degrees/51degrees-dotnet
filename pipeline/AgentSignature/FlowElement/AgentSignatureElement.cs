@@ -229,6 +229,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 return;
             }
             var url = _configuration.ReachabilityCheckUrl;
+            // The check writes a line of its own, so its fetcher has no
+            // logger, and takes none of the warnings requests have.
+            var fetcher = new DirectoryFetcher(
+                _httpClient,
+                null,
+                _configuration.Clock,
+                _configuration.MaxResponseBytes);
             _ = Task.Run(async () =>
             {
                 try
@@ -236,7 +243,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     using (var source = new CancellationTokenSource(
                         _configuration.FetchTimeoutUsed))
                     {
-                        var entry = await _fetcher.FetchAsync(
+                        var entry = await fetcher.FetchAsync(
                             url,
                             Constants.AGENT_TYPE_DIRECTORY,
                             source.Token).ConfigureAwait(false);
