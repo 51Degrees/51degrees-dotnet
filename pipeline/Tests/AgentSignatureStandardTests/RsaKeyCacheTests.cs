@@ -26,8 +26,7 @@ using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Org.BouncyCastle.Math;
-using Org.BouncyCastle.Security;
+using Org.BouncyCastle.Crypto.Agreement;
 using System;
 using System.Net.Http;
 using System.Text;
@@ -165,9 +164,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
             var keyJson = Fixtures.ReadText("rsapss-8192.json");
             var served = kind == "an even exponent"
                 ? RequestSigner.PublicPart(keyJson, "e", "AQAA")
+                // A prime of 2048 bits, the shortest modulus that is read.
                 : RequestSigner.PublicPart(keyJson, "n", Base64Url(
-                    BigInteger.ProbablePrime(1024, new SecureRandom())
-                        .ToByteArrayUnsigned()));
+                    DHStandardGroups.rfc3526_2048.P.ToByteArrayUnsigned()));
             var key = ReadKey(served);
             var content = Encoding.ASCII.GetBytes("a signature base");
             var signature = RequestSigner.SignBytes(keyJson, content);

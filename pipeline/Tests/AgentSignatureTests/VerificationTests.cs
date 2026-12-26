@@ -517,6 +517,35 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A component other than 'signature-agent' whose 'key' is a Token
+        /// names no member of its header, so the value the agent signed is
+        /// not known and the element reads Unverified with the
+        /// ComponentUnavailable reason.
+        /// </summary>
+        /// <param name="component">The component's name.</param>
+        [TestMethod]
+        [DataRow("signature")]
+        [DataRow("signature-input")]
+        public void ComponentKeyAsATokenIsUnavailable(string component)
+        {
+            using (var harness = ElementHarness.CreateWithTestKey())
+            {
+                var signed = RequestSigner.Sign(new SigningOptions());
+                var changed = signed.SignatureInput.Replace(
+                    "=(", "=(\"" + component + "\";key=sig1 ");
+                Assert.AreNotEqual(signed.SignatureInput, changed);
+                signed.SignatureInput = changed;
+                var result = harness.ProcessSigned(signed);
+
+                AssertOutcome(
+                    result,
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_COMPONENT_UNAVAILABLE,
+                    "A " + component + " component whose key is a Token");
+            }
+        }
+
+        /// <summary>
         /// A signature with no 'keyid' parameter does not say which key it
         /// was made with, so there is nothing to look up and the element
         /// reads Invalid with the MissingParameter reason.

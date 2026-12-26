@@ -147,11 +147,11 @@ Both products:
   is otherwise used as an unsigned response is.
 - A key directory response's `Content-Digest` is checked over the body
   whenever it has a `sha-256` member, whether or not the response is signed,
-  and a digest that doesn't match means the directory isn't used. A
-  `Content-Digest` or `Signature-Input` that can't be read no longer counts
+  and a digest that does not match means the directory is not used. A
+  `Content-Digest` or `Signature-Input` that cannot be read no longer counts
   against the response. Where a readable `Signature-Input` carries the
   directory tag, the `Signature` member for that label must be read and check
-  out, or the directory isn't used. A `Signature` under any other tag is no
+  out, or the directory is not used. A `Signature` under any other tag is no
   longer read.
 - A request waits for its fetches for one wait budget in all, counted from
   its first wait. Before, each signature waited a budget of its own for the
@@ -179,12 +179,12 @@ Both products:
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
 - The agent signature element checks an `rsa-pss-sha512` signature only with an
   RSA key whose modulus has 2048 to 8192 bits (`Constants.MIN_RSA_MODULUS_BITS`
-  and `Constants.MAX_RSA_MODULUS_BITS`) and whose exponent has 1 to 4 bytes (`Constants.MAX_RSA_EXPONENT_BYTES`) and
-  a value from 2 to 2^31 - 1 (`Constants.MAX_RSA_EXPONENT_BITS`). A request
-  signature that names any other RSA key is not checked, and is Invalid with
-  the reason `SignatureMismatch`. A key
-  directory whose response is signed with such a key is not used, so a request
-  that names that directory is Unverified with the reason
+  and `Constants.MAX_RSA_MODULUS_BITS`) and whose exponent has 1 to 4 bytes
+  (`Constants.MAX_RSA_EXPONENT_BYTES`) and a value from 2 to 2^31 - 1
+  (`Constants.MAX_RSA_EXPONENT_BITS`). A request signature that names any other
+  RSA key is not checked, and is Invalid with the reason `SignatureMismatch`. A
+  key directory whose response is signed with such a key is not used, so a
+  request that names that directory is Unverified with the reason
   `DirectoryUnavailable`, whichever of its keys the request names. Either still
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
 - The agent signature element fetches a key directory, an agent card or a
@@ -196,7 +196,9 @@ Both products:
   own client resolves each name once, checks each address, and connects only
   to an address that passed, in every build, and uses no proxy. In the .NET
   Standard 2.0 build the element sends these requests itself, over TLS
-  authenticated against the host name. A client set with `SetHttpClient` is
+  authenticated against the host name. The element's own client asks for TLS
+  1.2 or 1.3. On .NET Framework it asks for TLS 1.2 alone, so there a key
+  directory that takes only TLS 1.3 is not fetched. A client set with `SetHttpClient` is
   used as given, and applies the same rule itself or sends the fetches through
   a proxy that does. A site local IPv6 address, `fec0::/10`, which neither
   registry lists, is no longer refused.

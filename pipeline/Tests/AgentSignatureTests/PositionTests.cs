@@ -193,7 +193,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// <summary>
         /// Keeps the warnings written to the log.
         /// </summary>
-        private sealed class WarningLoggerFactory : ILoggerFactory
+        internal sealed class WarningLoggerFactory : ILoggerFactory
         {
             public IList<string> Warnings { get; } = new List<string>();
 

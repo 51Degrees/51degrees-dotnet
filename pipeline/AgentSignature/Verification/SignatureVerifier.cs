@@ -352,8 +352,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
 
         /// <summary>
         /// Whether an RSA key is within the limits a signature is checked
-        /// with: a modulus of 1 to <see cref="Constants.MAX_RSA_MODULUS_BITS"/>
-        /// bits, and an exponent of 1 to
+        /// with: a modulus of <see cref="Constants.MIN_RSA_MODULUS_BITS"/> to
+        /// <see cref="Constants.MAX_RSA_MODULUS_BITS"/> bits, and an exponent
+        /// of 1 to
         /// <see cref="Constants.MAX_RSA_EXPONENT_BYTES"/> bytes whose value
         /// is from 2 to 2^31 - 1.
         /// </summary>

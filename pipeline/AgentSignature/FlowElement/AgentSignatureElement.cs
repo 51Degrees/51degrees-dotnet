@@ -987,11 +987,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Messages.NoValueDetailNotSent);
             }
 
+            var given = wait.Remaining();
             var lookup = _cache.Lookup(
-                agent, data.GetStopToken(), wait.Remaining(), out var entry);
+                agent, data.GetStopToken(), given, out var entry);
             if (lookup == DirectoryLookupOutcome.Pending)
             {
-                LogDirectoryPending(agent.KeyUrl);
+                LogDirectoryPending(agent.KeyUrl, given);
                 return Fail(
                     outcome,
                     Constants.STATUS_TIMEOUT,
@@ -1376,7 +1377,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
         }
 
-        private void LogDirectoryPending(string keyUrl)
+        private void LogDirectoryPending(string keyUrl, TimeSpan given)
         {
             // The first Timeout for each directory is written at Warning,
             // so that a struggling or unreachable agent directory shows in
@@ -1395,7 +1396,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
                     keyUrl,
-                    _configuration.WaitBudgetUsed.TotalMilliseconds));
+                    Math.Round(given.TotalMilliseconds)));
                 return;
             }
             if (Logger.IsEnabled(LogLevel.Debug))
@@ -1404,7 +1405,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
                     keyUrl,
-                    _configuration.WaitBudgetUsed.TotalMilliseconds));
+                    Math.Round(given.TotalMilliseconds)));
             }
         }
 

@@ -20,11 +20,14 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.AgentSignature.FlowElement;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
 {
@@ -264,6 +267,51 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     harness.Handler.Release();
                 }
             }
+        }
+
+        /// <summary>
+        /// The log line for a directory that did not arrive gives the time
+        /// that signature was given, which for a later signature is what
+        /// the earlier ones left of the request's one wait budget.
+        /// </summary>
+        [TestMethod]
+        public void TheLogGivesTheTimeEachSignatureWasGiven()
+        {
+            const string secondOrigin = "https://second.example.com";
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var harness = ElementHarness.CreateFromConfiguration(
+                new AgentSignatureConfiguration
+                {
+                    WaitBudget = TimeSpan.FromMilliseconds(500),
+                },
+                loggers.CreateLogger<AgentSignatureElement>()))
+            {
+                harness.Handler.Hold();
+                try
+                {
+                    var first = RequestSigner.Sign(new SigningOptions());
+                    var second = RequestSigner.Sign(new SigningOptions
+                    {
+                        Label = "sig2",
+                        SignatureAgent = secondOrigin,
+                        SignatureAgentLabel = "agent2",
+                    });
+                    var both = Merge(first, second);
+                    both.SignatureAgent =
+                        first.SignatureAgent + ", " + second.SignatureAgent;
+                    harness.ProcessSigned(both);
+                }
+                finally
+                {
+                    harness.Handler.Release();
+                }
+            }
+
+            var times = loggers.Warnings
+                .Where(w => w.Contains("had not been fetched after"))
+                .Select(w => Regex.Match(w, @"after (\d+)ms").Groups[1].Value)
+                .ToList();
+            Assert.AreEqual("500, 0", string.Join(", ", times));
         }
 
         /// <summary>
