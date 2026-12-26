@@ -227,6 +227,11 @@ Both products:
   request that names that directory is Unverified with the reason
   `DirectoryUnavailable`, whichever of its keys the request names. Either still
   sets `IsCrawler` where the request carries a Web Bot Auth signature.
+- The agent signature element checks a signature only with a key whose `kty`,
+  and `crv` where the type has one, are the names RFC 7518 and RFC 8037 give, in
+  the same case. An Ed25519 or P-256 key with no `crv`, and an RSA key whose
+  modulus has a zero byte in front, are not read either. A request signature
+  that names such a key is Invalid with the reason `SignatureMismatch`.
 - The agent signature element fetches a key directory, an agent card or a
   registry only from an address that the IANA IPv4 and IPv6 Special-Purpose
   Address Registries do not mark as not globally reachable, and never from a

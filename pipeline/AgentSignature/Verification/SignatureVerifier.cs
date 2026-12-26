@@ -201,6 +201,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             }
         }
 
+        /// <summary>
+        /// The curve of a key the element does not verify with, or null
+        /// where the key names none. An empty name is none.
+        /// </summary>
+        private static string OtherCurve(JsonWebKey key)
+        {
+            return string.IsNullOrEmpty(key.Curve)
+                ? null
+                : key.Curve.ToLowerInvariant();
+        }
+
         private static string FromKey(JsonWebKey key)
         {
             if (key == null)
@@ -234,12 +245,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                     return string.Equals(
                         key.Curve, "Ed25519", StringComparison.Ordinal)
                         ? Constants.ALGORITHM_ED25519
-                        : key.Curve?.ToLowerInvariant();
+                        : OtherCurve(key);
                 case "EC":
                     return string.Equals(
                         key.Curve, "P-256", StringComparison.Ordinal)
                         ? Constants.ALGORITHM_ECDSA_P256_SHA256
-                        : key.Curve?.ToLowerInvariant();
+                        : OtherCurve(key);
                 case "oct":
                     // A shared secret, which the Web Bot Auth protocol
                     // forbids for signing requests.
@@ -251,12 +262,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             }
         }
 
+        /// <summary>
+        /// Whether a key has the type, and the curve where the type has one,
+        /// that an algorithm needs. RFC 7517 section 4.1 and RFC 7518
+        /// section 6.2.1.1 make both names case-sensitive, and RFC 8037
+        /// section 2 has an Ed25519 key always name its curve.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="type">The 'kty' needed.</param>
+        /// <param name="curve">
+        /// The 'crv' needed, or null where the type has none.
+        /// </param>
+        /// <returns>True where the key has them.</returns>
+        private static bool IsOfType(
+            JsonWebKey key,
+            string type,
+            string curve)
+        {
+            return string.Equals(
+                    key.KeyType, type, StringComparison.Ordinal) &&
+                (curve == null || string.Equals(
+                    key.Curve, curve, StringComparison.Ordinal));
+        }
+
         private static bool VerifyEd25519(
             JsonWebKey key,
             byte[] signatureBase,
             byte[] signature)
         {
-            if (Base64Url.TryDecode(key.X, out var publicKey) == false ||
+            if (IsOfType(key, "OKP", "Ed25519") == false ||
+                Base64Url.TryDecode(key.X, out var publicKey) == false ||
                 publicKey.Length != Ed25519PublicKeyParameters.KeySize)
             {
                 return false;
@@ -281,7 +316,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         internal static RsaKeyParameters BuildRsaPublicKey(JsonWebKey key)
         {
             key.CountRsaPublicKeyBuild();
-            if (Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
+            if (IsOfType(key, "RSA", null) == false ||
+                Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
                 Base64Url.TryDecode(key.Exponent, out var exponent) == false ||
                 IsUsableRsaKey(modulus, exponent) == false)
             {
@@ -326,7 +362,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             signer.BlockUpdate(signatureBase, 0, signatureBase.Length);
             return signer.VerifySignature(signature);
 #else
-            if (Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
+            if (IsOfType(key, "RSA", null) == false ||
+                Base64Url.TryDecode(key.Modulus, out var modulus) == false ||
                 Base64Url.TryDecode(key.Exponent, out var exponent) == false ||
                 IsUsableRsaKey(modulus, exponent) == false)
             {
@@ -353,8 +390,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         /// <summary>
         /// Whether an RSA key is within the limits a signature is checked
         /// with: a modulus of <see cref="Constants.MIN_RSA_MODULUS_BITS"/> to
-        /// <see cref="Constants.MAX_RSA_MODULUS_BITS"/> bits, and an exponent
-        /// of 1 to
+        /// <see cref="Constants.MAX_RSA_MODULUS_BITS"/> bits with no zero
+        /// byte in front, and an exponent of 1 to
         /// <see cref="Constants.MAX_RSA_EXPONENT_BYTES"/> bytes whose value
         /// is from 2 to 2^31 - 1.
         /// </summary>
@@ -367,7 +404,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         {
             var bits = BitLength(modulus);
             var exponentBits = BitLength(exponent);
-            return bits >= Constants.MIN_RSA_MODULUS_BITS &&
+            // RFC 7518 section 6.3.1.1 has a modulus take no more bytes than
+            // it needs, so one with a zero byte in front is not read.
+            return modulus.Length > 0 &&
+                modulus[0] != 0 &&
+                bits >= Constants.MIN_RSA_MODULUS_BITS &&
                 bits <= Constants.MAX_RSA_MODULUS_BITS &&
                 exponent.Length > 0 &&
                 exponent.Length <= Constants.MAX_RSA_EXPONENT_BYTES &&
@@ -405,7 +446,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             byte[] signatureBase,
             byte[] signature)
         {
-            if (Base64Url.TryDecode(key.X, out var x) == false ||
+            if (IsOfType(key, "EC", "P-256") == false ||
+                Base64Url.TryDecode(key.X, out var x) == false ||
                 Base64Url.TryDecode(key.Y, out var y) == false)
             {
                 return false;
