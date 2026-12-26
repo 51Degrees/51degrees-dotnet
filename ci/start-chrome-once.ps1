@@ -92,7 +92,9 @@ function Start-ToFiles {
     $start = [System.Diagnostics.ProcessStartInfo]::new('/bin/sh')
     $start.UseShellExecute = $false
     $start.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
-    $script = 'output=$1; errors=$2; shift 2; exec "$@" >"$output" 2>"$errors"'
+    # Each file is emptied and then added to, so a late write from a program
+    # started earlier with the same files goes at the end.
+    $script = 'output=$1; errors=$2; shift 2; : >"$output"; : >"$errors"; exec "$@" >>"$output" 2>>"$errors"'
     foreach ($argument in @('-c', $script, 'sh', $Output, $Errors, $FilePath) + $Arguments) {
         $start.ArgumentList.Add($argument)
     }

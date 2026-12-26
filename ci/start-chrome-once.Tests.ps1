@@ -2,8 +2,8 @@
 #
 # Each test names a stand-in for Chrome in CHROME_BIN and a stand-in for the
 # Chrome driver in CHROMEWEBDRIVER, which the script reads before it looks
-# anywhere else, and reads what the script prints. The stand-in driver exits
-# at once, so the driver session the script then runs is never ready.
+# anywhere else, and reads what the script prints. No stand-in driver answers,
+# so the driver session the script then runs is never ready.
 
 BeforeAll {
     $script:Script = Join-Path $PSScriptRoot 'start-chrome-once.ps1'
@@ -115,8 +115,8 @@ Describe 'start-chrome-once' {
     It 'carries on when something Chrome started writes after Chrome ends' {
         $chrome = New-Program 'writes-late' `
             'start /b cmd /c "ping -n 2 127.0.0.1 >nul & echo late & echo late 1>&2"' `
-            "( for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.1; echo late; echo late >&2; done ) &`nexit 0"
-        $slow = New-Program 'driver-slow' 'ping -n 3 127.0.0.1 >nul' 'sleep 2'
+            "( i=0; while [ `$i -lt 30 ]; do sleep 0.1; echo late; echo late >&2; i=`$((i+1)); done ) &`nexit 0"
+        $slow = New-Program 'driver-slow' 'ping -n 5 127.0.0.1 >nul' 'sleep 4'
         $env:CHROME_BIN = $chrome
         $env:CHROMEWEBDRIVER = $slow
 
@@ -129,17 +129,29 @@ Describe 'start-chrome-once' {
 
     It 'carries on when something the driver started writes after the driver ends' {
         $chrome = New-Program 'starts-for-late-driver' 'exit /b 0' 'exit 0'
-        # Its port is always taken, so the script starts it five times and is
-        # still running when the first ones' late writes come.
+        # It leaves nothing behind when asked for its version, so only the
+        # session's start is tested. Its port is always taken, so the script
+        # starts it five times and is still running when the first ones' late
+        # writes come.
         $late = New-Program 'driver-writes-late' `
-            "start /b cmd /c `"ping -n 2 127.0.0.1 >nul & echo late & echo late 1>&2`"`r`necho Address already in use`r`nping -n 2 127.0.0.1 >nul`r`nexit /b 1" `
-            "echo 'Address already in use'`n( i=0; while [ `$i -lt 30 ]; do sleep 0.1; echo late; echo late >&2; i=`$((i+1)); done ) &`nsleep 0.5`nexit 1"
+            "if `"%~1`"==`"--version`" exit /b 0`r`nstart /b cmd /c `"ping -n 2 127.0.0.1 >nul & echo late & echo late 1>&2`"`r`necho Address already in use`r`nping -n 2 127.0.0.1 >nul`r`nexit /b 1" `
+            "[ `"`$1`" = --version ] && exit 0`necho 'Address already in use'`n( i=0; while [ `$i -lt 30 ]; do sleep 0.1; echo late; echo late >&2; i=`$((i+1)); done ) &`nsleep 0.5`nexit 1"
         $env:CHROME_BIN = $chrome
         $env:CHROMEWEBDRIVER = $late
 
         $printed = & (Get-Process -Id $PID).Path -NoProfile -File $Script -LimitSeconds 30 2>&1 | Out-String
 
         $LASTEXITCODE | Should -Be 0 -Because $printed
+        $printed | Should -Match ([regex]::Escape("::warning title=Chrome driver not ready::"))
+    }
+
+    It 'warns of a Chrome that cannot be run, and carries on to the driver' -Skip:$IsWindows {
+        $chrome = Join-Path $Root 'not-a-program'
+        Set-Content -LiteralPath $chrome -Value 'not a program'
+
+        $printed = Get-Printed $chrome
+
+        $printed | Should -Match ([regex]::Escape("::warning title=Chrome did not start::Chrome $chrome exited with code 126 after "))
         $printed | Should -Match ([regex]::Escape("::warning title=Chrome driver not ready::"))
     }
 }
