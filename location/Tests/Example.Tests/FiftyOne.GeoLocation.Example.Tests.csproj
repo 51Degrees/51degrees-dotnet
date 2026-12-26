@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\..\examples\device-detection\Tests\Shared\LoopbackHttpListener.cs" Link="LoopbackHttpListener.cs" />
+    <Compile Include="..\..\..\examples\device-detection\Tests\Shared\StandInShutdown.cs" Link="StandInShutdown.cs" />
   </ItemGroup>
 
   <ItemGroup>

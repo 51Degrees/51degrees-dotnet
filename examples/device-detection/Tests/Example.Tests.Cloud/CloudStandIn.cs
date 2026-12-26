@@ -265,7 +265,8 @@ internal sealed class CloudStandIn : IDisposable
 
     private int _propertyRequests;
 
-    private volatile bool _stopping;
+    private readonly CancellationTokenSource _stopping =
+        new CancellationTokenSource();
 
     /// <param name="answer">How the stand-in answers.</param>
     public CloudStandIn(StandInAnswer answer = StandInAnswer.NoHardware)
@@ -299,7 +300,7 @@ internal sealed class CloudStandIn : IDisposable
     {
         // Set first, because closing the listener ends the wait for a
         // request with an exception.
-        _stopping = true;
+        _stopping.Cancel();
         // Close alone, because off Windows a close after a stop binds the
         // port again, which fails if another socket has taken it.
         _listener.Close();
@@ -313,9 +314,12 @@ internal sealed class CloudStandIn : IDisposable
             HttpListenerContext context;
             try
             {
-                context = await _listener.GetContextAsync();
+                // A request asked for while the listener closes can wait
+                // forever, so stopping ends the wait as well.
+                context = await _listener.GetContextAsync()
+                    .WaitAsync(_stopping.Token);
             }
-            catch (Exception) when (_stopping)
+            catch (Exception) when (_stopping.IsCancellationRequested)
             {
                 // Stopping the listener ends the wait for a request.
                 return;

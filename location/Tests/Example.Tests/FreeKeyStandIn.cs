@@ -24,6 +24,7 @@ using FiftyOne.Example.Tests.Shared;
 using System;
 using System.Net;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace FiftyOne.GeoLocation.Example.Tests;
@@ -66,7 +67,8 @@ internal sealed class FreeKeyStandIn : IDisposable
 
     private readonly Task _serving;
 
-    private volatile bool _stopping;
+    private readonly CancellationTokenSource _stopping =
+        new CancellationTokenSource();
 
     public FreeKeyStandIn()
     {
@@ -84,7 +86,7 @@ internal sealed class FreeKeyStandIn : IDisposable
     {
         // Set first, because closing the listener ends the wait for a
         // request with an exception.
-        _stopping = true;
+        _stopping.Cancel();
         // Close alone, because off Windows a close after a stop binds the
         // port again, which fails if another socket has taken it.
         _listener.Close();
@@ -98,9 +100,12 @@ internal sealed class FreeKeyStandIn : IDisposable
             HttpListenerContext context;
             try
             {
-                context = await _listener.GetContextAsync();
+                // A request asked for while the listener closes can wait
+                // forever, so stopping ends the wait as well.
+                context = await _listener.GetContextAsync()
+                    .WaitAsync(_stopping.Token);
             }
-            catch (Exception) when (_stopping)
+            catch (Exception) when (_stopping.IsCancellationRequested)
             {
                 return;
             }
