@@ -162,6 +162,11 @@ Both products:
   key directory of every signature checked, and only for the signature the
   request reports. Where the budget runs out first, the card's properties have
   no value and the signature's status stands.
+- A key directory or an agent card that cannot be fetched is logged as a
+  warning once for each address, for at most 1,000 addresses each, and at
+  debug level after that. An address or key id that a request names is
+  shortened to 200 characters in the log, and a quote mark, a backslash, or a
+  character that does not print is written as an escape.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`
   parameters, and a component's `key` parameter, as Strings only, as RFC 9421
   sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so

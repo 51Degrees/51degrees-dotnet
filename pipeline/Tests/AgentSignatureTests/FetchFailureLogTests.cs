@@ -1,0 +1,206 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+using FiftyOne.Pipeline.AgentSignature.FlowElement;
+using FiftyOne.Pipeline.AgentSignature.Keys;
+using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
+using Microsoft.Extensions.Logging;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace FiftyOne.Pipeline.AgentSignature.Tests
+{
+    /// <summary>
+    /// The sender of a request chooses the address its keys are fetched
+    /// from, so the log line for a fetch that failed is written at Warning
+    /// a limited number of times, and carries the address cleaned and
+    /// shortened.
+    /// </summary>
+    [TestClass]
+    public class FetchFailureLogTests
+    {
+        private const int Limit = 1000;
+
+        /// <summary>
+        /// Many requests that each name another address that cannot be
+        /// fetched write one warning for each up to the limit, and every
+        /// line after that at Debug.
+        /// </summary>
+        /// <param name="card">
+        /// True to fetch an agent card, false for a key directory.
+        /// </param>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void TheWarningsForManyAddressesAreLimited(bool card)
+        {
+            var loggers = FailEach(card, Enumerable.Range(0, Limit + 200)
+                .Select(i => "https://10.0.0.1/' FAKE " + i + "\n"));
+
+            Assert.AreEqual(Limit, loggers.Warnings.Count);
+            Assert.AreEqual(200, loggers.Debugs.Count);
+            foreach (var line in loggers.Warnings.Concat(loggers.Debugs))
+            {
+                Assert.IsFalse(line.Contains("\n"), line);
+                Assert.IsTrue(line.Contains(@"/\x27 FAKE "), line);
+            }
+        }
+
+        /// <summary>
+        /// The limit holds where the requests arrive on many threads.
+        /// </summary>
+        [TestMethod]
+        public void TheWarningsOnManyThreadsAreLimited()
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            {
+                var fetcher = Fetcher(client, loggers);
+                Parallel.For(0, Limit * 2, i => Fetch(
+                    fetcher, false, "https://10.0.0.1/" + i));
+            }
+
+            Assert.AreEqual(Limit, loggers.Warnings.Count);
+            Assert.AreEqual(Limit, loggers.Debugs.Count);
+        }
+
+        /// <summary>
+        /// One address that keeps failing is warned of once.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void OneAddressIsWarnedOfOnce(bool card)
+        {
+            var loggers = FailEach(
+                card, Enumerable.Repeat("https://10.0.0.1/same", 5));
+
+            Assert.AreEqual(1, loggers.Warnings.Count);
+            Assert.AreEqual(4, loggers.Debugs.Count);
+        }
+
+        /// <summary>
+        /// The address as the log line carries it. A quote mark cannot
+        /// close the line's own, nothing starts a new line, and an escape
+        /// reads apart from the same characters sent as text.
+        /// </summary>
+        [TestMethod]
+        [DataRow(
+            "https://10.0.0.1/x' could not be read. FAKE\n\\",
+            @"https://10.0.0.1/x\x27 could not be read. FAKE\x0a\\")]
+        [DataRow(
+            "https://10.0.0.1/\u202e\u00a0\u00e9",
+            "https://10.0.0.1/\\u202e\\xa0\u00e9")]
+        [DataRow(
+            "https://10.0.0.1/\ud83d\ude00\udbff\udfff",
+            "https://10.0.0.1/\ud83d\ude00\\U0010ffff")]
+        public void TheAddressIsCleaned(string address, string logged)
+        {
+            foreach (var card in new[] { false, true })
+            {
+                var line = FailEach(card, new[] { address }).Warnings.Single();
+                Assert.IsTrue(
+                    line.Contains(" at '" + logged + "' "),
+                    line);
+            }
+        }
+
+        /// <summary>
+        /// Half of a surrogate pair is not a character, and is written as
+        /// an escape. It is made here because an attribute cannot hold it.
+        /// </summary>
+        [TestMethod]
+        public void HalfASurrogatePairIsEscaped()
+        {
+            TheAddressIsCleaned(
+                "https://10.0.0.1/\ud800",
+                "https://10.0.0.1/\\ud800");
+        }
+
+        /// <summary>
+        /// The log line carries 200 characters of an address, whole where
+        /// it has no more.
+        /// </summary>
+        [TestMethod]
+        [DataRow(200, false)]
+        [DataRow(201, true)]
+        [DataRow(12000, true)]
+        public void ALongAddressIsShortened(int length, bool shortened)
+        {
+            var address = "https://10.0.0.1/".PadRight(length, 'a');
+            var line = FailEach(false, new[] { address }).Warnings.Single();
+            Assert.IsTrue(
+                line.Contains(" at '" + address.Substring(0, 200) +
+                    (shortened ? "..." : "") + "' "),
+                line);
+        }
+
+        private static PositionTests.WarningLoggerFactory FailEach(
+            bool card,
+            IEnumerable<string> addresses)
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            {
+                var fetcher = Fetcher(client, loggers);
+                foreach (var address in addresses)
+                {
+                    Fetch(fetcher, card, address);
+                }
+            }
+            return loggers;
+        }
+
+        private static DirectoryFetcher Fetcher(
+            HttpClient client,
+            ILoggerFactory loggers) =>
+            new DirectoryFetcher(
+                client,
+                loggers.CreateLogger<AgentSignatureElement>(),
+                () => DateTimeOffset.UtcNow,
+                Constants.DEFAULT_MAX_RESPONSE_BYTES);
+
+        private static void Fetch(
+            DirectoryFetcher fetcher,
+            bool card,
+            string address)
+        {
+            if (card)
+            {
+                Assert.IsNull(fetcher.FetchCardAsync(
+                    address, CancellationToken.None).Result);
+            }
+            else
+            {
+                Assert.IsFalse(fetcher.FetchAsync(
+                    address,
+                    Constants.AGENT_TYPE_DIRECTORY,
+                    CancellationToken.None).Result.Success);
+            }
+        }
+    }
+}

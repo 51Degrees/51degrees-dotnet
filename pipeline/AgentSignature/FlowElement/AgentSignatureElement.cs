@@ -1373,7 +1373,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     CultureInfo.InvariantCulture,
                     Messages.LogSharedSecretAlgorithm,
                     algorithm,
-                    keyId));
+                    LogText.CleanQuoted(keyId)));
             }
         }
 
@@ -1395,7 +1395,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Logger.LogWarning(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
-                    keyUrl,
+                    LogText.CleanQuoted(keyUrl),
                     Math.Round(given.TotalMilliseconds)));
                 return;
             }
@@ -1404,7 +1404,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Logger.LogDebug(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
-                    keyUrl,
+                    LogText.CleanQuoted(keyUrl),
                     Math.Round(given.TotalMilliseconds)));
             }
         }

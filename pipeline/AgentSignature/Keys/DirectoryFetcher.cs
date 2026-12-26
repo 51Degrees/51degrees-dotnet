@@ -24,6 +24,7 @@ using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -49,6 +50,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private readonly Func<DateTimeOffset> _clock;
         private readonly string _userAgent;
         private readonly int _maxResponseBytes;
+
+        /// <summary>
+        /// The number of addresses a failed fetch is written at Warning
+        /// for, for key directories and again for agent cards.
+        /// </summary>
+        private const int MAXIMUM_LOGGED_ADDRESSES = 1000;
+
+        private readonly ConcurrentDictionary<string, bool>
+            _directoriesLogged =
+                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, bool> _cardsLogged =
+            new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        private int _directoryWarnings;
+        private int _cardWarnings;
 
         /// <summary>
         /// Construct a fetcher.
@@ -754,26 +769,56 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         private DirectoryEntry Failed(string url, string reason)
         {
-            if (_logger != null && _logger.IsEnabled(LogLevel.Warning))
-            {
-                _logger.LogWarning(string.Format(
-                    CultureInfo.InvariantCulture,
-                    Messages.LogDirectoryFetchFailed,
-                    url,
-                    reason));
-            }
+            LogFetchFailure(
+                Messages.LogDirectoryFetchFailed, _directoriesLogged,
+                ref _directoryWarnings, url, reason);
             return DirectoryEntry.Failed(_clock(), reason);
         }
 
         private void LogCardFailure(string url, string reason)
         {
-            if (_logger != null && _logger.IsEnabled(LogLevel.Warning))
+            LogFetchFailure(
+                Messages.LogCardFetchFailed, _cardsLogged,
+                ref _cardWarnings, url, reason);
+        }
+
+        /// <summary>
+        /// Write that a fetch failed. The sender of a request chooses the
+        /// address, so each address is written at Warning once, and only
+        /// the first <see cref="MAXIMUM_LOGGED_ADDRESSES"/> of them. Every
+        /// other line is Debug. The address and the reason are cleaned and
+        /// shortened first, which also bounds what is remembered.
+        /// </summary>
+        private void LogFetchFailure(
+            string message,
+            ConcurrentDictionary<string, bool> logged,
+            ref int warnings,
+            string url,
+            string reason)
+        {
+            if (_logger == null)
             {
-                _logger.LogWarning(string.Format(
+                return;
+            }
+            var warn = _logger.IsEnabled(LogLevel.Warning) &&
+                Volatile.Read(ref warnings) < MAXIMUM_LOGGED_ADDRESSES;
+            if (warn == false && _logger.IsEnabled(LogLevel.Debug) == false)
+            {
+                return;
+            }
+            var address = LogText.CleanQuoted(url);
+            warn = warn &&
+                logged.TryAdd(address, true) &&
+                Interlocked.Increment(ref warnings) <=
+                    MAXIMUM_LOGGED_ADDRESSES;
+            var level = warn ? LogLevel.Warning : LogLevel.Debug;
+            if (_logger.IsEnabled(level))
+            {
+                _logger.Log(level, string.Format(
                     CultureInfo.InvariantCulture,
-                    Messages.LogCardFetchFailed,
-                    url,
-                    reason));
+                    message,
+                    address,
+                    LogText.Clean(reason)));
             }
         }
 
@@ -800,7 +845,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 _logger.LogDebug(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogMillisecondKeyTimes,
-                    url));
+                    LogText.CleanQuoted(url)));
             }
         }
 

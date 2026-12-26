@@ -191,11 +191,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// Keeps the warnings written to the log.
+        /// Keeps the warnings and the debug lines written to the log.
         /// </summary>
         internal sealed class WarningLoggerFactory : ILoggerFactory
         {
             public IList<string> Warnings { get; } = new List<string>();
+
+            public IList<string> Debugs { get; } = new List<string>();
 
             public void AddProvider(ILoggerProvider provider)
             {
@@ -228,11 +230,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     Exception exception,
                     Func<TState, Exception, string> formatter)
                 {
-                    if (logLevel == LogLevel.Warning)
+                    var kept = logLevel == LogLevel.Warning
+                        ? _factory.Warnings
+                        : logLevel == LogLevel.Debug ? _factory.Debugs : null;
+                    if (kept != null)
                     {
-                        lock (_factory.Warnings)
+                        lock (kept)
                         {
-                            _factory.Warnings.Add(formatter(state, exception));
+                            kept.Add(formatter(state, exception));
                         }
                     }
                 }
