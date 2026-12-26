@@ -45,11 +45,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// <summary>
         /// The text with each value replaced whole by
         /// <see cref="HIDDEN"/>, whether plain or encoded for a form, a
-        /// URL or JSON, and in any letter case. The longest value goes
-        /// first, so a shorter value that is part of a longer one cannot
-        /// leave the rest of the longer one in the text. The values are
-        /// searched for and never made into an expression, because a sealed
-        /// result comes from the browser and can be any length.
+        /// URL or JSON, and in any letter case. Each is looked for in the
+        /// text as it came, and matches that overlap or touch are replaced
+        /// as one, so hiding one value cannot leave part of another.
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="values">
@@ -71,13 +69,25 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                     WebUtility.UrlEncode(v),
                     JsonEscaped(v),
                 })
-                .Distinct()
-                .OrderByDescending(f => f.Length);
-            foreach (var form in forms)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            var matches = forms
+                .SelectMany(f => Matches(text, f))
+                .OrderBy(m => m.Start);
+            var result = new StringBuilder(text.Length);
+            var end = -1;
+            foreach (var match in matches)
             {
-                text = Replace(text, form);
+                if (match.Start > end)
+                {
+                    var from = Math.Max(end, 0);
+                    result.Append(text, from, match.Start - from)
+                        .Append(HIDDEN);
+                }
+                end = Math.Max(end, match.End);
             }
-            return text;
+            return end < 0
+                ? text
+                : result.Append(text, end, text.Length - end).ToString();
         }
 
         /// <summary>
@@ -96,27 +106,52 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                 .ToList();
 
         /// <summary>
-        /// The text with each occurrence of the form, in any letter case,
-        /// replaced by <see cref="HIDDEN"/>.
+        /// Where the value is in the text, in any letter case, the matches
+        /// that overlap included. A sealed result comes from the browser and
+        /// can be any length, so no expression is made from a value, and the
+        /// text is never gone back over after a part match, so no value can
+        /// make this slow (the Knuth-Morris-Pratt search).
         /// </summary>
-        private static string Replace(string text, string form)
+        private static IEnumerable<(int Start, int End)> Matches(
+            string text, string value)
         {
-            var found = text.IndexOf(form, StringComparison.OrdinalIgnoreCase);
-            if (found < 0)
+            if (value.Length == 0 || value.Length > text.Length)
             {
-                return text;
+                yield break;
             }
-            var result = new StringBuilder(text.Length);
-            var start = 0;
-            while (found >= 0)
+            // For each part match, the longest shorter one that ends at the
+            // same place.
+            var shorter = new int[value.Length];
+            for (int i = 1, part = 0; i < value.Length; i++)
             {
-                result.Append(text, start, found - start).Append(HIDDEN);
-                start = found + form.Length;
-                found = text.IndexOf(
-                    form, start, StringComparison.OrdinalIgnoreCase);
+                part = Next(value, shorter, part, value[i]);
+                shorter[i] = part;
             }
-            return result.Append(text, start, text.Length - start).ToString();
+            for (int i = 0, part = 0; i < text.Length; i++)
+            {
+                part = Next(value, shorter, part, text[i]);
+                if (part == value.Length)
+                {
+                    yield return (i + 1 - part, i + 1);
+                    part = shorter[part - 1];
+                }
+            }
         }
+
+        /// <summary>
+        /// How much of the value matches once the next character is read.
+        /// </summary>
+        private static int Next(string value, int[] shorter, int part, char next)
+        {
+            while (part > 0 && Same(value[part], next) == false)
+            {
+                part = shorter[part - 1];
+            }
+            return Same(value[part], next) ? part + 1 : part;
+        }
+
+        private static bool Same(char a, char b) =>
+            a == b || char.ToUpperInvariant(a) == char.ToUpperInvariant(b);
 
         /// <summary>
         /// The value with the symbols some JSON writers escape written as a

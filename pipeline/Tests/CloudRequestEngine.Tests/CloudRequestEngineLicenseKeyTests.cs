@@ -222,19 +222,74 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// A License Key is hidden in the text of an error as JSON escapes
-        /// it, and beside a sealed result of any length.
+        /// it.
         /// </summary>
         [TestMethod]
-        public void HiddenText_EscapedKeyAndLongValue_BothHidden()
+        public void HiddenText_EscapedKey_Hidden()
         {
-            var sealedResult = new string('S', 400000);
+            Assert.AreEqual(
+                "a (hidden) b (hidden) c",
+                HiddenText.Hide(
+                    "a SECRET\\u002BKEY123 b secret+key123 c",
+                    HiddenText.LicenseKeys("SECRET+KEY123,OTHER")));
+        }
+
+        /// <summary>
+        /// A page can guess the words around the License Key in an answer
+        /// and send them with part of the key as its sealed result. No part
+        /// of the key is left where the two overlap or touch.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("4 for this account of yours, sorry", "The license key (hidden)")]
+        [DataRow("The license key T", "(hidden) for this account of yours, sorry")]
+        [DataRow("NOTREAL", "The license key (hidden) for this account of yours, sorry")]
+        [DataRow(" for this account of yours, sorry", "The license key (hidden)")]
+        public void HiddenText_ValueOverlapsKey_NoPartLeft(
+            string sealedResult, string expected)
+        {
+            const string key = "TESTKEYNOTREALABCDEFGH1234";
+            Assert.AreEqual(expected, HiddenText.Hide(
+                "The license key " + key + " for this account of yours, sorry",
+                new[] { sealedResult, key }));
+        }
+
+        /// <summary>
+        /// A value that overlaps itself is hidden whole.
+        /// </summary>
+        [TestMethod]
+        public void HiddenText_ValueOverlapsItself_Hidden()
+        {
+            Assert.AreEqual("is (hidden).", HiddenText.Hide(
+                "is abcabcabc.", new[] { "abcabc" }));
+        }
+
+        /// <summary>
+        /// A sealed result comes from the browser, so it can be anything. A
+        /// million characters are hidden with the key, in good time. The
+        /// limit leaves room for a busy machine.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("Ab1.", 250000, "")]
+        [DataRow("+", 1000000, "")]
+        [DataRow("a", 500000, "b")]
+        public void HiddenText_MillionCharacters_HiddenSoon(
+            string part, int count, string middle)
+        {
+            var half = string.Concat(Enumerable.Repeat(part, count));
+            var sealedResult =
+                middle.Length > 0 ? half + middle + half : half;
+            var almost = " " + new string('a', 1000000);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
 
             var hidden = HiddenText.Hide(
-                "a SECRET\\u002BKEY123 b secret+key123 c " + sealedResult,
-                HiddenText.LicenseKeys("SECRET+KEY123,OTHER")
-                    .Concat(new[] { sealedResult }));
+                "Refused secret+key123 and " + sealedResult + almost,
+                new[] { sealedResult, "SECRET+KEY123" });
 
-            Assert.AreEqual("a (hidden) b (hidden) c (hidden)", hidden);
+            Assert.IsTrue(
+                watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+            // Compared first, so a failure does not print the whole text.
+            Assert.IsTrue(
+                hidden == "Refused (hidden) and (hidden)" + almost);
         }
 
         /// <summary>

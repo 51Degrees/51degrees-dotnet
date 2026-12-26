@@ -249,6 +249,56 @@ namespace FiftyOne.Did.Tests
         }
 
         /// <summary>
+        /// A page can guess the words around the License Key in an answer
+        /// and send them with part of the key as its sealed result. No part
+        /// of the key is left where the two overlap.
+        /// </summary>
+        [TestMethod]
+        [DataRow("5 for this account, sorry", "The key [hidden]")]
+        [DataRow("The key L", "[hidden] for this account, sorry")]
+        public async Task SealedResultOverlapsLicenseKey_NoPartIsLeft(
+            string sealedResult, string expected)
+        {
+            _handler.Enqueue(HttpStatusCode.InternalServerError,
+                "The key " + License + " for this account, sorry");
+            using var client = NewClient();
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(sealedResult, Transaction));
+
+            StringAssert.EndsWith(error.Message, ": " + expected);
+        }
+
+        /// <summary>
+        /// A sealed result comes from the browser, so it can be anything. A
+        /// million characters are hidden with the key, in good time. The
+        /// limit leaves room for a busy machine.
+        /// </summary>
+        [TestMethod]
+        [DataRow("+", 1000000, "")]
+        [DataRow("a", 500000, "b")]
+        public async Task SealedResultOfAMillionCharacters_HiddenSoon(
+            string part, int count, string middle)
+        {
+            var half = string.Concat(Enumerable.Repeat(part, count));
+            var sealedResult =
+                middle.Length > 0 ? half + middle + half : half;
+            _handler.Enqueue(HttpStatusCode.InternalServerError,
+                $"Refused {License} and {sealedResult} "
+                + new string('a', 1000000));
+            using var client = NewClient();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(sealedResult, Transaction));
+
+            Assert.IsTrue(
+                watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+            StringAssert.Contains(
+                error.Message, "Refused [hidden] and [hidden] a");
+        }
+
+        /// <summary>
         /// Each License Key of several set as one string is hidden in an
         /// error.
         /// </summary>

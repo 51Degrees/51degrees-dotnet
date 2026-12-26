@@ -1481,7 +1481,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Text from an answer, made safe for a log entry or an error
         /// message. The cloud service can repeat what it was sent. The
         /// configured License Key, each key of several joined in it, and the
-        /// values the call holds for Human Confidence, are replaced whole, longest first, on every call.
+        /// values the call holds for Human Confidence, are replaced whole
+        /// and all at once, on every call.
         /// Any other key in a license parameter is then masked as
         /// <see cref="LicenseKeyMask"/> masks it. The key is sent in the
         /// body of the request and not in a URL, so the messages of the

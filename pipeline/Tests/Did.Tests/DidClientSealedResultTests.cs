@@ -1029,6 +1029,27 @@ namespace FiftyOne.Did.Tests
         }
 
         /// <summary>
+        /// No part of the License Key is left where the sealed result
+        /// overlaps it in the answer.
+        /// </summary>
+        [TestMethod]
+        [DataRow("3 for this account, sorry", "The key [hidden]")]
+        [DataRow("The key S", "[hidden] for this account, sorry")]
+        public async Task SealedResultOverlapsLicenseKey_NoPartIsLeft(
+            string sealedResult, string expected)
+        {
+            _handler.Enqueue(HttpStatusCode.InternalServerError,
+                "The key SECRETKEY123 for this account, sorry");
+            using var client = new DidClient(
+                Resource, "SECRETKEY123", Endpoint, _handler.Client);
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(Signed(), sealedResult));
+
+            StringAssert.EndsWith(error.Message, ": " + expected);
+        }
+
+        /// <summary>
         /// No error holds one License Key of several set as one string.
         /// </summary>
         [TestMethod]
