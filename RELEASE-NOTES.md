@@ -164,24 +164,27 @@ Both products:
   no value and the signature's status stands.
 - A key directory, a key set, or an agent card whose fetch fails is logged as a
   warning once for each address and kind of document, and at debug level after
-  that. At most 1,000 agent cards are warned of, and 1,000 of the others. The
-  failure of an agent card that a request names is one line, where it was two.
-  The addresses are forgotten every 60 minutes, so one that still fails after
-  that is a warning again. An address the element does not fetch, because the
-  address itself, the addresses its name resolves to, or the address an agent
-  card names may not be fetched, is logged at debug level and does not count
-  toward the 1,000. A client set with `SetHttpClient` cannot tell the element
-  that it refused a name's addresses, so that is still a warning. The start up
-  reachability check logs its own line only. An address or key id that a
-  request names, a media type that a response gives, and the message of an
-  exception are each shortened to 200 characters in these lines, and a quote
-  mark, a backslash, or a character that does not print is written as an
-  escape.
+  that. At most 1,000 agent cards that requests name are warned of, 1,000 that
+  registries name, and 1,000 of the others. The failure of an agent card that a
+  request names is one line, where it was two. The addresses are forgotten
+  every 60 minutes, so one that still fails after that is a warning again. An
+  address the element does not fetch, because the address itself, the addresses
+  its name resolves to, or the address an agent card names may not be fetched,
+  is logged at debug level and does not count toward the 1,000. A client set
+  with `SetHttpClient` cannot tell the element that it refused a name's
+  addresses, so that is still a warning. The start up reachability check logs
+  its own line only. An address or key id that a request names, a media type
+  that a response gives, and the message of an exception are each shortened to
+  200 characters in these lines, and a quote mark, a backslash, or a character
+  that does not print is written as an escape.
 - A fetch ends at `FetchTimeout` where a client set with `SetHttpClient` takes
   no notice of the canceled token, so the request reports that the key
   directory is not available and the failure is logged. Such a fetch did not
   end before, nothing said it had failed, and every request from that agent
   reported Timeout.
+- A read of a registry ends with one warning that says how many of its agent
+  cards could not be read, where there are any. A card there was no time left
+  to fetch is one of them.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other

@@ -329,6 +329,43 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The cards a registry names, the cards a request names, and the
+        /// other documents each have all the warnings, whatever the others
+        /// have used, and each starts again after the 60 minutes.
+        /// </summary>
+        [TestMethod]
+        public void TheLimitsStandApart()
+        {
+            var time = 5L;
+            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            {
+                void FailEach()
+                {
+                    for (var i = 0; i <= Limit; i++)
+                    {
+                        var address = "https://8.8.8.8/" + i;
+                        Fetch(fetcher, true, address);
+                        Fetch(fetcher, false, address);
+                        Assert.IsFalse(fetcher.FetchAsync(
+                            address,
+                            Constants.AGENT_TYPE_CIMD,
+                            CancellationToken.None).Result.Success);
+                    }
+                }
+
+                FailEach();
+                Assert.AreEqual(Limit * 3, loggers.Warnings.Count);
+                Assert.AreEqual(3, loggers.Debugs.Count);
+                time += Hour - 1;
+                FailEach();
+                Assert.AreEqual(Limit * 3, loggers.Warnings.Count);
+                time++;
+                FailEach();
+                Assert.AreEqual(Limit * 6, loggers.Warnings.Count);
+            });
+        }
+
+        /// <summary>
         /// An address is warned of once for each kind of document it is
         /// fetched as, being a key directory, a key set and an agent card,
         /// so that failing as one does not use up the warning of another.

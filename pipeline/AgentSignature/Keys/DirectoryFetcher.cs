@@ -54,6 +54,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         private readonly WarnedItems _directoriesWarned;
         private readonly WarnedItems _cardsWarned;
+        private readonly WarnedItems _registryCardsWarned;
 
         /// <summary>
         /// Construct a fetcher.
@@ -84,6 +85,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             _clock = clock;
             _directoriesWarned = new WarnedItems(timestamp);
             _cardsWarned = new WarnedItems(timestamp);
+            _registryCardsWarned = new WarnedItems(timestamp);
             _maxResponseBytes = maxResponseBytes;
             var version = typeof(DirectoryFetcher)
                 .GetTypeInfo().Assembly.GetName().Version;
@@ -203,7 +205,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// Fetch one agent card.
+        /// Fetch one agent card that a registry names.
         /// </summary>
         /// <param name="url">The card URL.</param>
         /// <param name="token">
@@ -215,23 +217,30 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             CancellationToken token)
         {
             return await FetchCardAsync(
-                url, Messages.LogCardFetchFailed, token)
+                url, Messages.LogCardFetchFailed, _registryCardsWarned, token)
                 .ConfigureAwait(false);
         }
 
         /// <summary>
         /// Fetch one agent card, writing the message given where it could
         /// not be read. The message says what that means for the request,
-        /// which depends on whether the card was to lead to the keys.
+        /// which depends on whether the card was to lead to the keys, and
+        /// so does the set that limits how often it is a warning.
         /// </summary>
         private async Task<AgentCard> FetchCardAsync(
             string url,
             string message,
+            WarnedItems warned,
             CancellationToken token)
         {
             void Fail(string reason, bool refused = false) =>
                 LogFetchFailure(
-                    message, Constants.AGENT_TYPE_CIMD, url, reason, refused);
+                    message,
+                    warned,
+                    Constants.AGENT_TYPE_CIMD,
+                    url,
+                    reason,
+                    refused);
 
             try
             {
@@ -378,7 +387,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             CancellationToken token)
         {
             var card = await FetchCardAsync(
-                url, Messages.LogDirectoryFetchFailed, token)
+                url, Messages.LogDirectoryFetchFailed, _cardsWarned, token)
                 .ConfigureAwait(false);
             if (card == null)
             {
@@ -920,7 +929,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private DirectoryEntry Failed(string url, string type, string reason)
         {
             LogFetchFailure(
-                Messages.LogDirectoryFetchFailed, type, url, reason, false);
+                Messages.LogDirectoryFetchFailed,
+                WarnedFor(type),
+                type,
+                url,
+                reason,
+                false);
             return DirectoryEntry.Failed(_clock(), reason);
         }
 
@@ -930,9 +944,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private DirectoryEntry Refused(string url, string type, string reason)
         {
             LogFetchFailure(
-                Messages.LogDirectoryFetchFailed, type, url, reason, true);
+                Messages.LogDirectoryFetchFailed,
+                WarnedFor(type),
+                type,
+                url,
+                reason,
+                true);
             return DirectoryEntry.Failed(_clock(), reason);
         }
+
+        private WarnedItems WarnedFor(string type) =>
+            string.Equals(
+                type, Constants.AGENT_TYPE_CIMD, StringComparison.Ordinal)
+                ? _cardsWarned
+                : _directoriesWarned;
 
         /// <summary>
         /// Write that a fetch failed. The sender of a request chooses the
@@ -943,11 +968,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// also bounds what is remembered. The reason is the element's own
         /// words, and any other text in it was cleaned as it was put there.
         /// An address is warned of once for each type it is fetched as, as
-        /// the cache holds it once for each, and agent cards have a limit
-        /// of their own.
+        /// the cache holds it once for each. The cards that requests name,
+        /// the cards that registries name, and the other documents have a
+        /// limit each.
         /// </summary>
         private void LogFetchFailure(
             string message,
+            WarnedItems warned,
             string type,
             string url,
             string reason,
@@ -964,10 +991,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return;
             }
             var address = LogText.CleanQuoted(url);
-            var warned = string.Equals(
-                type, Constants.AGENT_TYPE_CIMD, StringComparison.Ordinal)
-                ? _cardsWarned
-                : _directoriesWarned;
             // A type has no space in it, so the two read apart.
             var level = warn && warned.TryTake(type + " " + address)
                 ? LogLevel.Warning

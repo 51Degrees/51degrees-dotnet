@@ -187,6 +187,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} of the {1} agent cards in the registry at &apos;{2}&apos; could not be read.
+        /// </summary>
+        internal static string LogRegistryCardsNotRead {
+            get {
+                return ResourceManager.GetString("LogRegistryCardsNotRead", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The agent card registry at &apos;{0}&apos; could not be read because {1}.
         /// </summary>
         internal static string LogRegistryFetchFailed {

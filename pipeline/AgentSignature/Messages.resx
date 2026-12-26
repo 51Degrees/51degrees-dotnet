@@ -100,6 +100,9 @@
   <data name="LogCardFetchFailed" xml:space="preserve">
     <value>The agent card at '{0}' could not be read because {1}. The signature status is unaffected.</value>
   </data>
+  <data name="LogRegistryCardsNotRead" xml:space="preserve">
+    <value>{0} of the {1} agent cards in the registry at '{2}' could not be read.</value>
+  </data>
   <data name="LogRegistryFetchFailed" xml:space="preserve">
     <value>The agent card registry at '{0}' could not be read because {1}. The signature status is unaffected.</value>
   </data>

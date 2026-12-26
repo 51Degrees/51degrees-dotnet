@@ -1273,6 +1273,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         var cardUrls = await _fetcher
                             .FetchRegistryAsync(registry, source.Token)
                             .ConfigureAwait(false);
+                        var read = 0;
                         foreach (var cardUrl in cardUrls)
                         {
                             if (source.Token.IsCancellationRequested)
@@ -1282,11 +1283,26 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                             var card = await _fetcher
                                 .FetchCardAsync(cardUrl, source.Token)
                                 .ConfigureAwait(false);
-                            if (card != null &&
-                                string.IsNullOrEmpty(card.JwksUri) == false)
+                            if (card == null)
+                            {
+                                continue;
+                            }
+                            read++;
+                            if (string.IsNullOrEmpty(card.JwksUri) == false)
                             {
                                 result[card.JwksUri] = card;
                             }
+                        }
+                        // A card there was no time left for counts as one
+                        // that could not be read, and has no other line.
+                        if (read < cardUrls.Count)
+                        {
+                            Logger.LogWarning(string.Format(
+                                CultureInfo.InvariantCulture,
+                                Messages.LogRegistryCardsNotRead,
+                                cardUrls.Count - read,
+                                cardUrls.Count,
+                                LogText.CleanQuoted(registry)));
                         }
                     }
                 }
