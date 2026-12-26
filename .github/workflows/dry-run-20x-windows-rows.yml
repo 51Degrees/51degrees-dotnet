@@ -1,0 +1,99 @@
+# Temporary. Runs two tests that failed on Windows 20 times in a row at rc. One
+# is the IP Intelligence data update example's product argument test, which
+# needs the Enterprise data file. The other checks the names of the secrets
+# the workflows read, and needs nothing. It changes no product or test code.
+# It runs on a push to this branch, because a workflow_dispatch workflow has
+# to be on the default branch to be dispatched. Read the result, then delete
+# the branch. Nothing merges.
+#
+# A suite stops at its first run that isn't clean. A skipped or missing test
+# isn't clean.
+
+name: Dry run 20x Windows rows (temporary)
+
+on:
+  push:
+    branches: [ci/dry-run-20x-windows-rows]
+
+permissions:
+  contents: read
+
+jobs:
+  rows:
+    name: Windows rows 20x (${{ matrix.suite }}, ${{ matrix.configuration }})
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [update-example, secret-names]
+        configuration: [Release, Debug]
+        include:
+          # As CI builds them: the example for x64, and the common tests, which
+          # take no platform, as Any CPU on the x64 and x86 jobs alike.
+          - { suite: update-example, platform: x64, project: examples/ip-intelligence/Tests/Example.Tests.OnPremise, dll: FiftyOne.IpIntelligence.Example.Tests.OnPremise, test: Example_OnPremise_UpdateDataFile_ProductArgument }
+          - { suite: secret-names, platform: AnyCPU, project: common/Test, dll: FiftyOne.Common.Tests, test: EveryWorkflowReadsOnlyPrefixedSecretsAndVariablesOrCiSecrets }
+    env:
+      RUNS: 20
+      CONFIGURATION: ${{ matrix.configuration }}
+      SUITE: ${{ matrix.suite }}
+      # Not named Platform, which MSBuild would read as a property.
+      BUILD_PLATFORM: ${{ matrix.platform }}
+      PROJECT: ${{ matrix.project }}
+      DLL: ${{ matrix.dll }}
+      TEST: ${{ matrix.test }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # From common-ci's one shared daily copy, as the other builds do.
+      - name: Fetch the Enterprise data file
+        if: ${{ matrix.suite == 'update-example' }}
+        uses: 51Degrees/common-ci/actions/fetch-assets@main
+        env:
+          CACHE_ENCRYPTION_KEY: ${{ secrets.CACHE_ENCRYPTION_KEY }}
+        with:
+          assets: 51Degrees-EnterpriseIpiV41.ipi
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet build $env:PROJECT -c $env:CONFIGURATION "-p:Platform=$env:BUILD_PLATFORM" -p:_51DEGREES_REFERENCES=Project
+      - name: Run the test 20 times in a row
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          if ($env:SUITE -eq 'update-example') {
+            $env:_51DEGREES_IPI_PATH = Join-Path $PWD 'assets' '51Degrees-EnterpriseIpiV41.ipi'
+            if (-not (Test-Path -LiteralPath $env:_51DEGREES_IPI_PATH -PathType Leaf)) {
+              Write-Host '::error::The Enterprise data file is missing.'
+              exit 1
+            }
+          }
+          Write-Host "51degrees-dotnet $(git rev-parse HEAD), dotnet $(dotnet --version)"
+          $bin = $env:BUILD_PLATFORM -eq 'AnyCPU' ? "bin/$env:CONFIGURATION" : "bin/$env:BUILD_PLATFORM/$env:CONFIGURATION"
+          $runs = [int]$env:RUNS
+          $passed = 0
+          foreach ($run in 1..$runs) {
+            $output = @(dotnet test "$env:PROJECT/$bin/net10.0/$env:DLL.dll" `
+              --filter "Name=$env:TEST" --logger 'console;verbosity=normal' 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $count = @{}
+            foreach ($outcome in 'Passed', 'Failed', 'Skipped') {
+              $count[$outcome] = @($output -match "^  $outcome $env:TEST\b").Count
+            }
+            if ($code -ne 0 -or $count.Passed -ne 1 -or $count.Failed -or $count.Skipped) {
+              Write-Host "::error::Run $run of ${runs}: exit $code, $($count.Passed) of 1 passed, $($count.Failed) failed, $($count.Skipped) skipped."
+              # Only why it failed, never the whole output.
+              $output -match 'Exception: |Exception\b.*:|Assert\.|AUTO_UPDATE' | Select-Object -Unique -First 5 | ForEach-Object {
+                Write-Host "  $($_.Substring(0, [Math]::Min(400, $_.Length)))"
+              }
+              break
+            }
+            $passed++
+          }
+          Write-Host "PASSED $passed of $runs in a row: $env:TEST, $env:CONFIGURATION $env:BUILD_PLATFORM."
+          if ($passed -ne $runs) { exit 1 }
