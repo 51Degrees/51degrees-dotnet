@@ -192,6 +192,10 @@ Both products:
 - A `Signature-Agent` member of type `directory` must be a bare origin as it is
   written. A path of dots, such as `/.`, a `?`, a `#`, or an `@` with nothing
   beside it is Invalid with the reason `Malformed`.
+- A `Signature-Agent` member that is a `data:` URI must state the media type
+  `application/http-message-signatures-directory+json` exactly, with nothing
+  after it but parameters, and its base64 must have no space in it. Otherwise
+  the signature is Invalid with the reason `Malformed`.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB

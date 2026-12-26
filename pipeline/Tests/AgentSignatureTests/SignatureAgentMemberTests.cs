@@ -349,6 +349,52 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             Assert.AreEqual(safe, DirectoryFetcher.IsSafeUrl(url));
         }
 
+        /// <summary>
+        /// A 'data:' member states the media type of a key directory
+        /// exactly, with only a ';' and parameters after it, and base64 has
+        /// no space in it. Otherwise the header cannot be read.
+        /// </summary>
+        /// <param name="rest">What follows 'data:'.</param>
+        [TestMethod]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + "x,a")]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + " ,a")]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + " ;charset=utf-8,a")]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + "/x;base64,YQ==")]
+        [DataRow(" " + Constants.DIRECTORY_MEDIA_TYPE + ",a")]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + ";base64,Y Q==")]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + ";base64, YQ==")]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + ";base64,YQ== ")]
+        [DataRow(Constants.DIRECTORY_MEDIA_TYPE + ";base64,YQ=")]
+        public void ADataMemberThatIsNotADirectoryIsMalformed(string rest)
+        {
+            AssertMalformed("data:" + rest, string.Empty);
+        }
+
+        /// <summary>
+        /// Every other spelling is read. A 'data:' member is not an address
+        /// to fetch, so what follows its comma is not held to the
+        /// characters of a URI.
+        /// </summary>
+        /// <param name="uri">The member's text.</param>
+        [TestMethod]
+        [DataRow("data:" + Constants.DIRECTORY_MEDIA_TYPE + ",a")]
+        [DataRow("DATA:" + Constants.DIRECTORY_MEDIA_TYPE + ",a")]
+        [DataRow("data:Application/HTTP-Message-Signatures-Directory+JSON,a")]
+        [DataRow("data:" + Constants.DIRECTORY_MEDIA_TYPE + ",")]
+        [DataRow("data:" + Constants.DIRECTORY_MEDIA_TYPE + ",%")]
+        [DataRow("data:" + Constants.DIRECTORY_MEDIA_TYPE + ",{ \"a\": 1 }")]
+        [DataRow("data:" + Constants.DIRECTORY_MEDIA_TYPE + ";base64,YQ==")]
+        [DataRow("data:" + Constants.DIRECTORY_MEDIA_TYPE +
+            ";charset=utf-8;base64,YQ==")]
+        public void ADataMemberOfTheRightTypeIsRead(string uri)
+        {
+            RuleRequest.AssertOutcome(
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_INLINE_DIRECTORY,
+                RuleRequest.Run(RuleRequest.Evidence(
+                    Options(uri, string.Empty))));
+        }
+
         private static void AssertHost(string host, bool read)
         {
             foreach (var parameters in new[]

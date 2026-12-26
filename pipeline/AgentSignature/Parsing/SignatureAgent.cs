@@ -251,10 +251,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             }
             // An empty media type means 'text/plain', which is not a key
             // directory, so the media type has to be stated and has to be
-            // the directory one.
+            // the directory one, with nothing after it but parameters.
             if (metadata.StartsWith(
                 Constants.DIRECTORY_MEDIA_TYPE,
-                StringComparison.OrdinalIgnoreCase) == false)
+                StringComparison.OrdinalIgnoreCase) == false ||
+                (metadata.Length > Constants.DIRECTORY_MEDIA_TYPE.Length &&
+                metadata[Constants.DIRECTORY_MEDIA_TYPE.Length] != ';'))
+            {
+                return false;
+            }
+            // The framework's decoder passes over white space, which is not
+            // part of base64. A string field value has none but the space.
+            if (isBase64 && payload.IndexOf(' ') >= 0)
             {
                 return false;
             }
