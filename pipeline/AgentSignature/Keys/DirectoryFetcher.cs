@@ -176,14 +176,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <summary>
         /// Why a fetch failed: that the address may not be fetched, or the
         /// exception's own message, cleaned for the log because it can hold
-        /// text a server or a sender chose.
+        /// text a server or a sender chose. Every exception is a failed
+        /// fetch, because a client a site supplies can throw any.
         /// </summary>
         /// <param name="exception">The exception.</param>
         /// <returns>The reason.</returns>
         private static string Reason(Exception exception)
         {
-            return IsRefusal(exception)
-                ? RefusedReason
+            if (IsRefusal(exception))
+            {
+                return RefusedReason;
+            }
+            // What a handler that returns no task, or a response with no
+            // content, comes to. The exception's own words say nothing of
+            // that.
+            return exception is NullReferenceException
+                ? "the HTTP client gave no response that could be read"
                 : LogText.CleanQuoted(exception.Message);
         }
 
@@ -299,7 +307,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     return card;
                 }
             }
-            catch (Exception exception) when (IsNetworkFailure(exception))
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception exception)
+#pragma warning restore CA1031
             {
                 Fail(Reason(exception), IsRefusal(exception));
                 return null;
@@ -354,7 +364,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     return ParseRegistry(Encoding.UTF8.GetString(bytes));
                 }
             }
-            catch (Exception exception) when (IsNetworkFailure(exception))
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception exception)
+#pragma warning restore CA1031
             {
                 LogRegistryFailure(url, Reason(exception));
                 return new List<string>();
@@ -454,7 +466,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return await ReadDirectoryAsync(url, type, card, token)
                     .ConfigureAwait(false);
             }
-            catch (Exception exception) when (IsNetworkFailure(exception))
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception exception)
+#pragma warning restore CA1031
             {
                 return IsRefusal(exception)
                     ? Refused(url, type, RefusedReason)
@@ -1012,7 +1026,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             Lines.WriteOnce(warned, type + " " + url, text);
         }
 
-        private void LogRegistryFailure(string url, string reason)
+        /// <summary>
+        /// Log that a registry could not be read.
+        /// </summary>
+        /// <param name="url">The registry URL.</param>
+        /// <param name="reason">Why not.</param>
+        internal void LogRegistryFailure(string url, string reason)
         {
             Lines.Write(LogLevel.Warning, string.Format(
                 CultureInfo.InvariantCulture,
@@ -1032,16 +1051,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     Messages.LogMillisecondKeyTimes,
                     LogText.CleanQuoted(url)));
             }
-        }
-
-        private static bool IsNetworkFailure(Exception exception)
-        {
-            return exception is HttpRequestException ||
-                exception is OperationCanceledException ||
-                exception is InvalidOperationException ||
-                exception is ObjectDisposedException ||
-                exception is System.IO.IOException ||
-                exception is UriFormatException;
         }
 
         /// <summary>

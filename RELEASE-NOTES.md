@@ -184,14 +184,26 @@ Both products:
   reported Timeout.
 - A read of a registry ends with one warning that says how many of its agent
   cards could not be read, where there are any. A card there was no time left
-  to fetch is one of them.
+  to fetch, or that came after the time limit, is one of them, and the second
+  is left out, where it was used before.
+- Where there is more than one registry, one that cannot be read costs only
+  itself, whatever a client set with `SetHttpClient` throws, and its warning
+  names it and says why. One card costs only itself in the same way. Before, an
+  exception that is not one of the network's own ended the read of every
+  registry, with one warning that named them all. A registry there was no time
+  left to reach now has a warning that says so, where nothing was logged.
 - A logger that throws does not change what a request reads, or what a fetch, a
   read of a registry, or the start up reachability check comes to. Before, a
   request that led to a warning could end in the logger's exception, a key
   directory that was read could be reported as not available, and the rest of a
   registry's cards were not read.
-- The lines of a fetch or of a read of a registry are written once the requests
-  that wait for it have the result, so a slow logger does not hold them up.
+- A fetch of a key directory, a key set, or an agent card that fails with an
+  exception that is not one of the network's own, which a client set with
+  `SetHttpClient` can throw, has a warning like any other failed fetch, where
+  nothing was logged. The request's answer is the same.
+- The lines of a fetch are written once the requests that wait for it have the
+  result, and those of a registry as soon as that registry has been read, on a
+  thread that no request waits for. A slow logger does not hold up either.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other

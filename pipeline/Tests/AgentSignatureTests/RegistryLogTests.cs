@@ -29,8 +29,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -49,6 +52,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private const string Slow = "https://card.example/slow";
         private const string Skipped = "https://card.example/skipped";
         private const string Closing = "agent cards in the registry";
+        private const string First = "https://registry.example/first";
+        private const string Second = "https://registry.example/second";
+        private const string Third = "https://registry.example/third";
+        private const string Other = "https://card.example/other";
+        private const string Broken = "https://card.example/broken";
 
         /// <summary>
         /// A read ends with one warning that counts the cards that could
@@ -119,7 +127,238 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             Assert.AreEqual(0, loggers.Warnings.Count);
         }
 
-        // The lines of a read follow its result, and this one is the last.
+        /// <summary>
+        /// One registry that fails, in a way no check of the network's own
+        /// exceptions expects, costs only itself, and one such card costs
+        /// only that card. The next is still read. The lines are in the
+        /// order of the registries, each registry's count after the lines
+        /// of its cards.
+        /// </summary>
+        [TestMethod]
+        public void OneRegistryThatFailsCostsOnlyItself()
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            var handler = new AnswerHandler();
+            handler.Fail(Second, HandlerFailure.Throws);
+            handler.Fail(Broken, HandlerFailure.Throws);
+            handler.Served.Add(
+                First, Other + "\n" + Missing + "\n", "text/plain");
+            handler.Served.Add(
+                Third, Broken + "\n" + Good + "\n", "text/plain");
+            handler.Served.Add(
+                Other,
+                Card(Other, "Other Bot", "https://other.example/keys"),
+                Constants.JSON_MEDIA_TYPE);
+            handler.Served.AddStatus(Missing, HttpStatusCode.NotFound);
+
+            var data = Run(
+                loggers,
+                handler,
+                TimeSpan.FromSeconds(60),
+                First,
+                Second,
+                Third);
+
+            Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
+            AssertWarnings(
+                loggers,
+                CardLine(Missing, "the response status was 404"),
+                CountLine(1, 2, First),
+                RegistryLine(Second, "no route to " + Second),
+                CardLine(Broken, "no route to " + Broken),
+                CountLine(1, 2, Third));
+        }
+
+        /// <summary>
+        /// Where the first of two registries fails, however the client does
+        /// so, the second is read, its card is found, and the one line names
+        /// the first alone and says why.
+        /// </summary>
+        /// <param name="failure">How the client fails.</param>
+        [TestMethod]
+        [DataRow(HandlerFailure.Throws)]
+        [DataRow(HandlerFailure.NoResponse)]
+        [DataRow(HandlerFailure.NoTask)]
+        public void TheSecondOfTwoRegistriesIsRead(HandlerFailure failure)
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            var handler = new AnswerHandler();
+            var reason = handler.Fail(First, failure);
+            handler.Served.Add(Second, Good, "text/plain");
+
+            var data = Run(
+                loggers, handler, TimeSpan.FromSeconds(60), First, Second);
+
+            AssertWarnings(loggers, RegistryLine(First, reason));
+            Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
+        }
+
+        /// <summary>
+        /// Where one registry uses up the time, each that was not reached
+        /// has a warning of its own and is not asked for.
+        /// </summary>
+        [TestMethod]
+        public void ARegistryNotReachedHasAWarning()
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            var handler = new AnswerHandler();
+            handler.Served.Add(
+                First, Slow + "\n" + Skipped + "\n", "text/plain");
+            handler.Served.Add(Second, Good, "text/plain");
+            handler.Served.Add(Third, Good, "text/plain");
+
+            var data = Run(
+                loggers,
+                handler,
+                TimeSpan.FromSeconds(5),
+                First,
+                Second,
+                Third);
+
+            Assert.IsFalse(data.AgentSignatureName.HasValue);
+            const string notReached =
+                "the time limit ran out before it was reached";
+            AssertWarnings(
+                loggers,
+                CardLine(Slow, "A task was canceled."),
+                CountLine(2, 2, First),
+                RegistryLine(Second, notReached),
+                RegistryLine(Third, notReached));
+            CollectionAssert.DoesNotContain(
+                handler.Served.RequestedUrls.ToList(), Second);
+            CollectionAssert.DoesNotContain(
+                handler.Served.RequestedUrls.ToList(), Third);
+        }
+
+        /// <summary>
+        /// A card that settles after the limit is left out, although it can
+        /// be read, and counts as one that could not be. One that was read
+        /// as the limit passed has no line of its own. The other is not
+        /// waited for, so it has the line of a fetch that did not finish.
+        /// </summary>
+        /// <param name="read">
+        /// True where the whole card has been read before the limit, and the
+        /// fetch ends after it.
+        /// </param>
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void ACardThatSettlesAfterTheLimitIsLeftOut(bool read)
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            var handler = new AnswerHandler();
+            var content = new SlowToCloseContent(
+                Card(Good, "Example Bot", RuleRequest.DirectoryUrl), read);
+            handler.Answers[Good] = () =>
+            {
+                if (read == false)
+                {
+                    // The element stops waiting at the limit, and writes the
+                    // count of the registry.
+                    SpinWait.SpinUntil(
+                        () => Has(loggers, CountLine(1, 1, First)),
+                        TimeSpan.FromSeconds(30));
+                }
+                return Task.FromResult(
+                    new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = content,
+                    });
+            };
+            handler.Served.Add(First, Good, "text/plain");
+
+            var data = Run(loggers, handler, TimeSpan.FromSeconds(5), First);
+
+            Assert.IsFalse(data.AgentSignatureName.HasValue);
+            var count = CountLine(1, 1, First);
+            Assert.IsTrue(content.Closed.Wait(TimeSpan.FromSeconds(30)));
+            // Time for a line that ought not to be there.
+            Thread.Sleep(100);
+            AssertWarnings(
+                loggers,
+                read
+                    ? new[] { count }
+                    : new[] { CardLine(Good, "A task was canceled."), count });
+        }
+
+        /// <summary>
+        /// The count of a registry is written as soon as that registry has
+        /// been read, whilst the next is still being fetched.
+        /// </summary>
+        [TestMethod]
+        public void TheCountIsWrittenStraightAfterItsRegistry()
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            var written = false;
+            var handler = new AnswerHandler();
+            handler.Answers[Second] = () =>
+            {
+                written = SpinWait.SpinUntil(
+                    () => Has(loggers, CountLine(1, 1, First)),
+                    TimeSpan.FromSeconds(30));
+                return Task.FromResult(
+                    new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(Good),
+                    });
+            };
+            handler.Served.Add(First, Missing, "text/plain");
+            handler.Served.AddStatus(Missing, HttpStatusCode.NotFound);
+
+            var data = Run(
+                loggers, handler, TimeSpan.FromSeconds(60), First, Second);
+
+            Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
+            Assert.IsTrue(written);
+        }
+
+        private static string CountLine(int missing, int all, string url) =>
+            missing + " of the " + all + " agent cards in the registry at '" +
+            url + "' could not be read.";
+
+        private static string CardLine(string url, string reason) =>
+            "The agent card at '" + url + "' could not be read because " +
+            reason + ". The signature status is unaffected.";
+
+        private static string RegistryLine(string url, string reason) =>
+            "The agent card registry at '" + url + "' could not be read " +
+            "because " + reason + ". The signature status is unaffected.";
+
+        private static string Card(string url, string name, string keys) =>
+            "{\"client_id\":\"" + url + "\",\"client_name\":\"" + name +
+            "\",\"jwks_uri\":\"" + keys + "\"}";
+
+        private static bool Has(
+            PositionTests.WarningLoggerFactory loggers,
+            string warning)
+        {
+            lock (loggers.Warnings)
+            {
+                return loggers.Warnings.Contains(warning);
+            }
+        }
+
+        private static void AssertWarnings(
+            PositionTests.WarningLoggerFactory loggers,
+            params string[] expected)
+        {
+            string[] Written()
+            {
+                lock (loggers.Warnings)
+                {
+                    return loggers.Warnings.ToArray();
+                }
+            }
+
+            SpinWait.SpinUntil(
+                () => Written().Length >= expected.Length,
+                TimeSpan.FromSeconds(30));
+            Assert.AreEqual(
+                string.Join("\n", expected), string.Join("\n", Written()));
+        }
+
+        // The lines of a read are written by a thread that no request waits
+        // for, and this one is the last.
         private static void WaitForClosing(
             PositionTests.WarningLoggerFactory loggers)
         {
@@ -140,33 +379,51 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             string registry,
             TimeSpan fetchTimeout)
         {
-            var handler = new FakeHttpHandler();
-            handler.AddDirectory(
+            var handler = new AnswerHandler();
+            handler.Answers[Refused] =
+                () => throw new RefusedAddressException("refused.example");
+            handler.Served.Add(
+                new Uri(Registry).AbsoluteUri, registry, "text/plain");
+            return Run(loggers, handler, fetchTimeout, Registry);
+        }
+
+        private static IAgentSignatureData Run(
+            ILoggerFactory loggers,
+            AnswerHandler handler,
+            TimeSpan fetchTimeout,
+            params string[] registries)
+        {
+            handler.Served.AddDirectory(
                 RuleRequest.DirectoryUrl,
                 RequestSigner.PublicPart(Fixtures.Ed25519Key()));
-            handler.Add(
-                new Uri(Registry).AbsoluteUri, registry, "text/plain");
-            handler.Add(
+            handler.Served.Add(
                 Good,
-                "{\"client_id\":\"" + Good + "\"," +
-                "\"client_name\":\"Example Bot\"," +
-                "\"jwks_uri\":\"" + RuleRequest.DirectoryUrl + "\"}",
+                Card(Good, "Example Bot", RuleRequest.DirectoryUrl),
                 Constants.JSON_MEDIA_TYPE);
-            handler.Add(Slow, new FakeResponse
+            handler.Served.Add(Slow, new FakeResponse
             {
                 Delay = TimeSpan.FromMinutes(5),
             });
-            using (var client = new HttpClient(
-                new RefusingHandler { InnerHandler = handler }, true))
-            using (var pipeline = new PipelineBuilder(
-                NullLoggerFactory.Instance)
-                .AddFlowElement(new AgentSignatureElementBuilder(loggers)
+            using (var client = new HttpClient(handler, true))
+            {
+                var builder = new AgentSignatureElementBuilder(loggers)
                     .SetHttpClient(client)
                     .SetClock(() => RuleRequest.Now)
-                    .SetRegistry(Registry)
                     .SetFetchTimeout(fetchTimeout)
-                    .SetWaitBudget(TimeSpan.FromSeconds(60))
-                    .Build())
+                    .SetWaitBudget(TimeSpan.FromSeconds(60));
+                foreach (var registry in registries)
+                {
+                    builder.SetRegistry(registry);
+                }
+                return Send(builder.Build());
+            }
+        }
+
+        private static IAgentSignatureData Send(AgentSignatureElement element)
+        {
+            using (var pipeline = new PipelineBuilder(
+                NullLoggerFactory.Instance)
+                .AddFlowElement(element)
                 .Build())
             using (var data = pipeline.CreateFlowData())
             {
@@ -190,17 +447,69 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             }
         }
 
-        private sealed class RefusingHandler : DelegatingHandler
+        /// <summary>
+        /// Content that can be read at once, and where asked is not closed
+        /// before the limit it was read under is reached.
+        /// </summary>
+        private sealed class SlowToCloseContent : HttpContent
         {
-            protected override Task<HttpResponseMessage> SendAsync(
-                HttpRequestMessage request,
-                CancellationToken cancellationToken)
+            private readonly byte[] _text;
+            private readonly bool _slow;
+            private readonly ManualResetEventSlim _limit =
+                new ManualResetEventSlim();
+
+            public SlowToCloseContent(string text, bool slow)
             {
-                if (request.RequestUri.Host == "refused.example")
+                _text = Encoding.UTF8.GetBytes(text);
+                _slow = slow;
+            }
+
+            public ManualResetEventSlim Closed { get; } =
+                new ManualResetEventSlim();
+
+            protected override Task<Stream> CreateContentReadStreamAsync() =>
+                Task.FromResult<Stream>(new Watched(_text, _limit));
+
+            protected override Task SerializeToStreamAsync(
+                Stream stream,
+                TransportContext context) =>
+                throw new NotSupportedException();
+
+            protected override bool TryComputeLength(out long length)
+            {
+                length = _text.Length;
+                return true;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (_slow)
                 {
-                    throw new RefusedAddressException("refused.example");
+                    _limit.Wait(TimeSpan.FromSeconds(30));
                 }
-                return base.SendAsync(request, cancellationToken);
+                Closed.Set();
+                base.Dispose(disposing);
+            }
+
+            private sealed class Watched : MemoryStream
+            {
+                private readonly ManualResetEventSlim _limit;
+
+                public Watched(byte[] text, ManualResetEventSlim limit)
+                    : base(text)
+                {
+                    _limit = limit;
+                }
+
+                public override Task<int> ReadAsync(
+                    byte[] buffer,
+                    int offset,
+                    int count,
+                    CancellationToken cancellationToken)
+                {
+                    cancellationToken.Register(_limit.Set);
+                    return Task.FromResult(Read(buffer, offset, count));
+                }
             }
         }
     }

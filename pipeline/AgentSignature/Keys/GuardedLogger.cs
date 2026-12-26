@@ -23,6 +23,7 @@
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.AgentSignature.Keys
@@ -95,15 +96,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         /// <summary>
         /// Start work whose result others wait for, such as a fetch, and
-        /// write its lines once they have the result, so that a slow logger
-        /// does not hold them up.
+        /// write its lines on a thread they do not wait for, so that a slow
+        /// logger does not hold them up. The lines are written once they have
+        /// the result, or sooner where the work asks for that.
         /// </summary>
         /// <typeparam name="T">The result.</typeparam>
         /// <param name="work">
         /// The work, given the logger it is to write its lines through.
         /// </param>
         /// <returns>The task for the result.</returns>
-        public Task<T> StartAndWriteAfter<T>(Func<GuardedLogger, Task<T>> work)
+        public Task<T> StartAndWriteAfter<T>(Func<LaterLines, Task<T>> work)
         {
             var lines = new LaterLines(_logger);
             var result = new TaskCompletionSource<T>(
@@ -192,11 +194,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     }
 
     /// <summary>
-    /// The same, but keeps the lines until told to write them.
+    /// The same, but keeps the lines until told to write them. For one piece
+    /// of work, which writes one line at a time.
     /// </summary>
     internal sealed class LaterLines : GuardedLogger
     {
-        private readonly List<Action> _lines = new List<Action>();
+        private List<Action> _lines = new List<Action>();
+        private Task _written = Task.CompletedTask;
 
         /// <summary>
         /// Construct a logger.
@@ -207,14 +211,24 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// Write the lines kept, in order.
+        /// Have another thread write the lines kept, in order and after any
+        /// it was given before. This does not wait for the logger.
         /// </summary>
         public void WriteAll()
         {
-            foreach (var line in _lines)
-            {
-                Guard(line);
-            }
+            var lines = _lines;
+            _lines = new List<Action>();
+            _written = _written.ContinueWith(
+                _ =>
+                {
+                    foreach (var line in lines)
+                    {
+                        Guard(line);
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
         }
 
         /// <inheritdoc/>

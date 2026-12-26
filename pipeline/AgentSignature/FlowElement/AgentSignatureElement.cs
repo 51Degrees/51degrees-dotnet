@@ -1260,7 +1260,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         private async Task<IDictionary<string, AgentCard>> LoadCards(
-            GuardedLogger lines)
+            LaterLines lines)
         {
             var fetcher = _fetcher.With(lines);
             var result = new Dictionary<string, AgentCard>(
@@ -1280,7 +1280,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     {
                         if (source.Token.IsCancellationRequested)
                         {
-                            break;
+                            fetcher.LogRegistryFailure(
+                                registry,
+                                "the time limit ran out before it was " +
+                                    "reached");
+                            continue;
                         }
                         var cardUrls = await fetcher
                             .FetchRegistryAsync(registry, source.Token)
@@ -1295,7 +1299,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                             var card = await fetcher
                                 .FetchCardAsync(cardUrl, source.Token)
                                 .ConfigureAwait(false);
-                            if (card == null)
+                            // One that came after the limit is left out,
+                            // however well it was read.
+                            if (card == null ||
+                                source.Token.IsCancellationRequested)
                             {
                                 continue;
                             }
@@ -1316,6 +1323,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                                 cardUrls.Count,
                                 LogText.CleanQuoted(registry)));
                         }
+                        // The next registry can take all the time there is
+                        // left, and its lines have nothing to do with these.
+                        lines.WriteAll();
                     }
                 }
             }
@@ -1327,7 +1337,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // one in the directory cache. A request reads this task with
                 // Result, and an agent card never changes whether a signature
                 // is valid, so a registry that cannot be read must cost the
-                // request nothing more than the card properties.
+                // request nothing more than the card properties. The fetcher
+                // catches what one registry or one card throws, so this is a
+                // last guard and no failure is known to reach it.
                 lines.Write(LogLevel.Warning, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
