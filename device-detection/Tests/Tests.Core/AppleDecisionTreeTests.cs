@@ -118,5 +118,80 @@ namespace FiftyOne.DeviceDetection.Tests.Core
 			}
 		}
 
+		public const string JSON_RANGE_TREE = @"{
+	// Comments and trailing commas are accepted.
+	""Version"": ""2.3.4"",
+	""PublishDate"": ""2023-01-02T03:04:05Z"",
+	""Data"": [{
+			""m"": ""screenratio"",
+			""n"": [ 1, ""2"" ],
+		},
+		{
+			""x"": ""111"",
+			""r"": [ { ""a"": 1.5, ""b"": 2.5 } ]
+		},
+		{
+			""x"": 222,
+			""r"": [ { ""a"": ""0.5"", ""b"": 1 } ]
+		}
+	]}";
+
+		/// <summary>
+		/// Verify that range nodes are read from numbers and from strings,
+		/// that child indexes and profile ids may be strings, and that
+		/// comments and trailing commas are accepted.
+		/// </summary>
+		[TestMethod]
+		public void AppleDecisionTreeRangeTest()
+		{
+			byte[] byteArray = Encoding.UTF8.GetBytes(JSON_RANGE_TREE);
+			using (var stream = new MemoryStream(byteArray))
+			{
+				var tree = AppleDecisionTree.FromStream(stream);
+
+				Assert.AreEqual(new Version(2, 3, 4), tree.Version);
+				Assert.AreEqual(DateTimeKind.Utc, tree.PublishDate.Kind);
+				Assert.AreEqual(
+					new DateTime(2023, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+					tree.PublishDate);
+				Assert.AreEqual("screenratio", tree.Root.EvidenceKey);
+				Assert.HasCount(2, tree.Root.Children);
+
+				var first = tree.Root.Children[0] as AppleDecisionTreeNodeRange;
+				Assert.IsNotNull(first);
+				Assert.AreEqual(111U, first.ProfileId);
+				Assert.AreEqual(1.5f, first.EvidenceMin);
+				Assert.AreEqual(2.5f, first.EvidenceMax);
+				Assert.IsTrue(first.Match(2f));
+				Assert.IsFalse(first.Match(3f));
+
+				var second = tree.Root.Children[1] as AppleDecisionTreeNodeRange;
+				Assert.IsNotNull(second);
+				Assert.AreEqual(222U, second.ProfileId);
+				Assert.AreEqual(0.5f, second.EvidenceMin);
+				Assert.AreEqual(1f, second.EvidenceMax);
+			}
+		}
+
+		/// <summary>
+		/// Verify that a node other than the root with neither a 'v' nor an
+		/// 'r' property is rejected.
+		/// </summary>
+		[TestMethod]
+		public void AppleDecisionTreeNodeWithoutValueTest()
+		{
+			const string json = @"{
+	""Version"": ""1.0"",
+	""PublishDate"": ""2022-07-15T00:00:00Z"",
+	""Data"": [ { ""n"": [ 1 ] }, { ""x"": 1 } ]
+}";
+			using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+			{
+				var exception = Assert.ThrowsExactly<Exception>(
+					() => AppleDecisionTree.FromStream(stream));
+				StringAssert.Contains(exception.Message, "No 'v' or 'r'");
+			}
+		}
+
     }
 }

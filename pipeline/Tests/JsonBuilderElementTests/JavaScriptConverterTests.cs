@@ -23,8 +23,8 @@
 using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.JsonBuilder.Converters;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Newtonsoft.Json;
 using System.Collections.Generic;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.JsonBuilderElementTests
 {
@@ -33,13 +33,17 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
     public class JavaScriptConverterTests
     {
         private static JavaScriptConverter _converter = new JavaScriptConverter();
+        private static JsonSerializerOptions _options = new JsonSerializerOptions()
+        {
+            Converters = { _converter }
+        };
 
         [TestMethod]
         public void JavaScriptConverter_WriteObject()
         {
             JavaScript js = new JavaScript("testing");
 
-            var result = JsonConvert.SerializeObject(js, _converter);
+            var result = JsonSerializer.Serialize(js, _options);
 
             string expected = @"""testing""";
             Assert.AreEqual(expected, result);
@@ -56,7 +60,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 { "js2", js2 }
             };
 
-            var result = JsonConvert.SerializeObject(data, _converter);
+            var result = JsonSerializer.Serialize(data, _options);
 
             string expected = @"{""js1"":""item 1"",""js2"":""item 2""}";
             Assert.AreEqual(expected, result);

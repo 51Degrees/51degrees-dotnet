@@ -25,11 +25,11 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
@@ -58,10 +58,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // It works from the cloud request data.
             new EvidenceKeyFilterWhitelist(new List<string>());
         
-        private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
-        {
-            new CloudJsonConverter()
-        };
+        private static readonly JsonSerializerOptions JSON_OPTIONS =
+            new JsonSerializerOptions()
+            {
+                Converters = { new CloudJsonConverter() },
+            };
 
         /// <summary>
         /// Constructor
@@ -98,7 +99,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected override void ProcessCloudEngine(IFlowData data, TData aspectData, string json)
         {
             // Extract data from json to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
+                json, JSON_OPTIONS);
             // A response with no section for this engine leaves its data
             // without values.
             if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
@@ -107,17 +109,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 return;
             }
             // Access the data relating to this engine.
-            var propertyKeyed = section as JObject;
+            var propertyKeyed = (Dictionary<string, object>)section;
             // Access the 'Profiles' property
-            foreach(var entry in propertyKeyed["profiles"])
+            foreach(var entry in (IEnumerable)propertyKeyed["profiles"])
             {
-                // Iterate through the devices, parsing each one and
-                // adding it to the result.
-                var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(entry.ToString(),
-                    new JsonSerializerSettings()
-                    {
-                        Converters = JSON_CONVERTERS,
-                    });
+                // Iterate through the devices, adding each one to the
+                // result.
+                var propertyValues = (Dictionary<string, object>)entry;
                 var device = CreateProfileData();
                 // Get the meta-data for properties on device instances,
                 // which is empty while the property list cannot be read.

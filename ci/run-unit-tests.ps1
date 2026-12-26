@@ -11,11 +11,13 @@ param (
     [string]$Depth
 )
 
-# The two old-style .NET Framework test projects. Their binding redirects are
-# only honoured by vstest, so they run with it, on Windows, where msbuild
-# built them. Every other test project is SDK-style and runs with dotnet
-# test, whose host also honours the redirects an SDK project generates for
-# its net462 build, which the x64 vstest host does not.
+# The two old-style .NET Framework test projects. They run with vstest, on
+# Windows, where msbuild built them, as only vstest honors the binding
+# redirects of an old-style project, which the device detection one has.
+# The web one has none, as BindingFallback stands in for them. Every other
+# test project is SDK-style and runs with dotnet test, whose host also
+# honors the redirects an SDK project generates for its net462 build, which
+# the x64 vstest host does not.
 $OldStyle = "^FiftyOne\.(Pipeline\.Web\.Framework\.Tests|DeviceDetection\.Tests\.Framework)\.dll$"
 
 # The library test assemblies. The example tests are integration tests, and

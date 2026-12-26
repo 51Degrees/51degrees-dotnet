@@ -30,12 +30,11 @@ using FiftyOne.Pipeline.JsonBuilder.Data;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.Json.Nodes;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
@@ -121,13 +120,13 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         // A payload with many properties, as the JSON builder writes it.
         private static string Payload()
         {
-            var device = new JObject();
+            var device = new JsonObject();
             for (var i = 0; i < PayloadProperties; i++)
             {
                 device.Add($"property{i}", $"value of property {i}");
             }
-            return new JObject { ["device"] = device }
-                .ToString(Formatting.None);
+            return new JsonObject { ["device"] = device }
+                .ToJsonString();
         }
 
         private static double Time(

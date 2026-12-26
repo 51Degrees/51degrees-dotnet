@@ -42,13 +42,13 @@
     <FiftyOneReference Include="FiftyOne.Common" ProjectPath="..\..\common\Common\FiftyOne.Common.csproj" Version="$(_51DEGREES_COMMON_VERSION)" />
   </ItemGroup>
 
-  <!-- JsonLoader uses System.Text.Json, which is part of .NET 10, on net10.0
-       but Newtonsoft.Json on netstandard2.0. System.Text.Json does not load
-       reliably on .NET Framework consumers of the netstandard2.0 build
-       without binding redirects, so the JSON library is selected per target
-       framework (see JsonLoader.cs). -->
+  <!-- System.Text.Json is part of .NET 10, so only the netstandard2.0 build
+       takes the System.Text.Json package. A .NET Framework app that uses the
+       netstandard2.0 build needs binding redirects for System.Text.Json and
+       System.Runtime.CompilerServices.Unsafe, which SDK-style projects
+       generate by default. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="System.Text.Json" Version="8.0.6" />
     <PackageReference Include="SharpZipLib" Version="1.4.2" />
   </ItemGroup>
 

@@ -20,138 +20,159 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 {
     /// <summary>
     /// Custom JsonConverter for use when deserialising data from 51Degrees
     /// cloud service.
-    /// The converter converts integer values to Int32 instead of Int64 and
-    /// converts Json arrays to <![CDATA[List<string>]]>.
+    /// The converter converts integer values to Int32 instead of Int64, an
+    /// integer too large for Int32 to Int64, other numbers to double, a JSON array of objects to a
+    /// <![CDATA[List<object>]]> of dictionaries, any other JSON array to a
+    /// <![CDATA[List<string>]]> of its items' text, and a JSON object to a
+    /// <![CDATA[Dictionary<string, object>]]> in the same way.
     /// </summary>
-    public class CloudJsonConverter : JsonConverter
+    public class CloudJsonConverter : JsonConverter<Dictionary<string, object>>
     {
         /// <summary>
-        /// Returns true if the converter can convert objects of the 
-        /// supplied type.
+        /// Read the JSON object at the reader into a dictionary.
         /// </summary>
-        /// <param name="objectType">
-        /// The type to check against.
+        /// <param name="reader">
+        /// The reader, at the start of the object.
+        /// </param>
+        /// <param name="typeToConvert">
+        /// The type to return.
+        /// </param>
+        /// <param name="options">
+        /// The serializer options.
         /// </param>
         /// <returns>
-        /// True if the converter can convert the supplied type.
-        /// False if not.
+        /// The values of the object, by name.
         /// </returns>
-        public override bool CanConvert(Type objectType)
+        public override Dictionary<string, object> Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options)
         {
-            return objectType == typeof(Dictionary<string, object>);
+            using (var document = JsonDocument.ParseValue(ref reader))
+            {
+                return ReadObject(document.RootElement);
+            }
         }
 
         /// <summary>
-        /// If true then this converter can be used for writing as well
-        /// as reading JSON.
+        /// Writing is not supported. The converter only reads JSON.
         /// </summary>
-        public override bool CanWrite => false;
-
-        /// <summary>
-        /// Convert the data from the given reader.
-        /// </summary>
-        /// <param name="reader">
-        /// The reader to read from.
+        /// <param name="writer">
+        /// The writer.
         /// </param>
-        /// <param name="objectType">
-        /// The type of the object to return.
+        /// <param name="value">
+        /// The value.
         /// </param>
-        /// <param name="existingValue">
-        /// ??
+        /// <param name="options">
+        /// The serializer options.
         /// </param>
-        /// <param name="serializer">
-        /// The serializer to use when reading the JSON.
-        /// </param>
-        /// <returns>
-        /// The data object.
-        /// </returns>
-        /// <exception cref="ArgumentNullException">
-        /// Thrown if a required parameter is null.
+        /// <exception cref="NotSupportedException">
+        /// Always thrown.
         /// </exception>
-        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        public override void Write(
+            Utf8JsonWriter writer,
+            Dictionary<string, object> value,
+            JsonSerializerOptions options)
         {
-            if (reader == null) throw new ArgumentNullException(nameof(reader));
-            if (serializer == null) throw new ArgumentNullException(nameof(serializer));
+            throw new NotSupportedException();
+        }
 
-            Dictionary<string, object> result = new Dictionary<string, object>();
-            reader.Read();
-
-            while (reader.TokenType == JsonToken.PropertyName)
+        private static Dictionary<string, object> ReadObject(JsonElement element)
+        {
+            if (element.ValueKind != JsonValueKind.Object)
             {
-                string propertyName = reader.Value as string;
-                reader.Read();
-                object value;
+                throw new JsonException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Expected a JSON object but found {0}.",
+                    element.ValueKind));
+            }
+            var result = new Dictionary<string, object>();
+            foreach (var property in element.EnumerateObject())
+            {
+                result.Add(property.Name, ReadValue(property.Value));
+            }
+            return result;
+        }
 
-                // If the value is an array then create a new string list 
-                // and add each item in turn.
-                if (reader.TokenType == JsonToken.StartArray)
-                {
+        private static object ReadValue(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Array:
                     var list = new List<object>();
-                    reader.Read();
-                    bool nonString = false;
-                    while (reader.TokenType != JsonToken.EndArray)
+                    var nonString = false;
+                    foreach (var item in element.EnumerateArray())
                     {
-                        if (reader.TokenType == JsonToken.StartObject)
+                        if (item.ValueKind == JsonValueKind.Object ||
+                            item.ValueKind == JsonValueKind.Array)
                         {
-                            list.Add(ReadJson(reader, objectType, null, serializer));
+                            list.Add(ReadValue(item));
                             nonString = true;
                         }
                         else
                         {
-                            list.Add(reader.Value.ToString());
+                            list.Add(ItemText(item));
                         }
-                        reader.Read();
                     }
-                    value = nonString ? list : (object)list.Select(x => x as string).ToList();
-                }
-                else if (reader.TokenType == JsonToken.Integer)
-                {
-                    // convert to Int32 instead of Int64
-                    value = Convert.ToInt32(reader.Value,
-                        CultureInfo.InvariantCulture);
-                }
-                else
-                {
-                    // let the serializer handle all other cases
-                    value = serializer.Deserialize(reader);
-                }
-
-                result.Add(propertyName, value);
-                reader.Read();
+                    return nonString ?
+                        list : (object)list.Select(x => x as string).ToList();
+                case JsonValueKind.Number:
+                    // convert to Int32 instead of Int64, apart from an
+                    // integer too large for Int32, so that one value never
+                    // stops the whole response being read
+                    if (element.TryGetInt32(out var small))
+                    {
+                        return small;
+                    }
+                    return element.TryGetInt64(out var integer) ?
+                        integer : (object)element.GetDouble();
+                case JsonValueKind.String:
+                    return element.GetString();
+                case JsonValueKind.True:
+                    return true;
+                case JsonValueKind.False:
+                    return false;
+                case JsonValueKind.Object:
+                    return ReadObject(element);
+                default:
+                    return null;
             }
-
-            return result;
         }
 
         /// <summary>
-        /// Write the given value to JSON
+        /// The text of an array item that is not an object or array: a
+        /// string as it is, a number in the invariant culture, and true or
+        /// false as True or False.
         /// </summary>
-        /// <param name="writer">
-        /// The writer to use when writing the output.
-        /// </param>
-        /// <param name="value">
-        /// The value to be converted to JSON
-        /// </param>
-        /// <param name="serializer">
-        /// Not used.
-        /// </param>
-        /// <exception cref="ArgumentNullException">
-        /// Thrown if one of the supplied parameters is null.
-        /// </exception>
-        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        private static string ItemText(JsonElement item)
         {
-            throw new NotImplementedException();
+            switch (item.ValueKind)
+            {
+                case JsonValueKind.String:
+                    return item.GetString();
+                case JsonValueKind.Number:
+                    return item.TryGetInt64(out var integer) ?
+                        integer.ToString(CultureInfo.InvariantCulture) :
+                        item.GetDouble().ToString(CultureInfo.InvariantCulture);
+                case JsonValueKind.True:
+                    return bool.TrueString;
+                case JsonValueKind.False:
+                    return bool.FalseString;
+                default:
+                    return null;
+            }
         }
     }
 }

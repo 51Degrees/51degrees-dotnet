@@ -29,9 +29,8 @@ using System.Text;
 namespace FiftyOne.Pipeline.Engines.Tests.Data.Readers;
 
 /// <summary>
-/// Tests for <see cref="JsonLoader{T}"/>. These pin down the deserialization
-/// behaviour that callers relied on under Newtonsoft.Json so that the
-/// System.Text.Json implementation stays compatible: case-insensitive
+/// Tests for <see cref="JsonLoader{T}"/>. These pin down the lenient
+/// deserialization behaviour that callers rely on: case-insensitive
 /// property matching, lenient number/enum parsing and null handling, loaded
 /// from both a file and a stream.
 /// </summary>
@@ -98,8 +97,8 @@ public class JsonLoaderTests
     }
 
     /// <summary>
-    /// Property matching must be case-insensitive, matching Newtonsoft's
-    /// default. The JSON here uses lower-case keys for Pascal-case members.
+    /// Property matching must be case-insensitive. The JSON here uses
+    /// lower-case keys for Pascal-case members.
     /// </summary>
     [TestMethod]
     public void JsonLoader_PropertyMatchingIsCaseInsensitive()
@@ -113,7 +112,7 @@ public class JsonLoaderTests
     }
 
     /// <summary>
-    /// Enums must be readable from their string name, matching Newtonsoft.
+    /// Enums must be readable from their string name.
     /// </summary>
     [TestMethod]
     public void JsonLoader_EnumFromStringName()
@@ -126,8 +125,7 @@ public class JsonLoaderTests
     }
 
     /// <summary>
-    /// Numbers encoded as strings must still parse into numeric members,
-    /// matching Newtonsoft's lenient coercion.
+    /// Numbers encoded as strings must still parse into numeric members.
     /// </summary>
     [TestMethod]
     public void JsonLoader_NumberFromString()
@@ -140,8 +138,7 @@ public class JsonLoaderTests
     }
 
     /// <summary>
-    /// The literal JSON value "null" deserializes to a null reference, the
-    /// same as <c>JsonConvert.DeserializeObject</c> did.
+    /// The literal JSON value "null" deserializes to a null reference.
     /// </summary>
     [TestMethod]
     public void JsonLoader_NullLiteral_ReturnsNull()

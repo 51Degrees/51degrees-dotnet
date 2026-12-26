@@ -29,8 +29,7 @@ using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
 using FiftyOne.Pipeline.JsonBuilder.Data;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
@@ -78,16 +77,16 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         private static string Render(JavaScriptBuilderElement element)
         {
             var flowData = new Mock<IFlowData>();
-            var json = new JObject
+            var json = new JsonObject
             {
-                ["device"] = new JObject(new JProperty("ismobile", true))
+                ["device"] = new JsonObject { ["ismobile"] = true }
             };
             flowData.Setup(d => d.Get<IJsonBuilderElementData>())
                 .Returns(() => new JsonBuilderElementData(
                     new Mock<ILogger<JsonBuilderElementData>>().Object,
                     null)
                 {
-                    Json = json.ToString(Formatting.None)
+                    Json = json.ToJsonString()
                 });
             flowData.Setup(d => d.TryGetEvidence(
                     JavaScriptBuilder.Constants.EVIDENCE_HOST_KEY,

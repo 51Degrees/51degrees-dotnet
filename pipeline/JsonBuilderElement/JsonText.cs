@@ -1,0 +1,690 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Data.Types;
+using FiftyOne.Pipeline.Engines.Data;
+using System;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Numerics;
+using System.Reflection;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace FiftyOne.Pipeline.JsonBuilder
+{
+    /// <summary>
+    /// Writes values as JSON text, in the form the Pipeline API has always
+    /// written them, so that pages and the other languages see the same
+    /// text.
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>A double or float in the runtime's round trip form, with
+    /// <c>.0</c> added when the text has no decimal point or exponent, and
+    /// NaN and the infinities as the strings <c>"NaN"</c>,
+    /// <c>"Infinity"</c> and <c>"-Infinity"</c>. A decimal with <c>.0</c>
+    /// added when it has no decimal point.</item>
+    /// <item>In a string, <c>"</c> and <c>\</c> escaped, <c>\b</c>,
+    /// <c>\f</c>, <c>\n</c>, <c>\r</c> and <c>\t</c> for those characters,
+    /// and <c>\u</c> with four lower case hex digits for the other
+    /// characters below U+0020 and for U+0085, U+2028 and U+2029. Every
+    /// other character is written as it is.</item>
+    /// <item>Dates in the ISO 8601 round trip form, a byte array in base 64,
+    /// an enum as its number.</item>
+    /// <item>A dictionary as an object, any other sequence as an array, and
+    /// any other object as an object of its public fields and then its
+    /// public properties.</item>
+    /// <item>Indented text uses two spaces for each level, <c>": "</c>
+    /// after a name, and the platform's line ending.</item>
+    /// </list>
+    /// </remarks>
+    public static class JsonText
+    {
+        /// <summary>
+        /// The value as compact JSON text, with names as they are.
+        /// </summary>
+        /// <param name="value">
+        /// The value to write.
+        /// </param>
+        /// <returns>
+        /// The JSON text.
+        /// </returns>
+        public static string Serialize(object value)
+        {
+            return Write(value, false, null, null);
+        }
+
+        /// <summary>
+        /// The value as JSON text.
+        /// </summary>
+        /// <param name="value">
+        /// The value to write.
+        /// </param>
+        /// <param name="indented">
+        /// True for indented text.
+        /// </param>
+        /// <param name="names">
+        /// Gives the name written for each property name and dictionary key,
+        /// or null to write them as they are.
+        /// </param>
+        /// <param name="converters">
+        /// Converters for values of types the writer does not handle itself.
+        /// Each writes its JSON with <see cref="Utf8JsonWriter"/>, and its
+        /// text is copied into the output as it wrote it, apart from the
+        /// layout and the escaping of strings.
+        /// </param>
+        internal static string Write(
+            object value,
+            bool indented,
+            Func<string, string> names,
+            IReadOnlyList<JsonConverter> converters)
+        {
+            var output = new StringWriter(CultureInfo.InvariantCulture);
+            new Writer(output, indented, names, converters).WriteValue(value);
+            return output.ToString();
+        }
+
+        /// <summary>
+        /// Writes one value, keeping the objects it is inside to leave out a
+        /// value that refers back to one of them.
+        /// </summary>
+        /// <summary>
+        /// What the writer needs to know of a type, found once for each type.
+        /// </summary>
+        private sealed class Shape
+        {
+            public readonly PropertyInfo LazyValue;
+            public readonly PropertyInfo Weighting;
+            public readonly PropertyInfo WeightedValue;
+            public readonly PropertyInfo PairKey;
+            public readonly PropertyInfo PairValue;
+            public readonly FieldInfo[] Fields;
+            public readonly PropertyInfo[] Properties;
+
+            public Shape(Type type)
+            {
+                for (var t = type; t != null; t = t.BaseType)
+                {
+                    if (t.IsGenericType &&
+                        t.GetGenericTypeDefinition() == typeof(Lazy<>))
+                    {
+                        LazyValue = type.GetProperty(nameof(Lazy<string>.Value));
+                        break;
+                    }
+                }
+                var interfaces = type.GetInterfaces();
+                if (interfaces.Any(i => i.IsGenericType &&
+                    i.GetGenericTypeDefinition() == typeof(IWeightedValue<>)))
+                {
+                    Weighting = type.GetProperty(
+                        nameof(IWeightedValue<string>.RawWeighting));
+                    WeightedValue = type.GetProperty(
+                        nameof(IWeightedValue<string>.Value));
+                }
+                // A dictionary that is only a generic dictionary is written
+                // as an object of its key value pairs.
+                var dictionary = interfaces.FirstOrDefault(i => i.IsGenericType &&
+                    (i.GetGenericTypeDefinition() == typeof(IDictionary<,>) ||
+                    i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)));
+                if (dictionary != null &&
+                    typeof(IDictionary).IsAssignableFrom(type) == false)
+                {
+                    var pair = typeof(KeyValuePair<,>).MakeGenericType(
+                        dictionary.GetGenericArguments());
+                    PairKey = pair.GetProperty("Key");
+                    PairValue = pair.GetProperty("Value");
+                }
+                Fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
+                Properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(p => p.GetIndexParameters().Length == 0 &&
+                        p.GetGetMethod() != null)
+                    .ToArray();
+            }
+        }
+
+        private static readonly ConcurrentDictionary<Type, Shape> Shapes =
+            new ConcurrentDictionary<Type, Shape>();
+
+        /// <summary>
+        /// Gives each property name and dictionary key the name the writer
+        /// writes, for the values a converter writes.
+        /// </summary>
+        private sealed class NamePolicy : JsonNamingPolicy
+        {
+            private readonly Func<string, string> _names;
+
+            public NamePolicy(Func<string, string> names)
+            {
+                _names = names;
+            }
+
+            public override string ConvertName(string name) => _names(name);
+        }
+
+        private sealed class Writer
+        {
+            private readonly TextWriter _output;
+            private readonly bool _indented;
+            private readonly Func<string, string> _names;
+            private readonly bool _hasNames;
+            private readonly IReadOnlyList<JsonConverter> _converters;
+            private readonly List<object> _parents = new List<object>();
+            private int _depth;
+
+            public Writer(
+                TextWriter output,
+                bool indented,
+                Func<string, string> names,
+                IReadOnlyList<JsonConverter> converters)
+            {
+                _output = output;
+                _indented = indented;
+                _hasNames = names != null;
+                _names = names ?? (n => n);
+                _converters = converters ?? Array.Empty<JsonConverter>();
+            }
+
+            public void WriteValue(object value)
+            {
+                if (value == null || value is DBNull)
+                {
+                    _output.Write("null");
+                    return;
+                }
+                // The values the builder has always handled itself, ahead of
+                // any converter added.
+                switch (value)
+                {
+                    case IAspectPropertyValue apv:
+                        WriteInside(value, () =>
+                            WriteValue(apv.HasValue ? apv.Value : null));
+                        return;
+                    case JavaScript javaScript:
+                        WriteValue(javaScript.ToString());
+                        return;
+                    case IPAddress address:
+                        WriteString(address.ToString());
+                        return;
+                }
+                var type = value.GetType();
+                var shape = Shapes.GetOrAdd(type, s => new Shape(s));
+                if (shape.LazyValue != null)
+                {
+                    WriteInside(value, () => WriteValue(shape.LazyValue.GetValue(value)));
+                    return;
+                }
+                if (shape.Weighting != null)
+                {
+                    WriteInside(value, () => WriteEntries(new[]
+                    {
+                        Entry(nameof(IWeightedValue<string>.RawWeighting),
+                            shape.Weighting.GetValue(value)),
+                        Entry(nameof(IWeightedValue<string>.Value),
+                            shape.WeightedValue.GetValue(value)),
+                    }));
+                    return;
+                }
+                // A converter added is used for any other type, numbers and
+                // strings included.
+                if (_converters.Count > 0)
+                {
+                    var converter = _converters.FirstOrDefault(c => c.CanConvert(type));
+                    if (converter != null)
+                    {
+                        WriteInside(value, () => WriteConverted(value, type, converter));
+                        return;
+                    }
+                }
+                if (WritePrimitive(value))
+                {
+                    return;
+                }
+                switch (value)
+                {
+                    case IDictionary dictionary:
+                        WriteInside(value, () => WriteEntries(
+                            DictionaryEntries(dictionary)));
+                        return;
+                    case IEnumerable sequence when shape.PairKey != null:
+                        WriteInside(value, () => WriteEntries(
+                            PairEntries(sequence, shape)));
+                        return;
+                    case IEnumerable sequence:
+                        WriteInside(value, () => WriteItems(sequence));
+                        return;
+                }
+                WriteInside(value, () => WriteEntries(Members(value, shape)));
+            }
+
+            /// <summary>
+            /// The entries of a dictionary that is only a generic dictionary,
+            /// from the key value pairs it gives.
+            /// </summary>
+            private static IEnumerable<KeyValuePair<string, object>> PairEntries(
+                IEnumerable pairs, Shape shape)
+            {
+                foreach (var pair in pairs)
+                {
+                    yield return Entry(
+                        KeyText(shape.PairKey.GetValue(pair)),
+                        shape.PairValue.GetValue(pair));
+                }
+            }
+
+            /// <summary>
+            /// The entries of the dictionary. Its own enumerator gives
+            /// <see cref="DictionaryEntry"/> items, where enumerating it as a
+            /// sequence can give a generic dictionary's key value pairs.
+            /// </summary>
+            private static IEnumerable<KeyValuePair<string, object>> DictionaryEntries(
+                IDictionary dictionary)
+            {
+                var entries = dictionary.GetEnumerator();
+                while (entries.MoveNext())
+                {
+                    yield return Entry(KeyText(entries.Key), entries.Value);
+                }
+            }
+
+            private static KeyValuePair<string, object> Entry(
+                string name, object value) =>
+                new KeyValuePair<string, object>(name, value);
+
+            /// <summary>
+            /// The public instance fields and then the readable public
+            /// instance properties, with their values.
+            /// </summary>
+            private static IEnumerable<KeyValuePair<string, object>> Members(
+                object value, Shape shape)
+            {
+                foreach (var field in shape.Fields)
+                {
+                    yield return Entry(field.Name, field.GetValue(value));
+                }
+                foreach (var property in shape.Properties)
+                {
+                    yield return Entry(property.Name, property.GetValue(value));
+                }
+            }
+
+            private static string KeyText(object key)
+            {
+                switch (key)
+                {
+                    case string text:
+                        return text;
+                    case DateTime date:
+                        return date.ToString(DateFormat, CultureInfo.InvariantCulture);
+                    case DateTimeOffset date:
+                        return date.ToString(DateOffsetFormat, CultureInfo.InvariantCulture);
+                    case IFormattable formattable:
+                        return formattable.ToString(null, CultureInfo.InvariantCulture);
+                    default:
+                        return key.ToString();
+                }
+            }
+
+            /// <summary>
+            /// Runs the write with the value held as a parent, so that a value
+            /// inside it that refers back to it is left out.
+            /// </summary>
+            private void WriteInside(object value, Action write)
+            {
+                _parents.Add(value);
+                try
+                {
+                    write();
+                }
+                finally
+                {
+                    _parents.RemoveAt(_parents.Count - 1);
+                }
+            }
+
+            /// <summary>
+            /// True if the value is one of the objects being written, so
+            /// writing it would never end. Null, numbers and strings never
+            /// are.
+            /// </summary>
+            private bool RefersBack(object value)
+            {
+                if (value == null || IsPrimitive(value))
+                {
+                    return false;
+                }
+                return _parents.Contains(value);
+            }
+
+            private void WriteEntries(IEnumerable<KeyValuePair<string, object>> entries)
+            {
+                var any = false;
+                _output.Write('{');
+                _depth++;
+                foreach (var entry in entries)
+                {
+                    if (RefersBack(entry.Value))
+                    {
+                        continue;
+                    }
+                    if (any)
+                    {
+                        _output.Write(',');
+                    }
+                    any = true;
+                    NewLine();
+                    WriteString(_names(entry.Key));
+                    _output.Write(_indented ? ": " : ":");
+                    WriteValue(entry.Value);
+                }
+                _depth--;
+                if (any)
+                {
+                    NewLine();
+                }
+                _output.Write('}');
+            }
+
+            private void WriteItems(IEnumerable items)
+            {
+                var any = false;
+                _output.Write('[');
+                _depth++;
+                foreach (var item in items)
+                {
+                    if (RefersBack(item))
+                    {
+                        continue;
+                    }
+                    if (any)
+                    {
+                        _output.Write(',');
+                    }
+                    any = true;
+                    NewLine();
+                    WriteValue(item);
+                }
+                _depth--;
+                if (any)
+                {
+                    NewLine();
+                }
+                _output.Write(']');
+            }
+
+            private void NewLine()
+            {
+                if (_indented)
+                {
+                    _output.Write(Environment.NewLine);
+                    _output.Write(new string(' ', _depth * 2));
+                }
+            }
+
+            /// <summary>
+            /// Writes the value with the converter, then copies the JSON it
+            /// wrote into the output with this writer's layout and string
+            /// escaping, and its names and numbers as the converter wrote
+            /// them.
+            /// </summary>
+            private void WriteConverted(object value, Type type, JsonConverter converter)
+            {
+                var options = new JsonSerializerOptions
+                {
+                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                    NumberHandling =
+                        JsonNumberHandling.AllowNamedFloatingPointLiterals,
+                    ReferenceHandler = ReferenceHandler.IgnoreCycles,
+                };
+                if (_hasNames)
+                {
+                    options.PropertyNamingPolicy = new NamePolicy(_names);
+                    options.DictionaryKeyPolicy = options.PropertyNamingPolicy;
+                }
+                options.Converters.Add(converter);
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(value, type, options);
+                using (var document = JsonDocument.Parse(bytes))
+                {
+                    WriteElement(document.RootElement);
+                }
+            }
+
+            private void WriteElement(JsonElement element)
+            {
+                switch (element.ValueKind)
+                {
+                    case JsonValueKind.Object:
+                        var anyProperty = false;
+                        _output.Write('{');
+                        _depth++;
+                        foreach (var property in element.EnumerateObject())
+                        {
+                            if (anyProperty)
+                            {
+                                _output.Write(',');
+                            }
+                            anyProperty = true;
+                            NewLine();
+                            WriteString(property.Name);
+                            _output.Write(_indented ? ": " : ":");
+                            WriteElement(property.Value);
+                        }
+                        _depth--;
+                        if (anyProperty)
+                        {
+                            NewLine();
+                        }
+                        _output.Write('}');
+                        break;
+                    case JsonValueKind.Array:
+                        var anyItem = false;
+                        _output.Write('[');
+                        _depth++;
+                        foreach (var item in element.EnumerateArray())
+                        {
+                            if (anyItem)
+                            {
+                                _output.Write(',');
+                            }
+                            anyItem = true;
+                            NewLine();
+                            WriteElement(item);
+                        }
+                        _depth--;
+                        if (anyItem)
+                        {
+                            NewLine();
+                        }
+                        _output.Write(']');
+                        break;
+                    case JsonValueKind.String:
+                        WriteString(element.GetString());
+                        break;
+                    default:
+                        _output.Write(element.GetRawText());
+                        break;
+                }
+            }
+
+            private const string DateFormat =
+                "yyyy'-'MM'-'dd'T'HH':'mm':'ss.FFFFFFFK";
+
+            private const string DateOffsetFormat =
+                "yyyy'-'MM'-'dd'T'HH':'mm':'ss.FFFFFFFzzz";
+
+            private static bool IsPrimitive(object value) =>
+                value is string || value is char || value is bool ||
+                value is Enum || value is DateTime || value is DateTimeOffset ||
+                value is Guid || value is TimeSpan || value is Uri ||
+                value is byte[] || value is BigInteger ||
+                value is sbyte || value is byte || value is short ||
+                value is ushort || value is int || value is uint ||
+                value is long || value is ulong || value is float ||
+                value is double || value is decimal;
+
+            private bool WritePrimitive(object value)
+            {
+                switch (value)
+                {
+                    case string text:
+                        WriteString(text);
+                        return true;
+                    case char character:
+                        WriteString(character.ToString());
+                        return true;
+                    case bool flag:
+                        _output.Write(flag ? "true" : "false");
+                        return true;
+                    case Enum enumValue:
+                        _output.Write(Convert.ToString(
+                            Convert.ChangeType(enumValue,
+                                Enum.GetUnderlyingType(enumValue.GetType()),
+                                CultureInfo.InvariantCulture),
+                            CultureInfo.InvariantCulture));
+                        return true;
+                    case double number:
+                        WriteFloating(number,
+                            number.ToString("R", CultureInfo.InvariantCulture));
+                        return true;
+                    case float number:
+                        WriteFloating(number,
+                            number.ToString("R", CultureInfo.InvariantCulture));
+                        return true;
+                    case decimal number:
+                        var decimalText = number.ToString(CultureInfo.InvariantCulture);
+                        _output.Write(decimalText.IndexOf('.') >= 0 ?
+                            decimalText : decimalText + ".0");
+                        return true;
+                    case DateTime date:
+                        WriteString(date.ToString(DateFormat, CultureInfo.InvariantCulture));
+                        return true;
+                    case DateTimeOffset date:
+                        WriteString(date.ToString(DateOffsetFormat, CultureInfo.InvariantCulture));
+                        return true;
+                    case Guid guid:
+                        WriteString(guid.ToString("D", CultureInfo.InvariantCulture));
+                        return true;
+                    case TimeSpan time:
+                        WriteString(time.ToString(null, CultureInfo.InvariantCulture));
+                        return true;
+                    case Uri uri:
+                        WriteString(uri.OriginalString);
+                        return true;
+                    case byte[] bytes:
+                        WriteString(Convert.ToBase64String(bytes));
+                        return true;
+                    case BigInteger big:
+                        _output.Write(big.ToString(CultureInfo.InvariantCulture));
+                        return true;
+                    case sbyte _:
+                    case byte _:
+                    case short _:
+                    case ushort _:
+                    case int _:
+                    case uint _:
+                    case long _:
+                    case ulong _:
+                        _output.Write(((IFormattable)value).ToString(
+                            null, CultureInfo.InvariantCulture));
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+
+            private void WriteFloating(double number, string text)
+            {
+                if (double.IsNaN(number))
+                {
+                    _output.Write("\"NaN\"");
+                }
+                else if (double.IsPositiveInfinity(number))
+                {
+                    _output.Write("\"Infinity\"");
+                }
+                else if (double.IsNegativeInfinity(number))
+                {
+                    _output.Write("\"-Infinity\"");
+                }
+                else if (text.IndexOf('.') >= 0 ||
+                    text.IndexOf('E') >= 0 ||
+                    text.IndexOf('e') >= 0)
+                {
+                    _output.Write(text);
+                }
+                else
+                {
+                    _output.Write(text);
+                    _output.Write(".0");
+                }
+            }
+
+            private void WriteString(string text)
+            {
+                _output.Write('"');
+                var start = 0;
+                for (var i = 0; i < text.Length; i++)
+                {
+                    var c = text[i];
+                    string escaped;
+                    switch (c)
+                    {
+                        case '"': escaped = "\\\""; break;
+                        case '\\': escaped = "\\\\"; break;
+                        case '\b': escaped = "\\b"; break;
+                        case '\f': escaped = "\\f"; break;
+                        case '\n': escaped = "\\n"; break;
+                        case '\r': escaped = "\\r"; break;
+                        case '\t': escaped = "\\t"; break;
+                        case '\u0085':
+                        case '\u2028':
+                        case '\u2029':
+                            escaped = Unicode(c);
+                            break;
+                        default:
+                            escaped = c < ' ' ? Unicode(c) : null;
+                            break;
+                    }
+                    if (escaped != null)
+                    {
+                        _output.Write(text.Substring(start, i - start));
+                        _output.Write(escaped);
+                        start = i + 1;
+                    }
+                }
+                _output.Write(text.Substring(start));
+                _output.Write('"');
+            }
+
+            private static string Unicode(char c) =>
+                "\\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture);
+        }
+    }
+}

@@ -32,10 +32,10 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace FiftyOne.GeoLocation.Cloud
@@ -68,10 +68,11 @@ namespace FiftyOne.GeoLocation.Cloud
         /// </summary>
         public string DataProviderPrefix { get; private set; }
 
-        private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
-        {
-            new CloudJsonConverter()
-        };
+        private static readonly JsonSerializerOptions JSON_OPTIONS =
+            new JsonSerializerOptions()
+            {
+                Converters = { new CloudJsonConverter() },
+            };
 
         /// <summary>
         /// Constructor
@@ -147,7 +148,8 @@ namespace FiftyOne.GeoLocation.Cloud
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
             
             // Extract data from JSON to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
+                json, JSON_OPTIONS);
             // A response with no section for this engine leaves its data
             // without values.
             if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
@@ -155,11 +157,7 @@ namespace FiftyOne.GeoLocation.Cloud
             {
                 return;
             }
-            var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(section.ToString(),
-                new JsonSerializerSettings()
-                {
-                    Converters = JSON_CONVERTERS,
-                });
+            var propertyValues = (Dictionary<string, object>)section;
 
             var location = CreateAPVDictionary(
                 propertyValues, PropertiesForResponse.ToList());

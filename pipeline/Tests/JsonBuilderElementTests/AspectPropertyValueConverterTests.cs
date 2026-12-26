@@ -23,8 +23,8 @@
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.JsonBuilder.Converters;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Newtonsoft.Json;
 using System.Collections.Generic;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.JsonBuilderElementTests
 {
@@ -32,13 +32,17 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
     public class AspectPropertyValueConverterTests
     {
         private static AspectPropertyValueConverter _converter = new AspectPropertyValueConverter();
+        private static JsonSerializerOptions _options = new JsonSerializerOptions()
+        {
+            Converters = { _converter }
+        };
 
         [TestMethod]
         public void AspectPropertyValueConverter_WriteString()
         {
             AspectPropertyValue<string> value = new AspectPropertyValue<string>("testing");
 
-            var result = JsonConvert.SerializeObject(value, _converter);
+            var result = JsonSerializer.Serialize(value, _options);
 
             string expected = @"""testing""";
             Assert.AreEqual(expected, result);
@@ -49,7 +53,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         {
             AspectPropertyValue<string> value = new AspectPropertyValue<string>();
 
-            var result = JsonConvert.SerializeObject(value, _converter);
+            var result = JsonSerializer.Serialize(value, _options);
 
             Assert.AreEqual($"null", result);
         }
@@ -59,7 +63,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         {
             AspectPropertyValue<int> value = new AspectPropertyValue<int>(3);
 
-            var result = JsonConvert.SerializeObject(value, _converter);
+            var result = JsonSerializer.Serialize(value, _options);
 
             Assert.AreEqual("3", result);
         }
@@ -69,7 +73,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         {
             AspectPropertyValue<int> value = new AspectPropertyValue<int>();
 
-            var result = JsonConvert.SerializeObject(value, _converter);
+            var result = JsonSerializer.Serialize(value, _options);
 
             Assert.AreEqual($"null", result);
         }
@@ -87,7 +91,7 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 { "v3", value3 }
             };
 
-            var result = JsonConvert.SerializeObject(data, _converter);
+            var result = JsonSerializer.Serialize(data, _options);
 
             string expected = @"{""v1"":""testing"",""v2"":3,""v3"":null}";
             Assert.AreEqual(expected, result);
