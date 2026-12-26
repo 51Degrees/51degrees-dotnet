@@ -169,10 +169,10 @@ Both products:
   card names may not be fetched, is logged at debug level and does not count
   toward the 1,000. A client set with `SetHttpClient` cannot tell the element
   that it refused a name's addresses, so that is still a warning. The start up
-  reachability check logs its own line only. An
-  address or key id that a request names is
-  shortened to 200 characters in the log, and a quote mark, a backslash, or a
-  character that does not print is written as an escape.
+  reachability check logs its own line only. An address or key id that a request
+  names, a media type that a response gives, and the message of an exception are
+  each shortened to 200 characters in these lines, and a quote mark, a
+  backslash, or a character that does not print is written as an escape.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`
   parameters, and a component's `key` parameter, as Strings only, as RFC 9421
   sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so

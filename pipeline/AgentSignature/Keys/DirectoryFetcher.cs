@@ -169,13 +169,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         /// <summary>
         /// Why a fetch failed: that the address may not be fetched, or the
-        /// exception's own message.
+        /// exception's own message, cleaned for the log because it can hold
+        /// text a server or a sender chose.
         /// </summary>
         /// <param name="exception">The exception.</param>
         /// <returns>The reason.</returns>
         private static string Reason(Exception exception)
         {
-            return IsRefusal(exception) ? RefusedReason : exception.Message;
+            return IsRefusal(exception)
+                ? RefusedReason
+                : LogText.CleanQuoted(exception.Message);
         }
 
         /// <summary>
@@ -196,7 +199,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (ArgumentException exception)
             {
-                return Refused(url, exception.Message);
+                return Refused(
+                    url, LogText.CleanQuoted(exception.Message));
             }
             if (KeyDirectory.TryParse(json, out var directory) == false)
             {
@@ -446,7 +450,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         string.Format(
                             CultureInfo.InvariantCulture,
                             "the media type was '{0}'",
-                            mediaType ?? "absent"));
+                            LogText.CleanQuoted(mediaType ?? "absent")));
                 }
 
                 var body = await ReadBodyAsync(response, token)
@@ -851,8 +855,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// the first <see cref="MAXIMUM_LOGGED_ADDRESSES"/> of them. Every
         /// other line is Debug, and so is the line of an address that was
         /// refused and not fetched, which takes none of the warnings. The
-        /// address and the reason are cleaned and
-        /// shortened first, which also bounds what is remembered.
+        /// address is cleaned and shortened first, which also bounds what
+        /// is remembered. The reason is the element's own words, and any
+        /// other text in it was cleaned as it was put there.
         /// </summary>
         private void LogFetchFailure(
             string message,
@@ -885,7 +890,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     CultureInfo.InvariantCulture,
                     message,
                     address,
-                    LogText.Clean(reason)));
+                    reason));
             }
         }
 

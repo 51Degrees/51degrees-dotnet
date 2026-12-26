@@ -38,7 +38,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         /// <summary>
         /// The text cleaned and shortened. A character that does not print
-        /// is written as an escape, so the entry stays on one line. A
+        /// is written as an escape, so the entry stays on one line, and so
+        /// is a quote mark, so it cannot close the message's own. A
         /// backslash is written as two, so an escape and the same
         /// characters sent as text read apart. No more than
         /// <see cref="MAXIMUM_CHARACTERS"/> are kept, with '...' after them
@@ -46,18 +47,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </summary>
         /// <param name="text">The text.</param>
         /// <returns>The text for the log.</returns>
-        internal static string Clean(string text) => Clean(text, false);
-
-        /// <summary>
-        /// The text as <see cref="Clean(string)"/> gives it, for a message
-        /// that puts it between quote marks. A quote mark in it is written
-        /// as an escape as well, so it cannot close the message's own.
-        /// </summary>
-        /// <param name="text">The text.</param>
-        /// <returns>The text for the log.</returns>
-        internal static string CleanQuoted(string text) => Clean(text, true);
-
-        private static string Clean(string text, bool quoted)
+        internal static string CleanQuoted(string text)
         {
             if (text == null)
             {
@@ -68,7 +58,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             for (var i = 0; i < text.Length; i++)
             {
                 var width = char.IsSurrogatePair(text, i) ? 2 : 1;
-                var part = Written(text, i, width, quoted);
+                var part = Written(text, i, width);
                 i += width - 1;
                 // A character of two chars that is written as it is counts
                 // as the one character it is.
@@ -85,14 +75,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         private static string Written(
-            string text, int index, int width, bool quoted)
+            string text, int index, int width)
         {
             var character = text[index];
             if (character == '\\')
             {
                 return @"\\";
             }
-            if (Prints(text, index) && (quoted && character == '\'') == false)
+            if (Prints(text, index) && character != '\'')
             {
                 return text.Substring(index, width);
             }

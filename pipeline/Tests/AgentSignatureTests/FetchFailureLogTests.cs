@@ -225,6 +225,91 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// Text in the reason that came from an exception is cleaned as the
+        /// address is, in the lines for a key directory, an agent card and
+        /// a registry, so it cannot start a line or close a quote mark.
+        /// </summary>
+        [TestMethod]
+        public void AnExceptionsMessageIsCleaned()
+        {
+            const string url = "https://down.example/keys";
+            const string logged = @" because a\x27b\x0ac\\d. ";
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(
+                new ThrowingHandler("a'b\nc\\d"), true))
+            {
+                var fetcher = Fetcher(client, loggers);
+                Fetch(fetcher, false, url);
+                Fetch(fetcher, true, url);
+                Assert.AreEqual(0, fetcher.FetchRegistryAsync(
+                    url, CancellationToken.None).Result.Count);
+            }
+            Assert.AreEqual(3, loggers.Warnings.Count);
+            foreach (var line in loggers.Warnings)
+            {
+                Assert.IsTrue(line.Contains(logged), line);
+            }
+        }
+
+        /// <summary>
+        /// An exception's message is shortened too.
+        /// </summary>
+        [TestMethod]
+        public void ALongExceptionsMessageIsShortened()
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(
+                new ThrowingHandler(new string('m', 201)), true))
+            {
+                Fetch(Fetcher(client, loggers), false, "https://down.example/");
+            }
+            StringAssert.Contains(
+                loggers.Warnings.Single(),
+                " because " + new string('m', 200) + ".... The request");
+        }
+
+        /// <summary>
+        /// A response's media type can hold a quote mark, which cannot
+        /// close the line's own. The line's own quote marks stay as they
+        /// are.
+        /// </summary>
+        [TestMethod]
+        public void AMediaTypeIsCleaned()
+        {
+            const string url = "https://media.example/keys";
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var handler = new FakeHttpHandler())
+            using (var client = new HttpClient(handler, false))
+            {
+                handler.Add(url, "{}", "text/x'y");
+                Fetch(Fetcher(client, loggers), false, url);
+            }
+            StringAssert.Contains(
+                loggers.Warnings.Single(),
+                @" because the media type was 'text/x\x27y'. ");
+        }
+
+        /// <summary>
+        /// Fails every request with one message.
+        /// </summary>
+        private sealed class ThrowingHandler : HttpMessageHandler
+        {
+            private readonly string _message;
+
+            public ThrowingHandler(string message)
+            {
+                _message = message;
+            }
+
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request,
+                CancellationToken cancellationToken)
+            {
+                throw new HttpRequestException(_message);
+            }
+        }
+
+        /// <summary>
         /// A key directory carried in the header itself is not fetched, so
         /// one that cannot be read takes no warning either.
         /// </summary>

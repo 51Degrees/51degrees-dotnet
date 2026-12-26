@@ -295,7 +295,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         CultureInfo.InvariantCulture,
                         Messages.LogReachabilityBad,
                         url,
-                        exception.Message));
+                        LogText.CleanQuoted(exception.Message)));
                 }
             });
         }
@@ -1311,7 +1311,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
                     string.Join(", ", _registries),
-                    exception.Message));
+                    LogText.CleanQuoted(exception.Message)));
             }
             return result;
         }
