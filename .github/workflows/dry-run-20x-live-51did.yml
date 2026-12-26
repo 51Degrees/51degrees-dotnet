@@ -1,0 +1,100 @@
+# Temporary. Runs four live 51Did tests 20 times in a row at rc, on the images
+# and configurations where they failed. Only CI has the keys. It changes no
+# product or test code. It runs on a push to this branch, because a
+# workflow_dispatch workflow has to be on the default branch to be dispatched.
+# Read the result, then delete the branch. Nothing merges.
+#
+# A job stops at its first run that isn't clean. A skipped or missing test
+# isn't clean, so each run has to pass exactly six results: two tests with two
+# keys each, and two with one.
+#
+# There's no x86 job. The test project builds for Any CPU only, so the x86 job
+# of a pull request runs the same build as the x64 one.
+
+name: Dry run 20x live 51Did (temporary)
+
+on:
+  push:
+    branches: [ci/dry-run-20x-live-51did]
+
+permissions:
+  contents: read
+
+jobs:
+  did-20x:
+    name: Live 51Did 20x (${{ matrix.os }}, ${{ matrix.configuration }})
+    strategy:
+      fail-fast: false
+      # Two at a time, so the cloud isn't asked by every job at once.
+      max-parallel: 2
+      matrix:
+        include:
+          - { os: windows-latest, configuration: Release }
+          - { os: windows-latest, configuration: Debug }
+          - { os: macos-latest, configuration: Release }
+          - { os: macos-15-intel, configuration: Release }
+          - { os: ubuntu-22.04-arm, configuration: Release }
+          - { os: ubuntu-22.04, configuration: Release }
+          - { os: ubuntu-22.04, configuration: Debug }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CONFIGURATION: ${{ matrix.configuration }}
+      PROJECT: pipeline/Tests/Did.Tests/FiftyOne.Did.Tests.csproj
+      RUNS: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # FiftyOne.Did compiles the owid-dotnet submodule source directly.
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        shell: pwsh
+        run: dotnet build $env:PROJECT -c $env:CONFIGURATION --nologo
+      - name: Run the four tests 20 times in a row
+        shell: pwsh
+        env:
+          _51DEGREES_RESOURCE_KEY_51DID: ${{ secrets._51DEGREES_RESOURCE_KEY_51DID }}
+          _51DEGREES_RESOURCE_KEY_BESPOKE: ${{ secrets._51DEGREES_RESOURCE_KEY_BESPOKE }}
+          _51DEGREES_LICENSE_KEY_51DID: ${{ secrets._51DEGREES_LICENSE_KEY_51DID }}
+          _51DEGREES_CLOUD_ENDPOINT: ${{ vars._51DEGREES_CLOUD_ENDPOINT }}
+        run: |
+          # The tests call the public cloud when the variable is not set.
+          if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {
+            Remove-Item -Path 'Env:_51DEGREES_CLOUD_ENDPOINT' -ErrorAction SilentlyContinue
+          }
+          $missing = @('_51DEGREES_RESOURCE_KEY_51DID', '_51DEGREES_RESOURCE_KEY_BESPOKE', '_51DEGREES_LICENSE_KEY_51DID' |
+            Where-Object { -not [Environment]::GetEnvironmentVariable($_) })
+          foreach ($name in $missing) { Write-Host "::error::$name is empty or missing." }
+          if ($missing) { exit 1 }
+          Write-Host "51degrees-dotnet $(git rev-parse HEAD), dotnet $(dotnet --version)"
+          $tests = [ordered]@{
+            ConsentStringSetsTheUsageIsIndirectBit = 2
+            ResourceKeyReturns51DidForSupportedUsages = 2
+            Redeem_SealedResult_ReadsVerdictWithLicenseKey = 1
+            Redeem_GarbageResult_IsUnreadable = 1
+          }
+          $filter = @($tests.Keys | ForEach-Object { "Name~$_" }) -join '|'
+          $runs = [int]$env:RUNS
+          $passed = 0
+          foreach ($run in 1..$runs) {
+            $output = @(dotnet test $env:PROJECT -c $env:CONFIGURATION --no-build --nologo `
+              --filter $filter --logger 'console;verbosity=normal' 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $wrong = @($tests.Keys | Where-Object {
+              @($output -match "^\s+Passed $_\b").Count -ne $tests[$_] })
+            $others = @($output -match '^\s+(Failed|Skipped) \S+').Count
+            if ($code -ne 0 -or $wrong -or $others) {
+              Write-Host "::error::Run $run of ${runs}: exit $code, $others failed or skipped, wrong number of passes for: $($wrong -join ', ')."
+              Write-Host "::group::Run $run, last 200 lines"
+              $output | Select-Object -Last 200 | ForEach-Object { Write-Host $_ }
+              Write-Host '::endgroup::'
+              break
+            }
+            $passed++
+          }
+          Write-Host "PASSED $passed of $runs in a row, 6 results a run: $env:CONFIGURATION."
+          if ($passed -ne $runs) { exit 1 }
