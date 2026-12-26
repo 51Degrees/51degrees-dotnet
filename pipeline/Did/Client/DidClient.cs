@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
@@ -547,11 +548,14 @@ namespace FiftyOne.Did.Client
                     var errors = ReadErrors(body);
                     if (errors is not null)
                     {
-                        throw new ArgumentException(errors, "fodId");
+                        throw new ArgumentException(
+                            CloudCall.ForMessage(errors, CloudCall.LicenseKeys(_licenceKey)),
+                            "fodId");
                     }
                 }
             }
-            throw Unexpected("verify", status, body);
+            throw CloudCall.Unexpected(
+                "51Did verify", status, body, CloudCall.LicenseKeys(_licenceKey));
         }
 
         /// <summary>
@@ -781,21 +785,16 @@ namespace FiftyOne.Did.Client
             request.Content = new FormUrlEncodedContent(form);
             var (status, body) = await SendAsync(request, cancellationToken)
                 .ConfigureAwait(false);
-            switch (status)
-            {
-                case HttpStatusCode.OK:
-                case HttpStatusCode.ServiceUnavailable:
-                    return RedeemResult.FromResponse((int)status, body);
-                case HttpStatusCode.BadRequest:
-                    throw new ArgumentException(
-                        ReadErrors(body) ?? body, "fodId");
-                case HttpStatusCode.NotFound:
-                    throw new NotSupportedException(
-                        $"The service at {Endpoint} does not support the "
-                        + "51Did creator context.");
-                default:
-                    throw Unexpected("redeem", status, body);
-            }
+            CloudCall.CheckRedeemAnswer(
+                status,
+                body,
+                "51Did redeem",
+                $"The service at {Endpoint} does not support the "
+                    + "51Did creator context.",
+                "fodId",
+                CloudCall.LicenseKeys(_licenceKey)
+                    .Concat(new[] { sealedResult, transaction }));
+            return RedeemResult.FromResponse((int)status, body);
         }
 
         /// <summary>
@@ -1031,7 +1030,8 @@ namespace FiftyOne.Did.Client
                 .ConfigureAwait(false);
             if (status != HttpStatusCode.OK)
             {
-                throw Unexpected("key", status, body);
+                throw CloudCall.Unexpected(
+                    "51Did key", status, body, CloudCall.LicenseKeys(_licenceKey));
             }
             _keys = Merge(_keys, ParseKeys(body));
             if (since is null)
@@ -1132,16 +1132,6 @@ namespace FiftyOne.Did.Client
                 return (response.StatusCode, body);
             }
         }
-
-        private static HttpRequestException Unexpected(
-            string endpoint,
-            HttpStatusCode status,
-            string body)
-            => new HttpRequestException(
-                $"The 51Did {endpoint} endpoint answered {(int)status} "
-                + $"({status}): {Truncate(body)}",
-                null,
-                status);
 
         private static int BaseLength(FodId fodId)
             => FodId.HeaderLength + (fodId.Type == IdType.Random

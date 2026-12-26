@@ -36,12 +36,14 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using FiftyOne.Pipeline.Core.Exceptions;
@@ -857,6 +859,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     checkForErrorMessages: true,
                     call);
             }
+            jsonResult = HideKey(jsonResult);
 
             if (HasRequestedProperties)
             {
@@ -1477,8 +1480,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// Text from an answer, made safe for a log entry or an error
         /// message. The cloud service can repeat what it was sent. The
-        /// configured License Key, and the values the call holds for Human
-        /// Confidence, are replaced whole, longest first, on every call.
+        /// configured License Key, each key of several joined in it, and the
+        /// values the call holds for Human Confidence, are replaced whole
+        /// and all at once, on every call.
         /// Any other key in a license parameter is then masked as
         /// <see cref="LicenseKeyMask"/> masks it. The key is sent in the
         /// body of the request and not in a URL, so the messages of the
@@ -1489,7 +1493,60 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             LicenseKeyMask.MaskText(HiddenText.Hide(
                 text,
                 (call?.Hidden ?? Array.Empty<string>()).Concat(
-                    new[] { _endpointsAndKeys.LicenseKey })));
+                    HiddenText.LicenseKeys(_endpointsAndKeys.LicenseKey))));
+
+        /// <summary>
+        /// The response with the License Key, and each key of several joined
+        /// in it, left out of every string in it, at any depth and in any
+        /// letter case. A property's value, or the
+        /// reason it has none, can be sent to the page, and no part of a
+        /// License Key may go there. A response without the key is returned
+        /// as it came.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
+        /// </summary>
+        /// <param name="json">The response.</param>
+        /// <returns>The response with the key hidden.</returns>
+        private string HideKey(string json)
+        {
+            // Serializers escape symbols and not letters or digits, so each
+            // key is looked for by its longest run of those before anything
+            // is parsed.
+            var keys = HiddenText.LicenseKeys(_endpointsAndKeys.LicenseKey);
+            var runs = keys
+                .Select(k => Regex.Matches(k, "[A-Za-z0-9]+")
+                    .Cast<Match>()
+                    .Select(m => m.Value)
+                    .OrderByDescending(v => v.Length)
+                    .FirstOrDefault())
+                .Where(r => r != null);
+            if (string.IsNullOrEmpty(json) ||
+                runs.Any(r => json.IndexOf(
+                    r, StringComparison.OrdinalIgnoreCase) >= 0) == false)
+            {
+                return json;
+            }
+            JObject answer;
+            using (var reader = new JsonTextReader(new StringReader(json)))
+            {
+                // A date stays the text it was sent as.
+                reader.DateParseHandling = DateParseHandling.None;
+                answer = JObject.Load(reader);
+            }
+            var changed = false;
+            foreach (var value in answer.Descendants()
+                .OfType<JValue>()
+                .Where(v => v.Type == JTokenType.String))
+            {
+                var text = (string)value;
+                var hidden = HiddenText.Hide(text, keys);
+                if (hidden != text)
+                {
+                    value.Value = hidden;
+                    changed = true;
+                }
+            }
+            return changed ? answer.ToString(Formatting.None) : json;
+        }
 
         /// <summary>
         /// Generate the Content to send in the POST request. Each Evidence

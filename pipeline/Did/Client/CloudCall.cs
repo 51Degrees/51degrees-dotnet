@@ -40,7 +40,7 @@ namespace FiftyOne.Did.Client
     /// share for their calls to the cloud. An error message holds no
     /// License Key, sealed result or transaction: each value the call
     /// knows is hidden whole, in every form the cloud may repeat it in,
-    /// longest first, before the text is cut short.
+    /// before the text is cut short.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
     /// </summary>
     internal static class CloudCall
@@ -67,8 +67,10 @@ namespace FiftyOne.Did.Client
         /// The text with each value given replaced whole by
         /// <see cref="HiddenText"/>, as it is and in each form the cloud
         /// may repeat it in (URL encoded, percent encoded with either case
-        /// of escape, and JSON escaped), longest first, so no part of a
-        /// longer form is left behind by a shorter one.
+        /// of escape, and JSON escaped) and in any letter case. Each is looked
+        /// for in the text as it came, and matches that overlap or touch
+        /// are replaced as one, so hiding one value cannot leave part of
+        /// another.
         /// </summary>
         /// <param name="text">The text, or null.</param>
         /// <param name="values">The values to hide. Empty ones are skipped.</param>
@@ -83,14 +85,89 @@ namespace FiftyOne.Did.Client
                 .Where(v => string.IsNullOrEmpty(v) == false)
                 .SelectMany(v => FormsOf(v!))
                 .Where(f => f.Length > 0)
-                .Distinct(StringComparer.Ordinal)
-                .OrderByDescending(f => f.Length);
-            foreach (var form in forms)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            var matches = forms
+                .SelectMany(f => Matches(text, f))
+                .OrderBy(m => m.Start);
+            var result = new StringBuilder(text.Length);
+            var end = -1;
+            foreach (var match in matches)
             {
-                text = text.Replace(form, HiddenText, StringComparison.Ordinal);
+                if (match.Start > end)
+                {
+                    var from = Math.Max(end, 0);
+                    result.Append(text, from, match.Start - from)
+                        .Append(HiddenText);
+                }
+                end = Math.Max(end, match.End);
             }
-            return text;
+            return end < 0
+                ? text
+                : result.Append(text, end, text.Length - end).ToString();
         }
+
+        /// <summary>
+        /// The values to hide for a License Key setting, being the whole
+        /// setting and, where it has several keys joined with a comma or a
+        /// vertical bar, each key.
+        /// </summary>
+        /// <param name="setting">The setting, or null.</param>
+        /// <returns>The values, none of them empty.</returns>
+        internal static IReadOnlyList<string> LicenseKeys(string? setting) =>
+            new[] { setting ?? string.Empty }
+                .Concat((setting ?? string.Empty).Split(',', '|')
+                    .Select(k => k.Trim()))
+                .Where(k => k.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+        /// <summary>
+        /// Where the value is in the text, in any letter case, the matches
+        /// that overlap included. A sealed result comes from the browser and
+        /// can be any length, so no expression is made from a value, and the
+        /// text is never gone back over after a part match, so no value can
+        /// make this slow (the Knuth-Morris-Pratt search).
+        /// </summary>
+        private static IEnumerable<(int Start, int End)> Matches(
+            string text, string value)
+        {
+            if (value.Length == 0 || value.Length > text.Length)
+            {
+                yield break;
+            }
+            // For each part match, the longest shorter one that ends at the
+            // same place.
+            var shorter = new int[value.Length];
+            for (int i = 1, part = 0; i < value.Length; i++)
+            {
+                part = Next(value, shorter, part, value[i]);
+                shorter[i] = part;
+            }
+            for (int i = 0, part = 0; i < text.Length; i++)
+            {
+                part = Next(value, shorter, part, text[i]);
+                if (part == value.Length)
+                {
+                    yield return (i + 1 - part, i + 1);
+                    part = shorter[part - 1];
+                }
+            }
+        }
+
+        /// <summary>
+        /// How much of the value matches once the next character is read.
+        /// </summary>
+        private static int Next(string value, int[] shorter, int part, char next)
+        {
+            while (part > 0 && Same(value[part], next) == false)
+            {
+                part = shorter[part - 1];
+            }
+            return Same(value[part], next) ? part + 1 : part;
+        }
+
+        private static bool Same(char a, char b) =>
+            a == b || char.ToUpperInvariant(a) == char.ToUpperInvariant(b);
 
         /// <summary>
         /// Text from an answer for an error message: the values hidden
