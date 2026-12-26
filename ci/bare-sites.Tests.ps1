@@ -188,3 +188,26 @@ Describe 'Get-BranchVersionProperties' {
         $names | Should -Not -Contain 'FiftyOne.DeviceDetection'
     }
 }
+
+Describe 'New-BranchPackages in test-bare-sites.ps1' {
+    # With no Platform the shared projects are built twice into one folder,
+    # and the two builds can write the same file at once. That fails only on
+    # some runs, so the script's commands are read rather than run.
+    It 'names AnyCPU in every dotnet pack and dotnet build' {
+        $tree = [Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PSScriptRoot 'test-bare-sites.ps1'), [ref]$null, [ref]$null)
+        $function = $tree.Find({ param ($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'New-BranchPackages' }, $true)
+        $commands = @($function.FindAll({ param ($node)
+            $node -is [Management.Automation.Language.CommandAst] -and
+            $node.GetCommandName() -eq 'dotnet' -and
+            $node.CommandElements[1].Extent.Text -in 'pack', 'build' }, $true))
+
+        $commands | Should -Not -BeNullOrEmpty
+        foreach ($command in $commands) {
+            $command.CommandElements.Extent.Text |
+                Should -Contain '-p:Platform=AnyCPU' -Because "'$($command.Extent.Text)' has to name it"
+        }
+    }
+}
