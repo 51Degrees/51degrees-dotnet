@@ -9,9 +9,10 @@ BeforeDiscovery {
     $Top = Join-Path $PSScriptRoot '..'
 
     # The commands that compile code. 'dotnet test' and 'dotnet run' compile
-    # unless given --no-build.
+    # unless given --no-build. msbuild with -getProperty or -getItem and no
+    # target only reads the project.
     $BuildPattern = '(?<![\w-])(dotnet\s+(build|pack|publish)\b|' +
-        'dotnet\s+(test|run)\b(?!.*--no-build)|msbuild\s|cmake\s(?!--version)|' +
+        'dotnet\s+(test|run)\b(?!.*--no-build)|msbuild\s(?!(?!.*-t(arget)?:).*-get(Property|Item):)|cmake\s(?!--version)|' +
         'cmake-warning-args\.ps1|cxx/build-project\.ps1)'
 
     # The CI scripts that build, each with the line of its first build

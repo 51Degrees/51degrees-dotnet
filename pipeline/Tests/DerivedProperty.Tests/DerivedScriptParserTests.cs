@@ -196,7 +196,10 @@ public class DerivedScriptParserTests
     /// Text nested more deeply than the parser reads raises a parse
     /// failure that says the text is not valid, naming YAML or JSON as the
     /// first brace decides, for each way of nesting, as any other text
-    /// that cannot be read does.
+    /// that cannot be read does. YamlDotNet 18.1.2 stops such text with an
+    /// InvalidOperationException, "The maximum depth has been exceeded.",
+    /// not a YamlException, so the failure carries that exception and its
+    /// message, which only the parser's catch for it gives.
     /// </summary>
     [TestMethod]
     [DataRow("[", "", "YAML")]
@@ -215,6 +218,10 @@ public class DerivedScriptParserTests
             () => DerivedScriptParser.Parse(text));
 
         StringAssert.Contains(exception.Message, "not valid " + format);
+        Assert.IsInstanceOfType<InvalidOperationException>(
+            exception.InnerException);
+        StringAssert.Contains(
+            exception.Message, "The maximum depth has been exceeded.");
     }
 
     /// <summary>
