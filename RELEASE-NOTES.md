@@ -185,6 +185,11 @@ Both products:
 - A read of a registry ends with one warning that says how many of its agent
   cards could not be read, where there are any. A card there was no time left
   to fetch is one of them.
+- A logger that throws does not change what a request reads, or what a fetch, a
+  read of a registry, or the start up reachability check comes to. Before, a
+  request that led to a warning could end in the logger's exception, a key
+  directory that was read could be reported as not available, and the rest of a
+  registry's cards were not read.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other

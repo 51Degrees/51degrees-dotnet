@@ -1,0 +1,173 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+using Microsoft.Extensions.Logging;
+using System;
+
+namespace FiftyOne.Pipeline.AgentSignature.Keys
+{
+    /// <summary>
+    /// Passes the element's lines to the site's own logger and drops any
+    /// exception from it. What a request reads, and what the work in the
+    /// background comes to, must not depend on whether a line was written.
+    /// </summary>
+    internal class GuardedLogger : ILogger
+    {
+        private readonly ILogger _logger;
+
+        /// <summary>
+        /// Construct a logger.
+        /// </summary>
+        /// <param name="logger">The logger to pass lines to.</param>
+        public GuardedLogger(ILogger logger)
+        {
+            _logger = logger;
+        }
+
+        /// <summary>
+        /// The logger itself where it is guarded already, otherwise one that
+        /// guards it.
+        /// </summary>
+        /// <param name="logger">The logger.</param>
+        /// <returns>The guarded logger.</returns>
+        public static GuardedLogger For(ILogger logger) =>
+            logger as GuardedLogger ?? new GuardedLogger(logger);
+
+        /// <summary>
+        /// Write a line about a request, a fetch or a read of a registry.
+        /// </summary>
+        /// <param name="level">The level.</param>
+        /// <param name="text">The line.</param>
+        public void Write(LogLevel level, string text)
+        {
+            Do(() => WriteIfEnabled(level, text));
+        }
+
+        /// <summary>
+        /// Write such a line at Warning where the item is to be warned of,
+        /// and otherwise at Debug.
+        /// </summary>
+        /// <param name="warned">The items warned of.</param>
+        /// <param name="item">The item the line is about.</param>
+        /// <param name="text">The line.</param>
+        public void WriteOnce(WarnedItems warned, string item, string text)
+        {
+            Do(() =>
+            {
+                // Logging is asked about first, so that an item does not
+                // take a warning when nothing would have been written and
+                // the line is then lost if logging is turned up later.
+                var warn = _logger.IsEnabled(LogLevel.Warning) &&
+                    warned.TryTake(item ?? string.Empty);
+                WriteIfEnabled(warn ? LogLevel.Warning : LogLevel.Debug, text);
+            });
+        }
+
+        /// <summary>
+        /// Do the work of writing a line.
+        /// </summary>
+        /// <param name="line">The work.</param>
+        protected virtual void Do(Action line)
+        {
+            Guard(line);
+        }
+
+        /// <inheritdoc/>
+        public IDisposable BeginScope<TState>(TState state)
+        {
+            IDisposable scope = null;
+            Guard(() => scope = _logger.BeginScope(state));
+            return scope;
+        }
+
+        /// <summary>
+        /// Whether lines of the level are written, which is no where the
+        /// logger throws.
+        /// </summary>
+        /// <param name="logLevel">The level.</param>
+        /// <returns>True where they are.</returns>
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            // Asked on every request, so written out here rather than as a
+            // call to Guard, which would allocate.
+            try
+            {
+                return _logger.IsEnabled(logLevel);
+            }
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return false;
+            }
+        }
+
+        /// <inheritdoc/>
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception exception,
+            Func<TState, Exception, string> formatter)
+        {
+            Guard(() => _logger.Log(
+                logLevel, eventId, state, exception, formatter));
+        }
+
+        private void WriteIfEnabled(LogLevel level, string text)
+        {
+            if (_logger.IsEnabled(level))
+            {
+                _logger.Log(level, text);
+            }
+        }
+
+        protected static void Guard(Action call)
+        {
+            try
+            {
+                call();
+            }
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // The logger is what failed, so there is nowhere to say so.
+            }
+        }
+    }
+
+    /// <summary>
+    /// The same, for what asks for the logger of a type.
+    /// </summary>
+    /// <typeparam name="T">The type.</typeparam>
+    internal sealed class GuardedLogger<T> : GuardedLogger, ILogger<T>
+    {
+        /// <summary>
+        /// Construct a logger.
+        /// </summary>
+        /// <param name="logger">The logger to pass lines to.</param>
+        public GuardedLogger(ILogger<T> logger) : base(logger)
+        {
+        }
+    }
+}

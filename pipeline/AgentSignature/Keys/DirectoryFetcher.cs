@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -45,7 +46,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     internal sealed class DirectoryFetcher
     {
         private readonly HttpClient _httpClient;
-        private readonly ILogger _logger;
         private readonly Func<DateTimeOffset> _clock;
         private readonly string _userAgent;
         private readonly int _maxResponseBytes;
@@ -55,6 +55,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private readonly WarnedItems _directoriesWarned;
         private readonly WarnedItems _cardsWarned;
         private readonly WarnedItems _registryCardsWarned;
+
+        /// <summary>
+        /// What writes the lines.
+        /// </summary>
+        internal GuardedLogger Lines { get; }
 
         /// <summary>
         /// Construct a fetcher.
@@ -81,7 +86,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             Func<long> timestamp = null)
         {
             _httpClient = httpClient;
-            _logger = logger;
+            Lines = GuardedLogger.For(logger ?? NullLogger.Instance);
             _clock = clock;
             _directoriesWarned = new WarnedItems(timestamp);
             _cardsWarned = new WarnedItems(timestamp);
@@ -980,51 +985,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string reason,
             bool refused)
         {
-            if (_logger == null)
+            var text = string.Format(
+                CultureInfo.InvariantCulture,
+                message,
+                LogText.CleanQuoted(url),
+                reason);
+            if (refused)
             {
-                return;
-            }
-            var warn = refused == false &&
-                _logger.IsEnabled(LogLevel.Warning);
-            if (warn == false && _logger.IsEnabled(LogLevel.Debug) == false)
-            {
+                Lines.Write(LogLevel.Debug, text);
                 return;
             }
             // A type has no space in it, so the two read apart.
-            var level = warn && warned.TryTake(type + " " + url)
-                ? LogLevel.Warning
-                : LogLevel.Debug;
-            if (_logger.IsEnabled(level))
-            {
-                _logger.Log(level, string.Format(
-                    CultureInfo.InvariantCulture,
-                    message,
-                    LogText.CleanQuoted(url),
-                    reason));
-            }
+            Lines.WriteOnce(warned, type + " " + url, text);
         }
 
         private void LogRegistryFailure(string url, string reason)
         {
-            if (_logger != null && _logger.IsEnabled(LogLevel.Warning))
-            {
-                _logger.LogWarning(string.Format(
-                    CultureInfo.InvariantCulture,
-                    Messages.LogRegistryFetchFailed,
-                    url,
-                    reason));
-            }
+            Lines.Write(LogLevel.Warning, string.Format(
+                CultureInfo.InvariantCulture,
+                Messages.LogRegistryFetchFailed,
+                url,
+                reason));
         }
 
         private void ReportMillisecondTimes(
             string url,
             KeyDirectory directory)
         {
-            if (directory.TimesWereInMilliseconds &&
-                _logger != null &&
-                _logger.IsEnabled(LogLevel.Debug))
+            if (directory.TimesWereInMilliseconds)
             {
-                _logger.LogDebug(string.Format(
+                Lines.Write(LogLevel.Debug, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogMillisecondKeyTimes,
                     LogText.CleanQuoted(url)));

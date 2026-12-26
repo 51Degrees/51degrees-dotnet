@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Data;
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.Core.Attributes;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
@@ -75,7 +76,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 throw new ArgumentNullException(nameof(loggerFactory));
             }
             LoggerFactory = loggerFactory;
-            _dataLogger = loggerFactory.CreateLogger<AgentSignatureData>();
+            _dataLogger = new GuardedLogger<AgentSignatureData>(
+                loggerFactory.CreateLogger<AgentSignatureData>());
         }
 
         /// <summary>

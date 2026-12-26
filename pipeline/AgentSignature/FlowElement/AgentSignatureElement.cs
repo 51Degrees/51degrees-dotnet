@@ -85,6 +85,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         private readonly WarnedItems _pendingDirectoriesWarned;
 
         /// <summary>
+        /// What writes the lines about requests, fetches and registries.
+        /// </summary>
+        internal GuardedLogger Lines { get; }
+
+        /// <summary>
         /// The number of signatures carrying the Web Bot Auth tag that one
         /// request has checked. The protocol draft's reverse proxy case
         /// sends two, so three leaves room for a longer chain whilst
@@ -130,12 +135,17 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>,
                 IAgentSignatureData> elementDataFactory,
             AgentSignatureConfiguration configuration)
-            : base(logger, elementDataFactory)
+            : base(
+                logger == null
+                    ? null
+                    : new GuardedLogger<AgentSignatureElement>(logger),
+                elementDataFactory)
         {
             if (configuration == null)
             {
                 throw new ArgumentNullException(nameof(configuration));
             }
+            Lines = GuardedLogger.For(Logger);
             configuration.WarnOfPeriodsReplaced(Logger);
             _configuration = configuration;
             _registries = configuration.RegistriesToRead(Logger);
@@ -173,7 +183,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 CheckedConnector.Default.CreateClient();
             _fetcher = new DirectoryFetcher(
                 _httpClient,
-                logger,
+                Lines,
                 configuration.Clock,
                 configuration.MaxResponseBytes,
                 configuration.Timestamp);
@@ -242,7 +252,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                             source.Token).ConfigureAwait(false);
                         if (entry.Success)
                         {
-                            Logger.LogInformation(string.Format(
+                            Lines.Write(LogLevel.Information, string.Format(
                                 CultureInfo.InvariantCulture,
                                 Messages.LogReachabilityGood,
                                 url));
@@ -257,7 +267,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         // unreachable directory unless it checks too.
                         else if (Volatile.Read(ref _disposing) == false)
                         {
-                            Logger.LogError(string.Format(
+                            Lines.Write(LogLevel.Error, string.Format(
                                 CultureInfo.InvariantCulture,
                                 Messages.LogReachabilityBad,
                                 url,
@@ -284,7 +294,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     {
                         return;
                     }
-                    Logger.LogError(string.Format(
+                    Lines.Write(LogLevel.Error, string.Format(
                         CultureInfo.InvariantCulture,
                         Messages.LogReachabilityBad,
                         url,
@@ -1297,7 +1307,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         // that could not be read, and has no other line.
                         if (read < cardUrls.Count)
                         {
-                            Logger.LogWarning(string.Format(
+                            Lines.Write(LogLevel.Warning, string.Format(
                                 CultureInfo.InvariantCulture,
                                 Messages.LogRegistryCardsNotRead,
                                 cardUrls.Count - read,
@@ -1316,7 +1326,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // Result, and an agent card never changes whether a signature
                 // is valid, so a registry that cannot be read must cost the
                 // request nothing more than the card properties.
-                Logger.LogWarning(string.Format(
+                Lines.Write(LogLevel.Warning, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
                     string.Join(", ", _registries),
@@ -1377,28 +1387,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // misconfigured agent, which is worth an operator's eye, but
             // only once for each key in a period rather than on every
             // request. The others are Debug.
-            var level = LevelFor(_sharedSecretKeysWarned, keyId);
-            if (Logger.IsEnabled(level))
-            {
-                Logger.Log(level, string.Format(
+            Lines.WriteOnce(
+                _sharedSecretKeysWarned,
+                keyId,
+                string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogSharedSecretAlgorithm,
                     algorithm,
                     LogText.CleanQuoted(keyId)));
-            }
         }
-
-        /// <summary>
-        /// Warning where the item is to be warned of, otherwise Debug.
-        /// Logging is asked about first, so that an item does not take a
-        /// warning when nothing would have been written and the line is
-        /// then lost if logging is turned up later.
-        /// </summary>
-        private LogLevel LevelFor(WarnedItems warned, string item) =>
-            Logger.IsEnabled(LogLevel.Warning) &&
-            warned.TryTake(item ?? string.Empty)
-                ? LogLevel.Warning
-                : LogLevel.Debug;
 
         private void LogDirectoryPending(string keyUrl, TimeSpan given)
         {
@@ -1408,15 +1405,14 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // its entitlement lookups timing out. Every occurrence after
             // that is Debug, because one line per request would drown the
             // log the moment a popular agent's directory slowed down.
-            var level = LevelFor(_pendingDirectoriesWarned, keyUrl);
-            if (Logger.IsEnabled(level))
-            {
-                Logger.Log(level, string.Format(
+            Lines.WriteOnce(
+                _pendingDirectoriesWarned,
+                keyUrl,
+                string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
                     LogText.CleanQuoted(keyUrl),
                     Math.Round(given.TotalMilliseconds)));
-            }
         }
 
         private static void ApplyAbsent(AgentSignatureData elementData)
