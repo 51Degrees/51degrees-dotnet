@@ -181,7 +181,8 @@ Both products:
   no notice of the canceled token, so the request reports that the key
   directory is not available and the failure is logged. Such a fetch did not
   end before, nothing said it had failed, and every request from that agent
-  reported Timeout.
+  reported Timeout. An answer that comes as the time runs out, or after it, is
+  not used.
 - The .NET Standard build no longer reads a key directory or an agent card that
   is not JSON as RFC 8259 defines it, such as one with a comma after the last
   value, a comment, or text after the end, and reads one with a time too large

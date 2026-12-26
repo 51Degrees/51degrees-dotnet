@@ -304,6 +304,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         Fail("the card could not be read");
                         return null;
                     }
+                    EndIfAtLimit(token);
                     return card;
                 }
             }
@@ -361,7 +362,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                             url, "the registry was too long to read");
                         return new List<string>();
                     }
-                    return ParseRegistry(Encoding.UTF8.GetString(bytes));
+                    var cards = ParseRegistry(Encoding.UTF8.GetString(bytes));
+                    EndIfAtLimit(token);
+                    return cards;
                 }
             }
 #pragma warning disable CA1031 // Do not catch general exception types
@@ -540,6 +543,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     return Failed(url, type, failure);
                 }
 
+                EndIfAtLimit(token);
                 return DirectoryEntry.Succeeded(
                     directory,
                     card,
@@ -606,7 +610,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </param>
         /// <returns>What the part gave.</returns>
         /// <exception cref="TaskCanceledException">
-        /// Thrown when the part had not finished at the limit.
+        /// Thrown when the part had not finished before the limit.
         /// </exception>
         private static async Task<T> EndAtLimitAsync<T>(
             Func<Task<T>> start,
@@ -619,7 +623,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 var first = await Task.WhenAny(part, limit.Task)
                     .ConfigureAwait(false);
-                if (first != part)
+                // Both can be finished by now, and an answer that came as the
+                // limit did, or after it, is not used.
+                if (first != part || token.IsCancellationRequested)
                 {
                     _ = part.ContinueWith(
                         late => LeaveLate(late),
@@ -630,6 +636,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
             }
             return await part.ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// End a fetch whose limit was reached after its last part, such as
+        /// whilst the document was checked.
+        /// </summary>
+        /// <param name="token">
+        /// A token that cancels when the fetch has taken too long.
+        /// </param>
+        private static void EndIfAtLimit(CancellationToken token)
+        {
+            if (token.IsCancellationRequested)
+            {
+                throw new TaskCanceledException();
+            }
         }
 
         /// <summary>
