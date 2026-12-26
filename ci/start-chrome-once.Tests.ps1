@@ -108,4 +108,38 @@ Describe 'start-chrome-once' {
 
         @(Get-Content -LiteralPath $starts | Where-Object { $_ -match '--port=' }).Count | Should -Be 1
     }
+
+    # A program can end while one it started still holds its output, as Chrome
+    # does. The script runs in its own PowerShell here, because a late write
+    # used to end the whole process rather than fail inside it.
+    It 'carries on when something Chrome started writes after Chrome ends' {
+        $chrome = New-Program 'writes-late' `
+            'start /b cmd /c "ping -n 2 127.0.0.1 >nul & echo late & echo late 1>&2"' `
+            "( for i in 1 2 3 4 5 6 7 8 9 10; do sleep 0.1; echo late; echo late >&2; done ) &`nexit 0"
+        $slow = New-Program 'driver-slow' 'ping -n 3 127.0.0.1 >nul' 'sleep 2'
+        $env:CHROME_BIN = $chrome
+        $env:CHROMEWEBDRIVER = $slow
+
+        $printed = & (Get-Process -Id $PID).Path -NoProfile -File $Script -LimitSeconds 30 2>&1 | Out-String
+
+        $LASTEXITCODE | Should -Be 0 -Because $printed
+        $printed | Should -Match ([regex]::Escape("Started Chrome $chrome once before the browser tests in "))
+        $printed | Should -Match ([regex]::Escape("::warning title=Chrome driver not ready::"))
+    }
+
+    It 'carries on when something the driver started writes after the driver ends' {
+        $chrome = New-Program 'starts-for-late-driver' 'exit /b 0' 'exit 0'
+        # Its port is always taken, so the script starts it five times and is
+        # still running when the first ones' late writes come.
+        $late = New-Program 'driver-writes-late' `
+            "start /b cmd /c `"ping -n 2 127.0.0.1 >nul & echo late & echo late 1>&2`"`r`necho Address already in use`r`nping -n 2 127.0.0.1 >nul`r`nexit /b 1" `
+            "echo 'Address already in use'`n( i=0; while [ `$i -lt 30 ]; do sleep 0.1; echo late; echo late >&2; i=`$((i+1)); done ) &`nsleep 0.5`nexit 1"
+        $env:CHROME_BIN = $chrome
+        $env:CHROMEWEBDRIVER = $late
+
+        $printed = & (Get-Process -Id $PID).Path -NoProfile -File $Script -LimitSeconds 30 2>&1 | Out-String
+
+        $LASTEXITCODE | Should -Be 0 -Because $printed
+        $printed | Should -Match ([regex]::Escape("::warning title=Chrome driver not ready::"))
+    }
 }
