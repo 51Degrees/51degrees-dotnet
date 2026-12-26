@@ -24,6 +24,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 {
@@ -43,9 +44,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// <summary>
         /// The text with each value replaced whole by
         /// <see cref="HIDDEN"/>, whether plain or encoded for a form or a
-        /// URL. The longest value goes first, so a shorter value that is
-        /// part of a longer one cannot leave the rest of the longer one in
-        /// the text.
+        /// URL, and in any letter case. The longest value goes first, so a
+        /// shorter value that is part of a longer one cannot leave the rest
+        /// of the longer one in the text.
         /// </summary>
         /// <param name="text">The text.</param>
         /// <param name="values">
@@ -67,13 +68,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                     WebUtility.UrlEncode(v),
                 })
                 .Distinct()
-                .OrderByDescending(f => f.Length);
-            var result = text;
-            foreach (var form in forms)
-            {
-                result = result.Replace(form, HIDDEN);
-            }
-            return result;
+                .OrderByDescending(f => f.Length)
+                .Select(Regex.Escape)
+                .ToList();
+            return forms.Count == 0
+                ? text
+                : Regex.Replace(
+                    text,
+                    string.Join("|", forms),
+                    HIDDEN,
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
     }
 }
