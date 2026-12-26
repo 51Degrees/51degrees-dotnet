@@ -21,8 +21,15 @@
 
   <ItemGroup>
     <!-- The reference builds the example before the tests, which is where
-         the without-key test finds its build. -->
+         the without-key and gate tests find their builds. -->
+    <!-- The server route test builds a Pipeline with the Cloud Request
+         Engine and the JavaScript Builder, which the web example no
+         longer references. -->
+    <ProjectReference Include="..\..\Web\FiftyOne.Pipeline.Web.csproj" />
+    <ProjectReference Include="..\..\CloudRequestEngine\FiftyOne.Pipeline.CloudRequestEngine.csproj" />
     <ProjectReference Include="..\..\Examples\HumanConfidence\HumanConfidenceWeb\Examples.HumanConfidence.HumanConfidenceWeb.csproj" />
+    <ProjectReference Include="..\..\Examples\HumanConfidence\HumanConfidenceGate\Examples.HumanConfidence.HumanConfidenceGate.csproj" />
+    <ProjectReference Include="..\..\Examples\HumanConfidence\HumanConfidenceJa4Gate\Examples.HumanConfidence.HumanConfidenceJa4Gate.csproj" />
   </ItemGroup>
 
 </Project>

@@ -4,10 +4,13 @@ The scripts here are what the shared 51Degrees workflows call, in the order
 the [common-ci](https://github.com/51Degrees/common-ci) README describes.
 [`packages.json`](packages.json) lists the NuGet packages, with their
 folders, the packages each depends on and the property holding each one's
-version. [`families.json`](families.json) lists the folders that came from
-separate repositories, with the solutions each builds. `packages.ps1` reads
-both and holds the rest of what is particular to this repository, which is
-the native engines and the examples.
+version. A package packed from a nuspec names it in `Nuspec`. Its
+`NotDeclared` lists the third party packages its projects reference that the
+nuspec leaves out on purpose, with the reason, as `{"<id>": "<reason>"}`.
+[`families.json`](families.json) lists the folders that came from separate
+repositories, with the solutions each builds. `packages.ps1` reads both and
+holds the rest of what is particular to this repository, which is the native
+engines and the examples.
 
 ## Versions
 
@@ -43,7 +46,7 @@ which the patch numbers follow it.
 Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 ```
 
-[`.github/workflows/ci-script-tests.yml`](../.github/workflows/ci-script-tests.yml) runs every `ci/*.Tests.ps1` this way on Linux and Windows, for a pull request that changes `ci` and for a push to `rc` or `main`.
+`bare-sites.Tests.ps1` tests the functions `test-bare-sites.ps1` uses, which don't need the .NET Framework. [`.github/workflows/ci-script-tests.yml`](../.github/workflows/ci-script-tests.yml) runs every `ci/*.Tests.ps1` this way on Linux and Windows, for a pull request that changes `ci` and a push to `rc` or `main`.
 
 ## What runs where
 
@@ -51,7 +54,7 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | --- | --- | --- |
 | `fetch-assets.ps1` | Data files into the `cxx` data submodules | Same |
 | `setup-environment.ps1` | The data file paths, the https certificate and the browser driver settings | Same |
-| `build-project.ps1` | Every family and the examples, Project mode, and on the x64 msbuild job the pages of the .NET Framework sites | |
+| `build-project.ps1` | Every family and the examples, Project mode, and on the x64 msbuild job the pages of the .NET Framework sites. That job first checks that every nuspec declares what its projects reference | |
 | `run-unit-tests.ps1` | The library tests | |
 | `get-next-package-version.ps1` | | Prints the plan, each package's last and next version and why it is or is not released |
 | `release-plan-filter.ps1` | | Called by the plan, leaves out a project file or nuspec whose only changes are to package metadata |
@@ -61,6 +64,7 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | `build-package.ps1` | | Packs the packages the plan releases, signs once |
 | `install-package.ps1` | | Rebuilds the examples against the packages |
 | `run-integration-tests.ps1` | The example tests and the Selenium contract | Same, against the packages |
+| `test-bare-sites.ps1` | Called by `run-integration-tests.ps1` on the Windows x64 msbuild job. Packs FiftyOne.Pipeline.Web and its FiftyOne dependencies from the branch, then tests it as a publish would | Called by `run-integration-tests.ps1` on Windows. Installs FiftyOne.Pipeline.Web into bare .NET Framework sites by PackageReference and by packages.config, and fails unless each serves a page and the 51Degrees JavaScript |
 | `run-performance-tests.ps1` | The console examples, and the web overhead with the User-Agents `evidence-user-agents.ps1` writes from the YAML evidence | Same |
 | `publish-package.ps1` | | Pushes, tags each package in one push, opens the versions pull request |
 
