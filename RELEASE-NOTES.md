@@ -182,6 +182,11 @@ Both products:
   directory is not available and the failure is logged. Such a fetch did not
   end before, nothing said it had failed, and every request from that agent
   reported Timeout.
+- The .NET Standard build no longer reads a key directory or an agent card that
+  is not JSON as RFC 8259 defines it, such as one with a comma after the last
+  value, a comment, or text after the end, and reads one with a time too large
+  for a 64 bit number, which it did not. The net10.0 build answered both this
+  way already.
 - A read of a registry ends with one warning that says how many of its agent
   cards could not be read, where there are any. A card there was no time left
   to fetch, or that came after the time limit, is one of them, and the second
