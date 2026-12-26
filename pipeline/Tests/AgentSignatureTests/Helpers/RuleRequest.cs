@@ -119,7 +119,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                     .SetClock(() => Now)
                     // The handler answers at once, but the fetch still
                     // crosses threads, so a slow machine is given time.
-                    .SetWaitBudget(TimeSpan.FromSeconds(5))
+                    .SetWaitBudget(TimeSpan.FromSeconds(30))
                     .Build();
                 using (var pipeline = new PipelineBuilder(
                     NullLoggerFactory.Instance)

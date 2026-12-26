@@ -300,7 +300,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     var fetcher = Fetcher(client, loggers);
                     for (var i = 0; i < 2; i++)
                     {
-                        using (var limit = new CancellationTokenSource(100))
+                        using (var limit = new CancellationTokenSource())
                         {
                             var fetch = Task.Run(() => fetcher.FetchAsync(
                                 "https://8.8.8.8/a",
@@ -308,8 +308,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                                     ? Constants.AGENT_TYPE_CIMD
                                     : Constants.AGENT_TYPE_DIRECTORY,
                                 limit.Token));
+                            Assert.IsTrue(SpinWait.SpinUntil(
+                                () => handler.Reached > i,
+                                TimeSpan.FromSeconds(30)));
+                            limit.Cancel();
                             Assert.IsTrue(
-                                fetch.Wait(TimeSpan.FromSeconds(5)),
+                                fetch.Wait(TimeSpan.FromSeconds(30)),
                                 "The fetch did not end at its limit.");
                             Assert.IsFalse(fetch.Result.Success);
                         }
@@ -325,7 +329,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             Assert.IsTrue(SpinWait.SpinUntil(
                 () => handler.Settled == 2 &&
                     (late != null || handler.Disposed >= 2),
-                TimeSpan.FromSeconds(5)));
+                TimeSpan.FromSeconds(30)));
         }
 
         /// <summary>

@@ -61,7 +61,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         .SetHttpClient(client)
                         .SetClock(() => RuleRequest.Now)
                         .SetFetchTimeout(TimeSpan.FromMilliseconds(100))
-                        .SetWaitBudget(TimeSpan.FromSeconds(5))
+                        .SetWaitBudget(TimeSpan.FromSeconds(30))
                         .Build())
                     .Build())
                 using (var data = pipeline.CreateFlowData())

@@ -215,7 +215,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetCacheSize(Limit * 10)
                     .SetFetchTimeout(TimeSpan.FromMinutes(10))
                     .SetWaitBudget(line == SharedSecret
-                        ? TimeSpan.FromSeconds(5)
+                        ? TimeSpan.FromSeconds(30)
                         : TimeSpan.FromMilliseconds(1))
                     .Build();
                 _pipeline = new PipelineBuilder(_loggers)

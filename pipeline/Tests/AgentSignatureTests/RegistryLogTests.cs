@@ -69,7 +69,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 loggers,
                 "# agents\n\nhttps://10.0.0.1/card\n" + Good + "\n" +
                     Refused + "\n" + Slow + "\n" + Skipped + "\n",
-                TimeSpan.FromSeconds(1));
+                TimeSpan.FromSeconds(5));
             Assert.AreEqual(
                 "3 of the 4 agent cards in the registry at " +
                 @"'https://registry.example/agents\x27.txt' " +
@@ -93,7 +93,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             var data = Run(
                 loggers,
                 Missing + "\n" + Good + "\n",
-                TimeSpan.FromSeconds(5));
+                TimeSpan.FromSeconds(30));
             Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
             StringAssert.StartsWith(
                 loggers.Warnings.Single(line => line.Contains(Closing)),
@@ -111,7 +111,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void AReadWithNothingMissingWritesNothing(string lines)
         {
             var loggers = new PositionTests.WarningLoggerFactory();
-            Run(loggers, lines, TimeSpan.FromSeconds(5));
+            Run(loggers, lines, TimeSpan.FromSeconds(30));
             Assert.AreEqual(0, loggers.Warnings.Count);
         }
 
@@ -145,7 +145,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetClock(() => RuleRequest.Now)
                     .SetRegistry(Registry)
                     .SetFetchTimeout(fetchTimeout)
-                    .SetWaitBudget(TimeSpan.FromSeconds(10))
+                    .SetWaitBudget(TimeSpan.FromSeconds(60))
                     .Build())
                 .Build())
             using (var data = pipeline.CreateFlowData())

@@ -59,6 +59,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly StuckStep _step;
         private string _failure;
+        private int _reached;
         private int _settled;
         private int _disposed;
 
@@ -70,6 +71,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         {
             _step = step;
         }
+
+        /// <summary>
+        /// The number of requests that came to their stuck step.
+        /// </summary>
+        public int Reached => Volatile.Read(ref _reached);
 
         /// <summary>
         /// The number of requests that finished their stuck step.
@@ -103,6 +109,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         {
             if (_step == StuckStep.Call)
             {
+                Interlocked.Increment(ref _reached);
                 _told.Task.Wait();
             }
             return RespondAsync(request);
@@ -127,6 +134,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         {
             if (_step == step)
             {
+                Interlocked.Increment(ref _reached);
                 await _told.Task.ConfigureAwait(false);
                 Finish();
             }

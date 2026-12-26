@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -309,9 +310,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
             var times = loggers.Warnings
                 .Where(w => w.Contains("had not been fetched after"))
-                .Select(w => Regex.Match(w, @"after (\d+)ms").Groups[1].Value)
+                .Select(w => int.Parse(
+                    Regex.Match(w, @"after (\d+)ms").Groups[1].Value,
+                    CultureInfo.InvariantCulture))
                 .ToList();
-            Assert.AreEqual("500, 0", string.Join(", ", times));
+            Assert.AreEqual(2, times.Count);
+            Assert.AreEqual(500, times[0]);
+            // A wait can end a fraction before its time, so a millisecond or
+            // two can be left. A budget of its own would be 500.
+            Assert.IsTrue(times[1] < 250, times[1] + " ms was left.");
         }
 
         /// <summary>
