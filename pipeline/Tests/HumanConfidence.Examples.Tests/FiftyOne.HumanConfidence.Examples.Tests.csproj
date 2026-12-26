@@ -33,26 +33,30 @@
   </ItemGroup>
 
   <!--
-    ServerRoutePassThroughTests uses CloudPassThroughEngineBuilder, which a
-    published FiftyOne.Pipeline.CloudRequestEngine may not have yet. When the
-    reference is to a package, as ci/build-examples-against-published.ps1
-    makes it, the test is left out unless the package has that class, so it
-    is built again as soon as a release has it. A build against the project
-    next to it always includes the test.
+    ServerRoutePassThroughTests uses CloudPassThroughEngineBuilder, which
+    FiftyOne.Pipeline.CloudRequestEngine has from the first release after
+    4.6.2. ci/build-examples-against-published.ps1 makes the reference one to
+    the published package, and the test is left out while that is 4.6.2 or
+    older. Any later version must have the class, or the build fails. A build
+    against the project next to it always includes the test. Remove this
+    target once a later version is published.
   -->
-  <Target Name="LeaveOutServerRouteTestWithoutItsClass" BeforeTargets="CoreCompile" DependsOnTargets="ResolveAssemblyReferences">
+  <Target Name="LeaveOutServerRouteTestBeforeItsRelease" BeforeTargets="PrepareForBuild">
     <ItemGroup>
-      <_CloudRequestEnginePackage Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'FiftyOne.Pipeline.CloudRequestEngine'" />
+      <_PublishedCloudRequestEngine Include="@(PackageReference)" Condition="'%(Identity)' == 'FiftyOne.Pipeline.CloudRequestEngine'" />
     </ItemGroup>
     <PropertyGroup>
-      <_CloudRequestEnginePackagePath>@(_CloudRequestEnginePackage)</_CloudRequestEnginePackagePath>
-      <_HasCloudPassThrough>true</_HasCloudPassThrough>
-      <_HasCloudPassThrough Condition="'$(_CloudRequestEnginePackagePath)' != ''">$([System.IO.File]::ReadAllText('$(_CloudRequestEnginePackagePath)').Contains('CloudPassThroughEngineBuilder'))</_HasCloudPassThrough>
+      <_PublishedCloudRequestEngineVersion>@(_PublishedCloudRequestEngine->'%(Version)')</_PublishedCloudRequestEngineVersion>
+      <_LeaveOutServerRouteTest>false</_LeaveOutServerRouteTest>
+      <_LeaveOutServerRouteTest Condition="'$(_PublishedCloudRequestEngineVersion)' != ''">$([MSBuild]::VersionLessThanOrEquals('$(_PublishedCloudRequestEngineVersion)', '4.6.2'))</_LeaveOutServerRouteTest>
+      <_ServerRouteTestLeftOut>ServerRoutePassThroughTests is left out, as FiftyOne.Pipeline.CloudRequestEngine $(_PublishedCloudRequestEngineVersion) has no CloudPassThroughEngineBuilder.</_ServerRouteTestLeftOut>
     </PropertyGroup>
-    <ItemGroup Condition="'$(_HasCloudPassThrough)' != 'true'">
+    <ItemGroup Condition="'$(_LeaveOutServerRouteTest)' == 'true'">
       <Compile Remove="ServerRoutePassThroughTests.cs" />
     </ItemGroup>
-    <Message Condition="'$(_HasCloudPassThrough)' != 'true'" Importance="high" Text="ServerRoutePassThroughTests is left out, as the published FiftyOne.Pipeline.CloudRequestEngine has no CloudPassThroughEngineBuilder." />
+    <Message Condition="'$(_LeaveOutServerRouteTest)' == 'true'" Importance="high" Text="$(_ServerRouteTestLeftOut)" />
+    <WriteLinesToFile Condition="'$(_LeaveOutServerRouteTest)' == 'true' And '$(GITHUB_STEP_SUMMARY)' != ''"
+      File="$(GITHUB_STEP_SUMMARY)" Lines="$(_ServerRouteTestLeftOut)" />
   </Target>
 
 </Project>
