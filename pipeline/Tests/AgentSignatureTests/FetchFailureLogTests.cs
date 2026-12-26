@@ -217,11 +217,63 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     loggers.Warnings.FirstOrDefault());
 
                 Fails(outage);
-                // A card has a line of its own as well as the line for the
-                // keys it leads to.
-                Assert.AreEqual(card ? 2 : 1, loggers.Warnings.Count);
-                Assert.IsTrue(loggers.Warnings.All(
-                    line => line.Contains("'" + outage + "'")));
+                StringAssert.Contains(
+                    loggers.Warnings.Single(), "'" + outage + "'");
+            }
+        }
+
+        /// <summary>
+        /// An address is warned of once for each kind of document it is
+        /// fetched as, being a key directory, a key set and an agent card,
+        /// so that failing as one does not use up the warning of another.
+        /// </summary>
+        [TestMethod]
+        public void EachKindOfDocumentHasItsOwnWarning()
+        {
+            const string address = "https://8.8.8.8/a";
+            const string cardUrl = "https://card.example/c";
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var handler = new FakeHttpHandler())
+            using (var client = new HttpClient(handler, false))
+            {
+                handler.Add(
+                    cardUrl,
+                    "{\"client_id\":\"" + cardUrl + "\"," +
+                    "\"client_name\":\"Example Bot\"," +
+                    "\"jwks_uri\":\"" + address + "\"}",
+                    Constants.JSON_MEDIA_TYPE);
+                var fetcher = Fetcher(client, loggers);
+                void Fails(string url, string type) =>
+                    Assert.IsFalse(fetcher.FetchAsync(
+                        url, type, CancellationToken.None).Result.Success);
+
+                var kinds = new[]
+                {
+                    Constants.AGENT_TYPE_DIRECTORY,
+                    Constants.AGENT_TYPE_JWKS_URI,
+                    Constants.AGENT_TYPE_CIMD,
+                };
+                for (var i = 0; i < kinds.Length; i++)
+                {
+                    Fails(address, kinds[i]);
+                    Assert.AreEqual(i + 1, loggers.Warnings.Count, kinds[i]);
+                }
+                foreach (var kind in kinds)
+                {
+                    Fails(address, kind);
+                }
+                Assert.AreEqual(3, loggers.Warnings.Count);
+                Assert.AreEqual(3, loggers.Debugs.Count);
+
+                // The key set an agent card names is the same document as
+                // the one a request names, and the line names its address.
+                Fails(cardUrl, Constants.AGENT_TYPE_CIMD);
+                Assert.AreEqual(3, loggers.Warnings.Count);
+                Assert.AreEqual(4, loggers.Debugs.Count);
+                foreach (var line in loggers.Warnings.Concat(loggers.Debugs))
+                {
+                    StringAssert.Contains(line, "'" + address + "'");
+                }
             }
         }
 

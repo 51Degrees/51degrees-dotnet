@@ -119,28 +119,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string type,
             CancellationToken token)
         {
-            try
+            if (IsSafeUrl(url) == false)
             {
-                if (IsSafeUrl(url) == false)
-                {
-                    return Refused(url, RefusedReason);
-                }
-                if (string.Equals(
-                    type, Constants.AGENT_TYPE_CIMD,
-                    StringComparison.Ordinal))
-                {
-                    return await FetchCardAndKeysAsync(url, token)
-                        .ConfigureAwait(false);
-                }
-                return await FetchDirectoryAsync(url, type, null, token)
+                return Refused(url, type, RefusedReason);
+            }
+            if (string.Equals(
+                type, Constants.AGENT_TYPE_CIMD,
+                StringComparison.Ordinal))
+            {
+                return await FetchCardAndKeysAsync(url, token)
                     .ConfigureAwait(false);
             }
-            catch (Exception exception) when (IsNetworkFailure(exception))
-            {
-                return IsRefusal(exception)
-                    ? Refused(url, RefusedReason)
-                    : Failed(url, Reason(exception));
-            }
+            return await FetchDirectoryAsync(url, type, null, token)
+                .ConfigureAwait(false);
         }
 
         /// <summary>
@@ -195,12 +186,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             catch (ArgumentException exception)
             {
                 return Refused(
-                    url, LogText.CleanQuoted(exception.Message));
+                    url,
+                    Constants.AGENT_TYPE_DIRECTORY,
+                    LogText.CleanQuoted(exception.Message));
             }
             if (KeyDirectory.TryParse(json, out var directory) == false)
             {
                 // Nothing was fetched, so this takes no warning.
-                return Refused(url, "the directory could not be read");
+                return Refused(
+                    url,
+                    Constants.AGENT_TYPE_DIRECTORY,
+                    "the directory could not be read");
             }
             ReportMillisecondTimes(url, directory);
             return DirectoryEntry.Succeeded(directory, null, _clock(), null);
@@ -218,18 +214,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             CancellationToken token)
         {
-            return (await TryFetchCardAsync(url, token)
-                .ConfigureAwait(false)).Card;
+            return await FetchCardAsync(
+                url, Messages.LogCardFetchFailed, token)
+                .ConfigureAwait(false);
         }
 
         /// <summary>
-        /// Fetch one agent card, and say whether a card that could not be
-        /// read was at an address that may not be fetched.
+        /// Fetch one agent card, writing the message given where it could
+        /// not be read. The message says what that means for the request,
+        /// which depends on whether the card was to lead to the keys.
         /// </summary>
-        private async Task<(AgentCard Card, bool Refused)> TryFetchCardAsync(
+        private async Task<AgentCard> FetchCardAsync(
             string url,
+            string message,
             CancellationToken token)
         {
+            void Fail(string reason, bool refused = false) =>
+                LogFetchFailure(
+                    message, Constants.AGENT_TYPE_CIMD, url, reason, refused);
+
             try
             {
                 using (var response = await SendAsync(
@@ -238,44 +241,40 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     if (response.StatusCode != HttpStatusCode.OK)
                     {
-                        LogCardFailure(
-                            url,
-                            string.Format(
-                                CultureInfo.InvariantCulture,
-                                "the response status was {0}",
-                                (int)response.StatusCode));
-                        return (null, false);
+                        Fail(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "the response status was {0}",
+                            (int)response.StatusCode));
+                        return null;
                     }
                     // The registry draft says a card is returned directly
                     // with a 200, so a card reached through a redirect is
                     // not the card that was asked for.
                     if (WasRedirected(response, url))
                     {
-                        LogCardFailure(url, "the request was redirected");
-                        return (null, false);
+                        Fail("the request was redirected");
+                        return null;
                     }
                     var bytes = await ReadBodyAsync(response, token)
                         .ConfigureAwait(false);
                     if (bytes == null)
                     {
-                        LogCardFailure(
-                            url, "the card was too long to read");
-                        return (null, false);
+                        Fail("the card was too long to read");
+                        return null;
                     }
                     var body = Encoding.UTF8.GetString(bytes);
                     if (AgentCard.TryParse(body, url, out var card) == false)
                     {
-                        LogCardFailure(url, "the card could not be read");
-                        return (null, false);
+                        Fail("the card could not be read");
+                        return null;
                     }
-                    return (card, false);
+                    return card;
                 }
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                var refused = IsRefusal(exception);
-                LogCardFailure(url, Reason(exception), refused);
-                return (null, refused);
+                Fail(Reason(exception), IsRefusal(exception));
+                return null;
             }
         }
 
@@ -376,12 +375,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             CancellationToken token)
         {
-            var (card, refused) = await TryFetchCardAsync(url, token)
+            var card = await FetchCardAsync(
+                url, Messages.LogDirectoryFetchFailed, token)
                 .ConfigureAwait(false);
             if (card == null)
             {
-                const string unread = "the agent card could not be read";
-                return refused ? Refused(url, unread) : Failed(url, unread);
+                // Why has already been logged.
+                return DirectoryEntry.Failed(
+                    _clock(), "the agent card could not be read");
             }
             if (card.Jwks != null)
             {
@@ -390,7 +391,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             if (string.IsNullOrEmpty(card.JwksUri))
             {
-                return Failed(url, "the agent card names no keys");
+                return Failed(
+                    url,
+                    Constants.AGENT_TYPE_CIMD,
+                    "the agent card names no keys");
             }
             // The card was fetched because of a header the sender wrote,
             // so the address it names is checked in the same way as the
@@ -400,8 +404,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 IsSafeUrl(card.JwksUri) == false)
             {
                 return Refused(
-                    url, "the agent card names an address that may not " +
-                    "be fetched");
+                    url,
+                    Constants.AGENT_TYPE_CIMD,
+                    "the agent card names an address that may not be " +
+                    "fetched");
             }
             return await FetchDirectoryAsync(
                 card.JwksUri, Constants.AGENT_TYPE_JWKS_URI, card, token)
@@ -409,6 +415,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         private async Task<DirectoryEntry> FetchDirectoryAsync(
+            string url,
+            string type,
+            AgentCard card,
+            CancellationToken token)
+        {
+            try
+            {
+                return await ReadDirectoryAsync(url, type, card, token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsNetworkFailure(exception))
+            {
+                return IsRefusal(exception)
+                    ? Refused(url, type, RefusedReason)
+                    : Failed(url, type, Reason(exception));
+            }
+        }
+
+        private async Task<DirectoryEntry> ReadDirectoryAsync(
             string url,
             string type,
             AgentCard card,
@@ -422,6 +447,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     return Failed(
                         url,
+                        type,
                         string.Format(
                             CultureInfo.InvariantCulture,
                             "the response status was {0}",
@@ -434,7 +460,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 // verifier must not follow a redirect here.
                 if (WasRedirected(response, url))
                 {
-                    return Failed(url, "the request was redirected");
+                    return Failed(url, type, "the request was redirected");
                 }
 
                 var mediaType = response.Content.Headers.ContentType?.MediaType;
@@ -442,6 +468,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     return Failed(
                         url,
+                        type,
                         string.Format(
                             CultureInfo.InvariantCulture,
                             "the media type was '{0}'",
@@ -452,19 +479,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     .ConfigureAwait(false);
                 if (body == null)
                 {
-                    return Failed(url, "the document was too long to read");
+                    return Failed(
+                        url, type, "the document was too long to read");
                 }
                 var json = Encoding.UTF8.GetString(body);
                 if (KeyDirectory.TryParse(json, out var directory) == false)
                 {
-                    return Failed(url, "the directory could not be read");
+                    return Failed(
+                        url, type, "the directory could not be read");
                 }
                 ReportMillisecondTimes(url, directory);
 
                 if (TryVerifyResponseSignature(
                     url, response, body, directory, out var failure) == false)
                 {
-                    return Failed(url, failure);
+                    return Failed(url, type, failure);
                 }
 
                 return DirectoryEntry.Succeeded(
@@ -813,35 +842,24 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// The entry for a fetch that was tried and failed.
+        /// Log that a document that leads to keys could not be read, and
+        /// make the entry that says so.
         /// </summary>
-        private DirectoryEntry Failed(string url, string reason)
+        private DirectoryEntry Failed(string url, string type, string reason)
         {
             LogFetchFailure(
-                Messages.LogDirectoryFetchFailed, _directoriesWarned,
-                url, reason, false);
+                Messages.LogDirectoryFetchFailed, type, url, reason, false);
             return DirectoryEntry.Failed(_clock(), reason);
         }
 
         /// <summary>
-        /// The entry for a directory that was not fetched at all.
+        /// The same for a document that was not fetched.
         /// </summary>
-        private DirectoryEntry Refused(string url, string reason)
+        private DirectoryEntry Refused(string url, string type, string reason)
         {
             LogFetchFailure(
-                Messages.LogDirectoryFetchFailed, _directoriesWarned,
-                url, reason, true);
+                Messages.LogDirectoryFetchFailed, type, url, reason, true);
             return DirectoryEntry.Failed(_clock(), reason);
-        }
-
-        private void LogCardFailure(
-            string url,
-            string reason,
-            bool refused = false)
-        {
-            LogFetchFailure(
-                Messages.LogCardFetchFailed, _cardsWarned,
-                url, reason, refused);
         }
 
         /// <summary>
@@ -852,10 +870,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// none of the warnings. The address is cleaned and shortened first, which
         /// also bounds what is remembered. The reason is the element's own
         /// words, and any other text in it was cleaned as it was put there.
+        /// An address is warned of once for each type it is fetched as, as
+        /// the cache holds it once for each, and agent cards have a limit
+        /// of their own.
         /// </summary>
         private void LogFetchFailure(
             string message,
-            WarnedItems warned,
+            string type,
             string url,
             string reason,
             bool refused)
@@ -871,7 +892,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return;
             }
             var address = LogText.CleanQuoted(url);
-            var level = warn && warned.TryTake(address)
+            var warned = string.Equals(
+                type, Constants.AGENT_TYPE_CIMD, StringComparison.Ordinal)
+                ? _cardsWarned
+                : _directoriesWarned;
+            // A type has no space in it, so the two read apart.
+            var level = warn && warned.TryTake(type + " " + address)
                 ? LogLevel.Warning
                 : LogLevel.Debug;
             if (_logger.IsEnabled(level))

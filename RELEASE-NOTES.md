@@ -162,19 +162,21 @@ Both products:
   key directory of every signature checked, and only for the signature the
   request reports. Where the budget runs out first, the card's properties have
   no value and the signature's status stands.
-- A key directory or an agent card whose fetch fails is logged as a warning
-  once for each address, for at most 1,000 addresses each, and at debug level
-  after that. The addresses are forgotten every 60 minutes, so one that still
-  fails after that is a warning again. An address the element does not fetch,
-  because the address itself, the addresses its name resolves to, or the
-  address an agent card names may not be fetched, is logged at debug level and
-  does not count toward the 1,000. A client set with `SetHttpClient` cannot
-  tell the element that it refused a name's addresses, so that is still a
-  warning. The start up reachability check logs its own line only. An address
-  or key id that a request names, a media type that a response gives, and the
-  message of an exception are each shortened to 200 characters in these lines,
-  and a quote mark, a backslash, or a character that does not print is written
-  as an escape.
+- A key directory, a key set, or an agent card whose fetch fails is logged as a
+  warning once for each address and kind of document, and at debug level after
+  that. At most 1,000 agent cards are warned of, and 1,000 of the others. The
+  failure of an agent card that a request names is one line, where it was two.
+  The addresses are forgotten every 60 minutes, so one that still fails after
+  that is a warning again. An address the element does not fetch, because the
+  address itself, the addresses its name resolves to, or the address an agent
+  card names may not be fetched, is logged at debug level and does not count
+  toward the 1,000. A client set with `SetHttpClient` cannot tell the element
+  that it refused a name's addresses, so that is still a warning. The start up
+  reachability check logs its own line only. An address or key id that a
+  request names, a media type that a response gives, and the message of an
+  exception are each shortened to 200 characters in these lines, and a quote
+  mark, a backslash, or a character that does not print is written as an
+  escape.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other
