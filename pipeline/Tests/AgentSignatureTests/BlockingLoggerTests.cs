@@ -84,14 +84,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         .ToArray(),
                     requests.Result);
                 Assert.IsTrue(loggers.Entered.Wait(Guard));
-                Assert.AreEqual(0, loggers.Warnings.Length);
+                Assert.AreEqual(0, loggers.Written.Length);
 
                 loggers.Release();
                 Assert.IsTrue(SpinWait.SpinUntil(
-                    () => loggers.Warnings.Length > 0, Guard));
+                    () => loggers.Written.Length > 0, Guard));
                 stuck.Settle(null);
                 Thread.Sleep(100);
-                StringAssert.Contains(loggers.Warnings.Single(), line);
+                var written = loggers.Written.Single();
+                StringAssert.Contains(written, line);
+                // The element was disposed whilst the logger held the line.
+                // Where that was before the level was settled, it is Debug.
+                StringAssert.StartsWith(
+                    written, inIsEnabled ? "Debug: " : "Warning: ");
             }
             finally
             {
@@ -183,7 +188,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             private readonly ManualResetEventSlim _released =
                 new ManualResetEventSlim();
-            private readonly List<string> _warnings = new List<string>();
+            private readonly List<string> _written = new List<string>();
             private readonly bool _inIsEnabled;
 
             public BlockingLoggers(bool inIsEnabled)
@@ -194,13 +199,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             public ManualResetEventSlim Entered { get; } =
                 new ManualResetEventSlim();
 
-            public string[] Warnings
+            public string[] Written
             {
                 get
                 {
-                    lock (_warnings)
+                    lock (_written)
                     {
-                        return _warnings.ToArray();
+                        return _written.ToArray();
                     }
                 }
             }
@@ -238,12 +243,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     return;
                 }
                 Block();
-                if (logLevel == LogLevel.Warning)
+                lock (_written)
                 {
-                    lock (_warnings)
-                    {
-                        _warnings.Add(text);
-                    }
+                    _written.Add(logLevel + ": " + text);
                 }
             }
 

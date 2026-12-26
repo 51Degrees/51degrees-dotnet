@@ -77,7 +77,6 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHttpClient;
         private readonly DirectoryCache _cache;
-        private bool _disposing;
         private readonly DirectoryFetcher _fetcher;
         private readonly Lazy<Task<IDictionary<string, AgentCard>>>
             _cardsByKeyUrl;
@@ -257,15 +256,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                                 Messages.LogReachabilityGood,
                                 url));
                         }
-                        // An element disposed whilst the check was still
-                        // running reaches here rather than the catch, and
-                        // must not raise the alarm either. The fetcher
-                        // treats the cancellation and the disposed client
-                        // that a shutdown produces as network failures and
-                        // hands back a failed entry instead of throwing,
-                        // so this branch sees an ordinary shutdown as an
-                        // unreachable directory unless it checks too.
-                        else if (Volatile.Read(ref _disposing) == false)
+                        else
                         {
                             Lines.Write(LogLevel.Error, string.Format(
                                 CultureInfo.InvariantCulture,
@@ -288,12 +279,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     // An element disposed whilst the check was still
                     // running takes the client with it, and that is an
                     // ordinary shutdown rather than a deployment that
-                    // cannot reach the keys, so it must not raise the
-                    // alarm that says signature checking is switched off.
-                    if (Volatile.Read(ref _disposing))
-                    {
-                        return;
-                    }
+                    // cannot reach the keys. The line is Debug then, as every
+                    // line is once the element is disposed.
                     Lines.Write(LogLevel.Error, string.Format(
                         CultureInfo.InvariantCulture,
                         Messages.LogReachabilityBad,
@@ -695,10 +682,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// <inheritdoc/>
         protected override void ManagedResourcesCleanup()
         {
-            // Read by the start up check, which runs on a thread nobody
-            // waits for and would otherwise report an ordinary shutdown
-            // as a deployment that cannot reach the keys.
-            Volatile.Write(ref _disposing, true);
+            // Before anything is stopped, so that no fetch this stops can
+            // write a warning.
+            Lines.Close();
             _cache.Dispose();
             if (_ownsHttpClient)
             {

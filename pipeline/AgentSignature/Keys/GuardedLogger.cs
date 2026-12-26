@@ -36,6 +36,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     internal class GuardedLogger : ILogger
     {
         private readonly ILogger _logger;
+        private bool _closed;
 
         /// <summary>
         /// Construct a logger.
@@ -54,6 +55,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <returns>The guarded logger.</returns>
         public static GuardedLogger For(ILogger logger) =>
             logger as GuardedLogger ?? new GuardedLogger(logger);
+
+        /// <summary>
+        /// Whether the element has been disposed.
+        /// </summary>
+        public virtual bool Closed => Volatile.Read(ref _closed);
+
+        /// <summary>
+        /// Say that the element is being disposed. Every line about a
+        /// request, a fetch or a read of a registry is at most Debug from
+        /// here on, and takes none of the warnings, because a shutdown says
+        /// nothing about an address.
+        /// </summary>
+        public void Close() => Volatile.Write(ref _closed, true);
 
         /// <summary>
         /// Write a line about a request, a fetch or a read of a registry.
@@ -79,7 +93,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 // Logging is asked about first, so that an item does not
                 // take a warning when nothing would have been written and
                 // the line is then lost if logging is turned up later.
-                var warn = _logger.IsEnabled(LogLevel.Warning) &&
+                var warn = Closed == false &&
+                    _logger.IsEnabled(LogLevel.Warning) &&
                     warned.TryTake(item ?? string.Empty);
                 WriteIfEnabled(warn ? LogLevel.Warning : LogLevel.Debug, text);
             });
@@ -107,7 +122,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <returns>The task for the result.</returns>
         public Task<T> StartAndWriteAfter<T>(Func<LaterLines, Task<T>> work)
         {
-            var lines = new LaterLines(_logger);
+            var lines = new LaterLines(this);
             var result = new TaskCompletionSource<T>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _ = Task.Run(async () =>
@@ -172,6 +187,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         private void WriteIfEnabled(LogLevel level, string text)
         {
+            if (Closed && level > LogLevel.Debug)
+            {
+                level = LogLevel.Debug;
+            }
             if (_logger.IsEnabled(level))
             {
                 _logger.Log(level, text);
@@ -199,16 +218,23 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// </summary>
     internal sealed class LaterLines : GuardedLogger
     {
+        private readonly GuardedLogger _owner;
         private List<Action> _lines = new List<Action>();
         private Task _written = Task.CompletedTask;
 
         /// <summary>
         /// Construct a logger.
         /// </summary>
-        /// <param name="logger">The logger to pass lines to.</param>
-        public LaterLines(ILogger logger) : base(logger)
+        /// <param name="owner">
+        /// The element's logger, which lines are passed to.
+        /// </param>
+        public LaterLines(GuardedLogger owner) : base(owner)
         {
+            _owner = owner;
         }
+
+        /// <inheritdoc/>
+        public override bool Closed => _owner.Closed;
 
         /// <summary>
         /// Have another thread write the lines kept, in order and after any

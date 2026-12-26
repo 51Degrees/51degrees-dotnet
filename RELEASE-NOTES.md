@@ -210,6 +210,10 @@ Both products:
 - The lines of a fetch are written once the requests that wait for it have the
   result, and those of a registry as soon as that registry has been read, on a
   thread that no request waits for. A slow logger does not hold up either.
+- Once the element is disposed, every line about a request, a fetch, a read of a
+  registry, or the start up reachability check is at debug level and does not
+  count toward the 1,000, because a shutdown says nothing about an address.
+  Before, a fetch that the shutdown stopped was a warning.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other
