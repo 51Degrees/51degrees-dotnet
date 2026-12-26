@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.ClientOnly;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenQA.Selenium;
 using System.Collections.Generic;
 
@@ -38,6 +39,13 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
             "--applicationName",
             typeof(Program).Assembly.GetName().Name
         ];
+
+        /// <summary>
+        /// Where the cloud service's script keeps the high entropy values in
+        /// session storage.
+        /// </summary>
+        private const string HIGH_ENTROPY_KEY =
+            "fod_data_51D_GetHighEntropyValues";
 
         /// <summary>
         /// Starts the Program with the cancellation token provided, and the
@@ -58,8 +66,30 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
             IEnumerable<BiDiCookie> cookies)
         {
             return (string)((IJavaScriptExecutor)Driver).ExecuteScript(
-                "return sessionStorage.getItem(" +
-                "'fod_data_51D_GetHighEntropyValues')");
+                "return sessionStorage.getItem(arguments[0])",
+                HIGH_ENTROPY_KEY);
+        }
+
+        /// <summary>
+        /// Reads the script the cloud service gave the page, which names the
+        /// value it collects.
+        /// </summary>
+        protected override void AssertNoHighEntropyScript()
+        {
+            var script = (string)((IJavaScriptExecutor)Driver)
+                .ExecuteAsyncScript(@"
+                    var done = arguments[arguments.length - 1];
+                    var source = document.querySelector(
+                        'script[src*=""/api/v4/""]').src;
+                    fetch(source)
+                        .then(response => response.text())
+                        .then(done, () => done(null));");
+            Assert.IsNotNull(script,
+                "The cloud service's script could not be read again.");
+            Assert.IsFalse(
+                script.Contains("51D_GetHighEntropyValues="),
+                "The cloud service's script collects the high entropy " +
+                $"values, but session storage has no '{HIGH_ENTROPY_KEY}'.");
         }
     }
 }

@@ -174,6 +174,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
             }
             if (noScript)
             {
+                AssertNoHighEntropyScript();
                 Assert.Inconclusive(
                     "The data file gives this browser no " +
                     "JavascriptGetHighEntropyValues script, so there is no " +
@@ -278,6 +279,17 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         {
             return cookies.FirstOrDefault(c =>
                 c.Name == "51D_GetHighEntropyValues")?.Value;
+        }
+
+        /// <summary>
+        /// Fails the test if the browser was given a script that collects the
+        /// high entropy values after all. Called when no value was found and
+        /// the cached result has no script, which is also what is left when
+        /// the script has run and its value was looked for in the wrong
+        /// place.
+        /// </summary>
+        protected virtual void AssertNoHighEntropyScript()
+        {
         }
 
         /// <summary>
