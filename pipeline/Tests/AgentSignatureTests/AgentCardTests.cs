@@ -446,6 +446,80 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The wait for a registry's card comes after every signature's key
+        /// directory, so a registry that does not answer never takes the
+        /// time a later signature needs. The first agent's directory lacks
+        /// its key, the second agent's directory answers after a short
+        /// delay with a good key, and the registry is held. The request is
+        /// Verified, with no name from a card.
+        /// </summary>
+        [TestMethod]
+        public void AHeldRegistryLeavesTheNextSignatureItsTime()
+        {
+            var budget = TimeSpan.FromMilliseconds(1000);
+            const string secondOrigin = "https://second.example.com";
+            using (var harness = ElementHarness.Create(
+                builder => builder
+                    .SetRegistry(RegistryUrl)
+                    .SetWaitBudget(budget)))
+            {
+                harness.Handler.Add(
+                    RegistryUrl, CardUrl + "\n", "text/plain");
+                harness.Handler.AddDirectory(
+                    CardKeyUrl,
+                    RequestSigner.PublicPart(Fixtures.RsaKey()));
+                harness.Handler.Add(
+                    secondOrigin + Constants.DIRECTORY_PATH,
+                    new FakeResponse
+                    {
+                        Body = "{\"keys\":[" + RequestSigner.PublicPart(
+                            Fixtures.Ed25519Key()) + "]}",
+                        Delay = TimeSpan.FromMilliseconds(50),
+                    });
+                harness.Handler.HoldOnCallingThread(RegistryUrl);
+                try
+                {
+                    var first = RequestSigner.Sign(new SigningOptions
+                    {
+                        SignatureAgent = CardOrigin,
+                        SignatureAgentLabel = AgentLabel,
+                    });
+                    var second = RequestSigner.Sign(new SigningOptions
+                    {
+                        Label = "sig2",
+                        SignatureAgent = secondOrigin,
+                        SignatureAgentLabel = "agent2",
+                    });
+                    var both = MultipleSignatureTests.Merge(first, second);
+                    both.SignatureAgent =
+                        first.SignatureAgent + ", " + second.SignatureAgent;
+                    var watch = Stopwatch.StartNew();
+                    var result = harness.ProcessSigned(both);
+                    watch.Stop();
+                    Console.WriteLine(
+                        "Two signatures against a held registry took " +
+                        watch.ElapsedMilliseconds + " ms on a " +
+                        budget.TotalMilliseconds + " ms budget.");
+
+                    AssertVerified(result);
+                    Assert.IsFalse(
+                        result.AgentSignatureName.HasValue,
+                        "Expected no name, because the registry never " +
+                        "answered.");
+                    Assert.IsTrue(
+                        watch.Elapsed < budget + budget,
+                        "Expected the request to wait one budget in all, " +
+                        budget.TotalMilliseconds + " ms, yet it took " +
+                        watch.ElapsedMilliseconds + " ms.");
+                }
+                finally
+                {
+                    harness.Handler.Release();
+                }
+            }
+        }
+
+        /// <summary>
         /// A registry at an address the element does not fetch is ignored
         /// and never requested, while an HTTPS registry given beside it is
         /// read and its card is applied.

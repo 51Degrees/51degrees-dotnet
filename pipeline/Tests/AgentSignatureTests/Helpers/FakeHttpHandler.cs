@@ -77,6 +77,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// looks like to the reader.
         /// </summary>
         public bool DeclareLength { get; set; } = true;
+
+        /// <summary>
+        /// How long the handler waits before it answers, which is not at
+        /// all unless a test sets it.
+        /// </summary>
+        public TimeSpan Delay { get; set; }
     }
 
     /// <summary>
@@ -323,6 +329,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 throw new HttpRequestException(
                     "The test handler was not told what to answer '" +
                     url + "' with.");
+            }
+
+            if (configured.Delay > TimeSpan.Zero)
+            {
+                await Task.Delay(configured.Delay, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             var message = new HttpResponseMessage(configured.StatusCode)

@@ -808,6 +808,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Constants.STATUS_VERIFIED,
                     StringComparison.Ordinal))
                 {
+                    ApplyRegistryCard(result, data.GetStopToken(), wait);
                     return result;
                 }
                 if (firstTagged == null)
@@ -817,6 +818,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
             if (firstTagged != null)
             {
+                ApplyRegistryCard(firstTagged, data.GetStopToken(), wait);
                 return firstTagged;
             }
             return Fail(
@@ -1010,7 +1012,18 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
             outcome.DirectoryWasRead = true;
             outcome.Purpose = entry.Directory.Purpose;
-            ApplyCard(outcome, entry, agent, data.GetStopToken(), wait);
+            if (entry.Card != null)
+            {
+                ApplyCard(outcome, entry.Card);
+            }
+            else if (_registries.Count > 0 && agent.KeyUrl != null)
+            {
+                // The registries start to load now, in the background, and
+                // the request waits for them only once every signature has
+                // had its key directory.
+                outcome.RegistryKeyUrl = agent.KeyUrl;
+                _ = _cardsByKeyUrl.Value;
+            }
 
             var key = entry.Directory.FindKey(candidate.KeyId);
             if (key == null)
@@ -1166,19 +1179,33 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             return null;
         }
 
-        private void ApplyCard(
+        /// <summary>
+        /// Look for the reported outcome's agent card in the configured
+        /// registries, with what is left of the request's wait budget. The
+        /// signature's status is already decided, and stands whether or not
+        /// the card arrives.
+        /// </summary>
+        private void ApplyRegistryCard(
             AgentSignatureOutcome outcome,
-            DirectoryEntry entry,
-            SignatureAgentEntry agent,
             CancellationToken stopToken,
             RequestWait wait)
         {
-            var card = entry.Card ??
-                FindCardInRegistries(agent.KeyUrl, stopToken, wait);
-            if (card == null)
+            if (outcome.RegistryKeyUrl == null)
             {
                 return;
             }
+            var card = FindCardInRegistries(
+                outcome.RegistryKeyUrl, stopToken, wait);
+            if (card != null)
+            {
+                ApplyCard(outcome, card);
+            }
+        }
+
+        private static void ApplyCard(
+            AgentSignatureOutcome outcome,
+            AgentCard card)
+        {
             outcome.Name = card.ClientName;
             outcome.ProductToken = card.ProductToken;
             outcome.CardUrl = card.ClientId;
@@ -1193,10 +1220,6 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             CancellationToken stopToken,
             RequestWait wait)
         {
-            if (_registries.Count == 0 || keyUrl == null)
-            {
-                return null;
-            }
             try
             {
                 var task = _cardsByKeyUrl.Value;

@@ -157,7 +157,10 @@ Both products:
   key directory and another for a registry's agent card, so a request with
   three signatures could wait six. A request with several signatures can now
   read Timeout sooner, where a later signature would otherwise have found its
-  directory in time.
+  directory in time. The wait for a registry's agent card comes last, after the
+  key directory of every signature checked, and only for the signature the
+  request reports. Where the budget runs out first, the card's properties have
+  no value and the signature's status stands.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`
   parameters, and a component's `key` parameter, as Strings only, as RFC 9421
   sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so
