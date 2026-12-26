@@ -32,4 +32,27 @@
     <ProjectReference Include="..\..\Examples\HumanConfidence\HumanConfidenceJa4Gate\Examples.HumanConfidence.HumanConfidenceJa4Gate.csproj" />
   </ItemGroup>
 
+  <!--
+    ServerRoutePassThroughTests uses CloudPassThroughEngineBuilder, which a
+    published FiftyOne.Pipeline.CloudRequestEngine may not have yet. When the
+    reference is to a package, as ci/build-examples-against-published.ps1
+    makes it, the test is left out unless the package has that class, so it
+    is built again as soon as a release has it. A build against the project
+    next to it always includes the test.
+  -->
+  <Target Name="LeaveOutServerRouteTestWithoutItsClass" BeforeTargets="CoreCompile" DependsOnTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <_CloudRequestEnginePackage Include="@(ReferencePath)" Condition="'%(ReferencePath.NuGetPackageId)' == 'FiftyOne.Pipeline.CloudRequestEngine'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_CloudRequestEnginePackagePath>@(_CloudRequestEnginePackage)</_CloudRequestEnginePackagePath>
+      <_HasCloudPassThrough>true</_HasCloudPassThrough>
+      <_HasCloudPassThrough Condition="'$(_CloudRequestEnginePackagePath)' != ''">$([System.IO.File]::ReadAllText('$(_CloudRequestEnginePackagePath)').Contains('CloudPassThroughEngineBuilder'))</_HasCloudPassThrough>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_HasCloudPassThrough)' != 'true'">
+      <Compile Remove="ServerRoutePassThroughTests.cs" />
+    </ItemGroup>
+    <Message Condition="'$(_HasCloudPassThrough)' != 'true'" Importance="high" Text="ServerRoutePassThroughTests is left out, as the published FiftyOne.Pipeline.CloudRequestEngine has no CloudPassThroughEngineBuilder." />
+  </Target>
+
 </Project>
