@@ -21,13 +21,16 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.FlowElement;
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -123,6 +126,51 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// What is remembered of a key id or an address is short, however
+        /// long it is, and still tells two long ones apart.
+        /// </summary>
+        /// <param name="line">The line looked for.</param>
+        [TestMethod]
+        [DataRow(SharedSecret)]
+        [DataRow(Timeout)]
+        public void ALongItemIsNotKept(string line)
+        {
+            using (var run = new Requests(line, new string('a', 20000)))
+            {
+                run.Send(0);
+                run.Send(1);
+                run.AssertLines(2, 0);
+                run.Send(0);
+                run.Send(1);
+                run.AssertLines(2, 2);
+                AssertKeptShort(run.Element, 2, 2);
+            }
+        }
+
+        /// <summary>
+        /// Check the length of everything the warned sets of an object hold.
+        /// </summary>
+        /// <param name="owner">The object with the sets.</param>
+        /// <param name="sets">The number of sets it has.</param>
+        /// <param name="items">The number of items they hold.</param>
+        internal static void AssertKeptShort(object owner, int sets, int items)
+        {
+            const BindingFlags fields =
+                BindingFlags.Instance | BindingFlags.NonPublic;
+            var warned = owner.GetType().GetFields(fields)
+                .Where(f => f.FieldType == typeof(WarnedItems))
+                .Select(f => f.GetValue(owner))
+                .ToList();
+            Assert.AreEqual(sets, warned.Count);
+            var kept = warned
+                .SelectMany(w => (IEnumerable<string>)typeof(WarnedItems)
+                    .GetField("_items", fields).GetValue(w))
+                .ToList();
+            Assert.AreEqual(items, kept.Count);
+            Assert.IsTrue(kept.All(item => item.Length <= 250));
+        }
+
+        /// <summary>
         /// One element, and requests that each make it write the line for
         /// an item of their own.
         /// </summary>
@@ -134,20 +182,23 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             private readonly PositionTests.WarningLoggerFactory _loggers =
                 new PositionTests.WarningLoggerFactory();
             private readonly string _line;
+            private readonly string _padding;
             private readonly HttpClient _client;
             private readonly IPipeline _pipeline;
 
-            public Requests(string line)
+            public Requests(string line, string padding = "")
             {
                 _line = line;
+                _padding = padding;
                 HttpMessageHandler handler;
                 if (line == SharedSecret)
                 {
                     handler = new FakeHttpHandler().AddDirectory(
                         RuleRequest.DirectoryUrl,
-                        Enumerable.Range(0, Limit * 2).Select(i =>
+                        Enumerable.Range(
+                            0, padding.Length > 0 ? 2 : Limit * 2).Select(i =>
                             "{\"kty\":\"oct\",\"k\":\"YWJj\",\"kid\":" +
-                            "\"k" + i + "\"}").ToArray());
+                            "\"k" + padding + i + "\"}").ToArray());
                 }
                 else
                 {
@@ -157,19 +208,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 {
                     Timeout = System.Threading.Timeout.InfiniteTimeSpan,
                 };
+                Element = new AgentSignatureElementBuilder(_loggers)
+                    .SetHttpClient(_client)
+                    .SetClock(() => Now)
+                    .SetTimestamp(() => Time)
+                    .SetCacheSize(Limit * 10)
+                    .SetFetchTimeout(TimeSpan.FromMinutes(10))
+                    .SetWaitBudget(line == SharedSecret
+                        ? TimeSpan.FromSeconds(5)
+                        : TimeSpan.FromMilliseconds(1))
+                    .Build();
                 _pipeline = new PipelineBuilder(_loggers)
-                    .AddFlowElement(new AgentSignatureElementBuilder(_loggers)
-                        .SetHttpClient(_client)
-                        .SetClock(() => Now)
-                        .SetTimestamp(() => Time)
-                        .SetCacheSize(Limit * 10)
-                        .SetFetchTimeout(TimeSpan.FromMinutes(10))
-                        .SetWaitBudget(line == SharedSecret
-                            ? TimeSpan.FromSeconds(5)
-                            : TimeSpan.FromMilliseconds(1))
-                        .Build())
+                    .AddFlowElement(Element)
                     .Build();
             }
+
+            public AgentSignatureElement Element { get; }
 
             public DateTimeOffset Now { get; set; } = RuleRequest.Now;
 
@@ -186,12 +240,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 };
                 if (_line == SharedSecret)
                 {
-                    options.KeyId = "k" + item;
+                    options.KeyId = "k" + _padding + item;
                 }
                 else
                 {
                     options.SignatureAgent =
                         "https://a" + item + ".parity.test";
+                    if (_padding.Length > 0)
+                    {
+                        // Only an address of this type can be a long one.
+                        options.SignatureAgent += "/" + _padding + item;
+                        options.SignatureAgentHeaderParameters =
+                            ";type=jwks_uri";
+                        options.SignatureAgentSignedParameters =
+                            ";type=jwks_uri";
+                    }
                 }
                 using (var data = _pipeline.CreateFlowData())
                 {

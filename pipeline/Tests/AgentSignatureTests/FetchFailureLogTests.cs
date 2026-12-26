@@ -329,6 +329,35 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// What is remembered of an address is short, however long the
+        /// address is, and still tells two long ones apart.
+        /// </summary>
+        [TestMethod]
+        public void ALongAddressIsNotKept()
+        {
+            var time = 5L;
+            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            {
+                var start = "https://8.8.8.8/" + new string('a', 20000);
+                for (var i = 0; i < 2; i++)
+                {
+                    foreach (var address in new[] { start + 1, start + 2 })
+                    {
+                        Fetch(fetcher, true, address);
+                        Fetch(fetcher, false, address);
+                        Assert.IsFalse(fetcher.FetchAsync(
+                            address,
+                            Constants.AGENT_TYPE_CIMD,
+                            CancellationToken.None).Result.Success);
+                    }
+                }
+                Assert.AreEqual(6, loggers.Warnings.Count);
+                Assert.AreEqual(6, loggers.Debugs.Count);
+                WarnedOnceTests.AssertKeptShort(fetcher, 3, 6);
+            });
+        }
+
+        /// <summary>
         /// The cards a registry names, the cards a request names, and the
         /// other documents each have all the warnings, whatever the others
         /// have used, and each starts again after the 60 minutes.

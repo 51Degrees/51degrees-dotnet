@@ -964,9 +964,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// address, so <see cref="WarnedItems"/> limits which are
         /// written at Warning. Every other line is Debug, and so is the
         /// line of an address that was refused and not fetched, which takes
-        /// none of the warnings. The address is cleaned and shortened first, which
-        /// also bounds what is remembered. The reason is the element's own
-        /// words, and any other text in it was cleaned as it was put there.
+        /// none of the warnings. The address is cleaned and shortened as it is
+        /// written. The reason is the element's own words, and any other text
+        /// in it was cleaned as it was put there.
         /// An address is warned of once for each type it is fetched as, as
         /// the cache holds it once for each. The cards that requests name,
         /// the cards that registries name, and the other documents have a
@@ -990,9 +990,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 return;
             }
-            var address = LogText.CleanQuoted(url);
             // A type has no space in it, so the two read apart.
-            var level = warn && warned.TryTake(type + " " + address)
+            var level = warn && warned.TryTake(type + " " + url)
                 ? LogLevel.Warning
                 : LogLevel.Debug;
             if (_logger.IsEnabled(level))
@@ -1000,7 +999,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 _logger.Log(level, string.Format(
                     CultureInfo.InvariantCulture,
                     message,
-                    address,
+                    LogText.CleanQuoted(url),
                     reason));
             }
         }

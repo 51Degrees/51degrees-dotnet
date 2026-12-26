@@ -23,6 +23,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace FiftyOne.Pipeline.AgentSignature.Keys
 {
@@ -70,13 +72,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <summary>
         /// Take one of the period's warnings for an item.
         /// </summary>
-        /// <param name="item">The item.</param>
+        /// <param name="item">
+        /// The item, of which no more than a short text is remembered.
+        /// </param>
         /// <returns>
         /// True where the item is to be warned of. False where it was
         /// already in this period, or no warning is left in it.
         /// </returns>
         public bool TryTake(string item)
         {
+            var kept = Shorten(item);
             lock (_items)
             {
                 // Read inside the lock, so that no caller brings a time from
@@ -89,7 +94,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     _started = now;
                 }
                 return _items.Count < MAXIMUM_ITEMS &&
-                    _items.Add(item);
+                    _items.Add(kept);
+            }
+        }
+
+        /// <summary>
+        /// The item itself where it is short, and otherwise its SHA-256
+        /// hash. A request chooses the item, and one can be thousands of
+        /// characters long. Two long ones that differ stay apart.
+        /// </summary>
+        private static string Shorten(string item)
+        {
+            if (item.Length <= LogText.MAXIMUM_CHARACTERS)
+            {
+                return item;
+            }
+            using (var hash = SHA256.Create())
+            {
+                return Convert.ToBase64String(
+                    hash.ComputeHash(Encoding.UTF8.GetBytes(item)));
             }
         }
     }
