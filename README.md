@@ -94,8 +94,12 @@ The on-premise engines, `device-detection/Hash.Engine.OnPremise` and
 `ip-intelligence/Engine.OnPremise`, compile the C and C++ code in
 `cxx` into a native library before the managed build. That needs
 [CMake](https://cmake.org/) 3.24 or later, a C++17 compiler and PowerShell 7
-on the path. Name the platform to build the library for. Built as `AnyCPU`,
-an engine gets the library for the machine it is built on. For example:
+on the path. On Windows, name the platform to build the library for. On Linux
+and macOS, naming `x64` or `ARM64` gives the library for the machine it is
+built on, whichever of the two is named, and `x86` on x64 Linux gives a 32-bit
+library. The solutions build the engines as `x64` when no platform is named. An
+engine project built on its own as `AnyCPU` gets the library for the machine.
+For example:
 
 ```
 dotnet build device-detection/FiftyOne.DeviceDetection.sln -p:Platform=x64

@@ -194,8 +194,8 @@ those. The IP Intelligence cloud example reads its key from
   download of the repository has no submodules, so clone with Git.
 - **Project references.** `-p:_51DEGREES_REFERENCES=Project`, which CI uses,
   builds the native engines from `cxx`. That needs CMake 3.24 or later, a
-  C++17 compiler, PowerShell 7 and a platform such as `-p:Platform=x64`, as
-  the README says. It is not needed to run the examples.
+  C++17 compiler, and PowerShell 7. The README says which platform the
+  library is for. It is not needed to run the examples.
 - **Platforms the packages cover.** The published
   `FiftyOne.DeviceDetection.Hash.Engine.OnPremise` 4.5.179 has native
   libraries for Windows x64 and x86, Linux x64 and arm64, and macOS x64 and

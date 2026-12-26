@@ -6,6 +6,9 @@
 # command line it is given to a file of its own, named in the stand-in, runs
 # the script and reads those files. The script runs assemblies in parallel, and on Windows two
 # writers appending to one file can collide, which loses a command line.
+#
+# The last two tests only read the script. One checks that it leaves the cloud
+# address alone, and the other which Platform the Selenium contract builds name.
 
 BeforeAll {
     $script:Script = Join-Path $PSScriptRoot 'run-integration-tests.ps1'
@@ -146,9 +149,26 @@ Describe 'run-integration-tests.ps1' {
             $node -is [Management.Automation.Language.CommandAst] -and
             $node.GetCommandName() -eq 'Invoke-ContractTests' }, $true))
 
-        $calls.Count | Should -Be 2
-        foreach ($call in $calls) {
-            $call.Extent.Text | Should -Match '-p:Platform=[$\w]'
-        }
+        # Only strings in the -BuildArgs value count, so a comment or another
+        # argument that mentions a Platform does not.
+        $platforms = @(foreach ($call in $calls) {
+            $elements = $call.CommandElements
+            $values = @{}
+            for ($i = 1; $i -lt $elements.Count - 1; $i++) {
+                if ($elements[$i] -is [Management.Automation.Language.CommandParameterAst]) {
+                    $values[$elements[$i].ParameterName] = $elements[$i + 1]
+                }
+            }
+            $strings = @(if ($values.BuildArgs) {
+                $values.BuildArgs.FindAll({ param ($node)
+                    $node -is [Management.Automation.Language.StringConstantExpressionAst] -or
+                    $node -is [Management.Automation.Language.ExpandableStringExpressionAst] }, $true)
+            })
+            "$($values.Label.Value) $(@($strings.Value) -like '-p:Platform=*')"
+        })
+
+        $platforms | Should -Be 'cloud -p:Platform=AnyCPU', 'on-premise -p:Platform=$Arch' -Because (
+            'each contract build has to name one Platform in -BuildArgs, ' +
+            "AnyCPU for the cloud example and the job's own for the on-premise one")
     }
 }
