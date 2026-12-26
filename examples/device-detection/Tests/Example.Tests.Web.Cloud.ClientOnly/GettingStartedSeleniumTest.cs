@@ -50,9 +50,9 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
         }
 
         /// <summary>
-        /// The page's script comes straight from the cloud service, which
-        /// sets no cookies unless it is asked to and keeps the values in the
-        /// browser's session storage.
+        /// The page's script comes straight from the cloud service. It
+        /// doesn't write the high entropy values to a cookie, and keeps them
+        /// in the browser's session storage.
         /// </summary>
         protected override string FindHighEntropyValues(
             IEnumerable<BiDiCookie> cookies)

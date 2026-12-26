@@ -155,7 +155,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                 {
                     cookies = Network.GetAllCookiesAsync().Result;
                     highEntropyValues = FindHighEntropyValues(cookies);
-                    if (string.IsNullOrEmpty(highEntropyValues) == false)
+                    if (highEntropyValues != null)
                     {
                         return true;
                     }
