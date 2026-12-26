@@ -62,6 +62,9 @@
     <Compile
         Include="..\AgentSignatureTests\Helpers\Fixtures.cs"
         Link="Helpers\Fixtures.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\Helpers\RuleRequest.cs"
+        Link="Helpers\RuleRequest.cs" />
     <!-- These tests read the element's internal types, which this project
          can see too, so they also run against the build .NET Framework
          loads. -->
@@ -71,6 +74,9 @@
     <Compile
         Include="..\AgentSignatureTests\RsaKeyLimitTests.cs"
         Link="RsaKeyLimitTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\SignatureAgentMemberTests.cs"
+        Link="SignatureAgentMemberTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

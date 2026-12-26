@@ -159,8 +159,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 return false;
             }
 
-            var type = item.GetStringParameter("type") ??
-                Constants.AGENT_TYPE_DIRECTORY;
+            // Only a member with no type is of type directory by default. A
+            // type that is neither a String nor a Token gives null here,
+            // which is none of the three types.
+            var type = item.TryGetParameter("type", out _)
+                ? item.GetStringParameter("type")
+                : Constants.AGENT_TYPE_DIRECTORY;
             if (string.Equals(
                     type, Constants.AGENT_TYPE_DIRECTORY,
                     StringComparison.Ordinal) == false &&

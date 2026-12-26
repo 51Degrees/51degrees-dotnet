@@ -175,6 +175,9 @@ Both products:
   `key` is a Token names no member, so the signature is Unverified with the
   reason `NoAgent`. The type of a `Signature-Agent` member is still read as a
   String or a Token.
+- A `Signature-Agent` member whose `type` parameter is there but is neither a
+  String nor a Token, such as `;type` or `;type=1`, makes the header
+  unreadable, so the signature is Invalid with the reason `Malformed`.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB
