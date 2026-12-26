@@ -30,7 +30,6 @@ using FiftyOne.Pipeline.Core.TypedMap;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -82,19 +81,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         private readonly DirectoryFetcher _fetcher;
         private readonly Lazy<Task<IDictionary<string, AgentCard>>>
             _cardsByKeyUrl;
-        private readonly ConcurrentDictionary<string, bool>
-            _sharedSecretKeysLogged =
-                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, bool>
-            _pendingDirectoriesLogged =
-                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
-
-        /// <summary>
-        /// The number of key ids remembered for the once per key warning
-        /// about shared secrets, after which no more are remembered and no
-        /// more warnings are written.
-        /// </summary>
-        private const int MAXIMUM_LOGGED_KEYS = 1000;
+        private readonly WarnedItems _sharedSecretKeysWarned;
+        private readonly WarnedItems _pendingDirectoriesWarned;
 
         /// <summary>
         /// The number of signatures carrying the Web Bot Auth tag that one
@@ -151,6 +139,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             configuration.WarnOfPeriodsReplaced(Logger);
             _configuration = configuration;
             _registries = configuration.RegistriesToRead(Logger);
+            _sharedSecretKeysWarned =
+                new WarnedItems(configuration.Timestamp);
+            _pendingDirectoriesWarned =
+                new WarnedItems(configuration.Timestamp);
 
             _evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
                 configuration.TrustForwardedEvidence);
@@ -183,7 +175,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 _httpClient,
                 logger,
                 configuration.Clock,
-                configuration.MaxResponseBytes);
+                configuration.MaxResponseBytes,
+                configuration.Timestamp);
             _cache = new DirectoryCache(
                 _fetcher,
                 configuration.Clock,
@@ -1357,26 +1350,21 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         private void ReportUnsupportedAlgorithm(string algorithm, string keyId)
         {
-            // The checks are made in this order on purpose. Logging is
-            // asked about first, so that a key id is not marked as already
-            // logged when nothing would have been written and the line is
-            // then lost if logging is turned up later. The count is checked
-            // next, because the key id is chosen by whoever holds the
-            // directory, so without a bound the set of remembered key ids
-            // would grow for as long as the process runs. Once the bound is
-            // reached the fault has been reported plenty of times already.
             if (string.Equals(
                     algorithm,
                     Constants.ALGORITHM_HMAC_SHA256,
-                    StringComparison.Ordinal) &&
-                Logger.IsEnabled(LogLevel.Warning) &&
-                _sharedSecretKeysLogged.Count < MAXIMUM_LOGGED_KEYS &&
-                _sharedSecretKeysLogged.TryAdd(keyId ?? string.Empty, true))
+                    StringComparison.Ordinal) == false)
             {
-                // A shared secret arriving from an agent points at a
-                // misconfigured agent, which is worth an operator's eye, but
-                // only once for each key rather than on every request.
-                Logger.LogWarning(string.Format(
+                return;
+            }
+            // A shared secret arriving from an agent points at a
+            // misconfigured agent, which is worth an operator's eye, but
+            // only once for each key in a period rather than on every
+            // request. The others are Debug.
+            var level = LevelFor(_sharedSecretKeysWarned, keyId);
+            if (Logger.IsEnabled(level))
+            {
+                Logger.Log(level, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogSharedSecretAlgorithm,
                     algorithm,
@@ -1384,31 +1372,30 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
         }
 
+        /// <summary>
+        /// Warning where the item is to be warned of, otherwise Debug.
+        /// Logging is asked about first, so that an item does not take a
+        /// warning when nothing would have been written and the line is
+        /// then lost if logging is turned up later.
+        /// </summary>
+        private LogLevel LevelFor(WarnedItems warned, string item) =>
+            Logger.IsEnabled(LogLevel.Warning) &&
+            warned.TryTake(item ?? string.Empty)
+                ? LogLevel.Warning
+                : LogLevel.Debug;
+
         private void LogDirectoryPending(string keyUrl, TimeSpan given)
         {
-            // The first Timeout for each directory is written at Warning,
-            // so that a struggling or unreachable agent directory shows in
-            // production logs the way the cloud service surfaces its
-            // entitlement lookups timing out. Every occurrence after that
-            // is Debug, because one line per request would drown the log
-            // the moment a popular agent's directory slowed down. The set
-            // of directories remembered shares the bound used for the
-            // shared secret warning.
-            if (Logger.IsEnabled(LogLevel.Warning) &&
-                _pendingDirectoriesLogged.Count < MAXIMUM_LOGGED_KEYS &&
-                _pendingDirectoriesLogged.TryAdd(
-                    keyUrl ?? string.Empty, true))
+            // The first Timeout for each directory in a period is written at
+            // Warning, so that a struggling or unreachable agent directory
+            // shows in production logs the way the cloud service surfaces
+            // its entitlement lookups timing out. Every occurrence after
+            // that is Debug, because one line per request would drown the
+            // log the moment a popular agent's directory slowed down.
+            var level = LevelFor(_pendingDirectoriesWarned, keyUrl);
+            if (Logger.IsEnabled(level))
             {
-                Logger.LogWarning(string.Format(
-                    CultureInfo.InvariantCulture,
-                    Messages.LogDirectoryPending,
-                    LogText.CleanQuoted(keyUrl),
-                    Math.Round(given.TotalMilliseconds)));
-                return;
-            }
-            if (Logger.IsEnabled(LogLevel.Debug))
-            {
-                Logger.LogDebug(string.Format(
+                Logger.Log(level, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
                     LogText.CleanQuoted(keyUrl),

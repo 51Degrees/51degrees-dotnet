@@ -177,6 +177,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             () => DateTimeOffset.UtcNow;
 
         /// <summary>
+        /// The clock the limits on warnings are timed with, as
+        /// <see cref="WarnedItems"/> takes it. The tests replace it, on its
+        /// own, so that they can move it without the current time.
+        /// </summary>
+        internal Func<long> Timestamp { get; set; }
+
+        /// <summary>
         /// Refuses a period the element cannot work with, being a negative
         /// one or one longer than a year, so that a bad setting given to a
         /// builder's setter fails there and not on the first request that

@@ -175,6 +175,11 @@ Both products:
   message of an exception are each shortened to 200 characters in these lines,
   and a quote mark, a backslash, or a character that does not print is written
   as an escape.
+- The warnings for a request signed with a shared secret, once for each key id,
+  and for the first Timeout, once for each key directory, are also written for
+  at most 1,000 of each in 60 minutes, after which they start again. Any other
+  request signed with a shared secret is logged at debug level, where it had no
+  line before.
 - The agent signature element also takes the `keyid`, `alg` and `nonce`
   parameters, and a component's `key` parameter, as Strings only, as RFC 9421
   sections 2.3 and 2.1.2 give them. A `keyid` that is a Token is missing, so

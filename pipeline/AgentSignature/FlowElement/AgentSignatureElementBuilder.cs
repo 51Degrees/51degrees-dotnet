@@ -389,6 +389,21 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
+        /// Set the clock the limits on warnings are timed with, so that a
+        /// test can move it.
+        /// </summary>
+        /// <param name="timestamp">
+        /// The clock, as <see cref="Keys.WarnedItems"/> takes it.
+        /// </param>
+        /// <returns>This builder.</returns>
+        internal AgentSignatureElementBuilder SetTimestamp(
+            Func<long> timestamp)
+        {
+            Configuration.Timestamp = timestamp;
+            return this;
+        }
+
+        /// <summary>
         /// Build the element.
         /// </summary>
         /// <returns>The element.</returns>
