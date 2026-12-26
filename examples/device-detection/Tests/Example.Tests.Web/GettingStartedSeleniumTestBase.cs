@@ -290,8 +290,8 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
 
         /// <summary>
         /// Overridden to fail the test if the browser was given a script that
-        /// collects the high entropy values after all, and does nothing
-        /// unless it is. Called when no value was found and
+        /// collects the high entropy values after all. This base method does
+        /// nothing. Called when no value was found and
         /// the cached result has no script, which is also what is left when
         /// the script has run and its value was looked for in the wrong
         /// place.

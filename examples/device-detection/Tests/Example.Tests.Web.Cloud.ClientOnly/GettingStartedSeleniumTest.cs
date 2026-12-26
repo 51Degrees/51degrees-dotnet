@@ -23,7 +23,9 @@
 using FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.ClientOnly;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenQA.Selenium;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
 {
@@ -72,14 +74,18 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
 
         /// <summary>
         /// Asks the cloud service for the page's script a second time, and
-        /// fails if it writes the 51D_GetHighEntropyValues value.
+        /// fails if it writes the 51D_GetHighEntropyValues value or can't be
+        /// read.
         /// </summary>
         protected override void AssertNoHighEntropyScript()
         {
-            var script = ReadCloudScript(out var problem);
+            // One failed or slow answer says nothing about the example, so
+            // the request, and only the request, is made once more.
+            var script = ReadCloudScript(1, out var answer) ??
+                ReadCloudScript(2, out answer);
             Assert.IsNotNull(script,
                 "The cloud service's script could not be read again to see " +
-                $"if it collects the high entropy values: {problem}.");
+                $"if it collects the high entropy values: {answer}.");
             // The script writes the value as a cookie string of this form,
             // which the cloud service's code around it then stores.
             Assert.IsFalse(
@@ -89,44 +95,56 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
         }
 
         /// <summary>
-        /// Reads the text of the page's cloud service script.
+        /// Requests the page's cloud service script, and writes the answer
+        /// and the time it took for the build log. The address stays in the
+        /// browser, because it holds the Resource Key and the driver log
+        /// would show it.
         /// </summary>
-        /// <param name="problem">Why there is no text, or null.</param>
-        /// <returns>The text, or null if it could not be read.</returns>
-        private static string ReadCloudScript(out string problem)
+        /// <param name="attempt">The attempt's number, for the log.</param>
+        /// <param name="answer">The status, or why there is none.</param>
+        /// <returns>The script, or null if the request failed.</returns>
+        private string ReadCloudScript(int attempt, out string answer)
         {
             var timeouts = Driver.Manage().Timeouts();
             var originalTimeout = timeouts.AsynchronousJavaScript;
+            string script = null;
+            var timer = Stopwatch.StartNew();
             try
             {
                 timeouts.AsynchronousJavaScript = TEST_TIMEOUT;
                 var result = (Dictionary<string, object>)
                     ((IJavaScriptExecutor)Driver).ExecuteAsyncScript(@"
                         var done = arguments[arguments.length - 1];
-                        var fail = why => done({ text: null, problem: why });
                         var tag = document.querySelector(
                             'script[src*=""/api/v4/""][src$="".js""]');
                         if (!tag) {
-                            fail('the page has no script from it');
+                            done(null);
                             return;
                         }
-                        fetch(tag.src).then(response => response.ok ?
-                            response.text().then(
-                                text => done({ text: text, problem: null })) :
-                            fail('it answered ' + response.status))
-                            .catch(() => fail('the request failed'));");
-                problem = (string)result["problem"];
-                return (string)result["text"];
+                        fetch(tag.src).then(response =>
+                            response.text().then(text => done({
+                                text: response.ok ? text : null,
+                                answer: 'status ' + response.status })))
+                            .catch(() => done({
+                                text: null, answer: 'the request failed' }));");
+                Assert.IsNotNull(result,
+                    "The page has no script tag for the cloud service.");
+                answer = (string)result["answer"];
+                script = (string)result["text"];
             }
             catch (WebDriverTimeoutException)
             {
-                problem = $"no answer in {TEST_TIMEOUT.TotalSeconds} seconds";
-                return null;
+                answer = $"no answer in {TEST_TIMEOUT.TotalSeconds} seconds";
             }
             finally
             {
                 timeouts.AsynchronousJavaScript = originalTimeout;
             }
+            Console.WriteLine(
+                $"Build log: {GetType().Name}, the cloud service's script, " +
+                $"attempt {attempt}: {answer}, " +
+                $"{timer.ElapsedMilliseconds} ms");
+            return script;
         }
     }
 }
