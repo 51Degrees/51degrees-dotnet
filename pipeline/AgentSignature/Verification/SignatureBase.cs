@@ -125,7 +125,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         /// <remarks>
         /// The length is added up as each value is found, before anything
         /// is written, so a base over the limit is never built, and the
-        /// components after the one that passes the limit are not read.
+        /// components after the one that passes the limit are not read. A
+        /// value that cannot be rebuilt decides before its length does.
         /// </remarks>
         /// <param name="components">
         /// The covered components in the order the signer listed them.
@@ -158,8 +159,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             var lines = new List<KeyValuePair<string, string>>(
                 components.Count);
             var seen = new HashSet<string>();
-            long length = Encoding.UTF8.GetByteCount(
-                "\"" + SignatureParamsName + "\": " + signatureParams);
+            // Every part of the base is ASCII, so it has as many bytes as
+            // characters. The identifiers and the parameters are, because a
+            // structured field holds nothing else, and the values are
+            // checked below.
+            long length =
+                ("\"" + SignatureParamsName + "\": ").Length +
+                signatureParams.Length;
             foreach (var component in components)
             {
                 if ((component.Value is string name) == false)
@@ -187,9 +193,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                 {
                     return false;
                 }
+                // RFC 9421 section 2.5 makes the base of ASCII characters
+                // alone, so a value with any other cannot be rebuilt, and
+                // no other text is put in its place.
+                if (IsAscii(value) == false)
+                {
+                    return false;
+                }
                 // The identifier, ": ", the value and "\n".
-                length += Encoding.UTF8.GetByteCount(identifier) + 2 +
-                    Encoding.UTF8.GetByteCount(value) + 1;
+                length += identifier.Length + 2 + value.Length + 1;
                 if (length > Constants.MAX_SIGNATURE_BASE_BYTES)
                 {
                     tooLarge = true;
@@ -228,6 +240,55 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         }
 
         /// <summary>
+        /// Trim the white space that is not part of a header's value, which
+        /// is spaces and tabs alone, as RFC 9110 section 5.6.3 has it.
+        /// </summary>
+        /// <param name="value">The value. May be null.</param>
+        /// <returns>The value without them.</returns>
+        public static string TrimHeader(string value)
+        {
+            return value?.Trim(' ', '\t');
+        }
+
+        /// <summary>
+        /// Build the '\@scheme' derived component, as RFC 9421 section 2.2.4
+        /// describes, from the protocol of the request.
+        /// </summary>
+        /// <param name="protocol">The protocol. May be null.</param>
+        /// <returns>The scheme.</returns>
+        public static string BuildScheme(string protocol)
+        {
+            return LowerIfAscii(TrimHeader(protocol));
+        }
+
+        /// <summary>
+        /// Lower the case of a value that is all ASCII, and give any other
+        /// back as it is. The framework's own method turns some letters
+        /// outside ASCII into ASCII ones, such as the Kelvin sign, which
+        /// would hide that the value had them.
+        /// </summary>
+        private static string LowerIfAscii(string value)
+        {
+            if (value == null)
+            {
+                return null;
+            }
+            return IsAscii(value) ? value.ToLowerInvariant() : value;
+        }
+
+        private static bool IsAscii(string value)
+        {
+            foreach (var character in value)
+            {
+                if (character > 0x7F)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
         /// Build the '\@authority' derived component from the value of the
         /// Host header, as RFC 9421 section 2.2.3 describes. The host is
         /// lower cased and a port that is the default for the scheme is
@@ -238,14 +299,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         /// The scheme of the request, used only to decide which port is the
         /// default one. May be null.
         /// </param>
-        /// <returns>The authority.</returns>
+        /// <returns>
+        /// The authority, or null where the header names no host.
+        /// </returns>
         public static string BuildAuthority(string host, string scheme)
         {
-            if (string.IsNullOrEmpty(host))
+            var authority = LowerIfAscii(TrimHeader(host));
+            if (string.IsNullOrEmpty(authority))
             {
                 return null;
             }
-            var authority = host.Trim().ToLowerInvariant();
             var defaultPort =
                 string.Equals(scheme, "http", System.StringComparison.Ordinal)
                     ? ":80"

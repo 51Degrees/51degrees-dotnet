@@ -104,7 +104,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             }
 
             var result = new List<SignatureAgentEntry>();
-            var trimmed = header.Trim();
+            var trimmed = header.Trim(' ', '\t');
             if (trimmed.Length > 0 && trimmed[0] == '"')
             {
                 // The bare quoted string form that the earlier drafts used.

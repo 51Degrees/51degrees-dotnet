@@ -1586,7 +1586,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     return false;
                 }
-                value = header.Trim();
+                value = SignatureBase.TrimHeader(header);
                 return true;
             }
 
@@ -1611,7 +1611,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                             "protocol",
                             out var scheme);
                         value = SignatureBase.BuildAuthority(
-                            host, scheme?.Trim().ToLowerInvariant());
+                            host, SignatureBase.BuildScheme(scheme));
                         return value != null;
                     case "@scheme":
                         if (GetHeader(
@@ -1620,7 +1620,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         {
                             return false;
                         }
-                        value = protocol.Trim().ToLowerInvariant();
+                        value = SignatureBase.BuildScheme(protocol);
                         return true;
                     case "@method":
                         // RFC 9421 section 2.2.1 takes the method as the
@@ -1695,7 +1695,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     return false;
                 }
                 var authority = SignatureBase.BuildAuthority(
-                    host, scheme.Trim().ToLowerInvariant());
+                    host, SignatureBase.BuildScheme(scheme));
                 if (authority == null)
                 {
                     return false;
@@ -1720,7 +1720,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // '?' where the request had one, which is a change to the
                 // Pipeline specification and so to every language, not
                 // something to do here alone.
-                value = scheme.Trim().ToLowerInvariant() + "://" +
+                value = SignatureBase.BuildScheme(scheme) + "://" +
                     authority +
                     (path.Length == 0 ? "/" : path) +
                     (query.Length == 0 ? string.Empty : "?" + query);

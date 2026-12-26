@@ -133,6 +133,212 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             AssertDirectory(true, identifier, value, "a=1, b=2");
         }
 
+        /// <summary>
+        /// A component whose value has a character outside ASCII cannot be
+        /// rebuilt. The character is never replaced: each signature here is
+        /// good over the text with '?' in its place, or with the letter its
+        /// lower case or its trimming would give.
+        /// </summary>
+        /// <param name="key">The evidence to change.</param>
+        /// <param name="text">The evidence value.</param>
+        /// <param name="identifier">The component.</param>
+        /// <param name="signed">The value signed.</param>
+        [TestMethod]
+        [DataRow("header.host", "ex\u00e4mple.com", "\"host\"",
+            "ex?mple.com")]
+        [DataRow("header.host", "example.com\u00a0", "\"host\"",
+            "example.com")]
+        [DataRow("header.host", "\u2003example.com", "\"host\"",
+            "example.com")]
+        [DataRow("header.protocol", "https\u00a0", "\"@scheme\"", "https")]
+        [DataRow("header.protocol", "\u0085https", "\"@scheme\"", "https")]
+        [DataRow("header.protocol", "http\u017f", "\"@scheme\"", "http?")]
+        [DataRow("header.protocol", "\u212a", "\"@scheme\"", "k")]
+        [DataRow("header.protocol", "https\u00a0", "\"@target-uri\"",
+            "https://example.com/p?a=b")]
+        [DataRow("server.request-method", "G\u00c9T", "\"@method\"",
+            "G?T")]
+        [DataRow("server.request-path", "/\u00e9", "\"@path\"", "/?")]
+        [DataRow("server.request-path", "/\ud83d\ude00", "\"@path\"",
+            "/??")]
+        [DataRow("server.request-path", "/\u00e9", "\"@target-uri\"",
+            "https://example.com/??a=b")]
+        [DataRow("server.request-query", "a=\u00e9", "\"@query\"",
+            "?a=?")]
+        [DataRow("server.request-query", "a=\u0080", "\"@query\"",
+            "?a=?")]
+        public void AComponentWithACharacterOutsideAsciiIsUnavailable(
+            string key,
+            string text,
+            string identifier,
+            string signed)
+        {
+            // The authority is left out, because some of these change it.
+            var options = new SigningOptions
+            {
+                SignatureAgent = RuleRequest.AgentOrigin,
+                CoverAuthority = identifier != "\"host\"",
+            };
+            options.ExtraComponents.Add(
+                new KeyValuePair<string, string>(identifier, signed));
+            if (options.CoverAuthority == false)
+            {
+                options.ExtraComponents.Add(new KeyValuePair<string, string>(
+                    "\"@target-uri\"", "https://example.com/p?a=b"));
+            }
+            var evidence = RuleRequest.Evidence(options);
+            evidence[key] = text;
+            RuleRequest.AssertOutcome(
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE,
+                RuleRequest.Run(evidence));
+        }
+
+        /// <summary>
+        /// The same for the authority, which every request here covers. The
+        /// letter K has a sign of its own in Unicode, whose lower case is
+        /// the ASCII letter.
+        /// </summary>
+        /// <param name="host">The Host header.</param>
+        /// <param name="signed">The authority signed.</param>
+        [TestMethod]
+        [DataRow("ex\u00e4mple.com", "ex?mple.com")]
+        [DataRow("example.com\u00a0", "example.com")]
+        [DataRow("\u212a.example.com", "k.example.com")]
+        public void AnAuthorityWithACharacterOutsideAsciiIsUnavailable(
+            string host,
+            string signed)
+        {
+            AssertAuthority(
+                host,
+                signed,
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE);
+        }
+
+        /// <summary>
+        /// A Host header with nothing in it but spaces and tabs names no
+        /// host, so there is no authority to rebuild.
+        /// </summary>
+        /// <param name="host">The Host header.</param>
+        [TestMethod]
+        [DataRow(" ")]
+        [DataRow("\t")]
+        [DataRow(" \t ")]
+        public void AHostOfOnlySpacesIsUnavailable(string host)
+        {
+            AssertAuthority(
+                host,
+                string.Empty,
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_COMPONENT_UNAVAILABLE);
+        }
+
+        /// <summary>
+        /// Spaces and tabs around a header's value are still not part of
+        /// it.
+        /// </summary>
+        [TestMethod]
+        public void SpacesAndTabsAroundAValueAreTrimmed()
+        {
+            var evidence = Covering("\"@scheme\"", "https");
+            evidence["header.protocol"] = " \thttps\t ";
+            evidence["header.host"] = "\t example.com \t";
+            RuleRequest.AssertOutcome(
+                Constants.STATUS_VERIFIED,
+                Constants.REASON_VERIFIED,
+                RuleRequest.Run(evidence));
+
+            evidence = Covering("\"host\"", "example.com");
+            evidence["header.host"] = "\t example.com \t";
+            RuleRequest.AssertOutcome(
+                Constants.STATUS_VERIFIED,
+                Constants.REASON_VERIFIED,
+                RuleRequest.Run(evidence));
+        }
+
+        /// <summary>
+        /// Components are taken in the order written, and one that cannot be
+        /// rebuilt decides before its length is looked at. A component that
+        /// passes the limit decides before the ones after it.
+        /// </summary>
+        /// <param name="longFirst">
+        /// Whether the component that passes the limit is written first.
+        /// </param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow(false, Constants.REASON_COMPONENT_UNAVAILABLE)]
+        [DataRow(true, Constants.REASON_BASE_TOO_LARGE)]
+        public void TheFirstComponentThatFailsDecides(
+            bool longFirst,
+            string reason)
+        {
+            var path = "/" + new string(
+                '\u00e9', Constants.MAX_SIGNATURE_BASE_BYTES);
+            var query = new string('a', Constants.MAX_SIGNATURE_BASE_BYTES);
+            var options = new SigningOptions
+            {
+                SignatureAgent = RuleRequest.AgentOrigin,
+            };
+            foreach (var name in longFirst
+                ? new[] { "\"@query\"", "\"@path\"" }
+                : new[] { "\"@path\"", "\"@query\"" })
+            {
+                options.ExtraComponents.Add(
+                    new KeyValuePair<string, string>(name, "x"));
+            }
+            var evidence = RuleRequest.Evidence(options);
+            evidence["server.request-path"] = path;
+            evidence["server.request-query"] = query;
+            RuleRequest.AssertOutcome(
+                Constants.STATUS_UNVERIFIED,
+                reason,
+                RuleRequest.Run(evidence));
+        }
+
+        /// <summary>
+        /// A key directory response whose signature covers a header with a
+        /// character outside ASCII is not used, even where the signature is
+        /// good over the text with the character replaced or trimmed.
+        /// </summary>
+        /// <param name="header">The header's value.</param>
+        /// <param name="signed">The value signed.</param>
+        [TestMethod]
+        [DataRow("caf\u00e9", "caf?")]
+        [DataRow("cafe\u00a0", "cafe")]
+        public void AResponseComponentOutsideAsciiIsUnavailable(
+            string header,
+            string signed)
+        {
+            AssertDirectory(false, "\"x-parts\"", signed, header);
+        }
+
+        /// <summary>
+        /// Spaces and tabs around a response header's value are not part of
+        /// it.
+        /// </summary>
+        [TestMethod]
+        public void SpacesAndTabsAroundAResponseValueAreTrimmed()
+        {
+            AssertDirectory(true, "\"x-parts\"", "cafe", "\t cafe \t");
+        }
+
+        private static void AssertAuthority(
+            string host,
+            string signed,
+            string status,
+            string reason)
+        {
+            var evidence = RuleRequest.Evidence(new SigningOptions
+            {
+                SignatureAgent = RuleRequest.AgentOrigin,
+                Host = signed,
+            });
+            evidence["header.host"] = host;
+            RuleRequest.AssertOutcome(
+                status, reason, RuleRequest.Run(evidence));
+        }
+
         private static Dictionary<string, string> Covering(
             string identifier,
             string value)

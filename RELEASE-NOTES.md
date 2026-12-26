@@ -202,6 +202,12 @@ Both products:
   `"@path";sf`, and a component that also has a `key`. The same goes for a
   component of a key directory
   response's own signature, and the directory is then not used.
+- A covered component whose value has a character outside ASCII cannot be
+  rebuilt, so the signature is Unverified with the reason
+  `ComponentUnavailable`, and a key directory response signed over such a value
+  is not used. Only spaces and tabs are trimmed from a header's value, and a
+  Host header with nothing else in it gives
+  no authority, which is Unverified with the reason `ComponentUnavailable` too.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB

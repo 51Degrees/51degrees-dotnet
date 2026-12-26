@@ -179,6 +179,27 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
+        /// Spaces and tabs around a header's value are not part of it, and
+        /// a byte outside ASCII is.
+        /// </summary>
+        [TestMethod]
+        public async Task OnlySpacesAndTabsAreTrimmedFromAHeader()
+        {
+            using (var server = new TlsServer("directory.example",
+                "HTTP/1.1 204 No Content\r\nX-Plain: \t a \t\r\n" +
+                "X-Marked: \u00a0a\u0085\r\n\r\n"))
+            using (var client = server.Client())
+            using (var response = await client.GetAsync(Url))
+            {
+                Assert.AreEqual(
+                    "a", string.Join("|", response.Headers.GetValues("X-Plain")));
+                Assert.AreEqual(
+                    "\u00a0a\u0085",
+                    string.Join("|", response.Headers.GetValues("X-Marked")));
+            }
+        }
+
+        /// <summary>
         /// A redirect is given back as it is and not followed, so the
         /// server sees one request.
         /// </summary>
@@ -628,7 +649,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                             await Task.Delay(Timeout.Infinite, _stop.Token);
                             return;
                         }
-                        var bytes = Encoding.ASCII.GetBytes(_answer);
+                        // Latin-1, so an answer can hold any byte.
+                        var bytes = Encoding.GetEncoding(28591)
+                            .GetBytes(_answer);
                         await tls.WriteAsync(bytes, 0, bytes.Length);
                         await tls.FlushAsync();
                         if (_answer.EndsWith("{", StringComparison.Ordinal))

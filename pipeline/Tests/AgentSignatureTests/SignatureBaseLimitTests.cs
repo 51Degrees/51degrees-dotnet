@@ -78,26 +78,29 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// The limit counts UTF-8 bytes, so a value of characters that
-        /// take two bytes each reaches it at half the length.
+        /// A value with a character outside ASCII cannot be rebuilt, which
+        /// is found before its length is looked at.
         /// </summary>
+        /// <param name="length">How many characters it has.</param>
         [TestMethod]
-        public void LimitCountsBytes()
+        [DataRow(1)]
+        [DataRow(Constants.MAX_SIGNATURE_BASE_BYTES)]
+        public void AValueOutsideAsciiIsNotBuilt(int length)
         {
             Assert.IsTrue(StructuredFieldParser.TryParseItem(
                 "\"a\"", out var component));
-            var value = new string(
-                'é', Constants.MAX_SIGNATURE_BASE_BYTES / 2);
+            var value = new string('é', length);
 
             var result = SignatureBase.TryBuild(
                 new List<SfItem>() { component },
                 Params,
                 new ValueResolver(value),
-                out _,
+                out var text,
                 out var tooLarge);
 
             Assert.IsFalse(result);
-            Assert.IsTrue(tooLarge);
+            Assert.IsFalse(tooLarge);
+            Assert.IsNull(text);
         }
 
         private sealed class ValueResolver : IComponentResolver

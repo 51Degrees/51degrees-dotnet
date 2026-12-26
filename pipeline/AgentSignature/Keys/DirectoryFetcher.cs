@@ -929,7 +929,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     // back from the request it sent.
                     return false;
                 }
-                value = GetHeader(_response, name)?.Trim();
+                value = SignatureBase.TrimHeader(
+                    GetHeader(_response, name));
                 return value != null;
             }
         }

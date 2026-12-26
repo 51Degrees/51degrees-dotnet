@@ -269,7 +269,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                             "A response header could not be read.");
                     }
                     var name = line.Substring(0, colon).Trim();
-                    var value = line.Substring(colon + 1).Trim();
+                    // RFC 9110 section 5.6.3 has only the space and the
+                    // tab as white space around a value.
+                    var value = line.Substring(colon + 1).Trim(' ', '\t');
                     if (string.Equals(name, "Transfer-Encoding",
                         StringComparison.OrdinalIgnoreCase))
                     {
