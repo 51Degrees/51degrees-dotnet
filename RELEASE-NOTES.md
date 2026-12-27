@@ -102,6 +102,10 @@ Both products:
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The test helpers find the data files in the `cxx` data folders.
+- The client-side JavaScript and JSON are not cached, and carry no ETag, where
+  the response can lack a value the request carried because a Flow Element could
+  not say which evidence it accepts, as when the cloud service has not been
+  reached.
 - The built in HumanConfidence derived property script is version 0.10.0.
   HumanConfidence is High, Medium or Low, and never Unknown. With on-premise
   device detection it has no value until the 51Degrees JavaScript has run,

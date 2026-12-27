@@ -476,9 +476,31 @@ namespace FiftyOne.Pipeline.Web.Tests
         }
 
         /// <summary>
+        /// While the pipeline's filter cannot be read, what the response
+        /// should hold is not known, so not even "*" matches and the client
+        /// gets the content, which is not cached.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("GET")]
+        [DataRow("HEAD")]
+        [DataRow("POST")]
+        public void IfNoneMatchStar_FilterThrows_NotMatched(string method)
+        {
+            _pipeline.Setup(p => p.EvidenceKeyFilter)
+                .Throws(new InvalidOperationException("No filter."));
+
+            var context = Serve(true, method, "*");
+
+            Assert.AreEqual(200, context.Response.StatusCode);
+            Assert.AreEqual(JS_CONTENT, Body(context));
+            Assert.IsFalse(context.Response.Headers.ContainsKey("ETag"));
+            Assert.AreEqual(NOT_CACHED, Header(context, "Cache-Control"));
+        }
+
+        /// <summary>
         /// "*" is false only when the origin has no current representation
-        /// (RFC 9110 section 13.1.2), so it matches even when the
-        /// pipeline's filter could not be read and no ETag can be made.
+        /// (RFC 9110 section 13.1.2), so it matches even when the pipeline
+        /// has no filter and no ETag can be made.
         /// </summary>
         [DataTestMethod]
         [DataRow("GET", 304)]
@@ -488,7 +510,7 @@ namespace FiftyOne.Pipeline.Web.Tests
             string method, int status)
         {
             _pipeline.Setup(p => p.EvidenceKeyFilter)
-                .Throws(new InvalidOperationException("No filter."));
+                .Returns((IEvidenceKeyFilter)null);
 
             var context = Serve(true, method, "*");
 
