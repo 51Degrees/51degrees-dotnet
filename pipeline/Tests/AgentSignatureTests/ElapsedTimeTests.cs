@@ -92,6 +92,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A count below zero is a time below zero, less the part of a tick
+        /// at its end.
+        /// </summary>
+        /// <param name="steps">The steps.</param>
+        /// <param name="ticks">The ticks expected.</param>
+        [TestMethod]
+        [DataRow(-1L, -2L)]
+        [DataRow(-3579545L, -10000000L)]
+        [DataRow(-3579546L, -10000002L)]
+        public void ACountBelowZeroIsATimeBelowZero(long steps, long ticks)
+        {
+            Assert.AreEqual(
+                TimeSpan.FromTicks(ticks), ElapsedTime.Of(steps, 3579545));
+        }
+
+        /// <summary>
         /// With no frequency given, the count is one of the computer's own
         /// clock.
         /// </summary>

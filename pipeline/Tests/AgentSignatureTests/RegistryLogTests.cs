@@ -111,6 +111,32 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A client can throw an exception whose own message throws. The read
+        /// ends with one line that gives the address of each registry,
+        /// written the same way, and the signature is not affected.
+        /// </summary>
+        [TestMethod]
+        public void AnExceptionThatCannotBeReadEndsTheRead()
+        {
+            var loggers = new WarningLoggerFactory();
+            var handler = new AnswerHandler();
+            handler.Answers[new Uri(Registry).AbsoluteUri] =
+                () => throw new UnreadableException();
+            var data = Run(
+                loggers,
+                handler,
+                TimeSpan.FromSeconds(30),
+                Registry,
+                Second);
+            Assert.IsFalse(data.AgentSignatureName.HasValue);
+            AssertWarnings(
+                loggers,
+                RegistryLine(
+                    @"https://registry.example/agents\x27.txt, " + Second,
+                    "no message"));
+        }
+
+        /// <summary>
         /// A card that is not there counts, and the read goes on to the
         /// next.
         /// </summary>
@@ -464,6 +490,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     result);
                 return result;
             }
+        }
+
+        private sealed class UnreadableException : Exception
+        {
+            public override string Message =>
+                throw new InvalidOperationException("no message");
         }
 
         /// <summary>

@@ -1345,8 +1345,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // Result, and an agent card never changes whether a signature
                 // is valid, so a registry that cannot be read must cost the
                 // request nothing more than the card properties. The fetcher
-                // catches what one registry or one card throws, so this is a
-                // last guard and no failure is known to reach it.
+                // catches what one registry or one card throws, so what comes
+                // here is an exception whose own message cannot be read.
                 lines.Write(LogLevel.Warning, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,

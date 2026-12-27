@@ -538,36 +538,49 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
 
         /// <summary>
         /// A lookup that has finished leaves nothing registered on the
-        /// token. Many lookups share one token here, and what they leave
-        /// held is far less than one registration each would take.
+        /// token, and one that has not finished has its registration there.
+        /// A canceled token runs each registration it holds in the context
+        /// it was made in, and the test counts those.
         /// </summary>
+        /// <param name="finished">Whether the lookup finishes.</param>
+        /// <param name="waits">
+        /// Whether it is waited for before that.
+        /// </param>
         [TestMethod]
-        public async Task ALookupLeavesNothingOnTheToken()
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        [DataRow(false, true)]
+        public void ALookupLeavesNothingOnTheToken(bool finished, bool waits)
         {
-            const int lookups = 100000;
             var addresses = new[] { IPAddress.Parse("192.0.2.1") };
+            var lookup = new TaskCompletionSource<IPAddress[]>();
+            if (waits == false)
+            {
+                lookup.SetResult(addresses);
+            }
+            var ran = 0;
+            var mark = new AsyncLocal<bool>(change =>
+            {
+                if (change.ThreadContextChanged && change.CurrentValue)
+                {
+                    Interlocked.Increment(ref ran);
+                }
+            });
             using (var source = new CancellationTokenSource())
             {
-                await CheckedConnector.ResolveAsync(
-                    "directory.example",
-                    source.Token,
-                    _ => Task.FromResult(addresses));
-                var before = GC.GetTotalMemory(true);
-                for (var i = 0; i < lookups; i++)
+                mark.Value = true;
+                var waiting = CheckedConnector.ResolveAsync(
+                    "directory.example", source.Token, _ => lookup.Task);
+                mark.Value = false;
+                if (finished)
                 {
+                    lookup.TrySetResult(addresses);
                     Assert.AreSame(
-                        addresses,
-                        await CheckedConnector.ResolveAsync(
-                            "directory.example",
-                            source.Token,
-                            _ => Task.FromResult(addresses)));
+                        addresses, waiting.GetAwaiter().GetResult());
                 }
-                var held = GC.GetTotalMemory(true) - before;
-                Console.WriteLine(
-                    lookups + " lookups left " + held + " bytes held.");
-                Assert.IsTrue(
-                    held < lookups * 40L,
-                    held + " bytes were held after the lookups.");
+                Interlocked.Exchange(ref ran, 0);
+                source.Cancel();
+                Assert.AreEqual(finished, Volatile.Read(ref ran) == 0);
             }
         }
 

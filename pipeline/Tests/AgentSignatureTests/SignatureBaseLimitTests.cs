@@ -24,13 +24,14 @@ using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.AgentSignature.Verification;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
-using System.Net;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
 {
@@ -193,36 +194,40 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             string expected)
         {
             var tooLong = new string('v', Constants.MAX_SIGNATURE_BASE_BYTES);
-            Assert.IsTrue(KeyDirectory.TryParse(
-                "{\"keys\":[" + RequestSigner.PublicPart(
-                    Fixtures.Ed25519Key()) + "]}",
-                out var directory));
-            using (var client = new HttpClient(new FakeHttpHandler(), true))
-            using (var response = new HttpResponseMessage(HttpStatusCode.OK))
+            var directory = new FakeResponse
             {
-                response.Headers.TryAddWithoutValidation(
-                    "Signature-Input",
-                    "sig1=(" + covered + ");tag=\"" + Constants.TAG_DIRECTORY +
-                        "\"" + (longLine ? ";long=\"" + tooLong + "\"" : ""));
-                response.Headers.TryAddWithoutValidation(
-                    "Signature", "sig1=:AAAA:");
-                if (longHeader)
-                {
-                    response.Headers.TryAddWithoutValidation(
-                        "x-long", tooLong);
-                }
+                Body = "{\"keys\":[" + RequestSigner.PublicPart(
+                    Fixtures.Ed25519Key()) + "]}",
+            };
+            directory.Headers["Signature-Input"] =
+                "sig1=(" + covered + ");tag=\"" + Constants.TAG_DIRECTORY +
+                    "\"" + (longLine ? ";long=\"" + tooLong + "\"" : "");
+            directory.Headers["Signature"] = "sig1=:AAAA:";
+            if (longHeader)
+            {
+                directory.Headers["x-long"] = tooLong;
+            }
+            var loggers = new WarningLoggerFactory();
+            using (var handler = new FakeHttpHandler())
+            using (var client = new HttpClient(handler, false))
+            {
+                handler.Add(RuleRequest.DirectoryUrl, directory);
                 Assert.IsFalse(new DirectoryFetcher(
                     client,
-                    NullLogger.Instance,
+                    loggers.CreateLogger(string.Empty),
                     Constants.DEFAULT_MAX_RESPONSE_BYTES)
-                    .TryVerifyResponseSignature(
+                    .FetchAsync(
                         RuleRequest.DirectoryUrl,
-                        response,
-                        new byte[0],
-                        directory,
-                        out var failure));
-                Assert.AreEqual(expected, failure);
+                        Constants.AGENT_TYPE_DIRECTORY,
+                        CancellationToken.None)
+                    .Result.Success);
             }
+            Assert.AreEqual(
+                "The key directory at '" + RuleRequest.DirectoryUrl + "' " +
+                "could not be read because " + expected + ". The request " +
+                "reports the Unverified status, which is not evidence " +
+                "against the agent.",
+                loggers.Warnings.Single());
         }
 
         /// <summary>
