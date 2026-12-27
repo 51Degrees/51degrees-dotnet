@@ -633,9 +633,10 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// </summary>
         /// <remarks>
         /// With no Pipeline there is no Flow Element to accept a key, so
-        /// there is none. There is none either where an element cannot say
-        /// what it accepts, as when a Cloud Request Engine has not reached
-        /// the cloud, because the script is still needed then.
+        /// there is none. The Pipeline's filter throws where any element
+        /// cannot say what it accepts, as when a Cloud Request Engine has
+        /// not reached the cloud. That element accepts nothing for now, and
+        /// the others are asked one by one.
         /// </remarks>
         /// <param name="pipeline">The Pipeline, or null.</param>
         /// <param name="evidence">The Evidence to choose from.</param>
@@ -644,23 +645,52 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             IPipeline pipeline,
             IEnumerable<KeyValuePair<string, object>> evidence)
         {
+            var candidates = evidence.ToList();
+            if (pipeline == null || candidates.Count == 0)
+            {
+                return new List<KeyValuePair<string, object>>();
+            }
 #pragma warning disable CA1031 // Do not catch general exception types
             try
             {
-                var filter = pipeline?.EvidenceKeyFilter;
-                return evidence
-                    .Where(e => filter != null && filter.Include(e.Key))
-                    .ToList();
+                return GetIncluded(pipeline.EvidenceKeyFilter, candidates);
             }
             catch (Exception ex)
             {
-                Logger?.LogWarning(ex, "The Evidence keys the Pipeline " +
-                    "accepts are not available, so the JavaScript has no " +
-                    "parameters");
-                return new List<KeyValuePair<string, object>>();
+                Logger?.LogWarning(ex, "A Flow Element cannot say which " +
+                    "Evidence keys it accepts, so the JavaScript has only " +
+                    "the parameters that other elements accept");
+            }
+
+            var accepted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var element in
+                pipeline.FlowElements ?? Array.Empty<IFlowElement>())
+            {
+                try
+                {
+                    accepted.UnionWith(
+                        GetIncluded(element.EvidenceKeyFilter, candidates)
+                            .Select(e => e.Key));
+                }
+                catch (Exception)
+                {
+                    // Already logged above, once for the script.
+                }
             }
 #pragma warning restore CA1031 // Do not catch general exception types
+            return candidates.Where(e => accepted.Contains(e.Key)).ToList();
         }
+
+        /// <summary>
+        /// Get the Evidence whose keys the filter includes, which is none
+        /// where there is no filter.
+        /// </summary>
+        private static List<KeyValuePair<string, object>> GetIncluded(
+            IEvidenceKeyFilter filter,
+            List<KeyValuePair<string, object>> evidence) =>
+            evidence
+                .Where(e => filter != null && filter.Include(e.Key))
+                .ToList();
 
         /// <summary>
         /// Get the sequence from the Sequence Element's data.

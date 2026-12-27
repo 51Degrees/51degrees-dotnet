@@ -22,6 +22,7 @@
 
 using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
+using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using FiftyOne.Pipeline.JavaScriptBuilder.Data;
@@ -43,7 +44,8 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
     /// A page's script and the three requests it makes afterwards, through a
     /// Pipeline with a Cloud Request Engine over a stand-in for the cloud
     /// service. Everything the page needs still reaches the service, whether
-    /// or not it is one of the script's parameters.
+    /// or not it is one of the script's parameters. A script made before the
+    /// service can say which keys it accepts is checked too.
     /// </summary>
     [TestClass]
     public class PageFlowTests
@@ -63,11 +65,19 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
         /// <summary>
         /// Answers discovery, and records the fields of each data request.
+        /// The list of evidence keys can be made to fail.
         /// </summary>
         private sealed class Cloud : HttpMessageHandler
         {
             public List<Dictionary<string, string>> Calls { get; } =
                 new List<Dictionary<string, string>>();
+
+            public bool ListFails { get; set; }
+
+            /// <summary>
+            /// How many times the list was given.
+            /// </summary>
+            public int ListsGiven { get; private set; }
 
             protected override async Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request,
@@ -77,6 +87,15 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 string body;
                 if (path.EndsWith("evidencekeys"))
                 {
+                    if (ListFails)
+                    {
+                        return new HttpResponseMessage(
+                            HttpStatusCode.ServiceUnavailable)
+                        {
+                            Content = new StringContent(string.Empty),
+                        };
+                    }
+                    ListsGiven++;
                     body = "['header.user-agent','query.user-agent'," +
                         "'query.client-ip','query.ja4','query.h2'," +
                         "'query.humanconfidence','query.transaction']";
@@ -116,22 +135,9 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             var loggers = new TestLoggerFactory();
             var cloud = new Cloud();
             using var client = new HttpClient(cloud);
-            var engine = new CloudRequestEngineBuilder(loggers, client)
-                .SetEndPoint("https://cloud.example.test/api/v4/")
-                .SetResourceKey("a-made-up-resource")
-                .SetLicenseKey("a-made-up-license")
-                .Build();
-            using var pipeline = new PipelineBuilder(loggers)
-                .AddFlowElement(new SequenceElementBuilder(loggers).Build())
-                .AddFlowElement(engine)
-                .AddFlowElement(new DerivedCloudEngineBuilder(loggers).Build())
-                .AddFlowElement(new JsonBuilderElementBuilder(loggers).Build())
-                .AddFlowElement(new JavaScriptBuilderElementBuilder(loggers)
-                    .SetHost("localhost")
-                    .SetEndpoint("/51dpipeline/json")
-                    .SetMinify(false)
-                    .Build())
-                .Build();
+            var engine = EngineBuilder(loggers, client).Build();
+            using var pipeline = AddPageElements(
+                new PipelineBuilder(loggers), loggers, engine).Build();
 
             var page = engine.IssueHumanConfidencePage();
             var transaction = page.ScriptUrl(
@@ -154,9 +160,17 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             Assert.HasCount(1, cloud.Calls);
             var session = cloud.Calls[0]["session-id"];
 
+            // The script posts its parameters, so a value it lost is missing
+            // from every round.
+            var posted = parameters
+                .Select(p => (
+                    "query." + WebUtility.UrlDecode(p.Key),
+                    (object)WebUtility.UrlDecode(p.Value)))
+                .ToList();
+
             for (var round = 1; round <= 3; round++)
             {
-                var evidence = _request.Concat(new (string, object)[]
+                var evidence = posted.Concat(new (string, object)[]
                 {
                     ("query.51D_posted", "posted-answer"),
                     ("cookie.51D_stored", "stored-answer"),
@@ -181,7 +195,10 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 foreach (var (key, value) in _request)
                 {
                     Assert.AreEqual(
-                        value, call[key.Substring("query.".Length)], key);
+                        value,
+                        call.GetValueOrDefault(
+                            key.Substring("query.".Length)),
+                        key);
                 }
                 Assert.AreEqual("posted-answer", call["51D_posted"]);
                 Assert.AreEqual("stored-answer", call["51D_stored"]);
@@ -197,9 +214,130 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             }
         }
 
+        /// <summary>
+        /// While the service cannot give its list of evidence keys, the
+        /// script holds only what the other elements accept. Once it can, a
+        /// later script holds what the list accepts too. The Evidence is
+        /// added directly, as a web integration would leave out the values
+        /// nothing accepts before the builder sees them.
+        /// </summary>
+        [TestMethod]
+        public void ListFailsThenAnswers_ALaterScriptHoldsTheListedValues()
+        {
+            var listed = new[] { "client-ip", "ja4", "h2" };
+            var evidence = _request
+                .Where(r => listed.Contains(r.Key.Substring("query.".Length)))
+                .Concat(new (string Key, object Value)[]
+                {
+                    ("query.fod-js-object-name", "myObject"),
+                    ("query.mark", "kept"),
+                    ("query.field", "left-out"),
+                })
+                .ToList();
+            var others = new Dictionary<string, string>
+            {
+                { "fod-js-object-name", "myObject" },
+                { "mark", "kept" },
+            };
+            var loggers = new TestLoggerFactory();
+            var cloud = new Cloud { ListFails = true };
+            using var client = new HttpClient(cloud);
+            // With no recovery period the engine asks the service again on
+            // the next request, so nothing waits.
+            var engine = EngineBuilder(loggers, client)
+                .SetUseExponentialBackoff(false)
+                .SetRecoverySeconds(0)
+                .Build();
+            using var pipeline = AddPageElements(
+                new PipelineBuilder(loggers)
+                    .SetSuppressProcessExceptions(true)
+                    .AddFlowElement(
+                        new AcceptedParametersTests.AcceptingElement(
+                            loggers,
+                            () => new EvidenceKeyFilterWhitelist(
+                                new List<string> { "query.mark" }),
+                            "accepting")),
+                loggers,
+                engine).Build();
+            string Script() => Process(pipeline,
+                d => d.Get<IJavaScriptBuilderElementData>().JavaScript,
+                evidence);
+
+            var first = Script();
+
+            CollectionAssert.AreEquivalent(
+                others, AcceptedParametersTests.Parameters(first));
+            foreach (var (key, value) in evidence.Where(e =>
+                others.ContainsKey(e.Key.Substring("query.".Length)) == false))
+            {
+                Assert.DoesNotContain((string)value, first, key);
+                Assert.DoesNotContain(
+                    WebUtility.UrlEncode((string)value), first, key);
+            }
+            Assert.AreEqual(0, cloud.ListsGiven);
+            var warnings = loggers.Loggers
+                .SelectMany(l => l.WarningEntries)
+                .Where(w => w.Contains("Evidence keys it accepts"))
+                .ToList();
+            Assert.HasCount(1, warnings);
+            foreach (var (key, value) in evidence)
+            {
+                Assert.DoesNotContain((string)value, warnings[0], key);
+            }
+
+            // This request gets the list. What its script holds depends on
+            // when the keys are read, so it is not checked.
+            cloud.ListFails = false;
+            Script();
+            Assert.AreEqual(1, cloud.ListsGiven);
+
+            var later = Script();
+
+            var expected = _request
+                .Select(r => (
+                    Name: r.Key.Substring("query.".Length),
+                    Value: WebUtility.UrlEncode((string)r.Value)))
+                .Where(r => listed.Contains(r.Name))
+                .ToDictionary(r => r.Name, r => r.Value);
+            foreach (var other in others)
+            {
+                expected.Add(other.Key, other.Value);
+            }
+            CollectionAssert.AreEquivalent(
+                expected, AcceptedParametersTests.Parameters(later));
+            Assert.DoesNotContain("left-out", later);
+            Assert.AreEqual(1, cloud.ListsGiven);
+        }
+
+        private static CloudRequestEngineBuilder EngineBuilder(
+            TestLoggerFactory loggers,
+            HttpClient client) =>
+            new CloudRequestEngineBuilder(loggers, client)
+                .SetEndPoint("https://cloud.example.test/api/v4/")
+                .SetResourceKey("a-made-up-resource")
+                .SetLicenseKey("a-made-up-license");
+
+        /// <summary>
+        /// Adds the engine and the elements a page's requests go through.
+        /// </summary>
+        private static PipelineBuilder AddPageElements(
+            PipelineBuilder builder,
+            TestLoggerFactory loggers,
+            CloudRequestEngine.FlowElements.CloudRequestEngine engine) =>
+            builder
+                .AddFlowElement(new SequenceElementBuilder(loggers).Build())
+                .AddFlowElement(engine)
+                .AddFlowElement(new DerivedCloudEngineBuilder(loggers).Build())
+                .AddFlowElement(new JsonBuilderElementBuilder(loggers).Build())
+                .AddFlowElement(new JavaScriptBuilderElementBuilder(loggers)
+                    .SetHost("localhost")
+                    .SetEndpoint("/51dpipeline/json")
+                    .SetMinify(false)
+                    .Build());
+
         private static string Process(
             IPipeline pipeline,
-            Func<Core.Data.IFlowData, string> read,
+            Func<IFlowData, string> read,
             IEnumerable<(string Key, object Value)> evidence)
         {
             using var data = pipeline.CreateFlowData();

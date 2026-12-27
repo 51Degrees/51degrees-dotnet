@@ -54,7 +54,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
         private delegate bool TryGetDelegate(string key, out object value);
 
-        private class AcceptingData : ElementDataBase
+        internal class AcceptingData : ElementDataBase
         {
             public AcceptingData(
                 ILogger<ElementDataBase> logger, IPipeline pipeline)
@@ -66,21 +66,24 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         /// <summary>
         /// An element that does nothing but accept Evidence.
         /// </summary>
-        private class AcceptingElement
+        internal class AcceptingElement
             : FlowElementBase<AcceptingData, ElementPropertyMetaData>
         {
             private readonly Func<IEvidenceKeyFilter> _filter;
+            private readonly string _key;
 
             public AcceptingElement(
                 ILoggerFactory loggerFactory,
-                Func<IEvidenceKeyFilter> filter)
+                Func<IEvidenceKeyFilter> filter,
+                string key)
                 : base(loggerFactory.CreateLogger<
                     FlowElementBase<AcceptingData, ElementPropertyMetaData>>())
             {
                 _filter = filter;
+                _key = key;
             }
 
-            public override string ElementDataKey => "accepting";
+            public override string ElementDataKey => _key;
 
             public override IEvidenceKeyFilter EvidenceKeyFilter => _filter();
 
@@ -366,23 +369,80 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         /// <summary>
         /// An element that cannot say what it accepts, such as a Cloud
         /// Request Engine that has not reached the cloud, does not stop the
-        /// script. Nothing is known to be accepted, so nothing is written.
+        /// script. It accepts nothing for now, so a key no other element
+        /// accepts is not written.
         /// </summary>
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public void FilterThrows_ScriptIsRenderedWithNoParameters(bool built)
         {
-            var script = Render(
-                built,
-                () => throw new InvalidOperationException("Not ready."),
-                ("query.mark", "markValue42"));
+            var script = Render(built, Throws, ("query.mark", "markValue42"));
 
             Assert.IsEmpty(Parameters(script));
-            Assert.AreEqual(1, _loggerFactory.Loggers
-                .SelectMany(l => l.ExtendedEntries)
-                .Count(e => e.LogLevel == LogLevel.Warning &&
-                    e.Exception is InvalidOperationException));
+            AssertOneWarning();
+        }
+
+        /// <summary>
+        /// The other elements still accept what they accept, wherever the
+        /// element that cannot say is in the Pipeline.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public void FilterThrows_OthersAcceptedIsWritten(
+            bool built, bool throwsFirst)
+        {
+            var accepts = Accepts("query.mark");
+
+            var script = Render(
+                built,
+                throwsFirst ?
+                    new[] { Throws, accepts } :
+                    new[] { accepts, Throws },
+                ("query.mark", "markValue42"),
+                ("query.stray", "strayValue42"));
+
+            AssertParameters(script, "{'mark':'markValue42'}");
+            AssertOneWarning();
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void FilterThrows_BuildersOwnKeyIsWritten(bool built)
+        {
+            var script = Render(built, Throws,
+                (JavaScriptBuilder.Constants.EVIDENCE_OBJECT_NAME, "myObject"));
+
+            AssertParameters(script, "{'fod-js-object-name':'myObject'}");
+            AssertOneWarning();
+        }
+
+        /// <summary>
+        /// One warning for the script, however many elements cannot say and
+        /// however many keys there are, and whether an element's filter
+        /// cannot be read or cannot be asked.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void SeveralFiltersThrow_OneWarning(bool built)
+        {
+            var script = Render(
+                built,
+                new[]
+                {
+                    Throws,
+                    () => new ThrowingFilter(),
+                    Accepts("query.a", "query.b"),
+                },
+                Query("a=1|b=2|c=3"));
+
+            AssertParameters(script, "{'a':'1','b':'2'}");
+            AssertOneWarning();
         }
 
         /// <summary>
@@ -416,6 +476,32 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             public bool Include(string key) => true;
 
             public int? Order(string key) => 0;
+        }
+
+        /// <summary>
+        /// A filter that can be read and then cannot answer.
+        /// </summary>
+        private sealed class ThrowingFilter : IEvidenceKeyFilter
+        {
+            public bool Include(string key) =>
+                throw new InvalidOperationException("Not ready.");
+
+            public int? Order(string key) =>
+                throw new InvalidOperationException("Not ready.");
+        }
+
+        /// <summary>
+        /// The filter of an element that cannot say what it accepts.
+        /// </summary>
+        private static IEvidenceKeyFilter Throws() =>
+            throw new InvalidOperationException("Not ready.");
+
+        private void AssertOneWarning()
+        {
+            Assert.AreEqual(1, _loggerFactory.Loggers
+                .SelectMany(l => l.ExtendedEntries)
+                .Count(e => e.LogLevel == LogLevel.Warning &&
+                    e.Exception is InvalidOperationException));
         }
 
         /// <summary>
@@ -463,29 +549,42 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
         private IPipeline BuildPipeline(
             JavaScriptBuilderElement element,
-            Func<IEvidenceKeyFilter> filter) =>
-            new PipelineBuilder(_loggerFactory)
-                .AddFlowElement(new AcceptingElement(_loggerFactory, filter))
+            params Func<IEvidenceKeyFilter>[] filters)
+        {
+            var builder = new PipelineBuilder(_loggerFactory);
+            foreach (var other in AcceptingElements(filters))
+            {
+                builder.AddFlowElement(other);
+            }
+            return builder
                 .AddFlowElement(
                     new SequenceElementBuilder(_loggerFactory).Build())
                 .AddFlowElement(
                     new JsonBuilderElementBuilder(_loggerFactory).Build())
                 .AddFlowElement(element)
                 .Build();
+        }
+
+        private IEnumerable<IFlowElement> AcceptingElements(
+            Func<IEvidenceKeyFilter>[] filters) =>
+            filters.Select((f, i) =>
+                new AcceptingElement(_loggerFactory, f, "accepting" + i));
 
         /// <summary>
         /// Renders the script for the Evidence given, in a Pipeline that
-        /// holds the builder and one other element, whose filter is given.
+        /// holds the builder and other elements, whose filters are given.
         /// </summary>
         /// <param name="built">
         /// True for a Pipeline built with <see cref="PipelineBuilder"/>,
         /// false for a mocked one.
         /// </param>
-        /// <param name="filter">Gives the other element's filter.</param>
+        /// <param name="filters">
+        /// Each gives the filter of one other element.
+        /// </param>
         /// <param name="evidence">The Evidence to add.</param>
         private string Render(
             bool built,
-            Func<IEvidenceKeyFilter> filter,
+            Func<IEvidenceKeyFilter>[] filters,
             params (string Key, object Value)[] evidence)
         {
             var element = BuildElement();
@@ -495,14 +594,19 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 mock.Setup(p => p.EvidenceKeyFilter).Returns(() =>
                 {
                     var all = new EvidenceKeyFilterAggregator();
-                    all.AddFilter(filter());
+                    foreach (var filter in filters)
+                    {
+                        all.AddFilter(filter());
+                    }
                     all.AddFilter(element.EvidenceKeyFilter);
                     return all;
                 });
+                mock.Setup(p => p.FlowElements).Returns(
+                    AcceptingElements(filters).Append(element).ToList());
                 return RenderMocked(element, mock.Object, evidence);
             }
 
-            using var pipeline = BuildPipeline(element, filter);
+            using var pipeline = BuildPipeline(element, filters);
             using var data = pipeline.CreateFlowData();
             foreach (var (key, value) in evidence)
             {
@@ -511,6 +615,12 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             data.Process();
             return data.Get<IJavaScriptBuilderElementData>().JavaScript;
         }
+
+        private string Render(
+            bool built,
+            Func<IEvidenceKeyFilter> filter,
+            params (string Key, object Value)[] evidence) =>
+            Render(built, new[] { filter }, evidence);
 
         private static string RenderMocked(
             JavaScriptBuilderElement element,
