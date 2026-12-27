@@ -289,12 +289,14 @@ Both products:
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB
-  (`Constants.MAX_SIGNATURE_BASE_BYTES`). A signature that repeats an
-  identifier is Invalid with the reason `Malformed`, and one whose base would
-  be longer is Unverified with the new reason `BaseTooLarge`. Either still
-  sets `IsCrawler` where the request carries a Web Bot Auth signature. A
-  property with no value has the message of headers that could not be read in
-  the first case, and of information the signature did not carry in the second.
+  (`Constants.MAX_SIGNATURE_BASE_BYTES`). The line of the signature's parameters
+  counts toward the 64 KB, also where the signature covers no component. A
+  signature that repeats an identifier is Invalid with the reason `Malformed`,
+  and one whose base would be longer is Unverified with the new reason
+  `BaseTooLarge`. Either still sets `IsCrawler` where the request carries a Web
+  Bot Auth signature. A property with no value has the message of headers that
+  could not be read in the first case, and of information the signature did not
+  carry in the second.
 - The agent signature element checks an `rsa-pss-sha512` signature only with an
   RSA key whose modulus has 2048 to 8192 bits (`Constants.MIN_RSA_MODULUS_BITS`
   and `Constants.MAX_RSA_MODULUS_BITS`) and whose exponent has 1 to 4 bytes

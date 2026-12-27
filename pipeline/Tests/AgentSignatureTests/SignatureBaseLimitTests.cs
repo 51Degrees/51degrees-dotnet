@@ -21,8 +21,10 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Parsing;
+using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -36,6 +38,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     public class SignatureBaseLimitTests
     {
         private const string Params = "(\"a\");created=1";
+
+        private const string ParamsLine = "\"@signature-params\": ";
 
         /// <summary>
         /// A base of exactly the limit is built, and one a byte longer is
@@ -78,6 +82,102 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The line of the signature's parameters counts toward the limit
+        /// also where the signature covers no component, and is then the
+        /// whole base, as RFC 9421 section 2.5 has it.
+        /// </summary>
+        /// <param name="over">How many bytes over the limit.</param>
+        /// <param name="built">Whether the base is built.</param>
+        [TestMethod]
+        [DataRow(0, true)]
+        [DataRow(1, false)]
+        public void ABaseWithNoComponentIsBuiltUpToTheLimit(
+            int over,
+            bool built)
+        {
+            var parameters = LongParameters(over);
+
+            var result = SignatureBase.TryBuild(
+                new List<SfItem>(),
+                parameters,
+                new ValueResolver(null),
+                out var text,
+                out var tooLarge);
+
+            Assert.AreEqual(built, result);
+            Assert.AreEqual(built == false, tooLarge);
+            Assert.AreEqual(built ? ParamsLine + parameters : null, text);
+            if (built)
+            {
+                Assert.AreEqual(
+                    Constants.MAX_SIGNATURE_BASE_BYTES,
+                    Encoding.UTF8.GetByteCount(text));
+            }
+        }
+
+        /// <summary>
+        /// The response of a key directory may be signed with no component
+        /// covered. The directory is used where the signature's base is
+        /// within the limit, and not where it is over.
+        /// </summary>
+        /// <param name="over">How many bytes over the limit.</param>
+        /// <param name="used">Whether the directory is used.</param>
+        [TestMethod]
+        [DataRow(0, true)]
+        [DataRow(1, false)]
+        public void ADirectorySignedOverNoComponentHasTheLimit(
+            int over,
+            bool used)
+        {
+            var parameters = LongParameters(over);
+            var directory = new FakeResponse
+            {
+                Body = "{\"keys\":[" + RequestSigner.PublicPart(
+                    Fixtures.Ed25519Key()) + "]}",
+            };
+            directory.Headers["Signature-Input"] = "sig1=" + parameters;
+            directory.Headers["Signature"] =
+                "sig1=:" + Convert.ToBase64String(RequestSigner.SignBytes(
+                    Fixtures.Ed25519Key(),
+                    Encoding.ASCII.GetBytes(ParamsLine + parameters))) + ":";
+            var data = RuleRequest.Run(
+                RuleRequest.Evidence(Request()), directory);
+            if (used)
+            {
+                Assert.AreEqual(
+                    Constants.STATUS_VERIFIED, data.AgentSignature.Value);
+            }
+            else
+            {
+                RuleRequest.AssertOutcome(
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE,
+                    data);
+            }
+        }
+
+        /// <summary>
+        /// A request's signature that covers no component names no agent,
+        /// which is found before its base is built, so it reads NoAgent
+        /// however long its parameters are.
+        /// </summary>
+        /// <param name="over">How many bytes over the limit.</param>
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(1)]
+        public void ARequestSignedOverNoComponentNamesNoAgent(int over)
+        {
+            var evidence = RuleRequest.Evidence(Request());
+            var input = evidence["header.signature-input"];
+            evidence["header.signature-input"] = "sig1=" + LongParameters(
+                over, input.Substring(input.IndexOf(')') + 1));
+            RuleRequest.AssertOutcome(
+                Constants.STATUS_UNVERIFIED,
+                Constants.REASON_NO_AGENT,
+                RuleRequest.Run(evidence));
+        }
+
+        /// <summary>
         /// A value with a character outside ASCII cannot be rebuilt, which
         /// is found before its length is looked at.
         /// </summary>
@@ -101,6 +201,33 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             Assert.IsFalse(result);
             Assert.IsFalse(tooLarge);
             Assert.IsNull(text);
+        }
+
+        private static SigningOptions Request()
+        {
+            return new SigningOptions
+            {
+                SignatureAgent = RuleRequest.AgentOrigin,
+                Created = RuleRequest.Now,
+                Expires = RuleRequest.Now.AddMinutes(5),
+            };
+        }
+
+        /// <summary>
+        /// The parameters of a signature that covers no component, as long
+        /// as makes its base the limit and so many bytes over.
+        /// </summary>
+        private static string LongParameters(
+            int over,
+            string others = ";created=1;keyid=\"" +
+                Fixtures.Ed25519Thumbprint + "\";alg=\"ed25519\";tag=\"" +
+                Constants.TAG_DIRECTORY + "\"")
+        {
+            var start = "()" + others + ";long=\"";
+            return start + new string(
+                'v',
+                Constants.MAX_SIGNATURE_BASE_BYTES + over -
+                    ParamsLine.Length - start.Length - 1) + "\"";
         }
 
         private sealed class ValueResolver : IComponentResolver

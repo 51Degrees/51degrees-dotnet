@@ -209,6 +209,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                 }
                 lines.Add(new KeyValuePair<string, string>(identifier, value));
             }
+            // The limit is for a base with no component too, where the
+            // parameters are the whole of it.
+            if (length > Constants.MAX_SIGNATURE_BASE_BYTES)
+            {
+                tooLarge = true;
+                return false;
+            }
             var builder = new StringBuilder((int)length);
             foreach (var line in lines)
             {
