@@ -37,6 +37,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -480,6 +481,93 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                 Assert.IsTrue(
                     DateTime.UtcNow - started < TimeSpan.FromSeconds(10),
                     "The fetch went on past its time limit.");
+            }
+        }
+
+        /// <summary>
+        /// Where the wait for a lookup is canceled and the lookup fails
+        /// afterwards, its exception is read, so it does not count as
+        /// unobserved.
+        /// </summary>
+        [TestMethod]
+        public void ALookupThatFailsAfterTheWaitIsObserved()
+        {
+            var late = "late " + Guid.NewGuid();
+            var unobserved = 0;
+            EventHandler<UnobservedTaskExceptionEventArgs> seen = (_, e) =>
+            {
+                if (e.Exception.ToString().Contains(late))
+                {
+                    Interlocked.Increment(ref unobserved);
+                }
+            };
+            TaskScheduler.UnobservedTaskException += seen;
+            try
+            {
+                CancelTheWaitThenFail(late);
+                for (var i = 0; i < 10; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= seen;
+            }
+            Assert.AreEqual(0, unobserved);
+        }
+
+        // Not inlined, so that nothing here still holds the lookup when the
+        // caller collects it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CancelTheWaitThenFail(string late)
+        {
+            var lookup = new TaskCompletionSource<IPAddress[]>();
+            using (var source = new CancellationTokenSource())
+            {
+                var waiting = CheckedConnector.ResolveAsync(
+                    "directory.example", source.Token, _ => lookup.Task);
+                Assert.IsFalse(waiting.IsCompleted);
+                source.Cancel();
+                AssertThrows<OperationCanceledException>(() => waiting)
+                    .GetAwaiter().GetResult();
+            }
+            lookup.SetException(new InvalidOperationException(late));
+        }
+
+        /// <summary>
+        /// A lookup that has finished leaves nothing registered on the
+        /// token. Many lookups share one token here, and what they leave
+        /// held is far less than one registration each would take.
+        /// </summary>
+        [TestMethod]
+        public async Task ALookupLeavesNothingOnTheToken()
+        {
+            const int lookups = 100000;
+            var addresses = new[] { IPAddress.Parse("192.0.2.1") };
+            using (var source = new CancellationTokenSource())
+            {
+                await CheckedConnector.ResolveAsync(
+                    "directory.example",
+                    source.Token,
+                    _ => Task.FromResult(addresses));
+                var before = GC.GetTotalMemory(true);
+                for (var i = 0; i < lookups; i++)
+                {
+                    Assert.AreSame(
+                        addresses,
+                        await CheckedConnector.ResolveAsync(
+                            "directory.example",
+                            source.Token,
+                            _ => Task.FromResult(addresses)));
+                }
+                var held = GC.GetTotalMemory(true) - before;
+                Console.WriteLine(
+                    lookups + " lookups left " + held + " bytes held.");
+                Assert.IsTrue(
+                    held < lookups * 40L,
+                    held + " bytes were held after the lookups.");
             }
         }
 

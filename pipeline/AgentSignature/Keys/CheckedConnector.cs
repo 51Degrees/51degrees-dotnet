@@ -178,25 +178,55 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             throw last;
         }
 
+#if NETSTANDARD2_0
+        private static Task<IPAddress[]> ResolveAsync(
+            string host,
+            CancellationToken token) =>
+            ResolveAsync(host, token, Dns.GetHostAddressesAsync);
+
+        /// <summary>
+        /// Resolve a name with a lookup that takes no token, so the wait
+        /// for it does.
+        /// </summary>
+        /// <param name="host">The name.</param>
+        /// <param name="token">Ends the wait.</param>
+        /// <param name="lookup">Looks the name up.</param>
+        /// <returns>The addresses.</returns>
+        internal static async Task<IPAddress[]> ResolveAsync(
+            string host,
+            CancellationToken token,
+            Func<string, Task<IPAddress[]>> lookup)
+        {
+            var resolving = lookup(host);
+            var canceled = new TaskCompletionSource<bool>();
+            using (token.Register(() => canceled.TrySetResult(true)))
+            {
+                if (await Task.WhenAny(resolving, canceled.Task)
+                    .ConfigureAwait(false) == canceled.Task)
+                {
+                    // Nothing waits for the lookup any longer, so where it
+                    // fails later its exception is read here, and does not
+                    // count as unobserved.
+                    _ = resolving.ContinueWith(
+                        late => _ = late.Exception,
+                        CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted |
+                            TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
+                    token.ThrowIfCancellationRequested();
+                }
+            }
+            return await resolving.ConfigureAwait(false);
+        }
+#else
         private static async Task<IPAddress[]> ResolveAsync(
             string host,
             CancellationToken token)
         {
-#if NETSTANDARD2_0
-            // The resolver here takes no token, so the wait for it does.
-            var resolving = Dns.GetHostAddressesAsync(host);
-            var canceled = Task.Delay(Timeout.Infinite, token);
-            if (await Task.WhenAny(resolving, canceled)
-                .ConfigureAwait(false) == canceled)
-            {
-                token.ThrowIfCancellationRequested();
-            }
-            return await resolving.ConfigureAwait(false);
-#else
             return await Dns.GetHostAddressesAsync(host, token)
                 .ConfigureAwait(false);
-#endif
         }
+#endif
 
         private static async Task<Stream> ConnectTcpAsync(
             IPEndPoint endPoint,
