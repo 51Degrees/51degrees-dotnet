@@ -84,9 +84,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         new DirectoryFetcher(
                             client,
                             logger.CreateLogger(""),
-                            () => RuleRequest.Now,
                             Constants.DEFAULT_MAX_RESPONSE_BYTES),
-                        () => RuleRequest.Now,
                         10,
                         TimeSpan.FromHours(1),
                         TimeSpan.FromMinutes(5),

@@ -357,7 +357,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             using (var client = new HttpClient(new PresetHandler(response)))
             {
                 var fetcher = new DirectoryFetcher(
-                    client, null, () => DateTimeOffset.UtcNow, limit);
+                    client, null, limit);
                 var entry = fetcher.FetchAsync(
                     Fixtures.SignatureAgentDirectoryUrl,
                     Constants.AGENT_TYPE_DIRECTORY,

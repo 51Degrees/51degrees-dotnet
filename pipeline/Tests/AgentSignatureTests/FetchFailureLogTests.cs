@@ -30,6 +30,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -340,7 +341,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void ALongAddressIsNotKept()
         {
             var time = 5L;
-            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            WithClock(() => time, (fetcher, loggers) =>
             {
                 var start = "https://8.8.8.8/" + new string('a', 20000);
                 for (var i = 0; i < 2; i++)
@@ -370,7 +371,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void TheLimitsStandApart()
         {
             var time = 5L;
-            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            WithClock(() => time, (fetcher, loggers) =>
             {
                 void FailEach()
                 {
@@ -464,7 +465,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void AnAddressIsWarnedOfAgainAfterAnHour(bool card)
         {
             var time = 5L;
-            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            WithClock(() => time, (fetcher, loggers) =>
             {
                 Fetch(fetcher, card, "https://8.8.8.8/a");
                 time += Hour - 1;
@@ -491,7 +492,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void AFullHoursWarningsAreFreeAgain(bool card)
         {
             var time = 5L;
-            WithClocks(() => RuleRequest.Now, () => time, (fetcher, loggers) =>
+            WithClock(() => time, (fetcher, loggers) =>
             {
                 for (var hour = 1; hour <= 3; hour++)
                 {
@@ -516,21 +517,32 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             var now = RuleRequest.Now;
             var time = 5L;
-            WithClocks(() => now, () => time, (fetcher, loggers) =>
+            var loggers = new PositionTests.WarningLoggerFactory();
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            using (var element = new AgentSignatureElementBuilder(loggers)
+                .SetHttpClient(client)
+                .SetClock(() => now)
+                .SetTimestamp(() => time)
+                .Build())
             {
+                // The element's own fetcher, as it wires the clocks up.
+                var fetcher = (DirectoryFetcher)typeof(AgentSignatureElement)
+                    .GetField(
+                        "_fetcher",
+                        BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(element);
                 Fetch(fetcher, card, "https://8.8.8.8/a");
                 now = now.AddDays(days);
                 Fetch(fetcher, card, "https://8.8.8.8/a");
                 Assert.AreEqual(1, loggers.Warnings.Count);
                 Assert.AreEqual(1, loggers.Debugs.Count);
-            });
+            }
         }
 
         // An hour on the clock the element measures the period with.
         private static readonly long Hour = 3600 * Stopwatch.Frequency;
 
-        private static void WithClocks(
-            Func<DateTimeOffset> clock,
+        private static void WithClock(
             Func<long> timestamp,
             Action<DirectoryFetcher, PositionTests.WarningLoggerFactory> test)
         {
@@ -541,7 +553,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     new DirectoryFetcher(
                         client,
                         loggers.CreateLogger<AgentSignatureElement>(),
-                        clock,
                         Constants.DEFAULT_MAX_RESPONSE_BYTES,
                         timestamp),
                     loggers);
@@ -742,7 +753,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             new DirectoryFetcher(
                 client,
                 loggers.CreateLogger<AgentSignatureElement>(),
-                () => DateTimeOffset.UtcNow,
                 Constants.DEFAULT_MAX_RESPONSE_BYTES);
 
         private static void Fetch(

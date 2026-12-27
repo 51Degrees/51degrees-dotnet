@@ -183,12 +183,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             _fetcher = new DirectoryFetcher(
                 _httpClient,
                 Lines,
-                configuration.Clock,
                 configuration.MaxResponseBytes,
                 configuration.Timestamp);
             _cache = new DirectoryCache(
                 _fetcher,
-                configuration.Clock,
                 configuration.CacheSize,
                 configuration.CacheLifetimeUsed,
                 configuration.NegativeCacheLifetime,
@@ -236,7 +234,6 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             var fetcher = new DirectoryFetcher(
                 _httpClient,
                 null,
-                _configuration.Clock,
                 _configuration.MaxResponseBytes);
             _ = Task.Run(async () =>
             {

@@ -379,7 +379,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// Set the source of the current time, so that a test can check
-        /// signatures whose times are fixed.
+        /// signatures whose times are fixed. It does not move the clock
+        /// <see cref="SetTimestamp"/> sets.
         /// </summary>
         /// <param name="clock">The source of the current time.</param>
         /// <returns>This builder.</returns>
@@ -391,8 +392,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// Set the clock the limits on warnings are timed with, so that a
-        /// test can move it.
+        /// Set the clock that how long a key directory, an agent card, or a
+        /// failed fetch is kept, and the limits on warnings, are measured
+        /// on, so that a test can move it.
         /// </summary>
         /// <param name="timestamp">
         /// The clock, as <see cref="Keys.WarnedItems"/> takes it.

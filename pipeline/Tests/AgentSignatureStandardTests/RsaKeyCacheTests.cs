@@ -196,7 +196,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
             var keyJson = Fixtures.ReadText("rsapss-8192.json");
             var content = Encoding.ASCII.GetBytes("a signature base");
             var signature = RequestSigner.SignBytes(keyJson, content);
-            var now = DateTimeOffset.FromUnixTimeSeconds(1735689700);
             using (var handler = new FakeHttpHandler())
             using (var httpClient = new HttpClient(handler, false))
             {
@@ -208,11 +207,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                 var fetcher = new DirectoryFetcher(
                     httpClient,
                     NullLogger.Instance,
-                    () => now,
                     Constants.DEFAULT_MAX_RESPONSE_BYTES);
                 using (var cache = new DirectoryCache(
                     fetcher,
-                    () => now,
                     Constants.DEFAULT_CACHE_SIZE,
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(5),

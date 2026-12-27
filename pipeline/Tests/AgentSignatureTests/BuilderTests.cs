@@ -457,7 +457,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     harness.FetchCount,
                     "Expected one fetch for the first request.");
 
-                harness.Now = harness.Now.AddMinutes(5);
+                harness.Age(TimeSpan.FromMinutes(5));
                 harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     1,
@@ -466,7 +466,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "minutes, because the lifetime is ten minutes, and " +
                     "there were " + harness.FetchCount + " fetches.");
 
-                harness.Now = harness.Now.AddMinutes(10);
+                harness.Age(TimeSpan.FromMinutes(10));
                 var result = harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     2,
@@ -504,7 +504,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 harness.Handler.AddDirectory(
                     Fixtures.SignatureAgentDirectoryUrl,
                     RequestSigner.PublicPart(Fixtures.Ed25519Key()));
-                harness.Now = harness.Now.AddMinutes(5);
+                harness.Age(TimeSpan.FromMinutes(5));
                 var remembered = harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     1,
@@ -514,7 +514,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "minutes, and there were " + harness.FetchCount +
                     " fetches. " + Describe(remembered));
 
-                harness.Now = harness.Now.AddMinutes(10);
+                harness.Age(TimeSpan.FromMinutes(10));
                 var fresh = harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     Constants.STATUS_VERIFIED,

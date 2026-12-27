@@ -183,6 +183,9 @@ Both products:
   end before, nothing said it had failed, and every request from that agent
   reported Timeout. An answer that comes as the time runs out, or after it, is
   not used.
+- How long a key directory, an agent card, or a failed fetch is kept is measured
+  on a clock that setting the system time does not move. The `created` and
+  `expires` of a signature are compared with the system time.
 - The .NET Standard build no longer reads a key directory or an agent card that
   is not JSON as RFC 8259 defines it, such as one with a comma after the last
   value, a comment, or text after the end, and reads one with a time too large

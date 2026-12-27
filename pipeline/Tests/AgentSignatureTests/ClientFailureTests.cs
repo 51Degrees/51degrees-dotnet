@@ -27,6 +27,7 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
@@ -75,7 +76,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Created = RuleRequest.Now,
                 Expires = RuleRequest.Now.AddHours(1),
             });
-            var now = RuleRequest.Now;
+            var time = 5L;
             var loggers = new PositionTests.WarningLoggerFactory();
             var handler = new AnswerHandler();
             var reason = handler.Fail(url, failure);
@@ -83,7 +84,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             {
                 var element = new AgentSignatureElementBuilder(loggers)
                     .SetHttpClient(client)
-                    .SetClock(() => now)
+                    .SetClock(() => RuleRequest.Now)
+                    .SetTimestamp(() => time)
                     .SetWaitBudget(TimeSpan.FromSeconds(30))
                     .Build();
                 using (var pipeline = new PipelineBuilder(
@@ -110,7 +112,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
                     Send(1);
                     Send(1);
-                    now = now.AddMinutes(30);
+                    time += 30 * 60 * Stopwatch.Frequency;
                     Send(2);
                 }
             }

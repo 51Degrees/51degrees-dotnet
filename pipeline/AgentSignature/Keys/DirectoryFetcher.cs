@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -46,7 +47,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     internal sealed class DirectoryFetcher
     {
         private readonly HttpClient _httpClient;
-        private readonly Func<DateTimeOffset> _clock;
         private readonly string _userAgent;
         private readonly int _maxResponseBytes;
 
@@ -55,6 +55,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private readonly WarnedItems _directoriesWarned;
         private readonly WarnedItems _cardsWarned;
         private readonly WarnedItems _registryCardsWarned;
+
+        /// <summary>
+        /// The clock that how long an entry is kept, and the limit on
+        /// warnings, are measured on. It counts
+        /// <see cref="Stopwatch.Frequency"/> to the second, and setting the
+        /// system time does not move it.
+        /// </summary>
+        internal Func<long> Timestamp { get; }
 
         /// <summary>
         /// What writes the lines.
@@ -81,29 +89,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The client to make requests with.
         /// </param>
         /// <param name="logger">The logger.</param>
-        /// <param name="clock">
-        /// The source of the current time, which the tests replace.
-        /// </param>
         /// <param name="maxResponseBytes">
         /// The number of bytes read from a response before it is abandoned.
         /// </param>
         /// <param name="timestamp">
-        /// The clock the limit on warnings is timed with, as
-        /// <see cref="WarnedItems"/> takes it, which the tests replace.
+        /// The clock for <see cref="Timestamp"/>, which the tests replace,
+        /// or null for <see cref="Stopwatch.GetTimestamp"/>.
         /// </param>
         public DirectoryFetcher(
             HttpClient httpClient,
             ILogger logger,
-            Func<DateTimeOffset> clock,
             int maxResponseBytes,
             Func<long> timestamp = null)
         {
             _httpClient = httpClient;
             Lines = GuardedLogger.For(logger ?? NullLogger.Instance);
-            _clock = clock;
-            _directoriesWarned = new WarnedItems(timestamp);
-            _cardsWarned = new WarnedItems(timestamp);
-            _registryCardsWarned = new WarnedItems(timestamp);
+            Timestamp = timestamp ?? Stopwatch.GetTimestamp;
+            _directoriesWarned = new WarnedItems(Timestamp);
+            _cardsWarned = new WarnedItems(Timestamp);
+            _registryCardsWarned = new WarnedItems(Timestamp);
             _maxResponseBytes = maxResponseBytes;
             var version = typeof(DirectoryFetcher)
                 .GetTypeInfo().Assembly.GetName().Version;
@@ -227,7 +231,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     "the directory could not be read");
             }
             ReportMillisecondTimes(url, directory);
-            return DirectoryEntry.Succeeded(directory, null, _clock(), null);
+            return DirectoryEntry.Succeeded(directory, null, Timestamp(), null);
         }
 
         /// <summary>
@@ -426,12 +430,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 // Why has already been logged.
                 return DirectoryEntry.Failed(
-                    _clock(), "the agent card could not be read");
+                    Timestamp(), "the agent card could not be read");
             }
             if (card.Jwks != null)
             {
                 return DirectoryEntry.Succeeded(
-                    card.Jwks, card, _clock(), null);
+                    card.Jwks, card, Timestamp(), null);
             }
             if (string.IsNullOrEmpty(card.JwksUri))
             {
@@ -547,7 +551,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return DirectoryEntry.Succeeded(
                     directory,
                     card,
-                    _clock(),
+                    Timestamp(),
                     response.Headers.CacheControl?.MaxAge);
             }
         }
@@ -988,7 +992,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 url,
                 reason,
                 false);
-            return DirectoryEntry.Failed(_clock(), reason);
+            return DirectoryEntry.Failed(Timestamp(), reason);
         }
 
         /// <summary>
@@ -1003,7 +1007,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 url,
                 reason,
                 true);
-            return DirectoryEntry.Failed(_clock(), reason);
+            return DirectoryEntry.Failed(Timestamp(), reason);
         }
 
         private WarnedItems WarnedFor(string type) =>

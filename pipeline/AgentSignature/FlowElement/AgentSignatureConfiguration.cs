@@ -169,17 +169,19 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         public int Concurrency { get; set; } = Environment.ProcessorCount;
 
         /// <summary>
-        /// The source of the current time. The tests replace it so that the
-        /// signatures in the standard's test vectors, whose times are fixed,
-        /// can be checked whatever today's date is.
+        /// The source of the current time, which 'created' and 'expires' are
+        /// compared with. The tests replace it so that the signatures in the
+        /// standard's test vectors, whose times are fixed, can be checked
+        /// whatever today's date is.
         /// </summary>
         internal Func<DateTimeOffset> Clock { get; set; } =
             () => DateTimeOffset.UtcNow;
 
         /// <summary>
-        /// The clock the limits on warnings are timed with, as
-        /// <see cref="WarnedItems"/> takes it. The tests replace it, on its
-        /// own, so that they can move it without the current time.
+        /// The clock that how long a key directory, an agent card, or a
+        /// failed fetch is kept, and the limits on warnings, are measured
+        /// on, as <see cref="WarnedItems"/> takes it. The tests replace it,
+        /// on its own, so that they can move it without the current time.
         /// </summary>
         internal Func<long> Timestamp { get; set; }
 

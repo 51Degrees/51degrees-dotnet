@@ -173,7 +173,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             {
                 var lines = new Lines { OnDebug = source.Cancel };
                 var entry = new DirectoryFetcher(
-                    client, lines, () => RuleRequest.Now, 100000)
+                    client, lines, 100000)
                     .FetchAsync(
                         RuleRequest.DirectoryUrl,
                         Constants.AGENT_TYPE_DIRECTORY,
