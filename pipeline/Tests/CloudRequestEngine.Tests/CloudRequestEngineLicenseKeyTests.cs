@@ -167,6 +167,53 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             }
         }
 
+        /// <summary>
+        /// No value and no reason in the response holds any part of a
+        /// License Key the cloud repeats, as written, in lower case or
+        /// escaped by JSON or for a URL.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("SECRET+KEY123")]
+        [DataRow("secret+key123")]
+        [DataRow("SECRET\\u002BKEY123")]
+        [DataRow("SECRET%2BKEY123")]
+        public void Process_AnswerRepeatsLicenseKey_KeyHidden(string sent)
+        {
+            const string answer = "{\"device\":{\"ismobile\":null," +
+                "\"ismobilenullreason\":\"Not with KEY.\"," +
+                "\"name\":\"Is KEY\",\"released\":\"2026-01-02T03:04:05Z\"}," +
+                "\"hardware\":{\"profiles\":[{\"a\":[\"KEY\"]}]}}";
+            _handler.DataAnswer = answer.Replace("KEY", sent);
+            using (var engine = NewBuilder()
+                .SetLicenseKey("SECRET+KEY123")
+                .SetRequestedProperties(new List<string> { "device.ismobile" })
+                .Build())
+            {
+                Assert.AreEqual(
+                    answer.Replace("KEY", "(hidden)"), ProcessOnce(engine));
+            }
+        }
+
+        /// <summary>
+        /// A response without the License Key is kept as it came, spaces and
+        /// numbers included, even where it has the longest part of it.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("No match")]
+        [DataRow("SECRET")]
+        public void Process_AnswerWithoutLicenseKey_Unchanged(string name)
+        {
+            _handler.DataAnswer = "{ \"device\": {\"price\": 51.50, " +
+                "\"name\": \"" + name + "\" } }";
+            using (var engine = NewBuilder()
+                .SetLicenseKey("SECRET+KEY")
+                .SetRequestedProperties(new List<string> { "device.ismobile" })
+                .Build())
+            {
+                Assert.AreEqual(_handler.DataAnswer, ProcessOnce(engine));
+            }
+        }
+
         private static Dictionary<string, string> Fields(string body)
         {
             return body.Split('&')

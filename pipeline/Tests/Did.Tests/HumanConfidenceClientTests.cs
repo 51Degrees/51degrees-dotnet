@@ -249,6 +249,24 @@ namespace FiftyOne.Did.Tests
         }
 
         /// <summary>
+        /// The License Key is hidden in an error in any letter case.
+        /// </summary>
+        [TestMethod]
+        [DataRow(HttpStatusCode.BadRequest)]
+        [DataRow(HttpStatusCode.InternalServerError)]
+        public async Task LicenseKeyInLowerCase_IsInNoError(HttpStatusCode status)
+        {
+            _handler.Enqueue(status,
+                "{\"errors\":[\"Refused " + License.ToLowerInvariant() + "\"]}");
+            using var client = NewClient();
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(Sealed, Transaction));
+
+            StringAssert.Contains(error.Message, "Refused [hidden]");
+        }
+
+        /// <summary>
         /// A 404 says the host does not offer hc/redeem.
         /// </summary>
         [TestMethod]

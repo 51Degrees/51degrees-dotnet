@@ -1027,5 +1027,45 @@ namespace FiftyOne.Did.Tests
                 () => client.VerifyDetailedAsync(Signed()));
             Assert.AreEqual(HttpStatusCode.Forbidden, other.StatusCode);
         }
+
+        /// <summary>
+        /// No error of a call that sends the License Key holds any of it,
+        /// whether the answer repeats it in its errors or as text, as
+        /// written, in lower case, or escaped by JSON or for a URL.
+        /// </summary>
+        [TestMethod]
+        [DataRow(HttpStatusCode.BadRequest, "{\"errors\":[\"Refused KEY.\"]}")]
+        [DataRow(HttpStatusCode.InternalServerError, "{\"errors\":[\"Refused KEY.\"]}")]
+        [DataRow(HttpStatusCode.InternalServerError, "Refused KEY.")]
+        public async Task LicenseKeyInAnAnswer_IsInNoError(
+            HttpStatusCode status, string answer)
+        {
+            const string Key = "SECRET+KEY123";
+            using var client = new DidClient(
+                Resource, Key, Endpoint, _handler.Client);
+            foreach (var sent in new[]
+            {
+                Key, "secret+key123", "SECRET\\u002BKEY123", "SECRET%2BKEY123",
+            })
+            {
+                foreach (var call in new Func<Task>[]
+                {
+                    () => client.RedeemSealedResultAsync(Signed(), "sealed"),
+                    () => client.VerifyDetailedAsync(Signed()),
+                })
+                {
+                    _handler.Enqueue(status, answer.Replace("KEY.", sent + "."));
+
+                    var error = await Assert.ThrowsAsync<Exception>(call);
+
+                    StringAssert.Contains(error.Message, "Refused [hidden].");
+                    foreach (var part in new[] { "SECRET", "KEY123" })
+                    {
+                        Assert.IsFalse(error.ToString().Contains(
+                            part, StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+            }
+        }
     }
 }

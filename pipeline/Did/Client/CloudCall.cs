@@ -67,8 +67,9 @@ namespace FiftyOne.Did.Client
         /// The text with each value given replaced whole by
         /// <see cref="HiddenText"/>, as it is and in each form the cloud
         /// may repeat it in (URL encoded, percent encoded with either case
-        /// of escape, and JSON escaped), longest first, so no part of a
-        /// longer form is left behind by a shorter one.
+        /// of escape, and JSON escaped) and in any letter case, longest
+        /// first, so no part of a longer form is left behind by a shorter
+        /// one.
         /// </summary>
         /// <param name="text">The text, or null.</param>
         /// <param name="values">The values to hide. Empty ones are skipped.</param>
@@ -87,7 +88,8 @@ namespace FiftyOne.Did.Client
                 .OrderByDescending(f => f.Length);
             foreach (var form in forms)
             {
-                text = text.Replace(form, HiddenText, StringComparison.Ordinal);
+                text = text.Replace(
+                    form, HiddenText, StringComparison.OrdinalIgnoreCase);
             }
             return text;
         }
