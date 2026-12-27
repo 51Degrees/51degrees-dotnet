@@ -187,8 +187,10 @@ Both products:
   reported Timeout. An answer that comes as the time runs out, or after it, is
   not used.
 - How long a key directory, an agent card, or a failed fetch is kept is measured
-  on a clock that setting the system time does not move. The `created` and
-  `expires` of a signature are compared with the system time.
+  on a clock that setting the system time does not move. That clock does not
+  count the time a Linux or macOS computer is asleep, so an entry is kept that
+  much longer there. The `created` and `expires` of a signature are compared
+  with the system time.
 - The .NET Standard build no longer reads a key directory or an agent card that
   is not JSON as RFC 8259 defines it, such as one with a comma after the last
   value, a comment, or text after the end, and reads one with a time too large
@@ -327,10 +329,10 @@ Both products:
   Standard 2.0 build the element sends these requests itself, over TLS
   authenticated against the host name. The element's own client asks for TLS
   1.2 or 1.3. On .NET Framework it asks for TLS 1.2 alone, so there a key
-  directory that takes only TLS 1.3 is not fetched. A client set with `SetHttpClient` is
-  used as given, and applies the same rule itself or sends the fetches through
-  a proxy that does. A site local IPv6 address, `fec0::/10`, which neither
-  registry lists, is no longer refused.
+  directory that takes only TLS 1.3 is not fetched. A client set with
+  `SetHttpClient` is used as given, and applies the same rule itself or sends
+  the fetches through a proxy that does. A site local IPv6 address,
+  `fec0::/10`, which neither registry lists, is no longer refused.
 - A Pipeline does not build, and throws `PipelineConfigurationException`, where
   a Flow Element in it writes into the Element Data of an engine that could
   give one Element Data instance to more than one request through a results

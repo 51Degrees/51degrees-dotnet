@@ -60,6 +60,12 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         /// Element added on its own is a step of one, and a group of
         /// parallel Flow Elements is one step that holds all its members.
         /// </summary>
+        /// <remarks>
+        /// The FiftyOne.Pipeline.AgentSignature package calls this method,
+        /// and an application can load a version of this package later than
+        /// the one it was built with. Keep the name, the parameter, and the
+        /// return type for as long as a released version calls it.
+        /// </remarks>
         /// <param name="pipeline">The Pipeline.</param>
         /// <returns>
         /// The steps, or null where the Pipeline is another implementation
