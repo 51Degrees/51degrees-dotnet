@@ -151,6 +151,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         public IList<string> RequestedUrls => _requested.ToList();
 
         /// <summary>
+        /// Called with each URL as the handler is asked for it, before it
+        /// answers.
+        /// </summary>
+        public Action<string> Asked { get; set; }
+
+        /// <summary>
         /// The last 'Accept' header value the handler saw.
         /// </summary>
         public string LastAcceptHeader { get; private set; }
@@ -303,6 +309,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             Interlocked.Increment(ref _callCount);
             var url = request.RequestUri.AbsoluteUri;
             _requested.Add(url);
+            Asked?.Invoke(url);
             if (_holdCaller.ContainsKey(url))
             {
                 _callerGate.Wait(cancellationToken);

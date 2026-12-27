@@ -92,6 +92,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The line for a registry that could not be read writes its address
+        /// as the line that ends a read does.
+        /// </summary>
+        [TestMethod]
+        public void TheAddressOfAFailedRegistryIsCleaned()
+        {
+            var loggers = new PositionTests.WarningLoggerFactory();
+            var handler = new AnswerHandler();
+            handler.Served.AddStatus(
+                new Uri(Registry).AbsoluteUri, HttpStatusCode.NotFound);
+            Run(loggers, handler, TimeSpan.FromSeconds(30), Registry);
+            AssertWarnings(
+                loggers,
+                RegistryLine(
+                    @"https://registry.example/agents\x27.txt",
+                    "the response status was 404"));
+        }
+
+        /// <summary>
         /// A card that is not there counts, and the read goes on to the
         /// next.
         /// </summary>

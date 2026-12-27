@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.AgentSignature.FlowElement;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Diagnostics;
 using System.Threading;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
@@ -34,6 +35,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     [TestClass]
     public class RequestWaitTests
     {
+        private static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan Part = TimeSpan.FromSeconds(4);
+
+        private long _time = 5;
+
         /// <summary>
         /// An infinite budget stays infinite, so a request configured to
         /// wait without a limit still does. That's Timeout.InfiniteTimeSpan,
@@ -45,9 +51,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow(-15000L)]
         public void AnInfiniteBudgetStaysInfinite(long ticks)
         {
-            var wait = new RequestWait(TimeSpan.FromTicks(ticks));
+            var wait = new RequestWait(TimeSpan.FromTicks(ticks), () => _time);
             Assert.AreEqual(Timeout.InfiniteTimeSpan, wait.Remaining());
-            Thread.Sleep(20);
+            Pass(Part);
             Assert.AreEqual(Timeout.InfiniteTimeSpan, wait.Remaining());
         }
 
@@ -59,14 +65,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void TheClockStartsAtTheFirstWait()
         {
-            var budget = TimeSpan.FromSeconds(10);
-            var wait = new RequestWait(budget);
-            Thread.Sleep(200);
-            var first = wait.Remaining();
-            Assert.IsTrue(
-                first > budget - TimeSpan.FromMilliseconds(100),
-                "Expected nearly the whole budget at the first wait, yet " +
-                first.TotalMilliseconds + " ms was left.");
+            var wait = new RequestWait(Budget, () => _time);
+            Pass(Part);
+            Assert.AreEqual(Budget, wait.Remaining());
         }
 
         /// <summary>
@@ -76,12 +77,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void WhatIsLeftFallsToZeroAndNoFurther()
         {
-            var wait = new RequestWait(TimeSpan.FromMilliseconds(50));
-            var first = wait.Remaining();
-            Thread.Sleep(100);
-            Assert.AreEqual(TimeSpan.Zero, wait.Remaining(),
-                "Expected nothing left once the budget was spent, from " +
-                first.TotalMilliseconds + " ms at the first wait.");
+            var wait = new RequestWait(Budget, () => _time);
+            Assert.AreEqual(Budget, wait.Remaining());
+            Pass(Part);
+            Assert.AreEqual(Budget - Part, wait.Remaining());
+            Pass(Budget - Part);
+            Assert.AreEqual(TimeSpan.Zero, wait.Remaining());
+            Pass(Part);
+            Assert.AreEqual(TimeSpan.Zero, wait.Remaining());
         }
+
+        private void Pass(TimeSpan time) =>
+            _time += (long)time.TotalSeconds * Stopwatch.Frequency;
     }
 }

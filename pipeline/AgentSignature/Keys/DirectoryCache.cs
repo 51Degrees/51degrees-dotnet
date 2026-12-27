@@ -23,7 +23,6 @@
 using FiftyOne.Caching;
 using FiftyOne.Pipeline.AgentSignature.Parsing;
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -464,13 +463,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     return TimeSpan.MaxValue;
                 }
-                var elapsed = clock() - entry.FetchedAt.Value;
-                // The whole seconds and the rest are converted apart, as a
-                // long time multiplied before the division does not fit.
-                return TimeSpan.FromTicks(
-                    elapsed / Stopwatch.Frequency * TimeSpan.TicksPerSecond +
-                    elapsed % Stopwatch.Frequency * TimeSpan.TicksPerSecond /
-                        Stopwatch.Frequency);
+                return ElapsedTime.Of(clock() - entry.FetchedAt.Value);
             }
 
             /// <summary>

@@ -178,12 +178,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             throw last;
         }
 
-#if NETSTANDARD2_0
-        private static Task<IPAddress[]> ResolveAsync(
+        private static async Task<IPAddress[]> ResolveAsync(
             string host,
-            CancellationToken token) =>
-            ResolveAsync(host, token, Dns.GetHostAddressesAsync);
+            CancellationToken token)
+        {
+#if NETSTANDARD2_0
+            return await ResolveAsync(host, token, Dns.GetHostAddressesAsync)
+                .ConfigureAwait(false);
+#else
+            return await Dns.GetHostAddressesAsync(host, token)
+                .ConfigureAwait(false);
+#endif
+        }
 
+#if NETSTANDARD2_0
         /// <summary>
         /// Resolve a name with a lookup that takes no token, so the wait
         /// for it does.
@@ -217,14 +225,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
             }
             return await resolving.ConfigureAwait(false);
-        }
-#else
-        private static async Task<IPAddress[]> ResolveAsync(
-            string host,
-            CancellationToken token)
-        {
-            return await Dns.GetHostAddressesAsync(host, token)
-                .ConfigureAwait(false);
         }
 #endif
 

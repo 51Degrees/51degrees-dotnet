@@ -110,6 +110,9 @@
     <Compile
         Include="..\AgentSignatureTests\KeptTimeTests.cs"
         Link="KeptTimeTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\ElapsedTimeTests.cs"
+        Link="ElapsedTimeTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

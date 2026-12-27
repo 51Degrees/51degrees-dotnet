@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -36,15 +37,22 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
     {
         private readonly TimeSpan _budget;
 
-        private Stopwatch _watch;
+        private readonly Func<long> _timestamp;
+
+        private long? _started;
 
         /// <summary>
         /// Make the wait for one request.
         /// </summary>
         /// <param name="budget">The request's whole wait budget.</param>
-        public RequestWait(TimeSpan budget)
+        /// <param name="timestamp">
+        /// The clock, which the tests replace, or null for
+        /// <see cref="Stopwatch.GetTimestamp"/>.
+        /// </param>
+        public RequestWait(TimeSpan budget, Func<long> timestamp = null)
         {
             _budget = budget;
+            _timestamp = timestamp ?? Stopwatch.GetTimestamp;
         }
 
         /// <summary>
@@ -63,11 +71,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 return Timeout.InfiniteTimeSpan;
             }
-            if (_watch == null)
+            var now = _timestamp();
+            if (_started == null)
             {
-                _watch = Stopwatch.StartNew();
+                _started = now;
             }
-            var left = _budget - _watch.Elapsed;
+            var left = _budget - ElapsedTime.Of(now - _started.Value);
             return left > TimeSpan.Zero ? left : TimeSpan.Zero;
         }
     }

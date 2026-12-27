@@ -795,7 +795,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // One wait budget for the whole request, however many
             // signatures it carries and whatever each waits on, so three
             // signatures against a slow directory never wait three budgets.
-            var wait = new RequestWait(_configuration.WaitBudgetUsed);
+            var wait = new RequestWait(
+                _configuration.WaitBudgetUsed, _configuration.Timestamp);
             foreach (var possible in candidates)
             {
                 if (string.Equals(
@@ -1350,7 +1351,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 lines.Write(LogLevel.Warning, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
-                    string.Join(", ", _registries),
+                    string.Join(
+                        ", ", _registries.Select(LogText.CleanQuoted)),
                     LogText.CleanQuoted(exception.Message)));
             }
             return result;
@@ -1429,11 +1431,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Lines.WriteOnce(
                 _pendingDirectoriesWarned,
                 keyUrl,
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    Messages.LogDirectoryPending,
-                    LogText.CleanQuoted(keyUrl),
-                    Math.Round(given.TotalMilliseconds)));
+                given == Timeout.InfiniteTimeSpan
+                    ? string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.LogDirectoryPendingNoLimit,
+                        LogText.CleanQuoted(keyUrl))
+                    : string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.LogDirectoryPending,
+                        LogText.CleanQuoted(keyUrl),
+                        Math.Round(given.TotalMilliseconds)));
         }
 
         private static void ApplyAbsent(AgentSignatureData elementData)

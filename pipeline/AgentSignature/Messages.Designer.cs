@@ -223,6 +223,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The key directory at &apos;{0}&apos; had not been fetched when the request stopped waiting for it, so this request reports the Timeout status.
+        /// </summary>
+        internal static string LogDirectoryPendingNoLimit {
+            get {
+                return ResourceManager.GetString("LogDirectoryPendingNoLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to A request was signed with the shared secret algorithm &apos;{0}&apos; using key id &apos;{1}&apos;.
         /// </summary>
         internal static string LogSharedSecretAlgorithm {

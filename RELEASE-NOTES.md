@@ -162,6 +162,9 @@ Both products:
   key directory of every signature checked, and only for the signature the
   request reports. Where the budget runs out first, the card's properties have
   no value and the signature's status stands.
+- The warning for the first Timeout of a key directory gives the time the
+  request waited for it. Where the wait budget has no limit and the request is
+  canceled, it gives no time.
 - A key directory, a key set, or an agent card whose fetch fails is logged as a
   warning once for each address and kind of document, and at debug level after
   that. At most 1,000 agent cards that requests name are warned of, 1,000 that
@@ -173,10 +176,10 @@ Both products:
   is logged at debug level and does not count toward the 1,000. A client set
   with `SetHttpClient` cannot tell the element that it refused a name's
   addresses, so that is still a warning. The start up reachability check logs
-  its own line only. An address or key id that a request names, a media type
-  that a response gives, and the message of an exception are each shortened to
-  200 characters in these lines, and a quote mark, a backslash, or a character
-  that does not print is written as an escape.
+  its own line only. An address or key id that a request names, the address of a
+  registry, a media type that a response gives, and the message of an exception
+  are each shortened to 200 characters in these lines, and a quote mark, a
+  backslash, or a character that does not print is written as an escape.
 - A fetch ends at `FetchTimeout` where a client set with `SetHttpClient` takes
   no notice of the canceled token, so the request reports that the key
   directory is not available and the failure is logged. Such a fetch did not

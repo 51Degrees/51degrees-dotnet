@@ -1061,7 +1061,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             Lines.Write(LogLevel.Warning, string.Format(
                 CultureInfo.InvariantCulture,
                 Messages.LogRegistryFetchFailed,
-                url,
+                LogText.CleanQuoted(url),
                 reason));
         }
 
