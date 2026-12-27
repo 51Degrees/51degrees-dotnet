@@ -78,6 +78,9 @@
         Include="..\AgentSignatureTests\SignatureAgentMemberTests.cs"
         Link="SignatureAgentMemberTests.cs" />
     <Compile
+        Include="..\AgentSignatureTests\EmptyHeaderTests.cs"
+        Link="EmptyHeaderTests.cs" />
+    <Compile
         Include="..\AgentSignatureTests\DeadlineTests.cs"
         Link="DeadlineTests.cs" />
     <Compile

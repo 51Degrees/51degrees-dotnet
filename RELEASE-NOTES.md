@@ -210,6 +210,13 @@ Both products:
 - The lines of a fetch are written once the requests that wait for it have the
   result, and those of a registry as soon as that registry has been read, on a
   thread that no request waits for. A slow logger does not hold up either.
+- A `Signature`, `Signature-Input`, or `Signature-Agent` value with nothing in
+  it but spaces and tabs is read as if it had not been sent. A request whose
+  `Signature` and `Signature-Input` are both empty, or where one is empty and
+  the other was not sent, is Absent with the reason `NoSignature`, where it was
+  Invalid with the reason `Malformed`. One that is empty beside one that is not
+  is still `Malformed`. Where forwarded evidence is trusted, an empty value
+  under the `query.` prefix does not hide a signature under `header.`.
 - `FiftyOne.Pipeline.Web` keeps the empty lines of a `Signature`,
   `Signature-Input`, or `Signature-Agent` header that a request sends as
   several lines, and joins the lines with a comma and a space. A request with an

@@ -172,6 +172,37 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A request with an empty signature header carries no signature,
+        /// whether or not the other header is there, so IsCrawler is as
+        /// Device Detection set it.
+        /// </summary>
+        /// <param name="signature">
+        /// The Signature, or null for the signed one.
+        /// </param>
+        /// <param name="input">
+        /// The Signature-Input, or null for the signed one.
+        /// </param>
+        [TestMethod]
+        [DataRow("", "")]
+        [DataRow("", null)]
+        [DataRow(null, "")]
+        [DataRow(", ", ", ")]
+        public void AnEmptySignatureHeaderIsUnchanged(
+            string signature,
+            string input)
+        {
+            using (var fixture = new Fixture(Outcome.Verified))
+            {
+                var evidence = Signed(new SigningOptions());
+                evidence["header.signature"] =
+                    signature ?? evidence["header.signature"];
+                evidence["header.signature-input"] =
+                    input ?? evidence["header.signature-input"];
+                AssertUnchanged(fixture.Process(evidence), fixture);
+            }
+        }
+
+        /// <summary>
         /// A Signature-Input member is a signature input only where its
         /// value is an Inner List, because section 4.1 of RFC 9421 has the
         /// value be the covered components as an Inner List with the

@@ -133,6 +133,24 @@ namespace FiftyOne.Pipeline.Web.Tests
         }
 
         /// <summary>
+        /// Both signature headers sent with nothing in them are the same as
+        /// neither, and sent as two such lines each have a comma for a value.
+        /// </summary>
+        /// <param name="lines">How many lines each has.</param>
+        /// <param name="expected">The status and reason.</param>
+        [TestMethod]
+        [DataRow(0, "Absent NoSignature")]
+        [DataRow(1, "Absent NoSignature")]
+        [DataRow(2, Malformed)]
+        public async Task EmptyHeadersAreNotSent(int lines, string expected)
+        {
+            var request = Enumerable.Repeat("Signature:", lines)
+                .Concat(Enumerable.Repeat("Signature-Input:", lines));
+            Assert.AreEqual(
+                "200 " + expected, await Send("/", Host, request, false));
+        }
+
+        /// <summary>
         /// A signature can cover the whole of a Signature-Agent header sent
         /// as two lines. RFC 9421 section 2.1 has a comma and a space
         /// between the two values, whatever else is read from the header.

@@ -592,11 +592,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // forwarded evidence may turn this on, because forwarded
             // evidence and a typed query string cannot be told apart once
             // they have arrived.
+            // A value with nothing in it was not sent, so it does not hide
+            // the signature of the request itself.
             if (_configuration.TrustForwardedEvidence &&
-                (data.TryGetEvidence<object>(
-                        QuerySignatureKey, out _) ||
-                    data.TryGetEvidence<object>(
-                        QuerySignatureInputKey, out _)))
+                HasSignatureHeaders(data, true))
             {
                 return true;
             }
@@ -625,7 +624,31 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         private static bool HasValue(IFlowData data, string key)
         {
-            return data.TryGetEvidence(key, out object raw) && raw != null;
+            return data.TryGetEvidence(key, out object raw) &&
+                IsSent(raw?.ToString());
+        }
+
+        /// <summary>
+        /// Whether a signature header with this value counts as sent. RFC
+        /// 9651 section 3.2 gives an empty Dictionary no field at all, so a
+        /// value of nothing but the spaces and tabs a field can have at its
+        /// ends is read as though the header were not there.
+        /// </summary>
+        /// <param name="value">The value, or null for none.</param>
+        /// <returns>True where there is anything else in it.</returns>
+        private static bool IsSent(string value)
+        {
+            if (value != null)
+            {
+                foreach (var character in value)
+                {
+                    if (character != ' ' && character != '\t')
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -739,7 +762,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 data,
                 source,
                 Constants.EVIDENCE_SIGNATURE_AGENT_NAME,
-                out var agentValue))
+                out var agentValue) &&
+                IsSent(agentValue))
             {
                 if (SignatureAgentEntry.TryParse(
                     agentValue,
@@ -1577,6 +1601,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 }
                 if (IsAcceptedHeader(name) == false ||
                     GetHeader(name, out var header) == false)
+                {
+                    return false;
+                }
+                // The other two signature headers have a value here, or
+                // there would be no signature to check.
+                if (string.Equals(
+                        name,
+                        Constants.EVIDENCE_SIGNATURE_AGENT_NAME,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    IsSent(header) == false)
                 {
                     return false;
                 }
