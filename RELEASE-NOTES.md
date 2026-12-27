@@ -117,6 +117,9 @@ Both products:
   property with text or with `true` or `false` reads a value another element
   set for that property, such as a script that replaces it, as every other
   caller does, where it read the string the data file holds.
+- The JavaScript Builder passes on only the query parameters that a Flow Element
+  in the Pipeline accepts, so an element must list a parameter in its
+  `EvidenceKeyFilter` for the script to send it back.
 - The packages that read YAML, `FiftyOne.Pipeline.DerivedProperty` and
   `FiftyOne.Pipeline.Translation`, use YamlDotNet 18.1.2, whose assembly
   version is 18.0.0.0. An application that pins an earlier YamlDotNet, or a

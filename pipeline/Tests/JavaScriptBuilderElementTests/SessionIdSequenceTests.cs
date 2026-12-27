@@ -368,7 +368,14 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             sequenceData.Setup(d => d.AsDictionary())
                 .Returns(sequenceValues);
 
+            // The pipeline accepts both keys, so that only the exclusion
+            // keeps them out of the parameters.
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter).Returns(
+                new EvidenceKeyFilterWhitelist(
+                    new List<string> { SESSION_ID_KEY, SEQUENCE_KEY }));
             var flowData = new Mock<IFlowData>();
+            flowData.Setup(d => d.Pipeline).Returns(pipeline.Object);
             flowData.Setup(d => d.TryGetEvidence(
                     It.IsAny<string>(), out It.Ref<object>.IsAny))
                 .Returns(new TryGetDelegate((string key, out object value) =>

@@ -594,6 +594,12 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// Any query parameters from this request that were ingested by 
         /// the Pipeline are added to the request URL by the JavaScript.
         /// </summary>
+        /// <remarks>
+        /// Only a parameter whose Evidence key a Flow Element in the
+        /// Pipeline accepts is included, and never one in
+        /// <see cref="ExcludedParameters"/>.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/javascript-builder.md#process">Specification</see>
+        /// </remarks>
         /// <param name="data"></param>
         /// <returns></returns>
         protected virtual Dictionary<string, string> GetParameters(IFlowData data)
@@ -603,12 +609,14 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 throw new ArgumentException(Messages.ExceptionFlowDataIsNull);
             }
 
-            var parameters = data
+            var query = data
                 .GetEvidence()
                 .AsDictionary()
                 .Where(e => e.Key.StartsWith(Core.Constants.EVIDENCE_QUERY_PREFIX,
                     StringComparison.OrdinalIgnoreCase))
-                .Where(e => ExcludedParameters.Contains(e.Key) == false)
+                .Where(e => ExcludedParameters.Contains(e.Key) == false);
+
+            var parameters = GetAccepted(data.Pipeline, query)
                 .ToDictionary(k =>
                 {
                     var dotPos = k.Key.IndexOf(Core.Constants.EVIDENCE_SEPERATOR,
@@ -617,6 +625,41 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 }, v => WebUtility.UrlEncode(v.Value.ToString()));
 
             return parameters;
+        }
+
+        /// <summary>
+        /// Get the Evidence whose keys a Flow Element in the Pipeline
+        /// accepts.
+        /// </summary>
+        /// <remarks>
+        /// With no Pipeline there is no Flow Element to accept a key, so
+        /// there is none. There is none either where an element cannot say
+        /// what it accepts, as when a Cloud Request Engine has not reached
+        /// the cloud, because the script is still needed then.
+        /// </remarks>
+        /// <param name="pipeline">The Pipeline, or null.</param>
+        /// <param name="evidence">The Evidence to choose from.</param>
+        /// <returns>The accepted Evidence.</returns>
+        private List<KeyValuePair<string, object>> GetAccepted(
+            IPipeline pipeline,
+            IEnumerable<KeyValuePair<string, object>> evidence)
+        {
+#pragma warning disable CA1031 // Do not catch general exception types
+            try
+            {
+                var filter = pipeline?.EvidenceKeyFilter;
+                return evidence
+                    .Where(e => filter != null && filter.Include(e.Key))
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                Logger?.LogWarning(ex, "The Evidence keys the Pipeline " +
+                    "accepts are not available, so the JavaScript has no " +
+                    "parameters");
+                return new List<KeyValuePair<string, object>>();
+            }
+#pragma warning restore CA1031 // Do not catch general exception types
         }
 
         /// <summary>

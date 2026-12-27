@@ -1,0 +1,553 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+using FiftyOne.Common.TestHelpers;
+using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Core.TypedMap;
+using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
+using FiftyOne.Pipeline.JavaScriptBuilder.Data;
+using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
+using FiftyOne.Pipeline.JsonBuilder.Data;
+using FiftyOne.Pipeline.JsonBuilder.FlowElement;
+using Microsoft.Extensions.Logging;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
+using Newtonsoft.Json;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace FiftyOne.Pipeline.JavaScript.Tests
+{
+    /// <summary>
+    /// The parameters written into the script are the query Evidence whose
+    /// keys a Flow Element in the Pipeline accepts, and no others. Each rule
+    /// is checked with a mocked Pipeline and with a built one.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/javascript-builder.md#process">Specification</see>
+    /// </summary>
+    [TestClass]
+    public class AcceptedParametersTests
+    {
+        private readonly TestLoggerFactory _loggerFactory =
+            new TestLoggerFactory();
+
+        private delegate bool TryGetDelegate(string key, out object value);
+
+        private class AcceptingData : ElementDataBase
+        {
+            public AcceptingData(
+                ILogger<ElementDataBase> logger, IPipeline pipeline)
+                : base(logger, pipeline)
+            {
+            }
+        }
+
+        /// <summary>
+        /// An element that does nothing but accept Evidence.
+        /// </summary>
+        private class AcceptingElement
+            : FlowElementBase<AcceptingData, ElementPropertyMetaData>
+        {
+            private readonly Func<IEvidenceKeyFilter> _filter;
+
+            public AcceptingElement(
+                ILoggerFactory loggerFactory,
+                Func<IEvidenceKeyFilter> filter)
+                : base(loggerFactory.CreateLogger<
+                    FlowElementBase<AcceptingData, ElementPropertyMetaData>>())
+            {
+                _filter = filter;
+            }
+
+            public override string ElementDataKey => "accepting";
+
+            public override IEvidenceKeyFilter EvidenceKeyFilter => _filter();
+
+            public override IList<ElementPropertyMetaData> Properties =>
+                new List<ElementPropertyMetaData>();
+
+            protected override void ProcessInternal(IFlowData data)
+            {
+            }
+
+            protected override void ManagedResourcesCleanup()
+            {
+            }
+
+            protected override void UnmanagedResourcesCleanup()
+            {
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void NotAccepted_IsLeftOut(bool built)
+        {
+            var script = Render(built, Accepts("query.other"),
+                ("query.mark", "markValue42"));
+
+            Assert.IsEmpty(Parameters(script));
+            Assert.DoesNotContain("markValue42", script);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void AcceptedByAnotherElement_IsWritten(bool built)
+        {
+            var script = Render(built, Accepts("query.mark"),
+                ("query.mark", "a b&c"),
+                ("query.stray", "strayValue42"));
+
+            var parameters = Parameters(script);
+            Assert.HasCount(1, parameters);
+            Assert.AreEqual("a+b%26c", parameters["mark"]);
+            Assert.DoesNotContain("strayValue42", script);
+        }
+
+        /// <summary>
+        /// The keys the builder itself accepts count, as it is a Flow
+        /// Element in the Pipeline too.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void AcceptedByTheBuilder_IsWritten(bool built)
+        {
+            var script = Render(built, Accepts(),
+                (JavaScriptBuilder.Constants.EVIDENCE_OBJECT_NAME, "myObject"));
+
+            var parameters = Parameters(script);
+            Assert.HasCount(1, parameters);
+            Assert.AreEqual("myObject", parameters[
+                JavaScriptBuilder.Constants.EVIDENCE_OBJECT_NAME_SUFFIX]);
+        }
+
+        /// <summary>
+        /// The filter decides whether letter case matters, and by default
+        /// it does not. The parameter keeps the case of the Evidence.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void KeyCase_IsIgnoredAsTheFilterDoes(bool built)
+        {
+            var evidence = ("QUERY.mARK", (object)"markValue42");
+
+            var ignoring = Parameters(
+                Render(built, Accepts("query.Mark"), evidence));
+            var minding = Parameters(Render(
+                built,
+                () => new EvidenceKeyFilterWhitelist(
+                    new List<string> { "query.Mark" },
+                    StringComparer.Ordinal),
+                evidence));
+
+            Assert.HasCount(1, ignoring);
+            Assert.AreEqual("markValue42", ignoring["mARK"]);
+            Assert.IsEmpty(minding);
+        }
+
+        [TestMethod]
+        [DataRow(false, "query.session-id")]
+        [DataRow(true, "query.session-id")]
+        [DataRow(false, "query.sequence")]
+        [DataRow(true, "query.sequence")]
+        [DataRow(false, "query.humanconfidence")]
+        [DataRow(true, "query.humanconfidence")]
+        [DataRow(false, "query.humanconfidencepage")]
+        [DataRow(true, "query.humanconfidencepage")]
+        [DataRow(false, "query.Session-Id")]
+        [DataRow(true, "query.Session-Id")]
+        public void Excluded_IsLeftOutEvenWhenAccepted(bool built, string key)
+        {
+            var script = Render(built, Accepts(key, "query.mark"),
+                (key, "7"),
+                ("query.mark", "markValue42"));
+
+            var parameters = Parameters(script);
+            Assert.HasCount(1, parameters);
+            Assert.AreEqual("markValue42", parameters["mark"]);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void AcceptedButNotQuery_IsLeftOut(bool built)
+        {
+            var script = Render(built, Accepts("header.mark", "cookie.mark"),
+                ("header.mark", "headerValue42"),
+                ("cookie.mark", "cookieValue42"));
+
+            Assert.IsEmpty(Parameters(script));
+        }
+
+        /// <summary>
+        /// The builder accepts the four keys the specification lists, in any
+        /// letter case, and no other query key.
+        /// </summary>
+        [TestMethod]
+        [DataRow("header.host", true)]
+        [DataRow("header.protocol", true)]
+        [DataRow("query.fod-js-object-name", true)]
+        [DataRow("query.fod-js-enable-cookies", true)]
+        [DataRow("HEADER.HOST", true)]
+        [DataRow("HEADER.PROTOCOL", true)]
+        [DataRow("QUERY.FOD-JS-OBJECT-NAME", true)]
+        [DataRow("QUERY.FOD-JS-ENABLE-COOKIES", true)]
+        [DataRow("query.field", false)]
+        [DataRow("query.51D_field", false)]
+        [DataRow("query.session-id", false)]
+        [DataRow("query.sequence", false)]
+        [DataRow("query.anything", false)]
+        [DataRow("query.user-agent", false)]
+        [DataRow("query.fod-js", false)]
+        [DataRow("header.user-agent", false)]
+        [DataRow("header.x-query", false)]
+        [DataRow("header.cookie", false)]
+        [DataRow("cookie.query", false)]
+        [DataRow("cookie.51D_field", false)]
+        public void BuilderFilter_AcceptsFourKeys(string key, bool accepted)
+        {
+            Assert.AreEqual(
+                accepted, BuildElement().EvidenceKeyFilter.Include(key));
+        }
+
+        /// <summary>
+        /// Accepted Evidence and Evidence nothing accepts, together.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void MixedEvidence_OnlyTheAcceptedIsWritten(bool built)
+        {
+            var script = Render(
+                built,
+                Accepts("query.accepted", "header.x-field",
+                    "query.session-id", "query.sequence"),
+                ("header.host", "example.com"),
+                ("header.x-field", "a-header"),
+                ("Query.Accepted", "kept"),
+                ("query.field", "left-out"),
+                ("query.51D_field", "left-out"),
+                ("query.fod-js-object-name", "named"),
+                ("query.session-id", "abc-123"),
+                ("query.sequence", "1"));
+
+            AssertParameters(script,
+                "{'Accepted':'kept','fod-js-object-name':'named'}");
+            Assert.DoesNotContain("left-out", script);
+        }
+
+        /// <summary>
+        /// Evidence as name and value pairs of the query prefix, and the
+        /// parameters expected where another element accepts every key, so
+        /// a key left out is left out because it is excluded.
+        /// </summary>
+        [TestMethod]
+        [DataRow("session-id=abc|sequence=1|mark=kept", "{'mark':'kept'}")]
+        [DataRow(
+            "session-id=abc|sequence=3|user-agent=test agent|" +
+                "fod-js-object-name=myObj",
+            "{'user-agent':'test+agent','fod-js-object-name':'myObj'}")]
+        [DataRow(
+            "HumanConfidence=sealedValue42|humanconfidencepage=pageId42|" +
+                "myparam=myvalue",
+            "{'myparam':'myvalue'}")]
+        [DataRow(
+            "humanconfidence=sealedValue42|HumanConfidencePage=pageId42|" +
+                "mark=kept",
+            "{'mark':'kept'}")]
+        [DataRow("mark=a b&c=d~e|x y=1",
+            "{'mark':'a+b%26c%3Dd%7Ee','x+y':'1'}")]
+        [DataRow("a b=c d", "{'a+b':'c+d'}")]
+        [DataRow(
+            "session-id=abc|fod-js-object-name=myFod|" +
+                "fod-js-enable-cookies=false",
+            "{'fod-js-enable-cookies':'false','fod-js-object-name':'myFod'}")]
+        [DataRow("a=1|b=2", "{'a':'1','b':'2'}")]
+        [DataRow("a.b=1", "{'a.b':'1'}")]
+        [DataRow("Zebra=1|session-id=abc|apple=2|Mango Tree=3",
+            "{'Zebra':'1','apple':'2','Mango+Tree':'3'}")]
+        public void EveryKeyAccepted_ParametersAreTheQueryEvidence(
+            string query, string expected)
+        {
+            foreach (var built in new[] { false, true })
+            {
+                var script = Render(
+                    built, () => new EveryKeyFilter(), Query(query));
+
+                AssertParameters(script, expected);
+                Assert.DoesNotContain("sealedValue42", script);
+                Assert.DoesNotContain("pageId42", script);
+            }
+        }
+
+        /// <summary>
+        /// The prefix is found in any letter case.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void PrefixInAnotherCase_IsWritten(bool built)
+        {
+            AssertParameters(
+                Render(built, () => new EveryKeyFilter(),
+                    ("Query.Example", "a value")),
+                "{'Example':'a+value'}");
+        }
+
+        /// <summary>
+        /// The builder's own two query keys need no other element.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void BuildersOwnKeys_AreWritten(bool built)
+        {
+            AssertParameters(
+                Render(built, Accepts(), Query(
+                    "fod-js-object-name=2 3|fod-js-enable-cookies=1|" +
+                    "sequence=3")),
+                "{'fod-js-object-name':'2+3','fod-js-enable-cookies':'1'}");
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void OneKeyAndTheSequenceKeysAccepted_OnlyTheOneIsWritten(
+            bool built)
+        {
+            AssertParameters(
+                Render(
+                    built,
+                    Accepts("query.x", "query.session-id", "query.sequence"),
+                    Query("x=1|session-id=abc|sequence=3")),
+                "{'x':'1'}");
+        }
+
+        /// <summary>
+        /// With no Pipeline there is no Flow Element to accept a key.
+        /// </summary>
+        [TestMethod]
+        public void NoPipeline_NothingIsWritten()
+        {
+            var element = BuildElement();
+
+            var script = RenderMocked(element, null,
+                ("query.mark", "markValue42"),
+                (JavaScriptBuilder.Constants.EVIDENCE_OBJECT_NAME, "myObject"));
+
+            Assert.IsEmpty(Parameters(script));
+        }
+
+        /// <summary>
+        /// An element that cannot say what it accepts, such as a Cloud
+        /// Request Engine that has not reached the cloud, does not stop the
+        /// script. Nothing is known to be accepted, so nothing is written.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void FilterThrows_ScriptIsRenderedWithNoParameters(bool built)
+        {
+            var script = Render(
+                built,
+                () => throw new InvalidOperationException("Not ready."),
+                ("query.mark", "markValue42"));
+
+            Assert.IsEmpty(Parameters(script));
+            Assert.AreEqual(1, _loggerFactory.Loggers
+                .SelectMany(l => l.ExtendedEntries)
+                .Count(e => e.LogLevel == LogLevel.Warning &&
+                    e.Exception is InvalidOperationException));
+        }
+
+        /// <summary>
+        /// The script served when processing failed follows the same rule.
+        /// </summary>
+        [TestMethod]
+        public void FallbackResponse_FollowsTheSameRule()
+        {
+            var element = BuildElement();
+            using var pipeline = BuildPipeline(element, Accepts("query.mark"));
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.mark", "markValue42");
+            data.AddEvidence("query.stray", "strayValue42");
+            data.Process();
+            var json = new Mock<IJsonBuilderElementData>();
+            json.Setup(j => j.Json).Returns("{}");
+
+            var script = element.GetFallbackResponse(data, json.Object)
+                .JavaScript;
+
+            var parameters = Parameters(script);
+            Assert.HasCount(1, parameters);
+            Assert.AreEqual("markValue42", parameters["mark"]);
+        }
+
+        /// <summary>
+        /// A filter that accepts every key.
+        /// </summary>
+        private sealed class EveryKeyFilter : IEvidenceKeyFilter
+        {
+            public bool Include(string key) => true;
+
+            public int? Order(string key) => 0;
+        }
+
+        /// <summary>
+        /// Query Evidence from "name=value|name=value".
+        /// </summary>
+        private static (string, object)[] Query(string pairs) =>
+            pairs.Split('|')
+                .Select(p => p.Split('=', 2))
+                .Select(p => ("query." + p[0], (object)p[1]))
+                .ToArray();
+
+        /// <summary>
+        /// Checks the parameters in the script against JSON written with
+        /// single quotes. The order of the names does not matter.
+        /// </summary>
+        private static void AssertParameters(string script, string expected)
+        {
+            CollectionAssert.AreEquivalent(
+                JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                    expected),
+                Parameters(script));
+        }
+
+        private static Func<IEvidenceKeyFilter> Accepts(params string[] keys) =>
+            () => new EvidenceKeyFilterWhitelist(keys.ToList());
+
+        /// <summary>
+        /// The parameters object in the script, which is not minified.
+        /// </summary>
+        internal static Dictionary<string, string> Parameters(string script)
+        {
+            var match = Regex.Match(script,
+                @"renderedParameters = function\(\) \{ return (\{.*?\}); \};");
+            Assert.IsTrue(match.Success, "The script has no parameters.");
+            return JsonConvert.DeserializeObject<Dictionary<string, string>>(
+                match.Groups[1].Value);
+        }
+
+        private JavaScriptBuilderElement BuildElement() =>
+            new JavaScriptBuilderElementBuilder(_loggerFactory)
+                .SetHost("localhost")
+                .SetEndpoint("/json")
+                .SetMinify(false)
+                .Build();
+
+        private IPipeline BuildPipeline(
+            JavaScriptBuilderElement element,
+            Func<IEvidenceKeyFilter> filter) =>
+            new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(new AcceptingElement(_loggerFactory, filter))
+                .AddFlowElement(
+                    new SequenceElementBuilder(_loggerFactory).Build())
+                .AddFlowElement(
+                    new JsonBuilderElementBuilder(_loggerFactory).Build())
+                .AddFlowElement(element)
+                .Build();
+
+        /// <summary>
+        /// Renders the script for the Evidence given, in a Pipeline that
+        /// holds the builder and one other element, whose filter is given.
+        /// </summary>
+        /// <param name="built">
+        /// True for a Pipeline built with <see cref="PipelineBuilder"/>,
+        /// false for a mocked one.
+        /// </param>
+        /// <param name="filter">Gives the other element's filter.</param>
+        /// <param name="evidence">The Evidence to add.</param>
+        private string Render(
+            bool built,
+            Func<IEvidenceKeyFilter> filter,
+            params (string Key, object Value)[] evidence)
+        {
+            var element = BuildElement();
+            if (built == false)
+            {
+                var mock = new Mock<IPipeline>();
+                mock.Setup(p => p.EvidenceKeyFilter).Returns(() =>
+                {
+                    var all = new EvidenceKeyFilterAggregator();
+                    all.AddFilter(filter());
+                    all.AddFilter(element.EvidenceKeyFilter);
+                    return all;
+                });
+                return RenderMocked(element, mock.Object, evidence);
+            }
+
+            using var pipeline = BuildPipeline(element, filter);
+            using var data = pipeline.CreateFlowData();
+            foreach (var (key, value) in evidence)
+            {
+                data.AddEvidence(key, value);
+            }
+            data.Process();
+            return data.Get<IJavaScriptBuilderElementData>().JavaScript;
+        }
+
+        private static string RenderMocked(
+            JavaScriptBuilderElement element,
+            IPipeline pipeline,
+            params (string Key, object Value)[] evidence)
+        {
+            var values = evidence.ToDictionary(e => e.Key, e => e.Value);
+            var flowData = new Mock<IFlowData>();
+            flowData.Setup(d => d.Pipeline).Returns(pipeline);
+            flowData.Setup(d => d.TryGetEvidence(
+                    It.IsAny<string>(), out It.Ref<object>.IsAny))
+                .Returns(new TryGetDelegate((string key, out object value) =>
+                    values.TryGetValue(key, out value)));
+            flowData.Setup(d => d.Get<IJsonBuilderElementData>())
+                .Returns(() => new JsonBuilderElementData(
+                    new Mock<ILogger<JsonBuilderElementData>>().Object,
+                    pipeline)
+                {
+                    Json = "{}"
+                });
+            flowData.Setup(d => d.GetEvidence().AsDictionary())
+                .Returns(values);
+            IJavaScriptBuilderElementData data = null;
+            flowData.Setup(d => d.GetOrAdd(
+                    It.IsAny<ITypedKey<IJavaScriptBuilderElementData>>(),
+                    It.IsAny<Func<IPipeline, IJavaScriptBuilderElementData>>()))
+                .Returns<ITypedKey<IJavaScriptBuilderElementData>,
+                    Func<IPipeline, IJavaScriptBuilderElementData>>((k, f) =>
+                    {
+                        data = f(pipeline);
+                        return data;
+                    });
+
+            element.Process(flowData.Object);
+
+            Assert.IsNotNull(data, "No script was rendered.");
+            return data.JavaScript;
+        }
+    }
+}
