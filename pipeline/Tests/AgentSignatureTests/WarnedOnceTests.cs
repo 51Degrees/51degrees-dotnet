@@ -179,8 +179,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             // An hour on the clock the element measures the period with.
             public static readonly long Hour = 3600 * Stopwatch.Frequency;
 
-            private readonly PositionTests.WarningLoggerFactory _loggers =
-                new PositionTests.WarningLoggerFactory();
+            private readonly WarningLoggerFactory _loggers =
+                new WarningLoggerFactory();
             private readonly string _line;
             private readonly string _padding;
             private readonly HttpClient _client;

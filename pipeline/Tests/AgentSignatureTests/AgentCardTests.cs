@@ -52,6 +52,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private static readonly TimeSpan LongBudget = TimeSpan.FromMinutes(2);
 
         /// <summary>
+        /// A fetch time limit that no test reaches, so that a held fetch
+        /// does not end before a wait for it does.
+        /// </summary>
+        private static readonly TimeSpan LongFetch = TimeSpan.FromMinutes(10);
+
+        /// <summary>
         /// The URL the fixture cards are served from.
         /// </summary>
         private const string CardUrl = "https://example.com/bot";
@@ -403,6 +409,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             using (var harness = ElementHarness.Create(
                 builder => builder
                     .SetRegistry(RegistryUrl)
+                    .SetFetchTimeout(LongFetch)
                     .SetWaitBudget(LongBudget)))
             {
                 harness.Handler.Add(
@@ -450,6 +457,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             using (var harness = ElementHarness.Create(
                 builder => builder
                     .SetRegistry(RegistryUrl)
+                    .SetFetchTimeout(LongFetch)
                     .SetWaitBudget(LongBudget)))
             {
                 harness.Handler.Add(

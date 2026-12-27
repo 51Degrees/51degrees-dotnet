@@ -1005,12 +1005,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Messages.NoValueDetailNotSent);
             }
 
-            var given = wait.Remaining();
             var lookup = _cache.Lookup(
-                agent, data.GetStopToken(), given, out var entry);
+                agent, data.GetStopToken(), wait.Remaining(), out var entry);
             if (lookup == DirectoryLookupOutcome.Pending)
             {
-                LogDirectoryPending(agent.KeyUrl, given);
+                LogDirectoryPending(agent.KeyUrl, wait.Waited());
                 return Fail(
                     outcome,
                     Constants.STATUS_TIMEOUT,
@@ -1420,7 +1419,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     LogText.CleanQuoted(keyId)));
         }
 
-        private void LogDirectoryPending(string keyUrl, TimeSpan given)
+        private void LogDirectoryPending(string keyUrl, TimeSpan? waited)
         {
             // The first Timeout for each directory in a period is written at
             // Warning, so that a struggling or unreachable agent directory
@@ -1431,16 +1430,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Lines.WriteOnce(
                 _pendingDirectoriesWarned,
                 keyUrl,
-                given == Timeout.InfiniteTimeSpan
+                waited.HasValue
                     ? string.Format(
-                        CultureInfo.InvariantCulture,
-                        Messages.LogDirectoryPendingNoLimit,
-                        LogText.CleanQuoted(keyUrl))
-                    : string.Format(
                         CultureInfo.InvariantCulture,
                         Messages.LogDirectoryPending,
                         LogText.CleanQuoted(keyUrl),
-                        Math.Round(given.TotalMilliseconds)));
+                        Math.Round(waited.Value.TotalMilliseconds))
+                    : string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.LogDirectoryPendingNoLimit,
+                        LogText.CleanQuoted(keyUrl)));
         }
 
         private static void ApplyAbsent(AgentSignatureData elementData)

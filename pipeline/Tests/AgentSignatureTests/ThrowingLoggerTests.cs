@@ -252,7 +252,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow(InlineMilliseconds, false)]
         public void ARequestReadsTheSame(string line, bool fromIsEnabled)
         {
-            var written = new PositionTests.WarningLoggerFactory();
+            var written = new WarningLoggerFactory();
             var expected = Read(line, written);
             StringAssert.Contains(
                 string.Join(" ", written.Warnings.Concat(written.Debugs)),

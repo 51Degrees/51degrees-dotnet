@@ -55,6 +55,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             Assert.AreEqual(Timeout.InfiniteTimeSpan, wait.Remaining());
             Pass(Part);
             Assert.AreEqual(Timeout.InfiniteTimeSpan, wait.Remaining());
+            Assert.IsNull(wait.Waited());
         }
 
         /// <summary>
@@ -85,6 +86,23 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             Assert.AreEqual(TimeSpan.Zero, wait.Remaining());
             Pass(Part);
             Assert.AreEqual(TimeSpan.Zero, wait.Remaining());
+        }
+
+        /// <summary>
+        /// The time a wait has taken is counted from when that wait was
+        /// asked for, also where it goes past the budget.
+        /// </summary>
+        [TestMethod]
+        public void EachWaitIsCountedFromItsOwnStart()
+        {
+            var wait = new RequestWait(Budget, () => _time);
+            wait.Remaining();
+            Pass(Part);
+            Assert.AreEqual(Part, wait.Waited());
+            wait.Remaining();
+            Assert.AreEqual(TimeSpan.Zero, wait.Waited());
+            Pass(Budget);
+            Assert.AreEqual(Budget, wait.Waited());
         }
 
         private void Pass(TimeSpan time) =>

@@ -116,6 +116,15 @@
     <Compile
         Include="..\AgentSignatureTests\ElapsedTimeTests.cs"
         Link="ElapsedTimeTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\WaitBudgetTests.cs"
+        Link="WaitBudgetTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\RequestWaitTests.cs"
+        Link="RequestWaitTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\Helpers\WarningLoggerFactory.cs"
+        Link="Helpers\WarningLoggerFactory.cs" />
   </ItemGroup>
 
   <ItemGroup>

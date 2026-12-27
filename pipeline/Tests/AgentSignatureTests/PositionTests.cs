@@ -189,59 +189,5 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 }
             }
         }
-
-        /// <summary>
-        /// Keeps the warnings and the debug lines written to the log.
-        /// </summary>
-        internal sealed class WarningLoggerFactory : ILoggerFactory
-        {
-            public IList<string> Warnings { get; } = new List<string>();
-
-            public IList<string> Debugs { get; } = new List<string>();
-
-            public void AddProvider(ILoggerProvider provider)
-            {
-            }
-
-            public ILogger CreateLogger(string categoryName) =>
-                new WarningLogger(this);
-
-            public void Dispose()
-            {
-            }
-
-            private sealed class WarningLogger : ILogger
-            {
-                private readonly WarningLoggerFactory _factory;
-
-                public WarningLogger(WarningLoggerFactory factory)
-                {
-                    _factory = factory;
-                }
-
-                public IDisposable BeginScope<TState>(TState state) => null;
-
-                public bool IsEnabled(LogLevel logLevel) => true;
-
-                public void Log<TState>(
-                    LogLevel logLevel,
-                    EventId eventId,
-                    TState state,
-                    Exception exception,
-                    Func<TState, Exception, string> formatter)
-                {
-                    var kept = logLevel == LogLevel.Warning
-                        ? _factory.Warnings
-                        : logLevel == LogLevel.Debug ? _factory.Debugs : null;
-                    if (kept != null)
-                    {
-                        lock (kept)
-                        {
-                            kept.Add(formatter(state, exception));
-                        }
-                    }
-                }
-            }
-        }
     }
 }

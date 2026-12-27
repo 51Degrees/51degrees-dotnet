@@ -41,6 +41,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         private long? _started;
 
+        private long _asked;
+
         /// <summary>
         /// Make the wait for one request.
         /// </summary>
@@ -65,13 +67,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </returns>
         public TimeSpan Remaining()
         {
-            // The waits take whole milliseconds, and -1 there means no
-            // limit, so -1.5 ms is as infinite as Timeout.InfiniteTimeSpan.
-            if ((int)_budget.TotalMilliseconds == Timeout.Infinite)
+            if (NoLimit)
             {
                 return Timeout.InfiniteTimeSpan;
             }
             var now = _timestamp();
+            _asked = now;
             if (_started == null)
             {
                 _started = now;
@@ -79,5 +80,26 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             var left = _budget - ElapsedTime.Of(now - _started.Value);
             return left > TimeSpan.Zero ? left : TimeSpan.Zero;
         }
+
+        /// <summary>
+        /// How long the wait that <see cref="Remaining"/> was last asked for
+        /// has taken.
+        /// </summary>
+        /// <returns>
+        /// The time, or null where the budget is infinite.
+        /// </returns>
+        public TimeSpan? Waited()
+        {
+            if (NoLimit)
+            {
+                return null;
+            }
+            return ElapsedTime.Of(_timestamp() - _asked);
+        }
+
+        // The waits take whole milliseconds, and -1 there means no limit, so
+        // -1.5 ms is as infinite as Timeout.InfiniteTimeSpan.
+        private bool NoLimit =>
+            (int)_budget.TotalMilliseconds == Timeout.Infinite;
     }
 }

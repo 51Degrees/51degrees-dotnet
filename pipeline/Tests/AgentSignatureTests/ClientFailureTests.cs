@@ -77,7 +77,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Expires = RuleRequest.Now.AddHours(1),
             });
             var time = 5L;
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var handler = new AnswerHandler();
             var reason = handler.Fail(url, failure);
             using (var client = new HttpClient(handler, true))

@@ -72,7 +72,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void AReadEndsWithTheCountOfCardsNotRead()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             Run(
                 loggers,
                 "# agents\n\nhttps://10.0.0.1/card\n" + Good + "\n" +
@@ -98,7 +98,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void TheAddressOfAFailedRegistryIsCleaned()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var handler = new AnswerHandler();
             handler.Served.AddStatus(
                 new Uri(Registry).AbsoluteUri, HttpStatusCode.NotFound);
@@ -117,7 +117,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void ACardThatIsNotThereCounts()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var data = Run(
                 loggers,
                 Missing + "\n" + Good + "\n",
@@ -139,7 +139,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow("# none\n\nhttps://10.0.0.1/card\n")]
         public void AReadWithNothingMissingWritesNothing(string lines)
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             Run(loggers, lines, TimeSpan.FromSeconds(30));
             // Time for a line that ought not to be there.
             Thread.Sleep(100);
@@ -156,7 +156,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void OneRegistryThatFailsCostsOnlyItself()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var handler = new AnswerHandler();
             handler.Fail(Second, HandlerFailure.Throws);
             handler.Fail(Broken, HandlerFailure.Throws);
@@ -200,7 +200,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow(HandlerFailure.NoTask)]
         public void TheSecondOfTwoRegistriesIsRead(HandlerFailure failure)
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var handler = new AnswerHandler();
             var reason = handler.Fail(First, failure);
             handler.Served.Add(Second, Good, "text/plain");
@@ -219,7 +219,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void ARegistryNotReachedHasAWarning()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var handler = new AnswerHandler();
             handler.Served.Add(
                 First, Slow + "\n" + Skipped + "\n", "text/plain");
@@ -264,7 +264,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow(false)]
         public void ACardThatSettlesAfterTheLimitIsLeftOut(bool read)
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var handler = new AnswerHandler();
             var content = new SlowToCloseContent(
                 Card(Good, "Example Bot", RuleRequest.DirectoryUrl), read);
@@ -307,7 +307,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void TheCountIsWrittenStraightAfterItsRegistry()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             var written = false;
             var handler = new AnswerHandler();
             handler.Answers[Second] = () =>
@@ -348,7 +348,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             "\",\"jwks_uri\":\"" + keys + "\"}";
 
         private static bool Has(
-            PositionTests.WarningLoggerFactory loggers,
+            WarningLoggerFactory loggers,
             string warning)
         {
             lock (loggers.Warnings)
@@ -358,7 +358,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         private static void AssertWarnings(
-            PositionTests.WarningLoggerFactory loggers,
+            WarningLoggerFactory loggers,
             params string[] expected)
         {
             string[] Written()
@@ -379,7 +379,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         // The lines of a read are written by a thread that no request waits
         // for, and this one is the last.
         private static void WaitForClosing(
-            PositionTests.WarningLoggerFactory loggers)
+            WarningLoggerFactory loggers)
         {
             Assert.IsTrue(SpinWait.SpinUntil(
                 () =>

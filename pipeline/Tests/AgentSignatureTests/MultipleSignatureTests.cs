@@ -22,13 +22,9 @@
 
 using FiftyOne.Pipeline.AgentSignature.FlowElement;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
-using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
-using System.Globalization;
 using System.Linq;
-using System.Text.RegularExpressions;
-using System.Threading;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
 {
@@ -45,12 +41,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     [TestClass]
     public class MultipleSignatureTests
     {
-        /// <summary>
-        /// The wait budget, in milliseconds, of the tests that read the
-        /// time each signature was given.
-        /// </summary>
-        private const int Budget = 500;
-
         /// <summary>
         /// A request whose first tagged signature does not check out but
         /// whose second does reads Verified. Before signatures were
@@ -220,167 +210,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "Expected the first tagged signature's reason once " +
                     "the bound is passed, and the reason was '" +
                     result.AgentSignatureReason.Value + "'.");
-            }
-        }
-
-        /// <summary>
-        /// A request waits for its fetches for one wait budget in all,
-        /// counted from when it starts waiting, however many signatures it
-        /// carries. The first of three signatures against a directory held
-        /// open is given the whole budget, and the others what it left.
-        /// </summary>
-        [TestMethod]
-        public void ThreeSignaturesWaitOneBudgetInAll()
-        {
-            var loggers = new PositionTests.WarningLoggerFactory();
-            using (var harness = ElementHarness.CreateFromConfiguration(
-                new AgentSignatureConfiguration
-                {
-                    WaitBudget = TimeSpan.FromMilliseconds(Budget),
-                },
-                loggers.CreateLogger<AgentSignatureElement>()))
-            {
-                harness.Handler.Hold();
-                try
-                {
-                    var three = Merge(
-                        RequestSigner.Sign(new SigningOptions()),
-                        RequestSigner.Sign(new SigningOptions
-                        {
-                            Label = "sig2",
-                        }),
-                        RequestSigner.Sign(new SigningOptions
-                        {
-                            Label = "sig3",
-                        }));
-                    var result = harness.ProcessSigned(three);
-
-                    Assert.AreEqual(
-                        Constants.STATUS_TIMEOUT,
-                        result.AgentSignature.Value,
-                        "Expected Timeout, because the directory was held " +
-                        "open. The status was '" +
-                        result.AgentSignature.Value + "'.");
-                }
-                finally
-                {
-                    harness.Handler.Release();
-                }
-            }
-            AssertGivenOneBudget(loggers, 3);
-        }
-
-        /// <summary>
-        /// The log line for a directory that did not arrive gives the time
-        /// that signature was given, which for a later signature is what
-        /// the earlier ones left of the request's one wait budget.
-        /// </summary>
-        [TestMethod]
-        public void TheLogGivesTheTimeEachSignatureWasGiven()
-        {
-            const string secondOrigin = "https://second.example.com";
-            var loggers = new PositionTests.WarningLoggerFactory();
-            using (var harness = ElementHarness.CreateFromConfiguration(
-                new AgentSignatureConfiguration
-                {
-                    WaitBudget = TimeSpan.FromMilliseconds(Budget),
-                },
-                loggers.CreateLogger<AgentSignatureElement>()))
-            {
-                harness.Handler.Hold();
-                try
-                {
-                    var first = RequestSigner.Sign(new SigningOptions());
-                    var second = RequestSigner.Sign(new SigningOptions
-                    {
-                        Label = "sig2",
-                        SignatureAgent = secondOrigin,
-                        SignatureAgentLabel = "agent2",
-                    });
-                    var both = Merge(first, second);
-                    both.SignatureAgent =
-                        first.SignatureAgent + ", " + second.SignatureAgent;
-                    harness.ProcessSigned(both);
-                }
-                finally
-                {
-                    harness.Handler.Release();
-                }
-            }
-
-            AssertGivenOneBudget(loggers, 2);
-        }
-
-        /// <summary>
-        /// A request with no limit to its wait that is canceled has a line
-        /// that gives no time.
-        /// </summary>
-        [TestMethod]
-        public void TheLogGivesNoTimeWhereThereIsNoLimit()
-        {
-            var loggers = new PositionTests.WarningLoggerFactory();
-            using (var source = new CancellationTokenSource())
-            using (var harness = ElementHarness.CreateFromConfiguration(
-                new AgentSignatureConfiguration
-                {
-                    WaitBudget = Timeout.InfiniteTimeSpan,
-                },
-                loggers.CreateLogger<AgentSignatureElement>()))
-            {
-                harness.Handler.Hold();
-                harness.Handler.Asked = url => source.Cancel();
-                try
-                {
-                    var result = harness.ProcessSigned(
-                        RequestSigner.Sign(new SigningOptions()),
-                        stopToken: source.Token);
-                    Assert.AreEqual(
-                        Constants.REASON_DIRECTORY_PENDING,
-                        result.AgentSignatureReason.Value);
-                }
-                finally
-                {
-                    harness.Handler.Release();
-                }
-            }
-
-            Assert.AreEqual(
-                "The key directory at '" +
-                Fixtures.SignatureAgentDirectoryUrl + "' had not been " +
-                "fetched when the request stopped waiting for it, so this " +
-                "request reports the Timeout status. The fetch keeps " +
-                "running, so a later request from this agent finds the " +
-                "result.",
-                loggers.Warnings.Single());
-        }
-
-        /// <summary>
-        /// The times the lines give for the signatures of one request are
-        /// the whole budget and then what the first wait left. A computer
-        /// that is slow leaves less, so the check is the same on any.
-        /// </summary>
-        private static void AssertGivenOneBudget(
-            PositionTests.WarningLoggerFactory loggers,
-            int signatures)
-        {
-            // The first line for an address is a warning, and the others
-            // are debug lines.
-            var times = loggers.Warnings.Concat(loggers.Debugs)
-                .Where(w => w.Contains("had not been fetched after"))
-                .Select(w => int.Parse(
-                    Regex.Match(w, @"after (\d+)ms").Groups[1].Value,
-                    CultureInfo.InvariantCulture))
-                .ToList();
-            Console.WriteLine(
-                "Given " + string.Join(", ", times) + " ms on a " + Budget +
-                " ms budget.");
-            Assert.AreEqual(signatures, times.Count);
-            Assert.AreEqual(Budget, times[0]);
-            // A wait can end a fraction before its time, so a few
-            // milliseconds can be left. A budget of its own would be whole.
-            foreach (var time in times.Skip(1))
-            {
-                Assert.IsTrue(time < Budget / 2, time + " ms was left.");
             }
         }
 

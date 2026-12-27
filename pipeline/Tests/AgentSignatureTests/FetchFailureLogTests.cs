@@ -79,7 +79,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void TheWarningsOnManyThreadsAreLimited()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(new FakeHttpHandler(), true))
             {
                 var fetcher = Fetcher(client, loggers);
@@ -186,7 +186,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             var type = card
                 ? Constants.AGENT_TYPE_CIMD
                 : Constants.AGENT_TYPE_DIRECTORY;
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(new RefusingHandler(), true))
             {
                 var fetcher = Fetcher(client, loggers);
@@ -263,7 +263,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     Interlocked.Increment(ref unobserved);
                 }
             };
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             TaskScheduler.UnobservedTaskException += seen;
             try
             {
@@ -291,7 +291,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             StuckStep step,
             bool card,
             string late,
-            PositionTests.WarningLoggerFactory loggers)
+            WarningLoggerFactory loggers)
         {
             var handler = new StuckHandler(step);
             try
@@ -409,7 +409,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             const string address = "https://8.8.8.8/a";
             const string cardUrl = "https://card.example/c";
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var handler = new FakeHttpHandler())
             using (var client = new HttpClient(handler, false))
             {
@@ -517,7 +517,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             var now = RuleRequest.Now;
             var time = 5L;
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(new FakeHttpHandler(), true))
             using (var element = new AgentSignatureElementBuilder(loggers)
                 .SetHttpClient(client)
@@ -544,9 +544,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         private static void WithClock(
             Func<long> timestamp,
-            Action<DirectoryFetcher, PositionTests.WarningLoggerFactory> test)
+            Action<DirectoryFetcher, WarningLoggerFactory> test)
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(new FakeHttpHandler(), true))
             {
                 test(
@@ -599,7 +599,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             const string url = "https://down.example/keys";
             const string logged = @" because a\x27b\x0ac\\d. ";
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(
                 new ThrowingHandler("a'b\nc\\d"), true))
             {
@@ -622,7 +622,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void ALongExceptionsMessageIsShortened()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(
                 new ThrowingHandler(new string('m', 201)), true))
             {
@@ -642,7 +642,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void AMediaTypeIsCleaned()
         {
             const string url = "https://media.example/keys";
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var handler = new FakeHttpHandler())
             using (var client = new HttpClient(handler, false))
             {
@@ -681,7 +681,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void AnInlineDirectoryTakesNoWarning()
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(new FakeHttpHandler(), true))
             {
                 Assert.IsFalse(Fetcher(client, loggers)
@@ -731,11 +731,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             }
         }
 
-        private static PositionTests.WarningLoggerFactory FailEach(
+        private static WarningLoggerFactory FailEach(
             bool card,
             IEnumerable<string> addresses)
         {
-            var loggers = new PositionTests.WarningLoggerFactory();
+            var loggers = new WarningLoggerFactory();
             using (var client = new HttpClient(new FakeHttpHandler(), true))
             {
                 var fetcher = Fetcher(client, loggers);
