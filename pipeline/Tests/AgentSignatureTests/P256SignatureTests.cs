@@ -30,9 +30,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Text;
-#if STANDARD_TESTS == false
-using System.Security.Cryptography;
-#endif
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
 {
@@ -121,8 +118,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// A key is a point on the curve, and x and y are written with as
-        /// many bytes as each other.
+        /// A key is a point on the curve.
         /// </summary>
         /// <param name="form">What the coordinates are.</param>
         [TestMethod]
@@ -184,17 +180,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// Where x and y both have zero bytes in front, or both lack the
-        /// one they start with, BouncyCastle reads the number they write.
-        /// In the other build the base library decides, and it is not the
-        /// same on every operating system.
+        /// Each coordinate is the full size for the curve, 32 bytes, as RFC
+        /// 7518 section 6.2.1.2 has it, also where both have the same other
+        /// size and write the same numbers.
         /// </summary>
         /// <param name="form">What the coordinates are.</param>
         [TestMethod]
         [DataRow("1 zero byte in front")]
         [DataRow("34 zero bytes in front")]
         [DataRow("without the zero byte they start with")]
-        public void CoordinatesOfOneLengthAreNumbers(string form)
+        public void CoordinatesOfAnotherSizeAreNotUsed(string form)
         {
             var sample = Published;
             byte[] x, y;
@@ -212,13 +207,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             }
             Assert.IsTrue(Verify(
                 sample.X, sample.Y, sample.Text, sample.Signature));
-#if STANDARD_TESTS
-            const bool expected = true;
-#else
-            var expected = BaseLibrary(x, y, sample);
-#endif
-            Assert.AreEqual(
-                expected, Verify(x, y, sample.Text, sample.Signature));
+            Assert.IsFalse(Verify(x, y, sample.Text, sample.Signature));
         }
 
         /// <summary>
@@ -322,30 +311,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Encoding.ASCII.GetBytes(text),
                 signature);
         }
-
-#if STANDARD_TESTS == false
-        private static bool BaseLibrary(byte[] x, byte[] y, Sample sample)
-        {
-            try
-            {
-                using (var ecdsa = ECDsa.Create(new ECParameters
-                {
-                    Curve = ECCurve.NamedCurves.nistP256,
-                    Q = new ECPoint { X = x, Y = y },
-                }))
-                {
-                    return ecdsa.VerifyData(
-                        Encoding.ASCII.GetBytes(sample.Text),
-                        sample.Signature,
-                        HashAlgorithmName.SHA256);
-                }
-            }
-            catch (CryptographicException)
-            {
-                return false;
-            }
-        }
-#endif
 
         private static byte[] Ones() =>
             Enumerable.Repeat((byte)0xFF, 32).ToArray();

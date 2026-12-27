@@ -80,13 +80,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
     /// </remarks>
     internal static class SignatureVerifier
     {
-#if NETSTANDARD2_0
         /// <summary>
-        /// The bytes that r and s of a P-256 signature have each.
+        /// The bytes that x and y of a P-256 key, and r and s of a
+        /// signature, have each.
         /// </summary>
         private const int P256_BYTES = 32;
 
-#endif
         /// <summary>
         /// Settle which algorithm a signature is to be checked with.
         /// </summary>
@@ -464,11 +463,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             {
                 return false;
             }
+            // RFC 7518 section 6.2.1.2 has each coordinate be the full size
+            // for the curve.
+            if (x.Length != P256_BYTES || y.Length != P256_BYTES)
+            {
+                return false;
+            }
 #if NETSTANDARD2_0
             // RFC 9421 section 3.3.4 puts r and s side by side, 32 bytes
-            // each. BouncyCastle takes x and y as numbers, so that they are
-            // written with as many bytes as each other is checked here.
-            if (signature.Length != 2 * P256_BYTES || x.Length != y.Length)
+            // each.
+            if (signature.Length != 2 * P256_BYTES)
             {
                 return false;
             }
