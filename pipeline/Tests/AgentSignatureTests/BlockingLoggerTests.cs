@@ -52,7 +52,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// Requests that wait for one fetch, and one that comes after it,
         /// are answered, and the element is disposed, whilst the logger
         /// holds the line that says the fetch failed. That line is written
-        /// once the logger lets go, and once only. A client that never
+        /// once the logger lets go, once only, and as a warning, because the
+        /// fetch failed before the element was disposed. A client that never
         /// returns has its line when the time limit ends the fetch, and none
         /// when it returns.
         /// </summary>
@@ -93,10 +94,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Thread.Sleep(100);
                 var written = loggers.Written.Single();
                 StringAssert.Contains(written, line);
-                // The element was disposed whilst the logger held the line.
-                // Where that was before the level was settled, it is Debug.
-                StringAssert.StartsWith(
-                    written, inIsEnabled ? "Debug: " : "Warning: ");
+                StringAssert.StartsWith(written, "Warning: ");
             }
             finally
             {
@@ -107,7 +105,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         /// <summary>
         /// A registry is read to its end whilst the logger holds the line
-        /// for its first card.
+        /// for its first card. The count of its cards, which waits behind
+        /// that line, is a warning although the element was disposed before
+        /// it could be written.
         /// </summary>
         [TestMethod]
         public void ARegistryIsNotHeldUp()
@@ -122,6 +122,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     TimeSpan.FromSeconds(20)).AgentSignatureName.Value);
                 Assert.IsTrue(request.Wait(Guard));
                 Assert.AreEqual("Example Bot", request.Result);
+
+                loggers.Release();
+                Assert.IsTrue(SpinWait.SpinUntil(
+                    () => loggers.Written.Length > 1, Guard));
+                var written = loggers.Written;
+                Assert.AreEqual(2, written.Length);
+                StringAssert.StartsWith(
+                    written[0], "Warning: The agent card at ");
+                StringAssert.StartsWith(
+                    written[1], "Warning: 1 of the 2 agent cards ");
             }
             finally
             {

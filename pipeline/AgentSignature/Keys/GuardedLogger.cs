@@ -62,10 +62,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public virtual bool Closed => Volatile.Read(ref _closed);
 
         /// <summary>
-        /// Say that the element is being disposed. Every line about a
-        /// request, a fetch or a read of a registry is at most Debug from
-        /// here on, and takes none of the warnings, because a shutdown says
-        /// nothing about an address.
+        /// Say that the element is being disposed. Every line made from here
+        /// on about a request, a fetch or a read of a registry is at most
+        /// Debug, and takes none of the warnings, because a shutdown says
+        /// nothing about an address. One made before keeps its level, however
+        /// late it is written.
         /// </summary>
         public void Close() => Volatile.Write(ref _closed, true);
 
@@ -76,6 +77,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="text">The line.</param>
         public void Write(LogLevel level, string text)
         {
+            if (Closed && level > LogLevel.Debug)
+            {
+                level = LogLevel.Debug;
+            }
             Do(() => WriteIfEnabled(level, text));
         }
 
@@ -88,12 +93,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="text">The line.</param>
         public void WriteOnce(WarnedItems warned, string item, string text)
         {
+            var closed = Closed;
             Do(() =>
             {
                 // Logging is asked about first, so that an item does not
                 // take a warning when nothing would have been written and
                 // the line is then lost if logging is turned up later.
-                var warn = Closed == false &&
+                var warn = closed == false &&
                     _logger.IsEnabled(LogLevel.Warning) &&
                     warned.TryTake(item ?? string.Empty);
                 WriteIfEnabled(warn ? LogLevel.Warning : LogLevel.Debug, text);
@@ -187,10 +193,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         private void WriteIfEnabled(LogLevel level, string text)
         {
-            if (Closed && level > LogLevel.Debug)
-            {
-                level = LogLevel.Debug;
-            }
             if (_logger.IsEnabled(level))
             {
                 _logger.Log(level, text);

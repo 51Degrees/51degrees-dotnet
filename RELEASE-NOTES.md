@@ -220,7 +220,8 @@ Both products:
 - Once the element is disposed, every line about a request, a fetch, a read of a
   registry, or the start up reachability check is at debug level and does not
   count toward the 1,000, because a shutdown says nothing about an address.
-  Before, a fetch that the shutdown stopped was a warning.
+  Before, a fetch that the shutdown stopped was a warning. One that failed
+  before the element was disposed still is.
 - The warnings for a request signed with a shared secret, once for each key id,
   and for the first Timeout, once for each key directory, are also written for
   at most 1,000 of each in 60 minutes, after which they start again. Any other
