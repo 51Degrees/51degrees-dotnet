@@ -895,10 +895,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 candidate.CoveredComponents,
                 candidate.SignatureParams,
                 resolver,
-                out var signatureBase) == false)
+                out var signatureBase,
+                out var tooLarge) == false)
             {
-                failure = "a covered component of the response signature " +
-                    "could not be rebuilt";
+                failure = tooLarge
+                    ? "the signature base of the response would be longer " +
+                        "than the limit"
+                    : "a covered component of the response signature could " +
+                        "not be rebuilt";
                 return false;
             }
 

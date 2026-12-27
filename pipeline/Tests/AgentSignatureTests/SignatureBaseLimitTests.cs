@@ -20,12 +20,16 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.AgentSignature.Verification;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
 using System.Text;
 
 namespace FiftyOne.Pipeline.AgentSignature.Tests
@@ -153,6 +157,71 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     Constants.STATUS_UNVERIFIED,
                     Constants.REASON_DIRECTORY_UNAVAILABLE,
                     data);
+            }
+        }
+
+        /// <summary>
+        /// The reason logged for a directory whose response signature has no
+        /// base says whether the base would be longer than the limit or a
+        /// covered component could not be rebuilt.
+        /// </summary>
+        /// <param name="covered">The covered components.</param>
+        /// <param name="longLine">
+        /// Whether the parameters alone pass the limit.
+        /// </param>
+        /// <param name="longHeader">
+        /// Whether the header 'x-long' passes the limit.
+        /// </param>
+        /// <param name="expected">The reason.</param>
+        [TestMethod]
+        [DataRow("", true, false,
+            "the signature base of the response would be longer than the " +
+            "limit")]
+        [DataRow("\"x-long\"", false, true,
+            "the signature base of the response would be longer than the " +
+            "limit")]
+        [DataRow("\"x-long\"", false, false,
+            "a covered component of the response signature could not be " +
+            "rebuilt")]
+        [DataRow("\"x-long\"", true, false,
+            "a covered component of the response signature could not be " +
+            "rebuilt")]
+        public void TheReasonForNoBaseIsLogged(
+            string covered,
+            bool longLine,
+            bool longHeader,
+            string expected)
+        {
+            var tooLong = new string('v', Constants.MAX_SIGNATURE_BASE_BYTES);
+            Assert.IsTrue(KeyDirectory.TryParse(
+                "{\"keys\":[" + RequestSigner.PublicPart(
+                    Fixtures.Ed25519Key()) + "]}",
+                out var directory));
+            using (var client = new HttpClient(new FakeHttpHandler(), true))
+            using (var response = new HttpResponseMessage(HttpStatusCode.OK))
+            {
+                response.Headers.TryAddWithoutValidation(
+                    "Signature-Input",
+                    "sig1=(" + covered + ");tag=\"" + Constants.TAG_DIRECTORY +
+                        "\"" + (longLine ? ";long=\"" + tooLong + "\"" : ""));
+                response.Headers.TryAddWithoutValidation(
+                    "Signature", "sig1=:AAAA:");
+                if (longHeader)
+                {
+                    response.Headers.TryAddWithoutValidation(
+                        "x-long", tooLong);
+                }
+                Assert.IsFalse(new DirectoryFetcher(
+                    client,
+                    NullLogger.Instance,
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES)
+                    .TryVerifyResponseSignature(
+                        RuleRequest.DirectoryUrl,
+                        response,
+                        new byte[0],
+                        directory,
+                        out var failure));
+                Assert.AreEqual(expected, failure);
             }
         }
 
