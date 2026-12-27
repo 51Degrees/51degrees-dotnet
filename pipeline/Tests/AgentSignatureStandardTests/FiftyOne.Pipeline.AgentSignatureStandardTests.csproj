@@ -99,6 +99,9 @@
         Include="..\AgentSignatureTests\KeyRuleTests.cs"
         Link="KeyRuleTests.cs" />
     <Compile
+        Include="..\AgentSignatureTests\P256SignatureTests.cs"
+        Link="P256SignatureTests.cs" />
+    <Compile
         Include="..\AgentSignatureTests\SignatureBaseLimitTests.cs"
         Link="SignatureBaseLimitTests.cs" />
     <Compile

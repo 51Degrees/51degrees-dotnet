@@ -29,7 +29,7 @@ These changes can break an application on .NET 8 or .NET 9:
   build `FiftyOne.Pipeline.Engines` reads JSON with Newtonsoft.Json and
   decompresses data files with SharpZipLib, which it brings as dependencies,
   and the agent signature element reads JSON with Newtonsoft.Json and verifies
-  RSA-PSS signatures with BouncyCastle.
+  RSA-PSS and ECDSA P-256 signatures with BouncyCastle.
 
 ### Changes carried from the C and C++ code
 

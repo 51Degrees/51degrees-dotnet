@@ -26,6 +26,7 @@ using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
 #if NETSTANDARD2_0
 using Org.BouncyCastle.Crypto.Digests;
+using Org.BouncyCastle.Crypto.EC;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Math;
 #endif
@@ -72,12 +73,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
     /// </summary>
     /// <remarks>
     /// Ed25519 is not in the .NET base library, so it comes from
-    /// BouncyCastle. ECDSA uses the base library, and so does RSA-PSS apart
-    /// from in the netstandard2.0 build, which uses BouncyCastle because
-    /// RSA.Create() on .NET Framework cannot verify PSS padding.
+    /// BouncyCastle. ECDSA and RSA-PSS use the base library, apart from in
+    /// the netstandard2.0 build, which uses BouncyCastle for them too. That
+    /// is because RSA.Create() on .NET Framework cannot verify PSS padding,
+    /// and .NET Framework has a type for a curve only from 4.7.
     /// </remarks>
     internal static class SignatureVerifier
     {
+#if NETSTANDARD2_0
+        /// <summary>
+        /// The bytes that r and s of a P-256 signature have each.
+        /// </summary>
+        private const int P256_BYTES = 32;
+
+#endif
         /// <summary>
         /// Settle which algorithm a signature is to be checked with.
         /// </summary>
@@ -455,6 +464,31 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             {
                 return false;
             }
+#if NETSTANDARD2_0
+            // RFC 9421 section 3.3.4 puts r and s side by side, 32 bytes
+            // each. BouncyCastle takes x and y as numbers, so that they are
+            // written with as many bytes as each other is checked here.
+            if (signature.Length != 2 * P256_BYTES || x.Length != y.Length)
+            {
+                return false;
+            }
+            var curve = new ECDomainParameters(
+                CustomNamedCurves.GetByName("P-256"));
+            // An ArgumentException here or below is BouncyCastle's report of
+            // a point that is not on the curve.
+            var point = curve.Curve.CreatePoint(
+                new BigInteger(1, x), new BigInteger(1, y));
+            var signer = new ECDsaSigner();
+            signer.Init(false, new ECPublicKeyParameters(point, curve));
+            var digest = new Sha256Digest();
+            digest.BlockUpdate(signatureBase, 0, signatureBase.Length);
+            var hash = new byte[digest.GetDigestSize()];
+            digest.DoFinal(hash, 0);
+            return signer.VerifySignature(
+                hash,
+                new BigInteger(1, signature, 0, P256_BYTES),
+                new BigInteger(1, signature, P256_BYTES, P256_BYTES));
+#else
             var parameters = new ECParameters
             {
                 Curve = ECCurve.NamedCurves.nistP256,
@@ -472,6 +506,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                 return ecdsa.VerifyData(
                     signatureBase, signature, HashAlgorithmName.SHA256);
             }
+#endif
         }
     }
 }
