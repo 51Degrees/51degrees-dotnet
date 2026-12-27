@@ -26,7 +26,6 @@ using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -123,7 +122,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// The same for a P-256 key.
+        /// The same for a P-256 key. The key, the text, and the signature
+        /// are the example of RFC 7515 Appendix A.3, whose signature is of
+        /// the kind the element checks, being ECDSA with P-256 and SHA-256
+        /// and with R and S side by side. So the test makes no key, which
+        /// .NET Framework has no curve to make one with before 4.7.
         /// </summary>
         /// <param name="kty">The key type.</param>
         /// <param name="crv">
@@ -142,22 +145,26 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             string crv,
             bool good)
         {
-            var content = Encoding.ASCII.GetBytes("text");
-            using (var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256))
-            {
-                var point = ecdsa.ExportParameters(false).Q;
-                Assert.IsTrue(KeyDirectory.TryParse(
-                    "{\"keys\":[{\"kty\":\"" + kty + "\"" + crv +
-                        ",\"kid\":\"" + Name + "\",\"x\":\"" +
-                        Encode(point.X) + "\",\"y\":\"" +
-                        Encode(point.Y) + "\"}]}",
-                    out var directory));
-                Assert.AreEqual(good, SignatureVerifier.Verify(
-                    Constants.ALGORITHM_ECDSA_P256_SHA256,
-                    directory.FindKey(Name),
-                    content,
-                    ecdsa.SignData(content, HashAlgorithmName.SHA256)));
-            }
+            const string x = "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU";
+            const string y = "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0";
+            const string text =
+                "eyJhbGciOiJFUzI1NiJ9" +
+                "." +
+                "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6" +
+                "Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ";
+            const string signature =
+                "DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djx" +
+                "La8ISlSApmWQxfKTUJqPP3-Kg6NU1Q";
+            Assert.IsTrue(KeyDirectory.TryParse(
+                "{\"keys\":[{\"kty\":\"" + kty + "\"" + crv +
+                    ",\"kid\":\"" + Name + "\",\"x\":\"" + x +
+                    "\",\"y\":\"" + y + "\"}]}",
+                out var directory));
+            Assert.AreEqual(good, SignatureVerifier.Verify(
+                Constants.ALGORITHM_ECDSA_P256_SHA256,
+                directory.FindKey(Name),
+                Encoding.ASCII.GetBytes(text),
+                Decode(signature)));
         }
 
         /// <summary>
