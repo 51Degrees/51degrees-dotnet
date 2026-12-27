@@ -291,8 +291,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         /// <summary>
         /// Build the '\@authority' derived component from the value of the
         /// Host header, as RFC 9421 section 2.2.3 describes. The host is
-        /// lower cased and a port that is the default for the scheme is
-        /// removed.
+        /// lower cased, and a port that is empty or the default for the
+        /// scheme is removed.
         /// </summary>
         /// <param name="host">The value of the Host header.</param>
         /// <param name="scheme">
@@ -321,10 +321,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             var searchFrom = authority.LastIndexOf(']');
             var separator = authority.IndexOf(
                 ':', searchFrom < 0 ? 0 : searchFrom);
-            if (separator >= 0 &&
-                authority.Substring(separator) == defaultPort)
+            if (separator >= 0)
             {
-                authority = authority.Substring(0, separator);
+                // RFC 3986 section 6.2.3 has an empty port dropped too, with
+                // its colon.
+                var port = authority.Substring(separator);
+                if (port == ":" || port == defaultPort)
+                {
+                    authority = authority.Substring(0, separator);
+                }
             }
             return authority;
         }

@@ -278,6 +278,11 @@ Both products:
   that starts with a colon, such as `:443`, names no host, so `@authority` and
   `@target-uri` cannot be rebuilt from it and the signature is Unverified with
   the reason `ComponentUnavailable` too.
+- An empty port in the Host header, such as `example.com:` or `[::1]:`, is not
+  part of `@authority` or `@target-uri`, as the default port is not. A good
+  signature over `example.com` was Invalid with the reason `SignatureMismatch`
+  where the header had the colon. A signature that covers the header itself
+  still covers what was sent.
 - The agent signature element checks a signature only where its covered
   components name each component identifier once, as RFC 9421 section 2.1
   requires, and its signature base holds no more than 64 KB

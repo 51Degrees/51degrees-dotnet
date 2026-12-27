@@ -280,6 +280,59 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A colon with nothing after it is an empty port, which RFC 3986
+        /// section 6.2.3 has dropped as the default port is, whatever the
+        /// scheme. The Host header itself, where a signature covers it, is
+        /// what was sent, colon and all.
+        /// </summary>
+        /// <param name="host">The Host header.</param>
+        /// <param name="scheme">The scheme.</param>
+        /// <param name="signed">The authority signed.</param>
+        [TestMethod]
+        [DataRow("example.com:", "https", "example.com")]
+        [DataRow("example.com:", "http", "example.com")]
+        [DataRow("Example.COM:", "https", "example.com")]
+        [DataRow(" example.com:\t", "https", "example.com")]
+        [DataRow("[::1]:", "https", "[::1]")]
+        [DataRow("[::1]:", "http", "[::1]")]
+        public void AnEmptyPortIsNotInTheAuthority(
+            string host,
+            string scheme,
+            string signed)
+        {
+            foreach (var component in new[]
+            {
+                new KeyValuePair<string, string>("\"@authority\"", signed),
+                new KeyValuePair<string, string>(
+                    "\"@target-uri\"", scheme + "://" + signed + "/p?a=b"),
+            })
+            {
+                foreach (var coverHost in new[] { false, true })
+                {
+                    var options = new SigningOptions
+                    {
+                        SignatureAgent = RuleRequest.AgentOrigin,
+                        CoverAuthority = false,
+                    };
+                    options.ExtraComponents.Add(component);
+                    if (coverHost)
+                    {
+                        options.ExtraComponents.Add(
+                            new KeyValuePair<string, string>(
+                                "\"host\"", host.Trim()));
+                    }
+                    var evidence = RuleRequest.Evidence(options);
+                    evidence["header.host"] = host;
+                    evidence["header.protocol"] = scheme;
+                    RuleRequest.AssertOutcome(
+                        Constants.STATUS_VERIFIED,
+                        Constants.REASON_VERIFIED,
+                        RuleRequest.Run(evidence));
+                }
+            }
+        }
+
+        /// <summary>
         /// A colon after the host's name is a port, as before, and the
         /// colons of an IPv6 address are in its brackets.
         /// </summary>
@@ -288,6 +341,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         [DataRow("a:443", "a")]
         [DataRow("a:8443", "a:8443")]
+        [DataRow("a::", "a::")]
         [DataRow("[::1]", "[::1]")]
         [DataRow("[::1]:443", "[::1]")]
         public void AHostWithANameIsRebuilt(string host, string signed)
