@@ -47,6 +47,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     public class AgentCardTests
     {
         /// <summary>
+        /// A wait budget that no test waits out.
+        /// </summary>
+        private static readonly TimeSpan LongBudget = TimeSpan.FromMinutes(2);
+
+        /// <summary>
         /// The URL the fixture cards are served from.
         /// </summary>
         private const string CardUrl = "https://example.com/bot";
@@ -395,11 +400,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void ThreeSignaturesWaitOneBudgetForAHeldRegistry()
         {
-            var budget = TimeSpan.FromMilliseconds(500);
             using (var harness = ElementHarness.Create(
                 builder => builder
                     .SetRegistry(RegistryUrl)
-                    .SetWaitBudget(budget)))
+                    .SetWaitBudget(LongBudget)))
             {
                 harness.Handler.Add(
                     RegistryUrl, CardUrl + "\n", "text/plain");
@@ -407,41 +411,26 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     CardKeyUrl,
                     RequestSigner.PublicPart(Fixtures.Ed25519Key()));
                 harness.Handler.HoldOnCallingThread(RegistryUrl);
-                try
-                {
-                    SignedRequest Sign(string label) =>
-                        MultipleSignatureTests.Corrupt(RequestSigner.Sign(
-                            new SigningOptions
-                            {
-                                Label = label,
-                                SignatureAgent = CardOrigin,
-                                SignatureAgentLabel = AgentLabel,
-                            }));
-                    var three = MultipleSignatureTests.Merge(
-                        Sign("sig1"), Sign("sig2"), Sign("sig3"));
-                    var watch = Stopwatch.StartNew();
-                    var result = harness.ProcessSigned(three);
-                    watch.Stop();
-                    Console.WriteLine(
-                        "Three signatures against a held registry took " +
-                        watch.ElapsedMilliseconds + " ms on a " +
-                        budget.TotalMilliseconds + " ms budget.");
+                SpendTheBudgetAt(harness, CardKeyUrl);
 
-                    Assert.AreEqual(
-                        Constants.STATUS_INVALID,
-                        result.AgentSignature.Value,
-                        "Expected Invalid, because each signature was " +
-                        "changed after it was made.");
-                    Assert.IsTrue(
-                        watch.Elapsed < budget + budget,
-                        "Expected the request to wait one budget in all, " +
-                        budget.TotalMilliseconds + " ms, yet it took " +
-                        watch.ElapsedMilliseconds + " ms.");
-                }
-                finally
-                {
-                    harness.Handler.Release();
-                }
+                SignedRequest Sign(string label) =>
+                    MultipleSignatureTests.Corrupt(RequestSigner.Sign(
+                        new SigningOptions
+                        {
+                            Label = label,
+                            SignatureAgent = CardOrigin,
+                            SignatureAgentLabel = AgentLabel,
+                        }));
+                var result = ProcessWithinTheBudget(
+                    harness,
+                    MultipleSignatureTests.Merge(
+                        Sign("sig1"), Sign("sig2"), Sign("sig3")));
+
+                Assert.AreEqual(
+                    Constants.STATUS_INVALID,
+                    result.AgentSignature.Value,
+                    "Expected Invalid, because each signature was " +
+                    "changed after it was made.");
             }
         }
 
@@ -449,73 +438,94 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// The wait for a registry's card comes after every signature's key
         /// directory, so a registry that does not answer never takes the
         /// time a later signature needs. The first agent's directory lacks
-        /// its key, the second agent's directory answers after a short
-        /// delay with a good key, and the registry is held. The request is
+        /// its key, the second agent's directory has a good key and answers
+        /// as the budget runs out, and the registry is held. The request is
         /// Verified, with no name from a card.
         /// </summary>
         [TestMethod]
         public void AHeldRegistryLeavesTheNextSignatureItsTime()
         {
-            var budget = TimeSpan.FromMilliseconds(1000);
             const string secondOrigin = "https://second.example.com";
+            const string secondUrl = secondOrigin + Constants.DIRECTORY_PATH;
             using (var harness = ElementHarness.Create(
                 builder => builder
                     .SetRegistry(RegistryUrl)
-                    .SetWaitBudget(budget)))
+                    .SetWaitBudget(LongBudget)))
             {
                 harness.Handler.Add(
                     RegistryUrl, CardUrl + "\n", "text/plain");
                 harness.Handler.AddDirectory(
                     CardKeyUrl,
                     RequestSigner.PublicPart(Fixtures.RsaKey()));
-                harness.Handler.Add(
-                    secondOrigin + Constants.DIRECTORY_PATH,
-                    new FakeResponse
-                    {
-                        Body = "{\"keys\":[" + RequestSigner.PublicPart(
-                            Fixtures.Ed25519Key()) + "]}",
-                        Delay = TimeSpan.FromMilliseconds(50),
-                    });
+                harness.Handler.AddDirectory(
+                    secondUrl,
+                    RequestSigner.PublicPart(Fixtures.Ed25519Key()));
                 harness.Handler.HoldOnCallingThread(RegistryUrl);
-                try
-                {
-                    var first = RequestSigner.Sign(new SigningOptions
-                    {
-                        SignatureAgent = CardOrigin,
-                        SignatureAgentLabel = AgentLabel,
-                    });
-                    var second = RequestSigner.Sign(new SigningOptions
-                    {
-                        Label = "sig2",
-                        SignatureAgent = secondOrigin,
-                        SignatureAgentLabel = "agent2",
-                    });
-                    var both = MultipleSignatureTests.Merge(first, second);
-                    both.SignatureAgent =
-                        first.SignatureAgent + ", " + second.SignatureAgent;
-                    var watch = Stopwatch.StartNew();
-                    var result = harness.ProcessSigned(both);
-                    watch.Stop();
-                    Console.WriteLine(
-                        "Two signatures against a held registry took " +
-                        watch.ElapsedMilliseconds + " ms on a " +
-                        budget.TotalMilliseconds + " ms budget.");
+                SpendTheBudgetAt(harness, secondUrl);
 
-                    AssertVerified(result);
-                    Assert.IsFalse(
-                        result.AgentSignatureName.HasValue,
-                        "Expected no name, because the registry never " +
-                        "answered.");
-                    Assert.IsTrue(
-                        watch.Elapsed < budget + budget,
-                        "Expected the request to wait one budget in all, " +
-                        budget.TotalMilliseconds + " ms, yet it took " +
-                        watch.ElapsedMilliseconds + " ms.");
-                }
-                finally
+                var first = RequestSigner.Sign(new SigningOptions
                 {
-                    harness.Handler.Release();
+                    SignatureAgent = CardOrigin,
+                    SignatureAgentLabel = AgentLabel,
+                });
+                var second = RequestSigner.Sign(new SigningOptions
+                {
+                    Label = "sig2",
+                    SignatureAgent = secondOrigin,
+                    SignatureAgentLabel = "agent2",
+                });
+                var both = MultipleSignatureTests.Merge(first, second);
+                both.SignatureAgent =
+                    first.SignatureAgent + ", " + second.SignatureAgent;
+                var result = ProcessWithinTheBudget(harness, both);
+
+                AssertVerified(result);
+                Assert.IsFalse(
+                    result.AgentSignatureName.HasValue,
+                    "Expected no name, because the registry never " +
+                    "answered.");
+            }
+        }
+
+        /// <summary>
+        /// Move the element's clock by the whole wait budget as the handler
+        /// is asked for the address, so nothing is left for the waits that
+        /// follow, however fast or slow the computer is.
+        /// </summary>
+        private static void SpendTheBudgetAt(
+            ElementHarness harness,
+            string address)
+        {
+            harness.Handler.Asked = url =>
+            {
+                if (url == address)
+                {
+                    harness.Age(LongBudget);
                 }
+            };
+        }
+
+        /// <summary>
+        /// Run a request whose budget is spent before its last wait. A wait
+        /// given a budget of its own takes four times the guard here.
+        /// </summary>
+        private static IAgentSignatureData ProcessWithinTheBudget(
+            ElementHarness harness,
+            SignedRequest signed)
+        {
+            var request = Task.Run(() => harness.ProcessSigned(signed));
+            try
+            {
+                Assert.IsTrue(
+                    request.Wait(TimeSpan.FromTicks(LongBudget.Ticks / 4)),
+                    "Expected the request to wait one budget in all, yet " +
+                    "it still waited once that was spent.");
+                return request.Result;
+            }
+            finally
+            {
+                harness.Handler.Release();
+                request.Wait();
             }
         }
 

@@ -1145,7 +1145,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// specification's fetch section sets, one row for each case. Each
         /// row starts from the signed directory response vector and changes
         /// one or two of its headers, or its body. "drop" leaves a header
-        /// out and null keeps the vector's own.
+        /// out, null keeps the vector's own, and the code below makes the
+        /// other named values.
         /// </summary>
         /// <param name="input">The Signature-Input header.</param>
         /// <param name="signature">The Signature header.</param>
@@ -1174,6 +1175,30 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow(null, "bad-signature", "sha-256=(((", false, false,
             "under a Content-Digest that cannot be read, the signature is " +
             "still checked")]
+        [DataRow(null, "signed-again", "sha-256=(((", false, true,
+            "under a Content-Digest that cannot be read, a signature that " +
+            "checks out is accepted")]
+        [DataRow(null, "binding0=1", null, false, false,
+            "a Signature member that is an Integer does not pass")]
+        [DataRow(null, "binding0=\"AAAA\"", null, false, false,
+            "a Signature member that is a String does not pass")]
+        [DataRow(null, "binding0=(:AAAA:)", null, false, false,
+            "a Signature member that is an Inner List does not pass")]
+        [DataRow("not-a-list", "bad-signature", null, false, true,
+            "a member that carries the tag and is not an Inner List is no " +
+            "signature")]
+        [DataRow("not-a-list-first", null, null, false, true,
+            "a member that carries the tag and is not an Inner List is " +
+            "skipped, so the good signature after it is checked")]
+        [DataRow("not-a-list-first", "bad-signature", null, false, false,
+            "a member that carries the tag and is not an Inner List is " +
+            "skipped, so the bad signature after it is checked")]
+        [DataRow("good-then-bad", "good-then-bad", null, false, true,
+            "of two members that carry the tag the first is checked, and " +
+            "it is good")]
+        [DataRow("bad-then-good", "bad-then-good", null, false, false,
+            "of two members that carry the tag the first is checked, and " +
+            "it is bad")]
         [DataRow("drop", "drop", null, false, true,
             "an unsigned response whose digest matches is accepted")]
         [DataRow("drop", "drop", null, true, false,
@@ -1208,10 +1233,47 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "The vector's Signature-Input no longer carries the " +
                     "directory tag, so the fixture has changed.");
             }
-            if (signature == "bad-signature")
+            var bad = ":" + Convert.ToBase64String(new byte[64]) + ":";
+            var good = headers["Signature"];
+            var goodInput = headers["Signature-Input"];
+            var badInput = goodInput.Replace("binding0=", "other=");
+            const string notAList =
+                "=1;tag=\"" + Constants.TAG_DIRECTORY + "\"";
+            switch (input)
             {
-                signature = "binding0=:" +
-                    Convert.ToBase64String(new byte[64]) + ":";
+                case "not-a-list":
+                    input = "binding0" + notAList;
+                    break;
+                case "not-a-list-first":
+                    input = "item" + notAList + ", " + goodInput;
+                    break;
+                case "good-then-bad":
+                    input = goodInput + ", " + badInput;
+                    break;
+                case "bad-then-good":
+                    input = badInput + ", " + goodInput;
+                    break;
+            }
+            switch (signature)
+            {
+                case "bad-signature":
+                    signature = "binding0=" + bad;
+                    break;
+                case "good-then-bad":
+                case "bad-then-good":
+                    signature = good + ", other=" + bad;
+                    break;
+                case "signed-again":
+                    // The vector's signature base with the digest the row
+                    // sends, signed with the vector's key.
+                    var changed = vector.SignatureBase.Replace(
+                        headers["content-digest"], digest);
+                    Assert.AreNotEqual(vector.SignatureBase, changed);
+                    signature = "binding0=:" + Convert.ToBase64String(
+                        RequestSigner.SignBytes(
+                            Fixtures.Ed25519Key(),
+                            Encoding.ASCII.GetBytes(changed))) + ":";
+                    break;
             }
             Set(headers, "Signature-Input", input);
             Set(headers, "Signature", signature);

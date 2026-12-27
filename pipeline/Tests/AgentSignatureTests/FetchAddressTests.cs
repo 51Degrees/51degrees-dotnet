@@ -19,8 +19,14 @@
  * in the end user terms of the application under an appropriate heading,
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
+using FiftyOne.Pipeline.AgentSignature.Data;
+using FiftyOne.Pipeline.AgentSignature.FlowElement;
 using FiftyOne.Pipeline.AgentSignature.Keys;
+using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
+using FiftyOne.Pipeline.Core.FlowElements;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -299,22 +305,23 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void TheOwnClientAsksForTls12And13()
         {
-            var both = System.Security.Authentication.SslProtocols.Tls12 |
-                (System.Security.Authentication.SslProtocols)12288;
+            // The values of Tls12 and Tls13, so that nothing here follows
+            // from what the element says of itself.
+            const int tls12 = 3072;
+#if !NETFRAMEWORK
+            const int tls13 = 12288;
+#endif
 #if NETCOREAPP && !STANDARD_TESTS
             using (var handler = (SocketsHttpHandler)CheckedConnector.Default
                 .CreateHandler())
             {
-                Assert.AreEqual(both, handler.SslOptions.EnabledSslProtocols);
+                Assert.AreEqual(
+                    tls12 + tls13, (int)handler.SslOptions.EnabledSslProtocols);
             }
+#elif NETFRAMEWORK
+            Assert.AreEqual(tls12, (int)CheckedHttpHandler.Protocols);
 #else
-            Assert.AreEqual(
-                System.Runtime.InteropServices.RuntimeInformation
-                    .FrameworkDescription.StartsWith(
-                        ".NET Framework", System.StringComparison.Ordinal)
-                    ? System.Security.Authentication.SslProtocols.Tls12
-                    : both,
-                CheckedHttpHandler.Protocols);
+            Assert.AreEqual(tls12 + tls13, (int)CheckedHttpHandler.Protocols);
 #endif
         }
 
@@ -333,6 +340,123 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void AUrlWritingARefusedAddressIsRefused(string url, bool safe)
         {
             Assert.AreEqual(safe, DirectoryFetcher.IsSafeUrl(url));
+        }
+
+        /// <summary>
+        /// A host that writes an IPv4 address as fewer parts, in hexadecimal,
+        /// or in octal is read as that address, so a URL with a refused one
+        /// is refused before any request, whichever client the element has.
+        /// </summary>
+        /// <param name="host">The host.</param>
+        /// <param name="address">The address it is read as.</param>
+        [TestMethod]
+        [DataRow("127.1", "127.0.0.1")]
+        [DataRow("0x7f.1", "127.0.0.1")]
+        [DataRow("0x7f000001", "127.0.0.1")]
+        [DataRow("2130706433", "127.0.0.1")]
+        [DataRow("0177.0.0.1", "127.0.0.1")]
+        [DataRow("169.254.43518", "169.254.169.254")]
+        [DataRow("0xa9fea9fe", "169.254.169.254")]
+        public void AnAddressInAnotherFormIsRefused(string host, string address)
+        {
+            var url = "https://" + host + "/keys";
+            Assert.AreEqual(address, new System.Uri(url).Host);
+            Assert.IsFalse(DirectoryFetcher.IsSafeUrl(url));
+
+            using (var handler = new FakeHttpHandler())
+            using (var client = new HttpClient(handler, false))
+            {
+                AssertUnavailable(host, client);
+                Assert.AreEqual(0, handler.CallCount);
+            }
+            var resolved = 0;
+            var tried = 0;
+            var connector = new CheckedConnector(
+                (name, token) =>
+                {
+                    Interlocked.Increment(ref resolved);
+                    return Task.FromResult(
+                        new[] { IPAddress.Parse("8.8.8.8") });
+                },
+                (endPoint, token) =>
+                {
+                    Interlocked.Increment(ref tried);
+                    throw new IOException("Not connected.");
+                });
+            using (var client = connector.CreateClient())
+            {
+                AssertUnavailable(host, client);
+            }
+            Assert.AreEqual(0, resolved);
+            Assert.AreEqual(0, tried);
+        }
+
+        /// <summary>
+        /// An IPv4 address with a dot at its end is read as a name, so the
+        /// element's own client resolves it, checks what it resolves to, and
+        /// connects to no local address.
+        /// </summary>
+        [TestMethod]
+        public void AnAddressWithADotAtItsEndIsCheckedAsAName()
+        {
+            const string host = "127.0.0.1.";
+            var resolved = new ConcurrentBag<string>();
+            var tried = 0;
+            var connector = new CheckedConnector(
+                (name, token) =>
+                {
+                    resolved.Add(name);
+                    return Task.FromResult(new[] { IPAddress.Loopback });
+                },
+                (endPoint, token) =>
+                {
+                    Interlocked.Increment(ref tried);
+                    throw new IOException("Not connected.");
+                });
+            using (var client = connector.CreateClient())
+            {
+                AssertUnavailable(host, client);
+            }
+            Assert.AreEqual(host, resolved.Single());
+            Assert.AreEqual(0, tried);
+        }
+
+        /// <summary>
+        /// Send a signed request that names a key set at the host, and check
+        /// that the keys could not be had.
+        /// </summary>
+        private static void AssertUnavailable(string host, HttpClient client)
+        {
+            const string type = ";type=" + Constants.AGENT_TYPE_JWKS_URI;
+            var element = new AgentSignatureElementBuilder(
+                NullLoggerFactory.Instance)
+                .SetHttpClient(client)
+                .SetClock(() => RuleRequest.Now)
+                .SetWaitBudget(System.TimeSpan.FromSeconds(30))
+                .Build();
+            using (var pipeline = new PipelineBuilder(
+                NullLoggerFactory.Instance)
+                .AddFlowElement(element)
+                .Build())
+            using (var data = pipeline.CreateFlowData())
+            {
+                foreach (var entry in RuleRequest.Evidence(new SigningOptions
+                {
+                    SignatureAgent = "https://" + host + "/keys",
+                    SignatureAgentHeaderParameters = type,
+                    SignatureAgentSignedParameters = type,
+                    Created = RuleRequest.Now,
+                    Expires = RuleRequest.Now.AddMinutes(5),
+                }))
+                {
+                    data.AddEvidence(entry.Key, entry.Value);
+                }
+                data.Process();
+                RuleRequest.AssertOutcome(
+                    Constants.STATUS_UNVERIFIED,
+                    Constants.REASON_DIRECTORY_UNAVAILABLE,
+                    data.Get<IAgentSignatureData>());
+            }
         }
 
         private static System.Func<string, CancellationToken, Task<IPAddress[]>>
