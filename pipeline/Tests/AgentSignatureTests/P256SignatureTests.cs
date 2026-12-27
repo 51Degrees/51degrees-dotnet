@@ -181,8 +181,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         /// <summary>
         /// Each coordinate is the full size for the curve, 32 bytes, as RFC
-        /// 7518 section 6.2.1.2 has it, also where both have the same other
-        /// size and write the same numbers.
+        /// 7518 sections 6.2.1.2 and 6.2.1.3 have it, also where both have
+        /// the same other size and write the same numbers.
         /// </summary>
         /// <param name="form">What the coordinates are.</param>
         [TestMethod]

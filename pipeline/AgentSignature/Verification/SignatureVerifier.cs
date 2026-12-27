@@ -463,8 +463,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             {
                 return false;
             }
-            // RFC 7518 section 6.2.1.2 has each coordinate be the full size
-            // for the curve.
+            // RFC 7518 sections 6.2.1.2 and 6.2.1.3 have each coordinate be
+            // the full size for the curve.
             if (x.Length != P256_BYTES || y.Length != P256_BYTES)
             {
                 return false;

@@ -301,7 +301,8 @@ Both products:
   `BaseTooLarge`. Either still sets `IsCrawler` where the request carries a Web
   Bot Auth signature. A property with no value has the message of headers that
   could not be read in the first case, and of information the signature did not
-  carry in the second.
+  carry in the second. A key directory whose response signature has a base
+  longer than 64 KB is not used.
 - The agent signature element checks an `rsa-pss-sha512` signature only with an
   RSA key whose modulus has 2048 to 8192 bits (`Constants.MIN_RSA_MODULUS_BITS`
   and `Constants.MAX_RSA_MODULUS_BITS`) and whose exponent has 1 to 4 bytes
