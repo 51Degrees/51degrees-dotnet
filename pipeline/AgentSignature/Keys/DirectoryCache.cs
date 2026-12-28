@@ -148,23 +148,31 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="entry">
         /// The entry found, which is null when the outcome is Pending.
         /// </param>
+        /// <param name="shown">
+        /// Gives what a log entry shows in place of the address, or null to
+        /// show it as it is. It is asked on the thread of the request, before
+        /// the fetch it starts is queued.
+        /// </param>
         /// <returns>Whether an entry was available.</returns>
         public DirectoryLookupOutcome Lookup(
             SignatureAgentEntry agent,
             CancellationToken stopToken,
-            out DirectoryEntry entry)
+            out DirectoryEntry entry,
+            Func<string, string> shown = null)
         {
             if (agent.InlineDirectory != null)
             {
                 // The agent carried the directory in the header itself, so
                 // there is nothing to fetch and nothing to cache.
                 entry = _fetcher.ReadInline(
-                    agent.Value, agent.InlineDirectory);
+                    agent.Value, agent.InlineDirectory, shown);
                 return DirectoryLookupOutcome.Resolved;
             }
 
             var slot = GetSlot(agent.KeyUrl, agent.Type);
             entry = slot.Resolve(
+                () => Start(
+                    agent.KeyUrl, agent.Type, shown?.Invoke(agent.KeyUrl)),
                 _clock,
                 _lifetime,
                 _negativeLifetime,
@@ -199,7 +207,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     return slot;
                 }
-                _cache.Put(key, new DirectorySlot(() => Start(url, type)));
+                _cache.Put(key, new DirectorySlot());
                 slot = _cache[key];
                 if (slot != null)
                 {
@@ -210,7 +218,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             // cache at all, so this request gets a slot of its own. The
             // fetch it starts serves only this request, which is the cost
             // of answering rather than a fault.
-            return new DirectorySlot(() => Start(url, type));
+            return new DirectorySlot();
         }
 
         /// <summary>
@@ -219,20 +227,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// block, so the request starts on another thread and no other
         /// request for the agent waits on the lock for it.
         /// </summary>
-        private Task<DirectoryEntry> Start(string url, string type)
+        private Task<DirectoryEntry> Start(
+            string url, string type, string shown)
         {
             Interlocked.Increment(ref _fetchCount);
-            return Task.Run(() => Load(url, type));
+            return Task.Run(() => Load(url, type, shown));
         }
 
-        private async Task<DirectoryEntry> Load(string url, string type)
+        private async Task<DirectoryEntry> Load(
+            string url, string type, string shown)
         {
             try
             {
                 using (var source = new CancellationTokenSource(_fetchTimeout))
                 {
                     return await _fetcher
-                        .FetchAsync(url, type, source.Token)
+                        .FetchAsync(url, type, source.Token, shown)
                         .ConfigureAwait(false);
                 }
             }
@@ -267,25 +277,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </summary>
         private sealed class DirectorySlot
         {
-            private readonly Func<Task<DirectoryEntry>> _loader;
             private Lazy<Task<DirectoryEntry>> _current;
             private DirectoryEntry _lastSuccess;
 
-            public DirectorySlot(Func<Task<DirectoryEntry>> loader)
-            {
-                _loader = loader;
-                _current = new Lazy<Task<DirectoryEntry>>(loader);
-            }
-
             /// <summary>
             /// Produce the entry to answer a request with, starting or
-            /// refreshing the fetch when one is needed.
+            /// refreshing the fetch when one is needed. The loader starts a
+            /// fetch for this request, and is not kept once it has.
             /// </summary>
             /// <returns>
             /// The entry, or null when the fetch had not finished within the
             /// wait budget.
             /// </returns>
             public DirectoryEntry Resolve(
+                Func<Task<DirectoryEntry>> loader,
                 Func<DateTimeOffset> clock,
                 TimeSpan lifetime,
                 TimeSpan negativeLifetime,
@@ -294,12 +299,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 var current = Volatile.Read(ref _current);
 
-                if (current.IsValueCreated == false &&
+                if ((current == null || current.IsValueCreated == false) &&
                     stopToken.IsCancellationRequested)
                 {
                     // The request has already been abandoned, so starting a
                     // fetch for it would be work nobody is waiting for.
                     return null;
+                }
+
+                if (current == null)
+                {
+                    var first = new Lazy<Task<DirectoryEntry>>(loader);
+                    current = Interlocked.CompareExchange(
+                        ref _current, first, null) ?? first;
                 }
 
                 var task = current.Value;
@@ -319,7 +331,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     return Answer(entry, clock, lifetime);
                 }
 
-                StartRefresh(current);
+                StartRefresh(current, loader);
                 if (entry.Success)
                 {
                     // Answer from what is already known whilst the fresh
@@ -478,9 +490,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return StillUsable(known, clock, lifetime) ? known : entry;
             }
 
-            private void StartRefresh(Lazy<Task<DirectoryEntry>> observed)
+            private void StartRefresh(
+                Lazy<Task<DirectoryEntry>> observed,
+                Func<Task<DirectoryEntry>> loader)
             {
-                var replacement = new Lazy<Task<DirectoryEntry>>(_loader);
+                var replacement = new Lazy<Task<DirectoryEntry>>(loader);
                 Interlocked.CompareExchange(
                     ref _current, replacement, observed);
                 // Reading the value starts the fetch. Whichever thread won

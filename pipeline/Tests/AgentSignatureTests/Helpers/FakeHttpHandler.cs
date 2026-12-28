@@ -258,6 +258,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         }
 
         /// <summary>
+        /// The error every request fails with once it is let go, or null to
+        /// answer it.
+        /// </summary>
+        public Exception Failure { get; set; }
+
+        /// <summary>
         /// Hold every request open until <see cref="Release"/> is called, so
         /// that a test can see what a request does while a fetch is still
         /// running.
@@ -318,6 +324,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             }
             cancellationToken.ThrowIfCancellationRequested();
 
+            if (Failure != null)
+            {
+                throw Failure;
+            }
             if (_responses.TryGetValue(url, out var configured) == false)
             {
                 throw new HttpRequestException(

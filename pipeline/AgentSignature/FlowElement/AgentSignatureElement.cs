@@ -734,10 +734,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             var lookup = _cache.Lookup(
-                agent, data.GetStopToken(), out var entry);
+                agent,
+                data.GetStopToken(),
+                out var entry,
+                text => ErrorLog.TextOf(this, text, data));
             if (lookup == DirectoryLookupOutcome.Pending)
             {
-                LogDirectoryPending(agent.KeyUrl);
+                LogDirectoryPending(agent.KeyUrl, data);
                 return Fail(
                     outcome,
                     Constants.STATUS_TIMEOUT,
@@ -780,7 +783,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             outcome.Algorithm = algorithm.Name;
             if (algorithm.Supported == false)
             {
-                ReportUnsupportedAlgorithm(algorithm.Name, candidate.KeyId);
+                ReportUnsupportedAlgorithm(
+                    algorithm.Name, candidate.KeyId, data);
                 return Fail(
                     outcome,
                     Constants.STATUS_UNVERIFIED,
@@ -1064,7 +1068,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
         }
 
-        private void ReportUnsupportedAlgorithm(string algorithm, string keyId)
+        private void ReportUnsupportedAlgorithm(
+            string algorithm, string keyId, IFlowData data)
         {
             // The checks are made in this order on purpose. Logging is
             // asked about first, so that a key id is not marked as already
@@ -1089,11 +1094,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     CultureInfo.InvariantCulture,
                     Messages.LogSharedSecretAlgorithm,
                     algorithm,
-                    keyId));
+                    ErrorLog.TextOf(this, keyId, data)));
             }
         }
 
-        private void LogDirectoryPending(string keyUrl)
+        private void LogDirectoryPending(string keyUrl, IFlowData data)
         {
             // The first Timeout for each directory is written at Warning,
             // so that a struggling or unreachable agent directory shows in
@@ -1111,7 +1116,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Logger.LogWarning(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
-                    keyUrl,
+                    ErrorLog.TextOf(this, keyUrl, data),
                     _configuration.WaitBudgetUsed.TotalMilliseconds));
                 return;
             }
@@ -1120,7 +1125,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Logger.LogDebug(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryPending,
-                    keyUrl,
+                    ErrorLog.TextOf(this, keyUrl, data),
                     _configuration.WaitBudgetUsed.TotalMilliseconds));
             }
         }

@@ -94,6 +94,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="token">
         /// A token that cancels when the fetch has taken too long.
         /// </param>
+        /// <param name="shown">
+        /// What a log entry shows in place of the address, where a request
+        /// named it, or null for a configured address, which is shown as it
+        /// is. An entry about an address a request named gives the kind of the
+        /// failure.
+        /// </param>
         /// <returns>
         /// The keys, or an entry describing why they could not be obtained.
         /// Every failure this method expects, being a network failure, a
@@ -105,27 +111,32 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public async Task<DirectoryEntry> FetchAsync(
             string url,
             string type,
-            CancellationToken token)
+            CancellationToken token,
+            string shown = null)
         {
             try
             {
                 if (IsSafeUrl(url) == false)
                 {
-                    return Failed(url, "the address may not be fetched");
+                    return Failed(shown ?? url, "the address may not be fetched");
                 }
                 if (string.Equals(
                     type, Constants.AGENT_TYPE_CIMD,
                     StringComparison.Ordinal))
                 {
-                    return await FetchCardAndKeysAsync(url, token)
+                    return await FetchCardAndKeysAsync(url, token, shown)
                         .ConfigureAwait(false);
                 }
-                return await FetchDirectoryAsync(url, type, null, token)
+                return await FetchDirectoryAsync(
+                    url, type, null, token, shown)
                     .ConfigureAwait(false);
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                return Failed(url, exception.Message);
+                return Failed(
+                    shown ?? url,
+                    exception.Message,
+                    ReasonShown(exception, shown));
             }
         }
 
@@ -137,8 +148,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The 'data:' URI, used only in the failure message.
         /// </param>
         /// <param name="content">The bytes the URI carried.</param>
+        /// <param name="shown">
+        /// Gives what a log entry shows in place of the URI, or null to show
+        /// it as it is.
+        /// </param>
         /// <returns>The keys, or a failure entry.</returns>
-        public DirectoryEntry ReadInline(string url, byte[] content)
+        public DirectoryEntry ReadInline(
+            string url, byte[] content, Func<string, string> shown = null)
         {
             string json;
             try
@@ -147,15 +163,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (ArgumentException exception)
             {
-                return Failed(url, exception.Message);
+                return Failed(Shown(url, shown), exception.Message);
             }
             if (KeyDirectory.TryParse(json, out var directory) == false)
             {
-                return Failed(url, "the directory could not be read");
+                return Failed(
+                    Shown(url, shown), "the directory could not be read");
             }
-            ReportMillisecondTimes(url, directory);
+            ReportMillisecondTimes(
+                () => Shown(url, shown), directory);
             return DirectoryEntry.Succeeded(directory, null, _clock(), null);
         }
+
+        private static string Shown(
+            string url, Func<string, string> shown) =>
+            shown == null ? url : shown(url);
 
         /// <summary>
         /// Fetch one agent card.
@@ -164,10 +186,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="token">
         /// A token that cancels when the fetch has taken too long.
         /// </param>
+        /// <param name="shown">
+        /// What a log entry shows in place of the address, where a request
+        /// named it, or null for a configured address, which is shown as it
+        /// is. An entry about an address a request named gives the kind of the
+        /// failure.
+        /// </param>
         /// <returns>The card, or null when it could not be read.</returns>
         public async Task<AgentCard> FetchCardAsync(
             string url,
-            CancellationToken token)
+            CancellationToken token,
+            string shown = null)
         {
             try
             {
@@ -178,7 +207,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     if (response.StatusCode != HttpStatusCode.OK)
                     {
                         LogCardFailure(
-                            url,
+                            shown ?? url,
                             string.Format(
                                 CultureInfo.InvariantCulture,
                                 "the response status was {0}",
@@ -190,7 +219,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     // not the card that was asked for.
                     if (WasRedirected(response, url))
                     {
-                        LogCardFailure(url, "the request was redirected");
+                        LogCardFailure(
+                            shown ?? url, "the request was redirected");
                         return null;
                     }
                     var bytes = await ReadBodyAsync(response, token)
@@ -198,13 +228,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     if (bytes == null)
                     {
                         LogCardFailure(
-                            url, "the card was too long to read");
+                            shown ?? url, "the card was too long to read");
                         return null;
                     }
                     var body = Encoding.UTF8.GetString(bytes);
                     if (AgentCard.TryParse(body, url, out var card) == false)
                     {
-                        LogCardFailure(url, "the card could not be read");
+                        LogCardFailure(
+                            shown ?? url, "the card could not be read");
                         return null;
                     }
                     return card;
@@ -212,7 +243,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (Exception exception) when (IsNetworkFailure(exception))
             {
-                LogCardFailure(url, exception.Message);
+                LogCardFailure(
+                    shown ?? url, ReasonShown(exception, shown));
                 return null;
             }
         }
@@ -312,13 +344,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         private async Task<DirectoryEntry> FetchCardAndKeysAsync(
             string url,
-            CancellationToken token)
+            CancellationToken token,
+            string shown)
         {
-            var card = await FetchCardAsync(url, token)
+            var card = await FetchCardAsync(url, token, shown)
                 .ConfigureAwait(false);
             if (card == null)
             {
-                return Failed(url, "the agent card could not be read");
+                return Failed(shown ?? url, "the agent card could not be read");
             }
             if (card.Jwks != null)
             {
@@ -327,7 +360,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             if (string.IsNullOrEmpty(card.JwksUri))
             {
-                return Failed(url, "the agent card names no keys");
+                return Failed(shown ?? url, "the agent card names no keys");
             }
             // The card was fetched because of a header the sender wrote,
             // so the address it names is checked in the same way as the
@@ -336,11 +369,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             if (IsSafeUrl(card.JwksUri) == false)
             {
                 return Failed(
-                    url, "the agent card names an address that may not " +
-                    "be fetched");
+                    shown ?? url,
+                    "the agent card names an address that may not be " +
+                    "fetched");
             }
+            // An entry shows the card's address.
             return await FetchDirectoryAsync(
-                card.JwksUri, Constants.AGENT_TYPE_JWKS_URI, card, token)
+                card.JwksUri,
+                Constants.AGENT_TYPE_JWKS_URI,
+                card,
+                token,
+                shown)
                 .ConfigureAwait(false);
         }
 
@@ -348,7 +387,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             string type,
             AgentCard card,
-            CancellationToken token)
+            CancellationToken token,
+            string shown)
         {
             using (var response = await SendAsync(
                 url, Constants.DIRECTORY_MEDIA_TYPE, token)
@@ -357,7 +397,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
                     return Failed(
-                        url,
+                        shown ?? url,
                         string.Format(
                             CultureInfo.InvariantCulture,
                             "the response status was {0}",
@@ -370,37 +410,41 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 // verifier must not follow a redirect here.
                 if (WasRedirected(response, url))
                 {
-                    return Failed(url, "the request was redirected");
+                    return Failed(shown ?? url, "the request was redirected");
                 }
 
                 var mediaType = response.Content.Headers.ContentType?.MediaType;
                 if (IsAcceptableMediaType(mediaType, type) == false)
                 {
+                    var reason = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "the media type was '{0}'",
+                        mediaType ?? "absent");
                     return Failed(
-                        url,
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            "the media type was '{0}'",
-                            mediaType ?? "absent"));
+                        shown ?? url,
+                        reason,
+                        shown == null || mediaType == null
+                            ? reason
+                            : "the media type was not one for keys");
                 }
 
                 var body = await ReadBodyAsync(response, token)
                     .ConfigureAwait(false);
                 if (body == null)
                 {
-                    return Failed(url, "the document was too long to read");
+                    return Failed(shown ?? url, "the document was too long to read");
                 }
                 var json = Encoding.UTF8.GetString(body);
                 if (KeyDirectory.TryParse(json, out var directory) == false)
                 {
-                    return Failed(url, "the directory could not be read");
+                    return Failed(shown ?? url, "the directory could not be read");
                 }
-                ReportMillisecondTimes(url, directory);
+                ReportMillisecondTimes(() => shown ?? url, directory);
 
                 if (TryVerifyResponseSignature(
                     url, response, body, directory, out var failure) == false)
                 {
-                    return Failed(url, failure);
+                    return Failed(shown ?? url, failure);
                 }
 
                 return DirectoryEntry.Succeeded(
@@ -773,7 +817,29 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             return null;
         }
 
-        private DirectoryEntry Failed(string url, string reason)
+        /// <summary>
+        /// The reason an entry gives for an exception. For an address a
+        /// request named it is the kind of the error.
+        /// </summary>
+        private static string ReasonShown(Exception exception, string shown)
+        {
+            if (shown == null)
+            {
+                return exception.Message;
+            }
+            var cause = exception.GetBaseException();
+            return "the request failed with " +
+                (cause is SocketException socket
+                    ? socket.SocketErrorCode.ToString()
+                    : cause.GetType().Name);
+        }
+
+        /// <summary>
+        /// Writes the entry about a failure and makes the failure entry,
+        /// which holds the reason and not the one shown.
+        /// </summary>
+        private DirectoryEntry Failed(
+            string url, string reason, string reasonShown = null)
         {
             if (_logger != null && _logger.IsEnabled(LogLevel.Warning))
             {
@@ -781,7 +847,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     CultureInfo.InvariantCulture,
                     Messages.LogDirectoryFetchFailed,
                     url,
-                    reason));
+                    reasonShown ?? reason));
             }
             return DirectoryEntry.Failed(_clock(), reason);
         }
@@ -811,7 +877,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         private void ReportMillisecondTimes(
-            string url,
+            Func<string> url,
             KeyDirectory directory)
         {
             if (directory.TimesWereInMilliseconds &&
@@ -821,7 +887,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 _logger.LogDebug(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogMillisecondKeyTimes,
-                    url));
+                    url()));
             }
         }
 

@@ -222,6 +222,20 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         private readonly object _flowElementsLock = new object();
         private IReadOnlyList<IFlowElement> _allPublicFlowElements;
 
+        /// <summary>
+        /// The elements of this pipeline, those in instances of
+        /// <see cref="ParallelElements"/> included, whether or not their type
+        /// is public.
+        /// </summary>
+        internal IEnumerable<IFlowElement> EveryFlowElement =>
+            Each(_flowElements);
+
+        private static IEnumerable<IFlowElement> Each(
+            IEnumerable<IFlowElement> elements) =>
+            elements.SelectMany(e => e is ParallelElements group
+                ? Each(group.FlowElements)
+                : new[] { e });
+
         private IReadOnlyList<IFlowElement> GetAllPublicFlowElements()
         {
             if (_flowElements.Any(i =>
@@ -444,7 +458,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
 #pragma warning restore CA1031 // Do not catch general exception types
                 {
                     activity?.SetStatus(
-                        ActivityStatusCode.Error, ex.Message);
+                        ActivityStatusCode.Error,
+                        ErrorLog.MessageOf(element, ex, data));
                     // If an error occurs then store it in the 
                     // FlowData object.
                     // When exceptions are suppressed, the caller has stated
@@ -456,7 +471,7 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                     if (SuppressProcessExceptions &&
                         _logger.IsEnabled(LogLevel.Debug))
                     {
-                        _logger.LogDebug(ex,
+                        ErrorLog.Write(_logger, LogLevel.Debug, ex, element, data,
                             "Suppressed error during processing of " +
                             $"'{element?.GetType().Name}'.");
                     }
@@ -483,7 +498,7 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                 throwingErrors != null &&
                 throwingErrors.Count > 0)
             {
-                throw new AggregateException(throwingErrors);
+                throw ErrorLog.ErrorOf(throwingErrors, data);
             }
 
             if (log)

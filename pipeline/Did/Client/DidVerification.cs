@@ -104,7 +104,10 @@ namespace FiftyOne.Did.Client
         /// </summary>
         public int StatusCode { get; }
 
-        /// <summary>The response body as received.</summary>
+        /// <summary>
+        /// The response body as received, except that a client hides its
+        /// License Key in it.
+        /// </summary>
         public string Raw { get; }
     }
 

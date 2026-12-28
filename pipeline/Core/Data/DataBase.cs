@@ -102,8 +102,8 @@ namespace FiftyOne.Pipeline.Core.Data
                     _logger.LogDebug(
                         $"Data '{GetType().Name}' " +
                         $"overwriting existing value for '{key}' " +
-                        $"(old value '{AsTruncatedString(oldValue)}', " +
-                        $"new value '{AsTruncatedString(value)}').");
+                        $"(old value '{AsTruncatedString(LogValue(key, oldValue))}', " +
+                        $"new value '{AsTruncatedString(LogValue(key, value))}').");
                 }
                 _data[key] = value;
             }
@@ -212,6 +212,14 @@ namespace FiftyOne.Pipeline.Core.Data
             }
             return result;
         }
+
+        /// <summary>
+        /// The value a log entry shows for a key.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="value">The value under the key.</param>
+        /// <returns>The value to show.</returns>
+        internal virtual object LogValue(string key, object value) => value;
 
         /// <summary>
         /// Get the string representation of the specified object.

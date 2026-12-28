@@ -172,6 +172,9 @@ namespace FiftyOne.Did.Client
         /// client creates and owns one, which does not follow redirects, as
         /// the specification asks of every call to the remote server. A
         /// transport given here should not follow redirects either.
+        /// An exception it throws is given back as the same object, with the
+        /// License Key, the sealed result, and the transaction hidden in its
+        /// message where that can be set. Nothing else on it is changed.
         /// </param>
         /// <param name="timeProvider">
         /// The clock the key cache ages against, so a test can inject one.
@@ -534,11 +537,16 @@ namespace FiftyOne.Did.Client
                     "id/verify/" + Uri.EscapeDataString(ResourceKey)
                     + "?51did=" + encoded + "&owid=" + encoded);
             }
-            var (status, body) = await SendAsync(request, cancellationToken)
+            var keys = CloudCall.LicenseKeys(_licenceKey);
+            var (status, body) = await SendAsync(
+                request, keys, null, cancellationToken)
                 .ConfigureAwait(false);
             if (status == HttpStatusCode.OK || status == HttpStatusCode.BadRequest)
             {
-                if (TryReadVerification(status, body, out var verification))
+                if (TryReadVerification(
+                    status,
+                    CloudCall.HideInJson(body, keys),
+                    out var verification))
                 {
                     return verification;
                 }
@@ -547,11 +555,13 @@ namespace FiftyOne.Did.Client
                     var errors = ReadErrors(body);
                     if (errors is not null)
                     {
-                        throw new ArgumentException(errors, "fodId");
+                        throw new ArgumentException(
+                            CloudCall.ForMessage(errors, keys),
+                            "fodId");
                     }
                 }
             }
-            throw Unexpected("verify", status, body);
+            throw CloudCall.Unexpected("51Did verify", status, body, keys);
         }
 
         /// <summary>
@@ -779,23 +789,22 @@ namespace FiftyOne.Did.Client
             }
             var request = NewRequest(HttpMethod.Post, "id/redeem");
             request.Content = new FormUrlEncodedContent(form);
-            var (status, body) = await SendAsync(request, cancellationToken)
+            var keys = CloudCall.LicenseKeys(_licenceKey);
+            var others = new[] { sealedResult, transaction };
+            var (status, body) = await SendAsync(
+                request, keys, others, cancellationToken)
                 .ConfigureAwait(false);
-            switch (status)
-            {
-                case HttpStatusCode.OK:
-                case HttpStatusCode.ServiceUnavailable:
-                    return RedeemResult.FromResponse((int)status, body);
-                case HttpStatusCode.BadRequest:
-                    throw new ArgumentException(
-                        ReadErrors(body) ?? body, "fodId");
-                case HttpStatusCode.NotFound:
-                    throw new NotSupportedException(
-                        $"The service at {Endpoint} does not support the "
-                        + "51Did creator context.");
-                default:
-                    throw Unexpected("redeem", status, body);
-            }
+            CloudCall.CheckRedeemAnswer(
+                status,
+                body,
+                "51Did redeem",
+                $"The service at {Endpoint} does not support the "
+                    + "51Did creator context.",
+                "fodId",
+                keys,
+                others);
+            return RedeemResult.FromResponse(
+                (int)status, CloudCall.HideInJson(body, keys, others));
         }
 
         /// <summary>
@@ -1027,13 +1036,16 @@ namespace FiftyOne.Did.Client
                     from.ToString("o", CultureInfo.InvariantCulture));
             }
             var request = NewRequest(HttpMethod.Get, path);
-            var (status, body) = await SendAsync(request, cancellationToken)
+            var keys = CloudCall.LicenseKeys(_licenceKey);
+            var (status, body) = await SendAsync(
+                request, keys, null, cancellationToken)
                 .ConfigureAwait(false);
             if (status != HttpStatusCode.OK)
             {
-                throw Unexpected("key", status, body);
+                throw CloudCall.Unexpected("51Did key", status, body, keys);
             }
-            _keys = Merge(_keys, ParseKeys(body));
+            _keys = Merge(
+                _keys, ParseKeys(CloudCall.HideInJson(body, keys)));
             if (since is null)
             {
                 _keysFetchedAt = _time.GetUtcNow();
@@ -1121,27 +1133,20 @@ namespace FiftyOne.Did.Client
 
         private async Task<(HttpStatusCode Status, string Body)> SendAsync(
             HttpRequestMessage request,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others,
             CancellationToken cancellationToken)
         {
             using (request)
-            using (var response = await _http
-                .SendAsync(request, cancellationToken).ConfigureAwait(false))
+            using (var response = await CloudCall.SendAsync(
+                _http, request, keys, others, cancellationToken)
+                .ConfigureAwait(false))
             {
-                var body = await response.Content
-                    .ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var body = await CloudCall.ReadAsync(
+                    response, keys, others, cancellationToken).ConfigureAwait(false);
                 return (response.StatusCode, body);
             }
         }
-
-        private static HttpRequestException Unexpected(
-            string endpoint,
-            HttpStatusCode status,
-            string body)
-            => new HttpRequestException(
-                $"The 51Did {endpoint} endpoint answered {(int)status} "
-                + $"({status}): {Truncate(body)}",
-                null,
-                status);
 
         private static int BaseLength(FodId fodId)
             => FodId.HeaderLength + (fodId.Type == IdType.Random

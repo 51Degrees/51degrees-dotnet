@@ -126,4 +126,25 @@ public class FlowElementPropertiesTests
         Assert.AreSame(before, element.Pipelines);
         Assert.AreEqual(1, before.Count);
     }
+
+    /// <summary>
+    /// A pipeline can be added while the list is being read.
+    /// </summary>
+    [TestMethod]
+    public void FlowElement_Pipelines_AddedDuringARead()
+    {
+        using var element = new Element();
+        element.AddPipeline(null);
+        element.AddPipeline(null);
+        var read = 0;
+
+        foreach (var _ in element.Pipelines)
+        {
+            element.AddPipeline(null);
+            read++;
+        }
+
+        Assert.AreEqual(2, read);
+        Assert.AreEqual(4, element.Pipelines.Count);
+    }
 }
