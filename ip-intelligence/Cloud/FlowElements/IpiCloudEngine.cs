@@ -77,7 +77,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// This engine needs no evidence as it works from the response
         /// from the <see cref="ICloudRequestEngine"/>.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>());
 
         /// <summary>

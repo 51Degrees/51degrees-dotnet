@@ -123,6 +123,18 @@ Both products:
   .NET Framework application with a binding redirect for it, raises them to
   match. A derived property script nested more deeply than YamlDotNet reads is
   refused as not valid, as any other script that cannot be read is.
+- The ASP.NET Core integration collects Evidence with less work. It builds the
+  key of a value only where a Flow Element's filter might accept that key. It
+  leaves alone the value of a header, cookie, or parameter that no filter
+  accepts. The Evidence is the same. On .NET Framework, the request is read as
+  before.
+- A class of your own that implements `IEvidenceKeyFilter` works unchanged, and
+  is still asked about every key. It can implement the new
+  `IEvidenceKeyPrefixFilter` instead to save that work. A class derived from
+  `EvidenceKeyFilterWhitelist` can answer it with `ListMightIncludeAny` and
+  `ListMightInclude`.
+- A Flow Element's `EvidenceKeyFilter` is read several times for each request,
+  so return the same filter each time.
 
 ### Names of environment variables and build options
 

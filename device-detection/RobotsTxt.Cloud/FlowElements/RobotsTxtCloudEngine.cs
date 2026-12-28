@@ -73,7 +73,7 @@ public class RobotsTxtCloudEngine : CloudAspectEngineBase<RobotsTxtDataCloud>
     /// This engine needs no evidence as it works from the response
     /// from the <see cref="ICloudRequestEngine"/>.
     /// </summary>
-    public override IEvidenceKeyFilter EvidenceKeyFilter =>
+    public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
         new EvidenceKeyFilterWhitelist(new List<string>());
 
     private static JsonConverter[] JSON_CONVERTERS = [new CloudJsonConverter()];

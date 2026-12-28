@@ -53,7 +53,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// A filter object that indicates the evidence keys that can be
         /// used by this engine.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             // This engine needs no evidence. 
             // It works from the cloud request data.
             new EvidenceKeyFilterWhitelist(new List<string>());

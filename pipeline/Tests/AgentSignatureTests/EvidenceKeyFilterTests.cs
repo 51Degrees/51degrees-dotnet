@@ -464,6 +464,46 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A web integration asks about the parts of a key before it builds
+        /// the key. The element says yes for every key it
+        /// accepts, and yes for a form only where forwarded evidence is
+        /// trusted.
+        /// </summary>
+        [TestMethod]
+        public void NoAcceptedKeyIsRefusedByItsParts()
+        {
+            foreach (var trusted in new[] { false, true })
+            {
+                using (var harness = ElementHarness.Create(
+                    builder => builder.SetTrustForwardedEvidence(trusted)))
+                {
+                    var filter = harness.Element.EvidenceKeyFilter;
+                    foreach (var key in AcceptedKeys.Concat(
+                        AcceptedKeys.Select(ForwardedForm)))
+                    {
+                        var length = key.IndexOf('.') + 1;
+                        var prefix = key.Substring(0, length);
+                        Assert.AreEqual(
+                            filter.Include(key),
+                            filter.MightInclude(
+                                prefix, key.Substring(length)),
+                            "'" + key + "' with forwarded evidence " +
+                            (trusted ? "trusted" : "not trusted") + ".");
+                    }
+                    Assert.IsTrue(filter.MightIncludeAny("header."));
+                    Assert.IsTrue(filter.MightIncludeAny("server."));
+                    Assert.AreEqual(
+                        trusted, filter.MightIncludeAny("query."));
+                    Assert.IsFalse(filter.MightIncludeAny("cookie."));
+                    Assert.IsFalse(
+                        filter.MightInclude("header.", "user-agent"));
+                    Assert.IsFalse(
+                        filter.MightInclude("query.", "user-agent"));
+                }
+            }
+        }
+
+        /// <summary>
         /// A pipeline holding the element, with forwarded evidence trusted,
         /// accepts the eight names under the query prefix and no other
         /// query key, so a visitor's query string parameters take no part

@@ -80,7 +80,7 @@ namespace Examples.ClientSideEvidence.Shared
         public override string ElementDataKey => "starsign";
 
         // The only item of evidence needed is "date-of-birth".
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>() { "cookie.date-of-birth" });
 
         public override IList<IElementPropertyMetaData> Properties =>
