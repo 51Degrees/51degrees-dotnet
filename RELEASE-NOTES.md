@@ -35,21 +35,20 @@ These changes can break an application on .NET 8 or .NET 9:
 
 The on-premise engines for Device Detection Hash and IP Intelligence go by the
 published date inside a data file, and the file's modification time doesn't
-count. A watched or downloaded file is loaded only if it was published on a
+decide it. A watched or downloaded file is loaded only if it was published on a
 later day than the data the engine already has.
 
-If your application updates its data files, check these:
+These changes can need action if your application updates its data files:
 
 - `CheckForUpdate` asks the data update URL if there is one, and doesn't look at
   a file you've put in place. So with a License Key, or an update URL of your
   own, you get `AUTO_UPDATE_NOT_NEEDED` when the server has nothing newer than
   the loaded data, and your file isn't loaded. If the server does have newer
-  data, the download replaces your file, even if yours is later still. There are
-  two ways to load your own file. Leave the file system watcher and automatic
-  updates on, and it's loaded when it arrives. Or set
-  `Configuration.DataUpdateUrl` of the engine's data file to null once the
-  engine is built. `CheckForUpdate` then looks at the file, and update polling
-  stops downloading too.
+  data, the download replaces your file, even if yours is later still. To load
+  your own file, leave the file system watcher and automatic updates on, and
+  it's loaded when it arrives. Or set `Configuration.DataUpdateUrl` of the
+  engine's data file to null once the engine is built. `CheckForUpdate` then
+  looks at the file, and update polling stops downloading too.
 - Without a data update URL, `CheckForUpdate` loads the file you've put in place
   if it was published later, and returns `AUTO_UPDATE_NOT_NEEDED` if it wasn't,
   even with the file system watcher on. The 51Degrees Distributor's URL counts
@@ -59,14 +58,14 @@ If your application updates its data files, check these:
   copy.
 - An update can fail after you've put a file in place. With the file system
   watcher off and an engine that uses a temporary copy, `CheckForUpdate` logs
-  the error and returns its status, such as `AUTO_UPDATE_HTTPS_ERR`. In every
-  other case it throws a `DataUpdateException`. If you'd rather handle failures
-  yourself, use the other `CheckForUpdate` on `DataUpdateService`. Its
-  `out Exception` parameter gives you every failure of the check, and it neither
-  throws nor logs them.
+  the error and returns its status, such as `AUTO_UPDATE_HTTPS_ERR`. When the
+  request fails in any other case, it throws a `DataUpdateException`. If you'd
+  rather handle failures yourself, use the other `CheckForUpdate` on
+  `DataUpdateService`. Its `out Exception` parameter gives you every failure of
+  the check, and it neither throws nor logs them.
 - `RefreshData`, called on the engine with the data file's identifier, loads the
   file in place whatever its published date.
-- Going back to an older data file takes a restart. Turn off the update on
+- To go back to an older data file and stay on it, turn off the update on
   start-up with `SetDataUpdateOnStartup(false)` and automatic updates with
   `SetAutoUpdate(false)`, put the file in place, and restart the application.
   Leave either on and a newer download replaces the older file. `CheckForUpdate`
@@ -168,27 +167,29 @@ Both products:
 - If a watched data file can't be opened, because it's in use or the process
   isn't allowed to read it, the service keeps trying for 10 minutes and then
   reports `AUTO_UPDATE_TIMEOUT`.
-- On start-up, the Device Detection Hash and IP Intelligence on-premise engines
-  compare the download's published date with that of the file on disk. They save
-  the download only if it's newer and its header can be read, and otherwise load
-  the file on disk. With no file on disk, a download with an unreadable header
-  isn't saved and the start-up fails. A file on disk that can't be opened is
-  never replaced. To get this in an engine builder of your own, override
-  `GetPublishedDateFromFile`.
+- In the update on start-up, the Device Detection Hash and IP Intelligence
+  on-premise engines compare the download's published date with that of the file
+  on disk. They save the download only if it's newer and its header can be read,
+  and otherwise load the file on disk. With no file on disk, a download with an
+  unreadable header isn't saved and the start-up fails. A file on disk that
+  can't be opened is never replaced. To get this in an engine builder of your
+  own, override `GetPublishedDateFromFile`.
 - Update requests send the published date of the loaded data as
-  `If-Modified-Since`. On start-up that's the date in the header of the file on
-  disk. When the date isn't known the request goes without it, so an engine of
-  your own with no published date downloads the whole file at each check.
+  `If-Modified-Since`, unless you've turned that off. In the update on start-up
+  that's the date in the header of the file on disk. When the date isn't known
+  the request goes without it, so an engine of your own with no published date
+  downloads the whole file at each check.
 - Downloads are written beside the data file and then renamed over it, so if the
   write stops part way, the data file is as it was. On Linux and macOS the new
   file belongs to the user the process runs as, so if your data file had another
-  owner, that changes with an update. Its permissions stay as they were in the
-  .NET 8 and .NET 10 builds, but the .NET Standard build doesn't keep them.
-  Sometimes the file can't be written there or renamed, for example because the
-  process can't create files in that folder. The download is then copied over
-  the data file, as in earlier releases. A data file whose path is a symbolic
-  link is updated by copying too, which keeps the link. If the copy fails as
-  well, the status is `AUTO_UPDATE_NEW_FILE_CANT_RENAME`.
+  owner, that changes with an update. The .NET 10 build gives the new file the
+  old one's permissions. The .NET Standard build, which .NET 8, .NET 9, and .NET
+  Framework applications get, doesn't. Sometimes the file can't be written there
+  or renamed, for example because the process can't create files in that folder.
+  The download is then copied over the data file, as in earlier releases. A data
+  file whose path is a symbolic link is updated by copying too, which keeps the
+  link. If the copy fails as well, the status is
+  `AUTO_UPDATE_NEW_FILE_CANT_RENAME`.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The test helpers find the data files in the `cxx` data folders.
