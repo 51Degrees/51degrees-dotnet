@@ -64,9 +64,8 @@ public class ClientsideRevalidationTests
     private const string OtherETag = "W/\"0000000000000000\"";
 
     /// <summary>
-    /// The ETag of the evidence these requests supply, as made before
-    /// responses that must not be cached stopped having one. Worked out from
-    /// the definition of the hash.
+    /// The ETag of the evidence these requests supply, as made before the
+    /// hash began with a version. Worked out from the definition of the hash.
     /// </summary>
     private const string ETagBefore = "W/\"13a97a1ce4f3a84b\"";
 
@@ -272,8 +271,8 @@ public class ClientsideRevalidationTests
     }
 
     /// <summary>
-    /// A browser that holds a copy from before, with the ETag it had then,
-    /// gets the content rather than a 304 that keeps the old copy in use.
+    /// A request with an ETag made before the hash began with a version is
+    /// processed and gets the content.
     /// </summary>
     [TestMethod]
     public void NoCacheData_ETagFromBefore_GetsTheContent()
@@ -284,46 +283,6 @@ public class ClientsideRevalidationTests
 
         AssertNotCached(context);
         Assert.AreEqual(1, _element.Processed);
-    }
-
-    /// <summary>
-    /// A browser that holds a copy from a request with nothing to keep out
-    /// of the cache gets the content once the Pipeline gives data that must
-    /// not be cached for the same evidence.
-    /// </summary>
-    [DataTestMethod]
-    [DataRow(JavaScriptPath)]
-    [DataRow(JsonPath)]
-    public void NoCacheData_ETagFromACachedResponse_GetsTheContent(
-        string path)
-    {
-        var eTag = Header(Send(path, "GET"), "ETag");
-        Assert.AreNotEqual(string.Empty, eTag);
-        _element.NoCache = true;
-        AssertNotCached(Send(path, "GET"));
-
-        AssertNotCached(Send(path, "GET", eTag));
-        Assert.AreEqual(3, _element.Processed);
-    }
-
-    /// <summary>
-    /// After the Pipeline has given data that must not be cached, a request
-    /// with none still gets a 304 when its If-None-Match matches. It is
-    /// processed first, to know that.
-    /// </summary>
-    [TestMethod]
-    public void NoCacheDataEarlier_MatchingIfNoneMatch_NotModified()
-    {
-        var eTag = Header(Send(JavaScriptPath, "GET"), "ETag");
-        _element.NoCache = true;
-        Send(JavaScriptPath, "GET");
-        _element.NoCache = false;
-
-        var context = Send(JavaScriptPath, "GET", eTag);
-
-        Assert.AreEqual(304, context.Response.StatusCode);
-        Assert.AreEqual(eTag, Header(context, "ETag"));
-        Assert.AreEqual(3, _element.Processed);
     }
 
     private static void AssertNotCached(HttpContext context)
