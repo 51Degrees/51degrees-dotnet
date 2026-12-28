@@ -58,7 +58,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
         /// The ETag of the evidence above, worked out from the definition of
         /// the hash rather than by running it.
         /// </summary>
-        private const string DEFAULT_ETAG = "W/\"44ddae7e9f1b3dfb\"";
+        private const string DEFAULT_ETAG = "W/\"212ec70f62091cdb\"";
 
         private const string JS_CONTENT = @"JAVASCRIPT CONTENT";
         private const string JSON_CONTENT = @"JSON CONTENT";
@@ -117,6 +117,50 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
                 DEFAULT_ETAG,
                 "", 
                 null);
+        }
+
+        /// <summary>
+        /// A response built from data that a browser must not cache is not
+        /// cached and carries no ETag. A request whose If-None-Match matches
+        /// still gets a 304, as the web integration specification says. This is the service on its own, with a
+        /// request already processed. ClientsideRevalidationTests covers the
+        /// middleware, which can answer before processing.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, false, 200)]
+        [DataRow(true, false, 304)]
+        [DataRow(false, true, 200)]
+        public void Javascript_NoCacheData_NotCached(
+            bool ifNoneMatch, bool throws, int expected)
+        {
+            Configure();
+            var data = new Mock<IElementData>();
+            var noCache = data.As<FiftyOne.Pipeline.Engines.Data.INoCacheData>()
+                .Setup(d => d.NoCache);
+            if (throws)
+            {
+                noCache.Throws(new System.InvalidOperationException("Not loaded"));
+            }
+            else
+            {
+                noCache.Returns(true);
+            }
+            _flowData.Setup(d => d.ElementDataAsEnumerable())
+                .Returns(new[] { data.Object });
+            if (ifNoneMatch)
+            {
+                _request.Setup(r => r.GetHeaderValue("If-None-Match"))
+                    .Returns(DEFAULT_ETAG);
+            }
+
+            _service.ServeJavascript(_context.Object, _flowData.Object);
+
+            Assert.AreEqual(expected, _response.Object.StatusCode);
+            _response.Verify(r => r.Write(JS_CONTENT),
+                expected == 200 ? Times.Once() : Times.Never());
+            _response.Verify(r => r.SetHeader("Cache-Control", "private, no-cache"), Times.Once);
+            _response.Verify(r => r.SetHeader("Cache-Control", "private,max-age=1800"), Times.Never);
+            _response.Verify(r => r.SetHeader("ETag", It.IsAny<string>()), Times.Never);
         }
 
         /// <summary>

@@ -21,10 +21,12 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.CloudRequestEngine.Services;
+using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 {
@@ -33,7 +35,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// <see cref="FlowElements.CloudPassThroughEngine"/> gives. Its Properties
     /// are read by name, so the engine holds no named Property of its own.
     /// </summary>
-    public class CloudPassThroughData : AspectDataBase, ICloudPassThroughData
+    public class CloudPassThroughData :
+        AspectDataBase, ICloudPassThroughData, INoCacheData
     {
         /// <summary>
         /// Constructor.
@@ -54,5 +57,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
                 MissingPropertyServiceCloud.Instance)
         {
         }
+
+        /// <summary>
+        /// True when the cloud service gave the page a script to run. The
+        /// cloud service can make a script for one page view, so a browser
+        /// must not run a stored copy on another.
+        /// </summary>
+        public bool NoCache => AsDictionary().Values.Any(v =>
+            v is IAspectPropertyValue value && value.HasValue &&
+            value.Value is JavaScript script &&
+            string.IsNullOrEmpty(script.ToString()) == false);
     }
 }
