@@ -25,6 +25,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Web.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -194,7 +195,9 @@ namespace FiftyOne.Pipeline.Web.Services
             catch (Exception ex)
 #pragma warning restore CA1031 // Do not catch general exception types
             {
-                _logger.LogWarning(ex, Messages.MessageEvidenceError);
+                ErrorLog.Write(
+                    _logger, LogLevel.Warning, ex, null, target.FlowData,
+                    Messages.MessageEvidenceError);
             }
         }
 
@@ -219,6 +222,12 @@ namespace FiftyOne.Pipeline.Web.Services
                 _flowData = null;
                 _values = values;
             }
+
+            /// <summary>
+            /// The flow data the values go to, or null where they go to a
+            /// dictionary.
+            /// </summary>
+            public IFlowData FlowData => _flowData;
 
             /// <summary>
             /// True if a value for the key would be kept.

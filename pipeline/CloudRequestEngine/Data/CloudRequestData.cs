@@ -38,7 +38,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         private const string PROCESS_STARTED_KEY = "process-started";
 
         /// <summary>
-        /// The raw JSON response returned by the 51Degrees cloud service. 
+        /// The JSON response of the 51Degrees cloud service. <c>(hidden)</c>
+        /// is written for the License Key and, in the reason a Property has no
+        /// value, for the request's sealed Human Confidence result,
+        /// transaction, challenge, and page id. Everything else is as the
+        /// service sent it.
         /// </summary>
         public string JsonResponse
         {
@@ -47,8 +51,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         }
 
         /// <summary>
-        /// The raw JSON response if processing has set it, or null. Unlike
-        /// <see cref="JsonResponse"/>, this never waits for lazy loading.
+        /// <see cref="JsonResponse"/> if processing has set it, or null. This
+        /// never waits for lazy loading.
         /// </summary>
         internal string JsonResponseIfSet =>
             TryGet(JSON_RESPONSE_KEY, out var value) ? value?.ToString() : null;
