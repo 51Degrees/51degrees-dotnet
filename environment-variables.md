@@ -102,6 +102,7 @@ These are read or set under the name the tool gives them.
 | `CHROME_BIN` | Chrome and the tools that start it |
 | `CHROMEWEBDRIVER` | The GitHub runner images |
 | `DOTNET_CLI_TELEMETRY_OPTOUT` | The .NET SDK |
+| `DOTNET_MultiCoreJitMinNumCpus` | The .NET runtime |
 | `DOTNET_NOLOGO` | The .NET SDK |
 | `GITHUB_ACTIONS` | GitHub Actions |
 | `GITHUB_JOB` | GitHub Actions |
@@ -112,3 +113,4 @@ These are read or set under the name the tool gives them.
 | `RUNNER_TEMP` | GitHub Actions |
 | `SE_SKIP_DRIVER_IN_PATH` | Selenium |
 | `windir` | Windows |
+| `XDG_CACHE_HOME` | The XDG Base Directory Specification |
