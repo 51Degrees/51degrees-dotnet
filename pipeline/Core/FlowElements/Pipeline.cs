@@ -222,6 +222,28 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         private readonly object _flowElementsLock = new object();
         private IReadOnlyList<IFlowElement> _allPublicFlowElements;
 
+        /// <summary>
+        /// Every Flow Element, whether or not its type is public. The
+        /// elements of a parallel group, at any depth, are given in place of
+        /// the group.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="FlowElements"/> leaves out an element whose type is
+        /// not public where the Pipeline has a parallel group.
+        /// </remarks>
+        internal IEnumerable<IFlowElement> GetEachFlowElement()
+        {
+            return GetEachFlowElement(_flowElements);
+        }
+
+        private static IEnumerable<IFlowElement> GetEachFlowElement(
+            IEnumerable<IFlowElement> elements)
+        {
+            return elements.SelectMany(e => e is ParallelElements group ?
+                GetEachFlowElement(group.FlowElements) :
+                new[] { e });
+        }
+
         private IReadOnlyList<IFlowElement> GetAllPublicFlowElements()
         {
             if (_flowElements.Any(i =>

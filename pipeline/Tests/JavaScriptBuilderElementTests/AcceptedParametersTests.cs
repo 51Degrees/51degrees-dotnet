@@ -54,51 +54,17 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
         private delegate bool TryGetDelegate(string key, out object value);
 
-        internal class AcceptingData : ElementDataBase
-        {
-            public AcceptingData(
-                ILogger<ElementDataBase> logger, IPipeline pipeline)
-                : base(logger, pipeline)
-            {
-            }
-        }
-
         /// <summary>
-        /// An element that does nothing but accept Evidence.
+        /// The same element with a type that is not public, as an
+        /// application's own elements can be.
         /// </summary>
-        internal class AcceptingElement
-            : FlowElementBase<AcceptingData, ElementPropertyMetaData>
+        private sealed class InternalElement : AcceptingElement
         {
-            private readonly Func<IEvidenceKeyFilter> _filter;
-            private readonly string _key;
-
-            public AcceptingElement(
+            public InternalElement(
                 ILoggerFactory loggerFactory,
                 Func<IEvidenceKeyFilter> filter,
                 string key)
-                : base(loggerFactory.CreateLogger<
-                    FlowElementBase<AcceptingData, ElementPropertyMetaData>>())
-            {
-                _filter = filter;
-                _key = key;
-            }
-
-            public override string ElementDataKey => _key;
-
-            public override IEvidenceKeyFilter EvidenceKeyFilter => _filter();
-
-            public override IList<ElementPropertyMetaData> Properties =>
-                new List<ElementPropertyMetaData>();
-
-            protected override void ProcessInternal(IFlowData data)
-            {
-            }
-
-            protected override void ManagedResourcesCleanup()
-            {
-            }
-
-            protected override void UnmanagedResourcesCleanup()
+                : base(loggerFactory, filter, key)
             {
             }
         }
@@ -446,6 +412,75 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         }
 
         /// <summary>
+        /// An element in a parallel group accepts what it accepts, although
+        /// another in the group cannot say. That holds where a group is in a
+        /// group, and where the element's type is not public.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, false, false)]
+        [DataRow(false, false, true)]
+        [DataRow(false, true, false)]
+        [DataRow(false, true, true)]
+        [DataRow(true, false, false)]
+        [DataRow(true, false, true)]
+        [DataRow(true, true, false)]
+        [DataRow(true, true, true)]
+        public void FilterThrowsInAGroup_OthersAcceptedIsWritten(
+            bool nested, bool throwsFirst, bool publicType)
+        {
+            var accepts = Accepts("query.mark");
+            IFlowElement accepting = publicType ?
+                new AcceptingElement(_loggerFactory, accepts, "accepting") :
+                new InternalElement(_loggerFactory, accepts, "accepting");
+            var throwing =
+                new AcceptingElement(_loggerFactory, Throws, "throwing");
+            var group = throwsFirst ?
+                new IFlowElement[] { throwing, accepting } :
+                new IFlowElement[] { accepting, throwing };
+            if (nested)
+            {
+                group = new[]
+                {
+                    Group(group),
+                    new AcceptingElement(
+                        _loggerFactory, Accepts("query.beside"), "beside"),
+                };
+            }
+            using var pipeline = AddBuilderElements(
+                new PipelineBuilder(_loggerFactory)
+                    .AddFlowElementsParallel(group),
+                BuildElement()).Build();
+            using var data = pipeline.CreateFlowData();
+            foreach (var (key, value) in Query("mark=1|beside=2|stray=3"))
+            {
+                data.AddEvidence(key, value);
+            }
+            data.AddEvidence(
+                JavaScriptBuilder.Constants.EVIDENCE_OBJECT_NAME, "myObject");
+
+            data.Process();
+
+            AssertParameters(
+                data.Get<IJavaScriptBuilderElementData>().JavaScript,
+                nested ?
+                    "{'mark':'1','beside':'2'," +
+                        "'fod-js-object-name':'myObject'}" :
+                    "{'mark':'1','fod-js-object-name':'myObject'}");
+            AssertOneWarning();
+        }
+
+        /// <summary>
+        /// A parallel group on its own, to put in another. The builder makes
+        /// groups of elements only, and the type is internal.
+        /// </summary>
+        private static IFlowElement Group(IFlowElement[] elements) =>
+            (IFlowElement)Activator.CreateInstance(
+                typeof(IPipeline).Assembly.GetType(
+                    "FiftyOne.Pipeline.Core.FlowElements.ParallelElements",
+                    true),
+                new object[] { null, elements });
+
+        /// <summary>
         /// The script served when processing failed follows the same rule.
         /// </summary>
         [TestMethod]
@@ -556,14 +591,18 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             {
                 builder.AddFlowElement(other);
             }
-            return builder
+            return AddBuilderElements(builder, element).Build();
+        }
+
+        private PipelineBuilder AddBuilderElements(
+            PipelineBuilder builder,
+            JavaScriptBuilderElement element) =>
+            builder
                 .AddFlowElement(
                     new SequenceElementBuilder(_loggerFactory).Build())
                 .AddFlowElement(
                     new JsonBuilderElementBuilder(_loggerFactory).Build())
-                .AddFlowElement(element)
-                .Build();
-        }
+                .AddFlowElement(element);
 
         private IEnumerable<IFlowElement> AcceptingElements(
             Func<IEvidenceKeyFilter>[] filters) =>

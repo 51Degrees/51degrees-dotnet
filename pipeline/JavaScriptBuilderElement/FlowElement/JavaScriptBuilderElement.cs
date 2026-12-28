@@ -636,7 +636,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// there is none. The Pipeline's filter throws where any element
         /// cannot say what it accepts, as when a Cloud Request Engine has
         /// not reached the cloud. That element accepts nothing for now, and
-        /// the others are asked one by one.
+        /// the others are asked one by one, those in a parallel group too.
         /// </remarks>
         /// <param name="pipeline">The Pipeline, or null.</param>
         /// <param name="evidence">The Evidence to choose from.</param>
@@ -663,8 +663,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             }
 
             var accepted = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var element in
-                pipeline.FlowElements ?? Array.Empty<IFlowElement>())
+            foreach (var element in GetElements(pipeline))
             {
                 try
                 {
@@ -680,6 +679,16 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
 #pragma warning restore CA1031 // Do not catch general exception types
             return candidates.Where(e => accepted.Contains(e.Key)).ToList();
         }
+
+        /// <summary>
+        /// Get every Flow Element in the Pipeline, with those of a parallel
+        /// group in place of the group.
+        /// </summary>
+        private static IEnumerable<IFlowElement> GetElements(
+            IPipeline pipeline) =>
+            pipeline is Core.FlowElements.Pipeline built ?
+                built.GetEachFlowElement() :
+                pipeline.FlowElements ?? Array.Empty<IFlowElement>();
 
         /// <summary>
         /// Get the Evidence whose keys the filter includes, which is none

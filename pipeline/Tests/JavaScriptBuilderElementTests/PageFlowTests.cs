@@ -252,7 +252,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 new PipelineBuilder(loggers)
                     .SetSuppressProcessExceptions(true)
                     .AddFlowElement(
-                        new AcceptedParametersTests.AcceptingElement(
+                        new AcceptingElement(
                             loggers,
                             () => new EvidenceKeyFilterWhitelist(
                                 new List<string> { "query.mark" }),
