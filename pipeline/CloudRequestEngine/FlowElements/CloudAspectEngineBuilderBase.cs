@@ -20,25 +20,108 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.Core.Attributes;
+using FiftyOne.Pipeline.Engines.Configuration;
 using FiftyOne.Pipeline.Engines.FlowElements;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using System;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
     /// <summary>
     /// Abstract base class that exposes the common options that all
     /// 51Degrees cloud engine builders should make use of.
+    /// A cloud engine takes its results from the
+    /// <see cref="CloudRequestEngine"/>, so it has no cache of its own. The
+    /// cache goes on the <see cref="CloudRequestEngineBuilder"/> instead.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</see>
     /// </summary>
     /// <typeparam name="TBuilder">
-    /// The specific builder type to use as the return type from the fluent 
+    /// The specific builder type to use as the return type from the fluent
     /// builder methods.
     /// </typeparam>
     /// <typeparam name="TEngine">
     /// The type of the engine that this builder will build
     /// </typeparam>
-    public abstract class CloudAspectEngineBuilderBase<TBuilder, TEngine> : 
+    public abstract class CloudAspectEngineBuilderBase<TBuilder, TEngine> :
         AspectEngineBuilderBase<TBuilder, TEngine>
         where TBuilder : CloudAspectEngineBuilderBase<TBuilder, TEngine>
         where TEngine : IAspectEngine
     {
+        private readonly ILogger _logger;
+
+        /// <summary>
+        /// Constructor for a builder with no logger, which ignores a cache
+        /// without saying so.
+        /// </summary>
+        protected CloudAspectEngineBuilderBase() : this(null)
+        {
+        }
+
+        /// <summary>
+        /// Constructor
+        /// </summary>
+        /// <param name="loggerFactory">
+        /// The factory for the logger that warns when a cache is ignored, or
+        /// null for no warning.
+        /// </param>
+        protected CloudAspectEngineBuilderBase(ILoggerFactory loggerFactory)
+        {
+            _logger = loggerFactory?.CreateLogger(GetType()) ??
+                NullLogger.Instance;
+        }
+
+        /// <summary>
+        /// Ignored with a warning, because a cloud engine takes its results
+        /// from the <see cref="CloudRequestEngine"/>, so the engine built
+        /// has no cache. Use
+        /// <see cref="AspectEngineBuilderBase{TBuilder, TEngine}.SetCache(CacheConfiguration)"/>
+        /// on the <see cref="CloudRequestEngineBuilder"/> instead.
+        /// </summary>
+        /// <param name="cacheConfig">
+        /// The cache configuration, which is not used.
+        /// </param>
+        /// <returns>
+        /// This engine builder instance.
+        /// </returns>
+        [CodeConfigOnly]
+        public override TBuilder SetCache(CacheConfiguration cacheConfig)
+        {
+            _logger.LogWarning(
+                Messages.WarningCloudEngineCacheIgnored,
+                GetType().Name);
+            return this as TBuilder;
+        }
+
+        /// <summary>
+        /// Ignored with a warning, because a cloud engine takes its results
+        /// from the <see cref="CloudRequestEngine"/>. A configuration file can
+        /// carry the setting, so it does not stop the Pipeline from building.
+        /// A negative size is still refused, as no cache could have it. Use
+        /// <see cref="AspectEngineBuilderBase{TBuilder, TEngine}.SetCacheSize(int)"/>
+        /// on the <see cref="CloudRequestEngineBuilder"/> instead.
+        /// </summary>
+        /// <param name="cacheSize">
+        /// The cache size, which is not used.
+        /// </param>
+        /// <returns>
+        /// This engine builder instance.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown if the size is negative.
+        /// </exception>
+        [DefaultValue("Not supported. Set it on CloudRequestEngineBuilder")]
+        public override TBuilder SetCacheSize(int cacheSize)
+        {
+            if (cacheSize < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(cacheSize));
+            }
+            _logger.LogWarning(
+                Messages.WarningCloudEngineCacheSizeIgnored,
+                GetType().Name);
+            return this as TBuilder;
+        }
     }
 }

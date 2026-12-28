@@ -45,11 +45,25 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
         public string PriceBand { get; private set; }
 
         /// <summary>
-        /// True if any of the properties displayed by this example did not
-        /// have a value. This usually means the resource key does not
-        /// include them.
+        /// The properties this page looks for to tell whether the Resource
+        /// Key in use has the paid properties it shows. HardwareVendor is
+        /// in every paid key, and PriceBand only in a Pro or Bespoke one.
         /// </summary>
-        public bool AnyValueMissing { get; private set; }
+        public static readonly string[] PaidProperties =
+            { ExampleUtils.PAID_PROPERTY, "PriceBand" };
+
+        /// <summary>
+        /// The <see cref="PaidProperties"/> that the Resource Key in use
+        /// doesn't include, which decide the key the page says they need.
+        /// </summary>
+        public IReadOnlyList<string> MissingPaidProperties { get; private set; }
+
+        /// <summary>
+        /// True when the Resource Key in use doesn't include some of the
+        /// properties that need a paid key, such as HardwareVendor,
+        /// PlatformName, and PriceBand, so the page says how to get them.
+        /// </summary>
+        public bool PaidPropertyMissing => MissingPaidProperties.Count > 0;
 
         public IFlowData FlowData { get; private set; }
 
@@ -96,16 +110,13 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedWeb.Model
             DeviceId = deviceData.TryGetValue(d => d.DeviceId.GetHumanReadable());
             PriceBand = deviceData.TryGetValue(d => d.PriceBand.GetHumanReadable());
 
-            // The helper functions above return a string starting with
-            // 'Unknown' when a property does not have a value. Track this so
-            // that the page can show a message about the properties included
-            // in the resource key being used.
-            AnyValueMissing = new[]
-            {
-                HardwareVendor, HardwareName, DeviceType, PlatformVendor,
-                PlatformName, PlatformVersion, BrowserVendor, BrowserName,
-                BrowserVersion, ScreenWidth, ScreenHeight, DeviceId, PriceBand
-            }.Any(v => v.StartsWith("Unknown ("));
+            // A free Resource Key has DeviceType, ScreenPixelsWidth,
+            // ScreenPixelsHeight, and DeviceId. The hardware, platform, and
+            // browser vendor, name, and version properties need a paid one,
+            // and PriceBand a Pro or Bespoke one. When the key in use lacks
+            // them, the page says which key they need.
+            MissingPaidProperties = ExampleUtils.MissingProperties(
+                FlowData.Pipeline, PaidProperties);
         }
     }
 }

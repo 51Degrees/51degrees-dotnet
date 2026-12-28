@@ -31,7 +31,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
 {
     /// <summary>
     /// Checks the JSON reading paths of the netstandard2.0 build of the
-    /// element, which reads with Newtonsoft where the net8.0 build reads
+    /// element, which reads with Newtonsoft where the net10.0 build reads
     /// with System.Text.Json. Everything here runs through the element
     /// and its public surface, because the internal reader is only
     /// granted to the main test assembly. The paths that differ between

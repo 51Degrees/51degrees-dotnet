@@ -20,7 +20,6 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using FiftyOne.Pipeline.Engines.TestHelpers;
 using OpenQA.Selenium;
 using OpenQA.Selenium.Chrome;
 
@@ -53,8 +52,6 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         public async Task OneInputMovingOnItsOwnProducesAFreshRequest(
             string what, string one, string two)
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
             // The key the value travels under, and whether it rides in the
@@ -74,16 +71,19 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 : Page("input page",
                     $"window.fodEvidence = {{ '{key}': '{value}' }};");
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => page == "page1" ? PageFor(one) : PageFor(two));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => page == "page1" ? PageFor(one) : PageFor(two)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -149,20 +149,21 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         public async Task NoAnswerYetWithAPlatformPresentIsServedFromTheCache(
             string secondAnswer, bool expectARequest)
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("platform page", TcfStub));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("platform page", TcfStub)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -232,22 +233,23 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task NoPlatformAtAllOnTheSecondPageClearsAndAsksAgain()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => page == "page1"
-                    ? Page("page one", TcfStub)
-                    : Page("page two with no platform"));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => page == "page1"
+                        ? Page("page one", TcfStub)
+                        : Page("page two with no platform")));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -255,6 +257,13 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 WaitForFodDone(js, "page one", recorder);
                 js.ExecuteScript("window.__tcfDeliver('CPanswered')");
                 WaitForPostCount(recorder, 2, "page one's answered request");
+                // The server counts the request before the page has stored
+                // its response and the record of what it sent, so page two
+                // is only loaded once the answered round's identifier shows
+                // that the page has stored both.
+                WaitForScript(js,
+                    "return !!(fod.fodid && fod.fodid.idprobglobal)",
+                    "page one's identifier", recorder);
                 var afterPageOne = recorder.Count;
 
                 driver.Navigate().GoToUrl(url + "page2");

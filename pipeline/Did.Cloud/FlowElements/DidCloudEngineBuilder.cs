@@ -49,6 +49,7 @@ namespace FiftyOne.Did.Cloud.FlowElements
         /// Logger factory used by the engine and any element data created.
         /// </param>
         public DidCloudEngineBuilder(ILoggerFactory loggerFactory)
+            : base(loggerFactory)
         {
             _loggerFactory = loggerFactory;
         }

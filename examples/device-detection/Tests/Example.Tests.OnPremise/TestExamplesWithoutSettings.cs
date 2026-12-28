@@ -135,8 +135,9 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
 
         /// <summary>
         /// With no licence key the example still shows a programmatic
-        /// update, which refreshes the engine from a new file put where the
-        /// engine reads its data, as the required examples ask.
+        /// update from a file put where the engine reads its data, as the
+        /// required examples ask. The file is the one in use, so the check
+        /// does not load it and a refresh of the engine does.
         /// </summary>
         [TestMethod]
         public void UpdateDataFile_WithoutSettings_UpdatesProgrammatically()
@@ -145,9 +146,12 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
                 Examples.OnPremise.UpdateDataFile.Program.Main);
             StringAssert.Contains(output, "CheckForUpdate",
                 "The example should show a programmatic update.");
-            StringAssert.Contains(output, "AUTO_UPDATE_SUCCESS",
+            StringAssert.Contains(output, "AUTO_UPDATE_NOT_NEEDED",
+                "The check should not load a file published on the same " +
+                "date.");
+            StringAssert.Contains(output, "RefreshData refreshed the engine",
                 "The programmatic update should refresh the engine from " +
-                "the new file.");
+                "the file.");
         }
 
         [TestMethod]
@@ -192,6 +196,11 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
                 "The example should say what the Enterprise data file adds.");
             StringAssert.Contains(output, ContactUs,
                 "The example should link to the contact page.");
+            StringAssert.Contains(output,
+                "https://51degrees.com/documentation/_device_detection__hash.html?",
+                "The example should link to the current documentation.");
+            Assert.IsFalse(output.Contains("/documentation/4."),
+                "The example should not link to an old documentation version.");
         }
 
         [TestMethod]

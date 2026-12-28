@@ -263,6 +263,38 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         }
 
         /// <summary>
+        /// If lazy loading is configured then create a task to do the
+        /// processing and assign the task to the aspect data property. The
+        /// data is checked first, so no task starts for data that cannot
+        /// hold one. Whether the result is cached is decided in the task,
+        /// once processing has finished, so that Process still returns at
+        /// once. The task can add errors while the Pipeline goes on, so the
+        /// Flow Data adds them under a lock until it ends.
+        /// This is a method of its own so that the closure the task needs
+        /// is only created when lazy loading is configured, rather than on
+        /// every call to <see cref="ProcessWithCache"/>.
+        /// </summary>
+        private void ProcessLazily(IFlowData data, T aspectData)
+        {
+            var aspectDataInternal = Internal(aspectData);
+            var flowData = data as FlowData;
+            flowData?.BackgroundTaskStarted();
+            var task = Task.Run(() =>
+            {
+                try
+                {
+                    ProcessEngine(data, aspectData);
+                    AddToCache(data);
+                }
+                finally
+                {
+                    flowData?.BackgroundTaskFinished();
+                }
+            });
+            aspectDataInternal.AddProcessTask(task);
+        }
+
+        /// <summary>
         /// Private method that checks if the result is already in the cache
         /// or not.
         /// If it is then the result is added to 'data', if not then 
@@ -309,31 +341,7 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
                 // Start the engine processing
                 if (LazyLoadingConfiguration != null)
                 {
-                    // If lazy loading is configured then create a task
-                    // to do the processing and assign the task to the
-                    // aspect data property. The data is checked first, so
-                    // no task starts for data that cannot hold one.
-                    // Whether the result is cached is decided in the
-                    // task, once processing has finished, so that Process
-                    // still returns at once.
-                    // The task can add errors while the Pipeline goes on,
-                    // so the Flow Data adds them under a lock until it ends.
-                    var aspectDataInternal = Internal(aspectData);
-                    var flowData = data as FlowData;
-                    flowData?.BackgroundTaskStarted();
-                    var task = Task.Run(() =>
-                    {
-                        try
-                        {
-                            ProcessEngine(data, aspectData);
-                            AddToCache(data);
-                        }
-                        finally
-                        {
-                            flowData?.BackgroundTaskFinished();
-                        }
-                    });
-                    aspectDataInternal.AddProcessTask(task);
+                    ProcessLazily(data, aspectData);
                 }
                 else
                 {
@@ -344,20 +352,30 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
             }
             else
             {
-                // If this aspect engine is configured to record cache hits,
-                // set the cache hit value on the cached aspect data.
-                if (_cacheHitOrMiss)
-                {
-                    Internal(cacheResult).SetCacheHit();
-                }
-
-                // We have a result from the cache so add it 
-                // into the flow data.
-                data.GetOrAdd(ElementDataKeyTyped, (f) =>
-                {
-                    return cacheResult;
-                });
+                AddCachedResult(data, cacheResult);
             }
+        }
+
+        /// <summary>
+        /// Adds a result from the cache to the flow data. This is a method of
+        /// its own so that the closure it needs is only created on a cache
+        /// hit, rather than on every call to <see cref="ProcessWithCache"/>.
+        /// </summary>
+        private void AddCachedResult(IFlowData data, T cacheResult)
+        {
+            // If this aspect engine is configured to record cache hits,
+            // set the cache hit value on the cached aspect data.
+            if (_cacheHitOrMiss)
+            {
+                Internal(cacheResult).SetCacheHit();
+            }
+
+            // We have a result from the cache so add it 
+            // into the flow data.
+            data.GetOrAdd(ElementDataKeyTyped, (f) =>
+            {
+                return cacheResult;
+            });
         }
 
         /// <summary>

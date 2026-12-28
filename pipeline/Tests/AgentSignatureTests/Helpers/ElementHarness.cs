@@ -129,6 +129,49 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         }
 
         /// <summary>
+        /// Build a harness from a configuration given straight to the
+        /// element's constructor, as code that does not use the builder
+        /// does. The fake directory serves the public part of the Ed25519
+        /// test key.
+        /// </summary>
+        /// <param name="configuration">
+        /// The configuration. Its client and clock are set to the
+        /// harness's own.
+        /// </param>
+        /// <param name="logger">The element's logger, or null for none.</param>
+        /// <returns>The harness.</returns>
+        public static ElementHarness CreateFromConfiguration(
+            AgentSignatureConfiguration configuration,
+            ILogger<AgentSignatureElement> logger = null)
+        {
+            var handler = new FakeHttpHandler();
+            handler.AddDirectory(
+                Fixtures.SignatureAgentDirectoryUrl,
+                RequestSigner.PublicPart(Fixtures.Ed25519Key()));
+            return new ElementHarness(handler, configuration, logger);
+        }
+
+        private ElementHarness(
+            FakeHttpHandler handler,
+            AgentSignatureConfiguration configuration,
+            ILogger<AgentSignatureElement> logger)
+        {
+            Handler = handler;
+            _ownsHandler = true;
+            _httpClient = new HttpClient(handler, false);
+            configuration.HttpClient = _httpClient;
+            configuration.Clock = () => Now;
+            Element = new AgentSignatureElement(
+                logger ?? NullLogger<AgentSignatureElement>.Instance,
+                (pipeline, element) => new AgentSignatureData(
+                    NullLogger<AgentSignatureData>.Instance, pipeline),
+                configuration);
+            Pipeline = new PipelineBuilder(NullLoggerFactory.Instance)
+                .AddFlowElement(Element)
+                .Build();
+        }
+
+        /// <summary>
         /// Run a request that carries no signature at all.
         /// </summary>
         /// <returns>What the element made of it.</returns>

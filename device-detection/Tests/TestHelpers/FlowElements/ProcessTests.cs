@@ -131,10 +131,22 @@ namespace FiftyOne.DeviceDetection.TestHelpers.FlowElements
             Assert.IsTrue(defaultProfiles.ContainsKey(3));
             Assert.IsTrue(defaultProfiles.ContainsKey(4));
             Assert.IsTrue(defaultProfiles.ContainsKey(255));
-            Assert.AreEqual((uint)15364, defaultProfiles[1]);
-            Assert.AreEqual((uint)17017, defaultProfiles[2]);
-            Assert.AreEqual((uint)17470, defaultProfiles[3]);
-            Assert.AreEqual((uint)18092, defaultProfiles[4]);
+            // The default profile ids are renumbered when the data file is
+            // rebuilt, so check the shape, not the numbers: each of the four
+            // components has a non-zero default profile, the four are distinct,
+            // and each profile belongs to its own component.
+            foreach (byte component in new byte[] { 1, 2, 3, 4 })
+            {
+                Assert.IsNotNull(defaultProfiles[component]);
+                Assert.AreNotEqual((uint)0, defaultProfiles[component].Value);
+                Assert.AreEqual(component,
+                    service.ComponentIdForProfile(defaultProfiles[component].Value));
+            }
+            Assert.AreEqual(4, new[]
+            {
+                defaultProfiles[1], defaultProfiles[2],
+                defaultProfiles[3], defaultProfiles[4]
+            }.Distinct().Count());
             Assert.IsNull(defaultProfiles[255]);
         }
 
@@ -152,7 +164,12 @@ namespace FiftyOne.DeviceDetection.TestHelpers.FlowElements
             // hardware, platform, browser, crawler and metrics.
             // metrics does not actually exist in the data file and
             // does not have a default profile so it will be null.
-            Assert.AreEqual((uint)15364, defaultProfile1);
+            // The id is renumbered when the data file is rebuilt, so check the
+            // shape, not the number: component 1 has a non-zero default profile,
+            // the same one the service's map holds.
+            Assert.IsNotNull(defaultProfile1);
+            Assert.AreNotEqual((uint)0, defaultProfile1.Value);
+            Assert.AreEqual(service.DefaultProfilesIds()[1], defaultProfile1);
             Assert.IsNull(defaultProfile99);
             Assert.IsNull(defaultProfile255);
         }
@@ -164,22 +181,19 @@ namespace FiftyOne.DeviceDetection.TestHelpers.FlowElements
                     .Where(e => typeof(IOnPremiseDeviceDetectionEngine).IsAssignableFrom(e.GetType()))
                     .Cast<IOnPremiseDeviceDetectionEngine>()
                     .ToArray());
-            var comonentFor15364 = service.ComponentIdForProfile(15364);
-            var comonentFor17017 = service.ComponentIdForProfile(17017);
-            var comonentFor17470 = service.ComponentIdForProfile(17470);
-            var comonentFor18092 = service.ComponentIdForProfile(18092);
-            var comonentFor999999999 = service.ComponentIdForProfile(999999999);
-            var comonentFor0 = service.ComponentIdForProfile(0);
-            // Expect 5 components:
-            // hardware, platform, browser, crawler and metrics.
-            // metrics does not actually exist in the data file and
-            // does not have a default profile so it will be null.
-            Assert.AreEqual((byte)1, comonentFor15364);
-            Assert.AreEqual((byte)2, comonentFor17017);
-            Assert.AreEqual((byte)3, comonentFor17470);
-            Assert.AreEqual((byte)4, comonentFor18092);
-            Assert.IsNull(comonentFor999999999);
-            Assert.IsNull(comonentFor0);
+            var defaultProfiles = service.DefaultProfilesIds();
+            // The profile ids are renumbered when the data file is rebuilt, so
+            // feed the ids the service itself reports and check each maps back
+            // to its own component, rather than keying on literal ids.
+            foreach (byte component in new byte[] { 1, 2, 3, 4 })
+            {
+                Assert.IsNotNull(defaultProfiles[component]);
+                Assert.AreEqual(component,
+                    service.ComponentIdForProfile(defaultProfiles[component].Value));
+            }
+            // An id no profile has maps to no component.
+            Assert.IsNull(service.ComponentIdForProfile(999999999));
+            Assert.IsNull(service.ComponentIdForProfile(0));
         }
     }
 }

@@ -29,11 +29,14 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
+using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
 {
@@ -44,7 +47,8 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/device-detection-specification/pipeline-elements/device-detection-on-premise.md">Specification</see>
     /// </summary>
     public class DeviceDetectionHashEngine : 
-        OnPremiseDeviceDetectionEngineBase<IDeviceDataHash>        
+        OnPremiseDeviceDetectionEngineBase<IDeviceDataHash>,
+        IDataFilePublishedDateEngine
     {
         /// <summary>
         /// The underlying native engine used by this .net instance. Set by
@@ -58,6 +62,54 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// <see cref="InitEngineMetaData"/> after refresh.
         /// </summary>
         private IEvidenceKeyFilter _evidenceKeyFilter;
+
+        /// <summary>
+        /// The answers <see cref="_evidenceKeyFilter"/> has given, replaced
+        /// with it when a data file loads.
+        /// </summary>
+        private KeyFilterAnswers _keyFilterAnswers;
+
+        /// <summary>
+        /// The answers an evidence key filter has given, per key. The filter
+        /// compares keys as the invariant culture does, which on Linux hashes
+        /// every key through ICU on every lookup. An answer depends only on
+        /// the key, so each one is kept against the exact key, compared
+        /// ordinally, and the filter is asked once per distinct key. The keys
+        /// come from requests, so at most about <see cref="MaxKeys"/> distinct
+        /// keys are kept, and any other key is given to the filter each time.
+        /// Threads adding at once can each add one key past the limit.
+        /// </summary>
+        private sealed class KeyFilterAnswers
+        {
+            internal const int MaxKeys = 1024;
+
+            private readonly ConcurrentDictionary<string, bool> _answers =
+                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+
+            private int _count;
+
+            internal KeyFilterAnswers(IEvidenceKeyFilter filter)
+            {
+                Filter = filter;
+            }
+
+            internal IEvidenceKeyFilter Filter { get; }
+
+            internal bool Include(string key)
+            {
+                if (_answers.TryGetValue(key, out bool include))
+                {
+                    return include;
+                }
+                include = Filter.Include(key);
+                if (Volatile.Read(ref _count) < MaxKeys &&
+                    _answers.TryAdd(key, include))
+                {
+                    Interlocked.Increment(ref _count);
+                }
+                return include;
+            }
+        }
 
         /// <summary>
         /// Caches, per property name, whether that property is present in the
@@ -328,18 +380,26 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// it had, and the caller, usually the data update service, reports
         /// the failure.
         /// </exception>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time. <see cref="RefreshCompleted"/> is raised once the refresh
+        /// has finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier)
         {
-            var dataFile = DataFiles.Single();
-            if (_engine == null)
+            lock (RefreshLock)
             {
-                _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                var dataFile = DataFiles.Single();
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                }
+                else
+                {
+                    _engine.refreshData();
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData();
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -357,19 +417,28 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// The <see cref="Stream"/> containing the data to refresh the
         /// engine with.
         /// </param>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time, and the stream is read once the refresh has started.
+        /// <see cref="RefreshCompleted"/> is raised once the refresh has
+        /// finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier, Stream stream)
         {
-            var data = ReadBytesFromStream(stream);
+            lock (RefreshLock)
+            {
+                var data = ReadBytesFromStream(stream);
 
-            if (_engine == null)
-            {
-                _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                }
+                else
+                {
+                    _engine.refreshData(data, data.Length);
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData(data, data.Length);
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -392,11 +461,19 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
             if (data == null) { throw new ArgumentNullException(nameof(data)); }
             if (deviceData == null) { throw new ArgumentNullException(nameof(deviceData)); }
 
+            // The engine's own filter answers from its kept answers. A filter
+            // a derived engine gives in its place is asked every time.
+            var filter = EvidenceKeyFilter;
+            var answers = _keyFilterAnswers;
+            if (answers != null && ReferenceEquals(answers.Filter, filter) == false)
+            {
+                answers = null;
+            }
             using (var relevantEvidence = new EvidenceDeviceDetectionSwig())
             {
                 foreach (var evidenceItem in data.GetEvidence().AsDictionary())
                 {
-                    if (EvidenceKeyFilter.Include(evidenceItem.Key))
+                    if (answers?.Include(evidenceItem.Key) ?? filter.Include(evidenceItem.Key))
                     {
                         relevantEvidence.Add(new KeyValuePair<string, string>(
                             NativeKey(evidenceItem.Key),
@@ -514,9 +591,11 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
 
             using (var keys = _engine.getKeys())
             {
-                _evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
+                var filter = new EvidenceKeyFilterWhitelist(
                     new List<string>(keys),
                     StringComparer.InvariantCultureIgnoreCase);
+                _keyFilterAnswers = new KeyFilterAnswers(filter);
+                _evidenceKeyFilter = filter;
             }
             
             // The meta data from before a refresh is not disposed here, as
@@ -649,6 +728,72 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                 }
             }
             return new DateTime();
+        }
+
+        /// <summary>
+        /// Read the published date from the header of a data file without
+        /// loading it. The data update service loads a watched or downloaded
+        /// file only when this date is later than that of the loaded data.
+        /// </summary>
+        /// <param name="dataFileIdentifier">
+        /// The identifier of the data file the file is for.
+        /// This engine only uses one file so this parameter is ignored.
+        /// </param>
+        /// <param name="filePath">
+        /// The path of the file to read.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC, as
+        /// <see cref="GetDataFilePublishedDate"/> gives for the loaded data.
+        /// </returns>
+        /// <exception cref="ApplicationException">
+        /// The file is missing, is not a data file this engine reads, or its
+        /// header has no valid published date.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The native library is from an earlier release and has no function
+        /// that reads the date.
+        /// </exception>
+        DateTime IDataFilePublishedDateEngine.GetDataFilePublishedDate(
+            string dataFileIdentifier,
+            string filePath) => ReadPublishedDate(filePath);
+
+        /// <summary>
+        /// Read the published date from the header of a data file, for the
+        /// engine and for its builder, which has no engine to ask yet.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(string filePath) =>
+            ReadPublishedDate(filePath, EngineHashSwig.getPublishedTimeFromFile);
+
+        /// <summary>
+        /// Read the published date with the native function given.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(
+            string filePath,
+            Func<string, Date> read)
+        {
+            try
+            {
+                using (var value = read(filePath))
+                {
+                    return new DateTime(
+                        value.getYear(),
+                        value.getMonth(),
+                        value.getDay(),
+                        0,
+                        0,
+                        0,
+                        DateTimeKind.Utc);
+                }
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                throw new InvalidOperationException(
+                    "The native library of the on-premise engine cannot " +
+                    "read the published date of a data file, because it is " +
+                    "from an earlier release than this assembly. Deploy the " +
+                    "native library from the same package version.", ex);
+            }
         }
 
         /// <summary>

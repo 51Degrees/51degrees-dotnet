@@ -49,6 +49,19 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedWeb.Model
         public string TimeZoneOffset { get; private set; }
         public string InputIpAddress { get; set; }
 
+        /// <summary>
+        /// The properties that need a paid key, Town and RegisteredName,
+        /// that the Resource Key in use doesn't include.
+        /// </summary>
+        public IReadOnlyList<string> MissingPaidProperties { get; private set; }
+
+        /// <summary>
+        /// True when the Resource Key in use doesn't include some of the
+        /// properties that need a paid key, so the page says which key
+        /// they need.
+        /// </summary>
+        public bool PaidPropertyMissing => MissingPaidProperties.Count > 0;
+
         public IFlowData FlowData { get; private set; }
 
         public CloudRequestEngine Engine { get; private set; }
@@ -74,6 +87,11 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedWeb.Model
 
             // Get the cloud engine
             Engine = FlowData.Pipeline.GetElement<CloudRequestEngine>();
+            // A free resource key locates an IP address to its country
+            // only. When the key in use lacks the rest, the page says how to
+            // get them.
+            MissingPaidProperties =
+                ExampleUtils.MissingPaidProperties(FlowData.Pipeline);
             // Get the evidence that was used when performing device detection.
             Evidence = FlowData.GetEvidence().AsDictionary()
                 .Select(e => new EvidenceModel()

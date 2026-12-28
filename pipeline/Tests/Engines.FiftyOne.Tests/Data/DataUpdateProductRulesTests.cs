@@ -184,27 +184,25 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         }
 
         /// <summary>
-        /// Checks that the update fails with the error that names the
-        /// product needed and the products offered, after one request.
+        /// Checks that the update takes the first product listed, in a
+        /// second request, and logs one warning that names it and says no
+        /// product is known.
         /// </summary>
-        private void AssertNotOffered(
-            Mock<IFiftyOneAspectEngine> engine, string needed, string offered)
+        private void AssertFirstProductTaken(
+            Mock<IFiftyOneAspectEngine> engine, string first)
         {
-            var ex = Assert.ThrowsExactly<DataUpdateException>(
-                () => _dataUpdate.CheckForUpdate(engine.Object));
+            var status = _dataUpdate.CheckForUpdate(engine.Object);
 
-            Assert.IsTrue(
-                ex.Message.StartsWith(
-                    $"Product '{needed}' is not offered by data update " +
-                    "service at '", StringComparison.Ordinal),
-                "The error does not name the product needed.");
-            Assert.IsTrue(
-                ex.Message.EndsWith(
-                    $"Products offered: '{offered}'", StringComparison.Ordinal),
-                "The error does not name the products offered.");
-            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_HTTPS_ERR, ex.Status);
-            Assert.IsFalse(ex.ToString().Contains(Key));
-            Assert.AreEqual(1, _requests.Count);
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, status);
+            Assert.AreEqual(2, _requests.Count);
+            Assert.AreEqual(first, ProductOf(_requests[1]));
+            var warnings = _logger.WarningEntries
+                .Where(w => w.Contains("so the first product listed"))
+                .ToList();
+            Assert.AreEqual(1, warnings.Count);
+            Assert.IsTrue(warnings[0].Contains($"'{first}'"));
+            Assert.IsTrue(warnings[0].Contains("no product is known"));
+            Assert.IsFalse(warnings[0].Contains(Key));
         }
 
         /// <summary>
@@ -310,30 +308,29 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
 
         /// <summary>
         /// The data file is of a kind that has no product prefix. No
-        /// product name is known, so the update fails with the error that
-        /// names the products offered, and requests nothing more.
+        /// product name is known, so the update takes the first product
+        /// listed, with one warning.
         /// </summary>
         [TestMethod]
-        public void CheckForUpdate_KindHasNoPrefix_NamesNoProduct()
+        public void CheckForUpdate_KindHasNoPrefix_TakesFirstProduct()
         {
             DistributorAnswering(ListOf("V4Enterprise", "V4TAC"), false);
 
-            AssertNotOffered(
-                Engine("OtherV1", "Enterprise"), "", "V4Enterprise,V4TAC");
+            AssertFirstProductTaken(
+                Engine("OtherV1", "Enterprise"), "V4Enterprise");
         }
 
         /// <summary>
         /// The tier of the loaded data file is empty. No product name is
-        /// known, so the update fails with the error that names the
-        /// products offered.
+        /// known, so the update takes the first product listed, with one
+        /// warning.
         /// </summary>
         [TestMethod]
-        public void CheckForUpdate_TierIsEmpty_NamesNoProduct()
+        public void CheckForUpdate_TierIsEmpty_TakesFirstProduct()
         {
             DistributorAnswering(ListOf("V4Enterprise", "V4TAC"), false);
 
-            AssertNotOffered(
-                Engine("HashV41", ""), "", "V4Enterprise,V4TAC");
+            AssertFirstProductTaken(Engine("HashV41", ""), "V4Enterprise");
         }
 
         /// <summary>

@@ -23,6 +23,7 @@
 using FiftyOne.Did.Client;
 using FiftyOne.Did.Model;
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -58,13 +59,15 @@ public static class RedeemRoute
     /// The 51Did as the page sent it, in the URL-safe alphabet.
     /// </param>
     /// <param name="result">The encrypted result the page relayed.</param>
-    /// <param name="challenge">The challenge the page was issued.</param>
+    /// <param name="transaction">
+    /// The transaction this server issued for the session and kept.
+    /// </param>
     /// <returns>The answer for the page.</returns>
     public static async Task<RedeemAnswer> HandleAsync(
         DidClient client,
         string? did,
         string? result,
-        string? challenge)
+        string? transaction)
     {
         // 1. Parse. The page sends the URL-safe form, which FromBase64
         //    accepts. A value that is not a 51Did at all is the page's own
@@ -92,8 +95,11 @@ public static class RedeemRoute
             //    browser never sees it. The verdict the page shows
             //    (unconfirmed, replayed, expired) can arrive on a non-2xx
             //    status, which is passed on as received.
-            var redeemed = await client.RedeemAsync(
-                fodId, result ?? string.Empty, challenge);
+            //    The client sends the sealed result and the transaction
+            //    under their current names and their obsolete ones, so this
+            //    works against every cloud release.
+            var redeemed = await client.RedeemSealedResultAsync(
+                fodId, result ?? string.Empty, transaction);
             return new RedeemAnswer(
                 redeemed.StatusCode, Json, ToJson(redeemed, serverSignature));
         }
@@ -120,9 +126,12 @@ public static class RedeemRoute
 
     /// <summary>
     /// The cloud's own shape (<c>signature</c>, <c>context</c>,
-    /// <c>factors</c> when present, <c>verifiedAt</c> and
-    /// <c>secondsSinceVerified</c> when present) rebuilt from the typed
-    /// result, plus <c>serverSignature</c>. The page ignores fields it
+    /// <c>factors</c> when present, <c>status</c> when the cloud sent it
+    /// or answered 503, <c>verifiedAt</c> and <c>secondsSinceVerified</c>
+    /// when present)
+    /// rebuilt from the typed result, plus <c>serverSignature</c>. The
+    /// Human Confidence Value and the reason in its place stay on the
+    /// server and are never sent to the page. The page ignores fields it
     /// does not know, so it needs no change.
     /// </summary>
     public static string ToJson(RedeemResult redeemed, string serverSignature)
@@ -153,6 +162,19 @@ public static class RedeemRoute
             }
             body["factors"] = factors;
         }
+        // RedeemResult.HumanConfidence, and the reason in its place, are
+        // left out on purpose. The Value is for the publisher's server to
+        // act on, under the licence key this server holds, and is never
+        // sent to the browser.
+        // A 503 is unconfirmed whatever its body says, and nothing is read
+        // from it, so its status is passed on from the outcome. Otherwise
+        // status is passed on only where the cloud sent one, so an answer
+        // from a cloud release before status keeps the shape it had.
+        if (redeemed.StatusValue is not null
+            || redeemed.StatusCode == (int)HttpStatusCode.ServiceUnavailable)
+        {
+            body["status"] = RedeemResult.ToStatusValue(redeemed.Outcome);
+        }
         if (redeemed.VerifiedAt is DateTime verifiedAt)
         {
             body["verifiedAt"] = verifiedAt.ToString(
@@ -165,6 +187,55 @@ public static class RedeemRoute
         body["serverSignature"] = serverSignature;
         return JsonSerializer.Serialize(body);
     }
+
+    /// <summary>
+    /// Redeems the sealed Human Confidence value the page received from the
+    /// client script, at the cloud's hc/redeem endpoint with the License
+    /// Key and this session's transaction, and gives the Value for this
+    /// server to act on. It is never sent to the page.
+    /// </summary>
+    /// <param name="client">
+    /// The client holding the License Key, or null where none is set.
+    /// </param>
+    /// <param name="sealedResult">The sealed value the page relayed.</param>
+    /// <param name="transaction">
+    /// The transaction this server issued for the session and kept.
+    /// </param>
+    /// <returns>High, Medium or Low.</returns>
+    public static async Task<string> HumanConfidenceAsync(
+        HumanConfidenceClient? client,
+        string? sealedResult,
+        string transaction)
+    {
+        // Without a License Key or a sealed value there is nothing to
+        // redeem, so the session counts as Medium.
+        if (client is null || string.IsNullOrWhiteSpace(sealedResult))
+        {
+            return HumanConfidenceRedeemResult.NotRedeemedValue;
+        }
+        try
+        {
+            return HumanConfidenceOf(
+                await client.RedeemSealedResultAsync(sealedResult, transaction));
+        }
+        catch (Exception e) when (
+            e is HttpRequestException or ArgumentException
+                or NotSupportedException or TaskCanceledException)
+        {
+            // No usable answer from the cloud counts as Medium.
+            return HumanConfidenceRedeemResult.NotRedeemedValue;
+        }
+    }
+
+    /// <summary>
+    /// The Human Confidence Value the server acts on. Any outcome other than
+    /// success, and a success without High, Medium or Low, counts as Medium.
+    /// </summary>
+    public static string HumanConfidenceOf(HumanConfidenceRedeemResult redeemed)
+        => redeemed.Redemption == RedemptionOutcome.Success
+            && redeemed.HumanConfidence is "High" or "Medium" or "Low"
+            ? redeemed.HumanConfidence
+            : HumanConfidenceRedeemResult.NotRedeemedValue;
 
     private static RedeemAnswer Errors(int status, string message)
         => new RedeemAnswer(status, Json, JsonSerializer.Serialize(

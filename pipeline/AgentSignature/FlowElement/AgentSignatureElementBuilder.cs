@@ -224,20 +224,19 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// retried and recovers on its own. A missing card never changes a
         /// signature status, only the card properties reported alongside
         /// one.
+        /// <para>
+        /// A URL that is not HTTPS, carries user information or is written
+        /// as a private address is not read. The element is built without
+        /// it and logs one warning naming it.
+        /// </para>
         /// </remarks>
         /// <param name="url">The registry URL.</param>
         /// <returns>This builder.</returns>
-        /// <exception cref="ArgumentException">
-        /// Thrown when the URL is not HTTPS, carries user information or is
-        /// written as a private address, which the element may not fetch.
-        /// </exception>
         public AgentSignatureElementBuilder SetRegistry(string url)
         {
             if (string.IsNullOrEmpty(url) == false)
             {
-                Configuration.Registries.Add(
-                    AgentSignatureConfiguration.CheckRegistry(
-                        url, nameof(url)));
+                Configuration.Registries.Add(url);
             }
             return this;
         }

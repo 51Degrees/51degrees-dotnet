@@ -57,7 +57,7 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.Core.FlowElements
         [DynamicData(nameof(ProfilesToTest))]
         public void EvidenceKeys_OnPremise_Core_SameAfterRefresh(PerformanceProfiles profile)
         {
-            TestInitialize(profile);
+            TestInitializeForRefresh(profile);
             EvidenceKeyTests.SameAfterRefresh(Wrapper);
         }
     }

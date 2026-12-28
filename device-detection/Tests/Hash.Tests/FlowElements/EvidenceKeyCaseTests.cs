@@ -33,18 +33,20 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
     /// <summary>
     /// Evidence keys are case-insensitive, so a key whose prefix or field is
     /// written in other letters gives the same result as the key in lower
-    /// case.
+    /// case. Each test builds its own engine, so that in a 32 bit process it
+    /// holds the data set only during the base class's turn.
     /// </summary>
     [TestClass]
-    public class EvidenceKeyCaseTests
+    public class EvidenceKeyCaseTests : TestsBase
     {
-        private static ILoggerFactory _loggerFactory;
-        private static DeviceDetectionHashEngine _engine;
-        private static IPipeline _pipeline;
+        private ILoggerFactory _loggerFactory;
+        private DeviceDetectionHashEngine _engine;
+        private IPipeline _pipeline;
 
-        [ClassInitialize]
-        public static void Init(TestContext context)
+        [TestInitialize]
+        public override void Init()
         {
+            base.Init();
             _loggerFactory = new LoggerFactory();
             _engine = new DeviceDetectionHashEngineBuilder(_loggerFactory)
                 .SetPerformanceProfile(PerformanceProfiles.MaxPerformance)
@@ -61,10 +63,18 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
                 .Build();
         }
 
-        [ClassCleanup]
-        public static void Cleanup()
+        [TestCleanup]
+        public override void Cleanup()
         {
-            _pipeline?.Dispose();
+            try
+            {
+                _pipeline?.Dispose();
+                _loggerFactory?.Dispose();
+            }
+            finally
+            {
+                base.Cleanup();
+            }
         }
 
         [TestMethod]
@@ -84,7 +94,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             Assert.AreEqual(expected, DeviceId(key));
         }
 
-        private static string DeviceId(string key)
+        private string DeviceId(string key)
         {
             using (var data = _pipeline.CreateFlowData())
             {

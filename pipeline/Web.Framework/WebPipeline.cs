@@ -158,7 +158,7 @@ namespace FiftyOne.Pipeline.Web.Framework
             if (ClientSideEvidenceEnabled)
             {
                 // Client-side evidence is enabled so make sure the 
-                // JsonBuilderElement and JavaScriptBundlerElement has been 
+                // JsonBuilderElement and JavaScriptBuilderElement have been 
                 // included.
                 var jsonConfig = _options.Elements.Where(e =>
                     e.BuilderName.StartsWith(nameof(JsonBuilderElement),
@@ -233,7 +233,13 @@ namespace FiftyOne.Pipeline.Web.Framework
 
             // Set up common services.
             var loggerFactory = new LoggerFactory();
-            var httpClient = new System.Net.Http.HttpClient();
+            // The HTTP client the Pipeline's elements call the cloud with,
+            // which does not follow redirects.
+            var httpClient = new System.Net.Http.HttpClient(
+                new System.Net.Http.HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                });
             // The data update service makes its own HTTP client, which
             // does not follow redirects.
             var updateService = new DataUpdateService(

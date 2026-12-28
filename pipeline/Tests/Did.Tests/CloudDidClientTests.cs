@@ -29,6 +29,10 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 
+// These tests call the live cloud, so they keep the obsolete names
+// that every cloud release reads.
+#pragma warning disable CS0618
+
 namespace FiftyOne.Did.Tests
 {
     /// <summary>
@@ -117,6 +121,12 @@ namespace FiftyOne.Did.Tests
         /// The 51Did exactly as the cloud json endpoint returned it, failing
         /// the test when the key returns none.
         /// </summary>
+        /// <remarks>
+        /// Created as a browser creates it. Where the key lists
+        /// HumanConfidence, the first call is held for the browser tests,
+        /// and the 51Did comes on the second call, which carries their
+        /// answer, the sealed HumanConfidence, as 51D_BTDone.
+        /// </remarks>
         private static async Task<string> CreateEncodedAsync(DidClient client)
         {
             var url =
@@ -124,11 +134,10 @@ namespace FiftyOne.Did.Tests
                 $"&user-agent={Uri.EscapeDataString(UserAgent)}" +
                 $"&client-ip={Uri.EscapeDataString(ClientIp)}" +
                 "&id.usage=non-marketing";
-            using var response = await Http.GetAsync(url);
-            var body = await response.Content.ReadAsStringAsync();
-            Assert.IsTrue(response.IsSuccessStatusCode,
-                $"Cloud creation request failed " +
-                $"({(int)response.StatusCode} {response.StatusCode}): {body}");
+            var sealedValue = LiveCloudKey.HeldForBrowserTests(
+                await GetAsync(url), "id.usage=non-marketing");
+            var body = await GetAsync(
+                $"{url}&51D_BTDone={Uri.EscapeDataString(sealedValue)}");
             using var document = JsonDocument.Parse(body);
             JsonElement? fodid =
                 document.RootElement.TryGetProperty("fodid", out var element)
@@ -146,7 +155,23 @@ namespace FiftyOne.Did.Tests
                     LiveCloudKey.NullReason(fodid, "idprobglobal"),
                     "FODid"));
             }
+            Assert.IsNull(LiveCloudKey.NullReason(fodid, "idprobglobal"),
+                "a 51Did with a null reason");
             return id;
+        }
+
+        /// <summary>
+        /// The body of the cloud's answer to a GET, failing the test when
+        /// the request does not succeed.
+        /// </summary>
+        private static async Task<string> GetAsync(string url)
+        {
+            using var response = await Http.GetAsync(url);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.IsTrue(response.IsSuccessStatusCode,
+                $"Cloud creation request failed " +
+                $"({(int)response.StatusCode} {response.StatusCode}): {body}");
+            return body;
         }
 
         /// <summary>

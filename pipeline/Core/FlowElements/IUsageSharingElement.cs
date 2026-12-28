@@ -26,8 +26,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
     /// Marks the usage sharing element. A Pipeline holds it as its last
     /// Flow Element and never in a parallel group, so it shares the
     /// evidence every other element has added, read while nothing else
-    /// changes it. A Pipeline that puts it anywhere else is refused when
-    /// it is built.
+    /// changes it. A Pipeline that puts it anywhere else is built with a
+    /// warning.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/a90ba516a3bfadc58dd7a51535d83af6bdaed291/pipeline-specification/pipeline-elements/usage-sharing-element.md#position-in-the-pipeline">Specification</see>
     /// </summary>
     public interface IUsageSharingElement : IFlowElement

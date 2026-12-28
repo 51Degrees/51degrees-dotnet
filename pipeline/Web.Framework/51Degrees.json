@@ -2,9 +2,9 @@
   "PipelineOptions": {
     "Elements": [
       {
-        "BuilderName": "JavaScriptBundlerElement"
+        "BuilderName": "JavaScriptBuilderElement"
       }
     ],
-    "ClientSideEnabled": true
+    "ClientSideEvidenceEnabled": true
   }
 }

@@ -164,9 +164,116 @@ namespace FiftyOne.Did.Examples.Tests
             Assert.AreEqual(HttpMethod.Post, redeem.Method);
             Assert.AreEqual(Endpoint + "id/redeem", redeem.Uri.AbsoluteUri);
             StringAssert.Contains(redeem.Body, "51did=" + fodId.AsBase64Url());
+            StringAssert.Contains(redeem.Body, "sealedResult=sealed");
+            StringAssert.Contains(redeem.Body, "transaction=abc");
             StringAssert.Contains(redeem.Body, "result=sealed");
             StringAssert.Contains(redeem.Body, "challenge=abc");
             StringAssert.Contains(redeem.Body, "license=licence-key");
+        }
+
+        /// <summary>
+        /// The current cloud adds <c>status</c>, <c>humanConfidence</c> and,
+        /// for the obsolete names the client also sends, <c>obsolete</c>. The
+        /// route answers the page with every field it gave before, the same,
+        /// and passes <c>status</c> on. The Human Confidence Value stays on
+        /// the server.
+        /// </summary>
+        [TestMethod]
+        public async Task Redeem_CurrentAnswer_KeepsTheOldFieldsAndAddsTheNew()
+        {
+            QueueKeys(_publicPem);
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"signature\":\"verified\",\"context\":\"verified\","
+                + "\"verifiedAt\":\"2026-08-07T09:15:32Z\",\"secondsSinceVerified\":2}");
+            // The second call fetches the keys again, because the
+            // identifier is dated after the newest key's start.
+            QueueKeys(_publicPem);
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"signature\":\"verified\",\"context\":\"verified\","
+                + "\"humanConfidence\":\"High\",\"status\":\"success\","
+                + "\"verifiedAt\":\"2026-08-07T09:15:32Z\",\"secondsSinceVerified\":2,"
+                + "\"obsolete\":[\"result is obsolete. Use sealedResult.\","
+                + "\"challenge is obsolete. Use transaction.\"]}");
+            var did = Signed().AsBase64Url();
+
+            var before = Parse(await RedeemRoute.HandleAsync(_client, did, "sealed", "abc"));
+            var now = Parse(await RedeemRoute.HandleAsync(_client, did, "sealed", "abc"));
+
+            foreach (var field in before.EnumerateObject())
+            {
+                Assert.AreEqual(
+                    field.Value.GetRawText(),
+                    now.GetProperty(field.Name).GetRawText(),
+                    field.Name);
+            }
+            Assert.IsFalse(before.TryGetProperty("status", out _));
+            Assert.IsFalse(before.TryGetProperty("humanConfidence", out _));
+            Assert.AreEqual("success", now.GetProperty("status").GetString());
+            Assert.IsFalse(now.TryGetProperty("humanConfidence", out _));
+            Assert.IsFalse(now.TryGetProperty("humanConfidenceNullReason", out _));
+            Assert.IsFalse(now.TryGetProperty("obsolete", out _));
+
+            // The route sends the current names and, with the same values,
+            // the obsolete ones every cloud release reads.
+            var redeem = _handler.Requests[3];
+            Assert.AreEqual(Endpoint + "id/redeem", redeem.Uri.AbsoluteUri);
+            StringAssert.Contains(redeem.Body, "sealedResult=sealed");
+            StringAssert.Contains(redeem.Body, "transaction=abc");
+            StringAssert.Contains(redeem.Body, "result=sealed");
+            StringAssert.Contains(redeem.Body, "challenge=abc");
+        }
+
+        [TestMethod]
+        public async Task Redeem_CurrentFailureAnswers_PassStatusOn()
+        {
+            QueueKeys(_publicPem);
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"context\":\"replayed\",\"status\":\"replayed\"}");
+            QueueKeys(_publicPem);
+            _handler.Enqueue(HttpStatusCode.ServiceUnavailable,
+                "{\"context\":\"unconfirmed\",\"status\":\"unconfirmed\"}");
+            var did = Signed().AsBase64Url();
+
+            var replayed = await RedeemRoute.HandleAsync(_client, did, "sealed", "abc");
+            var unconfirmed = await RedeemRoute.HandleAsync(_client, did, "sealed", "abc");
+
+            Assert.AreEqual(200, replayed.StatusCode);
+            Assert.AreEqual("replayed", Parse(replayed).GetProperty("context").GetString());
+            Assert.AreEqual("replayed", Parse(replayed).GetProperty("status").GetString());
+            Assert.AreEqual(503, unconfirmed.StatusCode);
+            Assert.AreEqual("unconfirmed", Parse(unconfirmed).GetProperty("context").GetString());
+            Assert.AreEqual("unconfirmed", Parse(unconfirmed).GetProperty("status").GetString());
+        }
+
+        /// <summary>
+        /// The page never gets the Human Confidence Value or the reason in
+        /// its place, whatever the cloud answers.
+        /// </summary>
+        [TestMethod]
+        [DataRow("\"humanConfidence\":\"High\",")]
+        [DataRow("\"humanConfidence\":\"Low\",")]
+        [DataRow("\"humanConfidence\":\"Absent\",")]
+        [DataRow("\"humanConfidenceNullReason\":\"humanConfidence is a paid feature. "
+            + "You need a License Key valid for Human Confidence, presented on this "
+            + "call, to retrieve it. Visit https://51degrees.com/pricing for details\",")]
+        public async Task Redeem_HumanConfidence_IsNotSentToThePage(string field)
+        {
+            QueueKeys(_publicPem);
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"signature\":\"verified\",\"context\":\"verified\","
+                + field
+                + "\"status\":\"success\","
+                + "\"verifiedAt\":\"2026-08-07T09:15:32Z\",\"secondsSinceVerified\":2}");
+
+            var answer = await RedeemRoute.HandleAsync(
+                _client, Signed().AsBase64Url(), "sealed", "abc");
+
+            var json = Parse(answer);
+            Assert.AreEqual("verified", json.GetProperty("context").GetString());
+            Assert.AreEqual("success", json.GetProperty("status").GetString());
+            Assert.IsFalse(json.TryGetProperty("humanConfidence", out _));
+            Assert.IsFalse(json.TryGetProperty("humanConfidenceNullReason", out _));
+            Assert.IsFalse(answer.Body.Contains("humanConfidence"), answer.Body);
         }
 
         [TestMethod]
@@ -282,6 +389,9 @@ namespace FiftyOne.Did.Examples.Tests
 
             Assert.AreEqual(503, answer.StatusCode);
             Assert.AreEqual("unconfirmed", Parse(answer).GetProperty("context").GetString());
+            // A 503 is unconfirmed whatever its body says, so the status
+            // goes to the page even from a cloud release before status.
+            Assert.AreEqual("unconfirmed", Parse(answer).GetProperty("status").GetString());
         }
 
         [TestMethod]
@@ -339,6 +449,87 @@ namespace FiftyOne.Did.Examples.Tests
             StringAssert.Contains(
                 Parse(answer).GetProperty("errors")[0].GetString(),
                 "not a valid Base64-encoded 51Did");
+        }
+
+        /// <summary>
+        /// The sealed Human Confidence value is redeemed at hc/redeem with
+        /// the session's transaction, and a success gives its Value.
+        /// </summary>
+        [TestMethod]
+        [DataRow("High")]
+        [DataRow("Medium")]
+        [DataRow("Low")]
+        public async Task HumanConfidence_Success_GivesTheValue(string value)
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"humanConfidence\":\"" + value + "\",\"status\":\"success\","
+                + "\"humanConfidenceSource\":\"Active\"}");
+
+            var result = await RedeemRoute.HumanConfidenceAsync(
+                hc, "sealed-hc", "abc");
+
+            Assert.AreEqual(value, result);
+            Assert.AreEqual(1, _handler.Requests.Count);
+            Assert.AreEqual(Endpoint + "hc/redeem",
+                _handler.Requests[0].Uri.ToString());
+            StringAssert.Contains(_handler.Requests[0].Body, "sealedResult=sealed-hc");
+            StringAssert.Contains(_handler.Requests[0].Body, "transaction=abc");
+        }
+
+        /// <summary>
+        /// Any status other than success counts as Medium, whatever Value
+        /// the answer carries.
+        /// </summary>
+        [TestMethod]
+        [DataRow("expired")]
+        [DataRow("replayed")]
+        [DataRow("unreadable")]
+        public async Task HumanConfidence_NotSuccess_IsMedium(string status)
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"humanConfidence\":\"High\",\"status\":\"" + status + "\"}");
+
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                hc, "sealed-hc", "abc"));
+        }
+
+        /// <summary>
+        /// No answer from the cloud counts as Medium.
+        /// </summary>
+        [TestMethod]
+        public async Task HumanConfidence_NoAnswer_IsMedium()
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+            _handler.EnqueueFailure(new HttpRequestException("no route"));
+
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                hc, "sealed-hc", "abc"));
+        }
+
+        /// <summary>
+        /// Without a License Key or a sealed value nothing is redeemed, and
+        /// the session counts as Medium.
+        /// </summary>
+        [TestMethod]
+        public async Task HumanConfidence_NothingToRedeem_IsMedium()
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                null, "sealed-hc", "abc"));
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                hc, "", "abc"));
+            Assert.AreEqual(0, _handler.Requests.Count);
         }
 
         /// <summary>

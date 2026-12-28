@@ -658,6 +658,43 @@ public class DerivedPropertyElementTests
     }
 
     /// <summary>
+    /// A lazily loaded source whose data also offers its stored strings
+    /// still gives the derived property its value. The script compares the
+    /// property with a boolean, so the stored string is what it reads, and
+    /// that read does not wait for lazy loading on its own.
+    /// </summary>
+    [TestMethod]
+    public void Element_WaitsForALazilyLoadedSourceThatOffersStoredStrings()
+    {
+        using (var source = new SlowSourceEngine(
+            _loggerFactory.CreateLogger<AspectEngineBase<
+                SlowSourceData, IAspectPropertyMetaData>>(),
+            (pipeline, engine) => new SlowStringSourceData(
+                _loggerFactory.CreateLogger<AspectDataBase>(),
+                pipeline,
+                (IAspectEngine)engine),
+            TimeSpan.FromMilliseconds(300)))
+        using (var element = new DerivedPropertyElementBuilder(_loggerFactory)
+            .AddScript("Lazy", LazyScript)
+            .Build())
+        {
+            source.SetLazyLoading(new LazyLoadingConfiguration(10000));
+            using (var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(source)
+                .AddFlowElement(element)
+                .Build())
+            using (var data = pipeline.CreateFlowData())
+            {
+                data.Process();
+                var derived = data.Get(element.ElementDataKey);
+                var value = (IAspectPropertyValue)derived["Lazy"];
+                Assert.IsTrue(value.HasValue, value.NoValueMessage);
+                Assert.AreEqual("Verified", value.Value);
+            }
+        }
+    }
+
+    /// <summary>
     /// The shape the 51Degrees cloud pipeline is built in. The elements
     /// that supply the source properties run in parallel with each other,
     /// and the derived property element is added after that group.

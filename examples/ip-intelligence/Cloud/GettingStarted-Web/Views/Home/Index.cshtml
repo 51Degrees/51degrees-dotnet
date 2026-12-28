@@ -130,6 +130,13 @@
             </tbody>
         </table>
 
+        @if (Model.PaidPropertyMissing)
+        {
+            <div class="c-eg-message" id="paid-properties">
+                <p class="c-eg-message__text">@Html.Raw(ExampleUtils.PaidKeyMessageHtml("examples-cloud-gettingstarted-web-views-home-index.cshtml", Model.MissingPaidProperties))</p>
+            </div>
+        }
+
         <h3 class="c-eg-page__heading">Evidence used</h3>
         <p class="c-eg-legend">
             Evidence was

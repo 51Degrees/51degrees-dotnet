@@ -39,7 +39,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements;
 /// version, being the package that holds the Pipeline, the package that
 /// holds each flow element, and every 51Degrees package those depend on.
 /// The Pipeline here holds the Sequence Element and the usage sharing
-/// element, from one package, and an engine from another.
+/// element, from one package, and an engine from a shared test project,
+/// which ships in no package and so is not named.
 /// </summary>
 [TestClass]
 public class ShareUsagePackagesTests
@@ -58,9 +59,8 @@ public class ShareUsagePackagesTests
         {
             // The package that holds the Pipeline.
             "FiftyOne.Pipeline.Core",
-            // The packages that hold the flow elements.
+            // The package that holds the flow elements.
             "FiftyOne.Pipeline.Engines.FiftyOne",
-            "FiftyOne.Pipeline.Engines.TestHelpers",
             // Packages those depend on.
             "FiftyOne.Pipeline.Engines",
             "FiftyOne.Caching",
@@ -68,6 +68,9 @@ public class ShareUsagePackagesTests
         {
             CollectionAssert.Contains(names, expected);
         }
+        CollectionAssert.DoesNotContain(
+            names, "FiftyOne.Pipeline.Engines.TestHelpers");
+        CollectionAssert.DoesNotContain(names, "none");
         CollectionAssert.AllItemsAreUnique(names);
     }
 

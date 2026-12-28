@@ -65,7 +65,7 @@ namespace FiftyOne.Pipeline.Engines.Data.Readers
         {
             // System.Text.Json does not load reliably on .NET Framework (the
             // netstandard2.0 consumers) without binding redirects, so use it only
-            // on net8.0 and keep Newtonsoft.Json for the netstandard2.0 build.
+            // on net10.0 and keep Newtonsoft.Json for the netstandard2.0 build.
 #if NET8_0_OR_GREATER
             return JsonSerializer.Deserialize<T>(reader.ReadToEnd(), _options);
 #else

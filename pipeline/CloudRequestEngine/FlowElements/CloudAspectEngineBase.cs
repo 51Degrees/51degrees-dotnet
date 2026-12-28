@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
@@ -148,6 +149,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// properties for this engine's product.
         /// </summary>
         private volatile bool _productMissing;
+
+        /// <summary>
+        /// 1 once the warning that a given cache is ignored has been logged.
+        /// </summary>
+        private int _cacheIgnoredLogged;
 
         /// <summary>
         /// The name-keyed dictionary <see cref="CreateAPVDictionary"/> last
@@ -316,6 +322,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             RequestEngine = new RequestEngineAccessor(() => Pipelines, this);
         }
         
+        /// <summary>
+        /// Ignored with a warning, logged once for the engine, because this
+        /// engine uses no Evidence, so a cache would have no key to tell one
+        /// request from another. The engine never reads from or stores in
+        /// the cache. The cache goes on the <see cref="CloudRequestEngine"/>
+        /// instead, which caches the cloud service's responses.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</see>
+        /// </summary>
+        /// <param name="cache">
+        /// The cache, which is not used.
+        /// </param>
+        public override void SetCache(IFlowCache cache)
+        {
+            if (Interlocked.Exchange(ref _cacheIgnoredLogged, 1) == 0)
+            {
+                Logger.LogWarning(
+                    Messages.WarningCloudEngineCacheIgnored,
+                    GetType().Name);
+            }
+        }
+
         /// <summary>
         /// Cleanup any unmanaged resources.
         /// </summary>

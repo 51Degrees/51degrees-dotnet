@@ -282,10 +282,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <param name="enabled">
         /// If true, the engine will update it's data file with no manual 
         /// intervention.
-        /// If false, the engine never checks for or downloads a new data
-        /// file unless the manual update method is called on 
-        /// <see cref="IDataUpdateService"/>. A new file put in place is
-        /// still applied when the file system watcher is enabled.
+        /// If false, the engine will never update it's data file unless 
+        /// the manual update method is called on 
+        /// <see cref="IDataUpdateService"/>
         /// </param>
         /// <returns>
         /// This builder instance.
@@ -300,13 +299,15 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// The <see cref="DataUpdateService"/> has the ability to watch a
         /// data file on disk and automatically refresh the engine as soon 
-        /// as the file is updated.
+        /// as the file is updated. An engine that can read the published date
+        /// from a file's header, as an <see cref="IDataFilePublishedDateEngine"/>
+        /// does, is refreshed only when that date is later than that of the
+        /// loaded data.
         /// This setting enables/disables that feature.
         /// </summary>
         /// <remarks>
-        /// The file system watcher runs on this setting alone. It needs no
-        /// license key, and it works whether automatic updates are enabled
-        /// or not.
+        /// The AutoUpdate feature must also be enabled in order for the file 
+        /// system watcher to work.
         /// If the engine is built from a byte[] then this setting does nothing.
         /// </remarks>
         /// <param name="enabled">
@@ -468,7 +469,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// update service, it will immediately try to download the latest
         /// copy of the file. 
         /// This action will block execution until the download is complete 
-        /// and the engine has loaded the new file.
+        /// and the engine has loaded the new file. Where the published date
+        /// can be read from a file's header, the download is used only when it
+        /// is later than that of the file on disk.
         /// </param>
         /// <returns>This builder</returns>
         [DefaultValue(Constants.DATA_FILE_DEFAULT_UPDATE_ON_STARTUP)]

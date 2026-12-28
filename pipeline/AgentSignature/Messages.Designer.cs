@@ -223,11 +223,29 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The registry address '{0}' may not be fetched, because it is not HTTPS, carries user information or is written as a private address.
+        ///   Looks up a localized string similar to The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.
         /// </summary>
-        internal static string ExceptionRegistryNotFetchable {
+        internal static string LogRegistryIgnored {
             get {
-                return ResourceManager.GetString("ExceptionRegistryNotFetchable", resourceCulture);
+                return ResourceManager.GetString("LogRegistryIgnored", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is beyond what .NET can work with, so {2} is used.
+        /// </summary>
+        internal static string LogPeriodBeyondLimit {
+            get {
+                return ResourceManager.GetString("LogPeriodBeyondLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is below -1 ms, which .NET does not accept as a wait, so its default of {2} is used. Timeout.InfiniteTimeSpan sets no limit.
+        /// </summary>
+        internal static string LogPeriodNegative {
+            get {
+                return ResourceManager.GetString("LogPeriodNegative", resourceCulture);
             }
         }
 

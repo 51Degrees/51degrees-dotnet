@@ -232,9 +232,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         /// <summary>
         /// A period setter refuses a period longer than the maximum, which
-        /// is a year. The bound keeps the waiting and the clock arithmetic
-        /// inside what the framework can hold, and no sensible setting comes
-        /// near it.
+        /// is a year, because no sensible setting comes near it.
         /// </summary>
         /// <param name="name">The name of the setter.</param>
         /// <param name="set">The setter.</param>

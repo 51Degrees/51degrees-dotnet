@@ -40,6 +40,15 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <see cref="Data.IAspectEngineDataFile.DataPublishedDateTime"/> once
         /// it has loaded that file.
         /// </summary>
+        /// <remarks>
+        /// The data update service calls this while it holds the lock on the
+        /// data file that its refreshes of the engine and the data file's
+        /// dispose wait for, and never once the data file is disposed. So
+        /// read only the header, and do not start an update through the
+        /// service or wait for another thread. A refresh the application
+        /// starts on the engine itself does not take that lock, so an
+        /// implementation must be safe to run beside one.
+        /// </remarks>
         /// <param name="dataFileIdentifier">
         /// The identifier of the data file the file is for. An engine with
         /// one data file ignores it.
@@ -49,15 +58,19 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// </param>
         /// <returns>
         /// The published date in the file's header, in UTC. The data update
-        /// service compares dates in UTC: it converts a local date and takes
-        /// a date of unspecified kind to be UTC. It treats a returned
-        /// <c>default(DateTime)</c> as no date and loads the file.
+        /// service compares the days in UTC: it converts a local date, takes
+        /// a date of unspecified kind to be UTC, and leaves out the time. An
+        /// engine whose kind of data file has no published date returns
+        /// <c>default(DateTime)</c>, and the service then loads the file.
         /// </returns>
         /// <exception cref="Exception">
-        /// The file is missing, cannot be read, is not a data file of the
-        /// engine's kind, or its header has no published date. The data
-        /// update service then loads the file, so the refresh reports why
-        /// it cannot be used.
+        /// The file is missing, cannot be read, is shorter than its header, or
+        /// is not a data file of the engine's kind, or the published date in
+        /// its header is empty or is not a day of the calendar. The data
+        /// update service tries again, as often as it tries a refresh. When
+        /// the last try fails too, it does not load the file, a download does
+        /// not replace the data file, and the check is reported as
+        /// <see cref="Services.AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR"/>.
         /// </exception>
         DateTime GetDataFilePublishedDate(
             string dataFileIdentifier,

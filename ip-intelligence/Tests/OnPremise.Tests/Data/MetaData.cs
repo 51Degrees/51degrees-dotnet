@@ -64,7 +64,7 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.Core.Data
                 return;
             }
             Task.Delay(TEST_DELAY_MS, TestContext.CancellationToken).Wait();
-            TestInitialize(profile);
+            TestInitializeForRefresh(profile);
             var test = new MetaDataTests();
             test.Reload(Wrapper, new MetaDataHasher(), profile);
         }

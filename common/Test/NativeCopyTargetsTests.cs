@@ -113,7 +113,7 @@ public class NativeCopyTargetsTests
         bool hasX86)
     {
         var copied = CopiedLibrary(
-            targets, library, hasX86, "net8.0", "AnyCPU");
+            targets, library, hasX86, "net10.0", "AnyCPU");
         Assert.IsNull(copied, $"Nothing should be copied, not {copied}.");
     }
 

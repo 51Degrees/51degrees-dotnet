@@ -20,7 +20,6 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using FiftyOne.Pipeline.Engines.TestHelpers;
 using OpenQA.Selenium;
 using OpenQA.Selenium.Chrome;
 
@@ -62,21 +61,22 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task NoPlatformWarnsOnceAndTheFirstRequestStillGoes()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
             string served = null;
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("no platform"), js => served = js);
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("no platform"), js => served = js));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -119,20 +119,21 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task AGlobalPrivacyPlatformStubIsNeverCalledAndSendsNothing()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("gpp only", GppStub));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("gpp only", GppStub)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -166,20 +167,21 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task ALateFrameworkAnswerProducesASecondRequestAndAnIdentifier()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("late answer", TcfStub));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("late answer", TcfStub)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -226,25 +228,26 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task ThePlatformsOwnAnswerWinsOverItsFrameworkSurface()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            // The platform has already answered when the script constructs,
-            // which is a returning visitor whose answer is in the shared
-            // store. The framework surface is the platform's own, as the
-            // rule that the two never share a page requires.
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("platform page",
-                    PmpStub + TcfStub + "\n      window.__51d_pmp_value = 'standard';"));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                // The platform has already answered when the script constructs,
+                // which is a returning visitor whose answer is in the shared
+                // store. The framework surface is the platform's own, as the
+                // rule that the two never share a page requires.
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("platform page",
+                        PmpStub + TcfStub + "\n      window.__51d_pmp_value = 'standard';")));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -291,13 +294,8 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [DataRow("personalized")]
         public async Task AnAnswerHeldInTheKeyIsSentAsAUsage(string answer)
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
             // The script constructs before the platform's bundle has
             // loaded, on a site where the visitor has already answered.
             var seed = $@"
@@ -306,13 +304,20 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
           {{ v: 1, p: '{answer}', t: Date.now() }}));
       }} catch (e) {{ }}
 ";
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("stored answer", seed));
+
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("stored answer", seed)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -346,22 +351,23 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task AUsageInTheUrlAndInTheKeyIsSentOnce()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("duplicate usage",
-                    PmpStub + "\n      window.__51d_pmp_value = 'standard';",
-                    query: "id.usage=standard"));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("duplicate usage",
+                        PmpStub + "\n      window.__51d_pmp_value = 'standard';",
+                        query: "id.usage=standard")));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -389,21 +395,22 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task AFrameworkStringInTheUrlAndFromThePlatformIsSentOnce()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("duplicate string", TcfStub,
-                    query: "tcstring=CPfromTheUrl"));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("duplicate string", TcfStub,
+                        query: "tcstring=CPfromTheUrl")));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -437,20 +444,21 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task StandardThenTheAlternativeInOnePageView()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("change of mind", PmpStub + TcfStub));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("change of mind", PmpStub + TcfStub)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -496,23 +504,25 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task AFrameworkStubThatThrowsIsNamedOnceAndStopsNothing()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
             const string throwingStub = @"
       window.__tcfapi = function () { throw new Error('stub failure'); };
 ";
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("throwing stub", throwingStub));
+
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("throwing stub", throwingStub)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -553,20 +563,21 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task AFrameworkStubThatNeverCallsBackIsNamedOnce()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new SnippetElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("silent stub", TcfStub));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new SnippetElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("silent stub", TcfStub)));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -620,21 +631,22 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task TheHardwareProfileSnippetFindingNothingStillSends()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            using var pipeline = BuildPipeline(port,
-                new HardwareProfileOnlyElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("hardware profile",
-                    PmpStub + "\n      window.__51d_pmp_value = 'standard';"));
+            var server = await StartServer(
+                port => BuildPipeline(port,
+                    new HardwareProfileOnlyElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("hardware profile",
+                        PmpStub + "\n      window.__51d_pmp_value = 'standard';")));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 
@@ -670,23 +682,24 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public async Task AnAnswerKnownAtConstructionWithNoSnippetIsStillSent()
         {
-            var port = TestHttpListener.GetRandomUnusedPort();
-            var url = $"http://localhost:{port}/";
             var recorder = new Recorder();
 
-            // A pipeline whose properties need no snippet at all, which is
-            // an ordinary resource key and not a corner.
-            using var pipeline = BuildPipeline(port,
-                new BrowserCapabilityElement(_loggerFactory),
-                new StubDidElement(_loggerFactory));
-            var app = BuildApp(pipeline, url, recorder,
-                page => Page("no snippet",
-                    PmpStub + "window.__51d_pmp_value = 'standard';"));
+            var server = await StartServer(
+                // A pipeline whose properties need no snippet at all, which is
+                // an ordinary resource key and not a corner.
+                port => BuildPipeline(port,
+                    new BrowserCapabilityElement(_loggerFactory),
+                    new StubDidElement(_loggerFactory)),
+                (pipeline, url) => BuildApp(pipeline, url, recorder,
+                    page => Page("no snippet",
+                        PmpStub + "window.__51d_pmp_value = 'standard';")));
+            var url = server.Url;
+            using var pipeline = server.Pipeline;
+            var app = server.App;
 
             ChromeDriver driver = null;
             try
             {
-                await app.StartAsync();
                 driver = CreateDriver();
                 IJavaScriptExecutor js = driver;
 

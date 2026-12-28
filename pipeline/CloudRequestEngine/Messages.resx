@@ -120,6 +120,12 @@
   <data name="ExceptionCloudComplexPropertyType" xml:space="preserve">
     <value>Unable to determine the complex type associated with this property. No c# property found matching definition {0}.{1}.</value>
   </data>
+  <data name="WarningCloudEngineCacheIgnored" xml:space="preserve">
+    <value>'{0}' ignores the cache it was given, because a cloud engine takes its results from the Cloud Request Engine and has no cache of its own. Add the cache to the Cloud Request Engine instead, with SetCache or SetCacheSize on CloudRequestEngineBuilder, or with UseResultsCache on a cloud Pipeline builder.</value>
+  </data>
+  <data name="WarningCloudEngineCacheSizeIgnored" xml:space="preserve">
+    <value>SetCacheSize is ignored on '{0}', because a cloud engine takes its results from the Cloud Request Engine and has no cache of its own. Put SetCacheSize on CloudRequestEngineBuilder instead, which caches the cloud service's responses.</value>
+  </data>
   <data name="ExceptionCloudError" xml:space="preserve">
     <value>Error returned from 51Degrees cloud service: {0}</value>
   </data>

@@ -106,6 +106,7 @@ namespace FiftyOne.DeviceDetection.Shared
 				{ "CPUCores", typeof(IAspectPropertyValue<int>) },
 				{ "CPUDesigner", typeof(IAspectPropertyValue<string>) },
 				{ "CPUMaximumFrequency", typeof(IAspectPropertyValue<double>) },
+				{ "CrawlerLogos", typeof(IAspectPropertyValue<IReadOnlyList<string>>) },
 				{ "CrawlerName", typeof(IAspectPropertyValue<string>) },
 				{ "CrawlerProductTokens", typeof(IAspectPropertyValue<IReadOnlyList<string>>) },
 				{ "CrawlerUrl", typeof(IAspectPropertyValue<string>) },
@@ -315,6 +316,7 @@ namespace FiftyOne.DeviceDetection.Shared
 				{ "SecondScreenPixelsHeight", typeof(IAspectPropertyValue<int>) },
 				{ "SecondScreenPixelsWidth", typeof(IAspectPropertyValue<int>) },
 				{ "Selector", typeof(IAspectPropertyValue<bool>) },
+				{ "ServiceWorkers", typeof(IAspectPropertyValue<bool>) },
 				{ "SetHeaderBrowserAccept-CH", typeof(IAspectPropertyValue<string>) },
 				{ "SetHeaderHardwareAccept-CH", typeof(IAspectPropertyValue<string>) },
 				{ "SetHeaderPlatformAccept-CH", typeof(IAspectPropertyValue<string>) },
@@ -483,7 +485,7 @@ namespace FiftyOne.DeviceDetection.Shared
 		/// </remarks>
 		public IAspectPropertyValue<string> BrowserVendor { get { return GetAs<IAspectPropertyValue<string>>("BrowserVendor"); } }
 		/// <summary>
-		/// Indicates the version or subversion of the browser.
+		/// Indicates the version or subversion of the browser or app. Where the publicly known version of the browser cannot be determined from the evidence, the build number from the evidence will be used. Unknown is returned where it is not possible to determine a browser version from the evidence or where the browser is seen in low volumes.
 		/// </summary>
 		/// <remarks>
 		/// <para>
@@ -559,6 +561,10 @@ namespace FiftyOne.DeviceDetection.Shared
 		/// Indicates the maximum frequency of the CPU of the device in gigahertz (GHz).
 		/// </summary>
 		public IAspectPropertyValue<double> CPUMaximumFrequency { get { return GetAs<IAspectPropertyValue<double>>("CPUMaximumFrequency"); } }
+		/// <summary>
+		/// A list of logos associated with the Crawler. The string contains the caption, followed by the full image URL separated with a tab character.
+		/// </summary>
+		public IAspectPropertyValue<IReadOnlyList<string>> CrawlerLogos { get { return GetAs<IAspectPropertyValue<IReadOnlyList<string>>>("CrawlerLogos"); } }
 		/// <summary>
 		/// Indicates the crawler name when applicable. Returns NotCrawler when the device is not a crawler.
 		/// </summary>
@@ -1072,7 +1078,7 @@ namespace FiftyOne.DeviceDetection.Shared
 		/// </summary>
 		public IAspectPropertyValue<bool> InVRMode { get { return GetAs<IAspectPropertyValue<bool>>("InVRMode"); } }
 		/// <summary>
-		/// Indicates whether the crawler operates for an AI related purpose, as defined by the values in the CrawlerUsage property. This is based on our judgement of information available from the crawler controller or other trusted research.
+		/// Indicates whether the crawler operates for at least one AI related purpose, as defined by the values in the CrawlerUsage property. This is based on our judgement of information available from the crawler controller or other trusted research.
 		/// </summary>
 		public IAspectPropertyValue<string> IsArtificialIntelligence { get { return GetAs<IAspectPropertyValue<string>>("IsArtificialIntelligence"); } }
 		/// <summary>
@@ -1625,6 +1631,15 @@ namespace FiftyOne.DeviceDetection.Shared
 		/// </para>
 		/// </remarks>
 		public IAspectPropertyValue<bool> Selector { get { return GetAs<IAspectPropertyValue<bool>>("Selector"); } }
+		/// <summary>
+		/// Indicates if the browser supports service workers, scripts that run in the background separately from any web page. A browser that supports them can still refuse one in a private window.
+		/// </summary>
+		/// <remarks>
+		/// <para>
+		/// See <see href="https://www.w3.org/TR/service-workers/">https://www.w3.org/TR/service-workers/</see> for more information.
+		/// </para>
+		/// </remarks>
+		public IAspectPropertyValue<bool> ServiceWorkers { get { return GetAs<IAspectPropertyValue<bool>>("ServiceWorkers"); } }
 		/// <summary>
 		/// Contains the Accept-CH HTTP header values to add to the HTTP response for the browser component. UACH values Sec-CH-UA, and Sec-CH-UA-Full-Version are relevant. The default value is Unknown if the browser does not fully support UACH.
 		/// </summary>

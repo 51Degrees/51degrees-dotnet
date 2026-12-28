@@ -25,7 +25,9 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Configuration;
 using Microsoft.Extensions.Logging;
 using System;
+using System.IO;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 
 namespace GettingStarted
@@ -34,6 +36,20 @@ namespace GettingStarted
     {
         private static ILoggerFactory _loggerFactory = new LoggerFactory();
         private static HttpClient _httpClient = new HttpClient();
+
+        /// <summary>
+        /// Written when the resource key does not return HardwareVendor,
+        /// which needs a paid Resource Key. A key's properties are chosen
+        /// when it's created and can't be changed afterwards, so the line
+        /// says to create one that includes it.
+        /// </summary>
+        internal const string NoPaidProperty =
+            "HardwareVendor is not in the Resource Key in use. It needs a " +
+            "paid Resource Key: create one that includes it at " +
+            "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloudrequestengine-gettingstarted-program.cs&utm_term=create-key" +
+            ", or contact us about which key you need at " +
+            "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloudrequestengine-gettingstarted-program.cs&utm_term=paid-properties" +
+            ".";
 
         static void Main(string[] args)
         {
@@ -49,6 +65,7 @@ namespace GettingStarted
                     "the properties this example uses can be created at " +
                     "https://51degrees.com/configure/Wkqxf3Bs?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloudrequestengine-gettingstarted-program.cs&utm_term=resource-key-required " +
                     "and set in that variable.");
+                WriteFindOutMore();
                 return;
             }
 
@@ -82,6 +99,7 @@ namespace GettingStarted
                 data.Process();
                 var result = data.GetFromElement(engine).JsonResponse;
                 Console.WriteLine(result);
+                WriteHardwareVendor(result, Console.Out);
             }
 
             WriteFindOutMore();
@@ -91,6 +109,34 @@ namespace GettingStarted
             if (Console.IsInputRedirected == false)
             {
                 Console.ReadKey();
+            }
+        }
+
+        /// <summary>
+        /// Print the device's HardwareVendor from the cloud service's JSON
+        /// answer. A key without it leaves it out of the answer, so the
+        /// paid key line is printed then. A key with it gives null and a
+        /// reason when the vendor is not known, so the reason is printed.
+        /// </summary>
+        internal static void WriteHardwareVendor(
+            string jsonResponse,
+            TextWriter output)
+        {
+            using var json = JsonDocument.Parse(jsonResponse);
+            if (json.RootElement.TryGetProperty("device", out var device) &&
+                device.TryGetProperty("hardwarevendor", out var vendor))
+            {
+                output.WriteLine("Hardware vendor: " +
+                    (vendor.ValueKind == JsonValueKind.String ?
+                        vendor.GetString() :
+                    device.TryGetProperty(
+                        "hardwarevendornullreason", out var reason) ?
+                        reason.ToString() :
+                        "no value"));
+            }
+            else
+            {
+                output.WriteLine(NoPaidProperty);
             }
         }
 

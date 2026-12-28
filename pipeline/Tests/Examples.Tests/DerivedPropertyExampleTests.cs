@@ -70,17 +70,16 @@ namespace FiftyOne.Pipeline.Examples.Tests
                 .Select(l => l.Trim())
                 .Where(l => l.StartsWith(name.Trim() + " "))
                 .ToList();
-            Assert.AreEqual(2, lines.Count,
+            Assert.HasCount(2, lines,
                 $"Expected '{name.Trim()}' for two requests in:\n{section}");
-            Assert.IsFalse(lines[0].Contains(NoValue),
+            Assert.DoesNotContain(NoValue, lines[0],
                 $"The request with every source property has no value: " +
                 lines[0]);
-            Assert.IsTrue(lines[1].Contains(NoValue),
+            Assert.Contains(NoValue, lines[1],
                 $"The request missing a source property has a value: " +
                 lines[1]);
-            Assert.IsTrue(
-                lines[1].IndexOf(
-                    "PointerMoved", StringComparison.OrdinalIgnoreCase) >= 0,
+            Assert.Contains(
+                "PointerMoved", lines[1], StringComparison.OrdinalIgnoreCase,
                 $"The message does not name the missing property: " +
                 lines[1]);
         }
@@ -88,9 +87,11 @@ namespace FiftyOne.Pipeline.Examples.Tests
         private static string Between(string text, string start, string end)
         {
             var from = text.IndexOf(start, StringComparison.Ordinal);
-            Assert.IsTrue(from >= 0, $"'{start}' is not in the output.");
+            Assert.IsGreaterThanOrEqualTo(0, from,
+                $"'{start}' is not in the output.");
             var to = text.IndexOf(end, from, StringComparison.Ordinal);
-            Assert.IsTrue(to > from, $"'{end}' does not follow '{start}'.");
+            Assert.IsGreaterThan(from, to,
+                $"'{end}' does not follow '{start}'.");
             return text.Substring(from, to - from);
         }
 

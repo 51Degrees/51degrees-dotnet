@@ -43,7 +43,7 @@ namespace FiftyOne.GeoLocation.Cloud.FlowElements
     /// the 51Degrees cloud service.
     /// </summary>
     public class GeoLocationCloudEngineBuilder :
-        AspectEngineBuilderBase<GeoLocationCloudEngineBuilder, GeoLocationCloudEngine>
+        CloudAspectEngineBuilderBase<GeoLocationCloudEngineBuilder, GeoLocationCloudEngine>
     {
         private ILoggerFactory _loggerFactory;
         private GeoLocationProvider _provider;
@@ -56,6 +56,7 @@ namespace FiftyOne.GeoLocation.Cloud.FlowElements
         /// </param>
         public GeoLocationCloudEngineBuilder(
             ILoggerFactory loggerFactory)
+            : base(loggerFactory)
         {
             _loggerFactory = loggerFactory;
         }

@@ -1,15 +1,14 @@
-# 51Degrees Pipeline API
+# 51Degrees Pipeline for .NET
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-dotnet/main/.github/images/logo-160.png "Data rewards the curious") **Pipeline API**
 
 [Developer Documentation](https://51degrees.com/documentation/_pipeline_api__concepts__pipeline_basics.html?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.pipeline&utm_term=top "developer documentation")
 | NuGet | Package | NuGet | Package |
 | --- | --- | --- | --- |
-| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.CloudRequestEngine.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.CloudRequestEngine) | CloudRequestEngine | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Examples.Shared.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Examples.Shared) | Examples.Shared |
-| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Core.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Core) | Core | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.JavaScriptBuilder.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.JavaScriptBuilder) | JavaScriptBuilder |
-| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Engines.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Engines) | Engines | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.JsonBuilder.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.JsonBuilder) | JsonBuilder |
-| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Engines.FiftyOne.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Engines.FiftyOne) | Engines.FiftyOne | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Web.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Web) | Web |
-| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Engines.TestHelpers.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Engines.TestHelpers) | Engines.TestHelpers | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Web.Shared.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Web.Shared) | Web.Shared |
+| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.CloudRequestEngine.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.CloudRequestEngine) | CloudRequestEngine | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.JavaScriptBuilder.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.JavaScriptBuilder) | JavaScriptBuilder |
+| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Core.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Core) | Core | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.JsonBuilder.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.JsonBuilder) | JsonBuilder |
+| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Engines.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Engines) | Engines | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Web.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Web) | Web |
+| [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Engines.FiftyOne.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Engines.FiftyOne) | Engines.FiftyOne | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.Web.Shared.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.Web.Shared) | Web.Shared |
 | [![NuGet](https://img.shields.io/nuget/v/FiftyOne.Pipeline.AgentSignature.svg)](https://www.nuget.org/packages/FiftyOne.Pipeline.AgentSignature) | AgentSignature | | |
 
 ## Introduction
@@ -25,13 +24,15 @@ the concepts and design of this API.
 
 Visual Studio 2022 or later is recommended. Although Visual Studio Code can be used for working with most of the projects.
 
-The Pipeline packages are written in C# and target .NET Standard 2.0 and .NET 10. `FiftyOne.Pipeline.Engines` and `FiftyOne.Pipeline.AgentSignature` also target .NET 8, and `FiftyOne.Did` targets .NET 8 and .NET 10 only.
+The Pipeline packages are written in C# and target .NET Standard 2.0 and .NET 10. `FiftyOne.Did` targets .NET 10 only.
 
 The Web integration targets the following:
-    - .NET 8 and .NET 10, in `FiftyOne.Pipeline.Web`
+    - .NET 10, in `FiftyOne.Pipeline.Web`
     - .NET Framework 4.6.2, in `FiftyOne.Pipeline.Web.Framework`
 
-The tests run under .NET 8 and .NET 10.
+The tests run under .NET 10. On Windows the agent signature tests for .NET
+Standard also run under .NET Framework 4.6.2, and the tests of
+`FiftyOne.Pipeline.Web.Framework` run under .NET Framework 4.6.2 only.
 
 The [tested versions](https://51degrees.com/documentation/_product_summaries__tested_versions.html?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.pipeline&utm_term=dependencies) page shows the .NET versions that we currently test against. The software may run fine against other versions, but additional caution should be applied.
 
@@ -41,7 +42,7 @@ All NuGet packages published from this repository are strong-name signed so they
 
 ### How signing is wired
 
-The same `51Degrees.publickey` file is committed at the root of each shipping repo. Signing is configured once via [`Directory.Build.props`](Directory.Build.props) and applies to every project:
+The same `51Degrees.publickey` file is committed at the root of each shipping repo. Signing is configured once via [`Directory.Build.props`](https://github.com/51Degrees/51degrees-dotnet/blob/main/pipeline/Directory.Build.props) and applies to every project:
 
 - **Local developer builds** use the [PublicSign](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/security#publicsign) pattern — the compiler stamps the public key into each assembly so it is identified as strong-named, but no cryptographic signature is produced. Only `51Degrees.publickey` (committed) is needed, so contributors can build and test without any secrets.
 - **Production builds (CI only)** receive the matching private `.snk` from a GitHub organization secret, so the assemblies in the published NuGet packages carry a real cryptographic signature.
@@ -52,7 +53,7 @@ The same public key token appears on every `FiftyOne.*` DLL shipped from this re
 
 Strong-named assemblies can only reference other strong-named assemblies. `FiftyOne.Pipeline.JavaScriptBuilder` depends on [Stubble.Core](https://github.com/StubbleOrg/Stubble), and the upstream NuGet package is not strong-named. A request to publish a strong-named build has been open in that project since December 2019 — see [StubbleOrg/Stubble#85](https://github.com/StubbleOrg/Stubble/issues/85) — with no progress in over five years.
 
-Rather than wait, the Stubble source is vendored under [`vendor/Stubble/`](vendor/Stubble/) and built from source as a project reference. It inherits the strong-naming configuration from the repo root and ships strong-signed alongside our own assemblies. Stubble is MIT-licensed and the upstream copyright and licence notices are preserved unchanged in the vendored tree.
+Rather than wait, the Stubble source is vendored under [`vendor/Stubble/`](https://github.com/51Degrees/51degrees-dotnet/tree/main/pipeline/vendor/Stubble) and built from source as a project reference. It inherits the strong-naming configuration from the repo root and ships strong-signed alongside our own assemblies. Stubble is MIT-licensed and the upstream copyright and licence notices are preserved unchanged in the vendored tree.
 
 ## Solutions and projects
 
@@ -101,19 +102,21 @@ If you want examples that demonstrate how to use 51Degrees products such as devi
 
 | Example                                   | Description |
 |-------------------------------------------|-------------|
-| CustomFlowElement\1. Simple Flow Element  | Shows how to create a custom flow element that returns star sign based on a supplied date of birth. |
-| CustomFlowElement\2. On Premise Engine    | Shows how to modify SimpleFlowElement to make use of the 'engine' functionality and use a custom data file to map dates to star signs rather than relying on hard coded data. |
-| CustomFlowElement\3. Client-side evidence | Shows how to modify SimpleFlowElement to request the data of birth from the user using client-side JavaScript. |
-| CustomFlowElement\4. Cloud Engine         | Shows how to modify SimpleFlowElement to perform the star sign lookup via a cloud service rather than locally. |
+| CustomFlowElement\\1. Simple Flow Element  | Shows how to create a custom flow element that returns star sign based on a supplied date of birth. |
+| CustomFlowElement\\2. On Premise Engine    | Shows how to modify SimpleFlowElement to make use of the 'engine' functionality and use a custom data file to map dates to star signs rather than relying on hard coded data. |
+| CustomFlowElement\\3. Client-side evidence | Shows how to modify SimpleFlowElement to request the data of birth from the user using client-side JavaScript. |
+| CustomFlowElement\\4. Cloud Engine         | Shows how to modify SimpleFlowElement to perform the star sign lookup via a cloud service rather than locally. |
 | DerivedProperty                           | Shows how to compute a new property from properties already in the flow data, using a script written in YAML. Covers a script built into the package, a script read from a file, building from a configuration file, and what a customer sees when a source property is missing. |
 | ResultCaching                             | Shows how the result caching feature works. |
 | UsageSharing                              | Shows how to share usage with 51Degrees. This helps us to keep our products up to date and accurate. |
-| Did\CreatorContextWeb                     | A demo web server for the 51Did creator context flow, run the way production does, with the browser verifying and the server redeeming. See Examples\Did\README.md. |
-| HumanConfidence\HumanConfidenceWeb        | A demo web server for Human Confidence: the passive level from the request, the browser tests, and the sealed active level redeemed by the server. See Examples\HumanConfidence\README.md. |
+| Did\\CreatorContextWeb                     | A demo web server for the 51Did creator context flow, run the way production does, with the browser verifying and the server redeeming. See Examples\\Did\\README.md. |
+| HumanConfidence\\HumanConfidenceWeb        | A demo web server for Human Confidence: the passive level from the request, the browser tests, and the sealed active level redeemed by the server. See Examples\\HumanConfidence\\README.md. |
+| HumanConfidence\\HumanConfidenceGate       | A Human Confidence gate in front of product pages and a price API, in one file. A holding page gets the sealed value and the server redeems it. See Examples\\HumanConfidence\\README.md. |
+| HumanConfidence\\HumanConfidenceJa4Gate    | A Human Confidence gate for a host whose TLS terminator reports the visitor's JA4 and HTTP/2 settings, in one file. There is no holding page. See Examples\\HumanConfidence\\README.md. |
 
-The CloudRequestEngine\GettingStarted and CustomFlowElement\4. Cloud Engine examples require a Resource Key. Each reads the `_51DEGREES_RESOURCE_KEY` environment variable. A resource key with the free properties used by the examples can be created at https://51degrees.com/configure/Wkqxf3Bs?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.pipeline&utm_term=pipeline-examples.
+The CloudRequestEngine\\GettingStarted and CustomFlowElement\\4. Cloud Engine examples require a Resource Key. Each reads the `_51DEGREES_RESOURCE_KEY` environment variable. A resource key with the free properties used by the examples can be created at https://51degrees.com/configure/Wkqxf3Bs?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.pipeline&utm_term=pipeline-examples.
 
-Every example that calls the 51Degrees cloud (CloudRequestEngine\GettingStarted, CustomFlowElement\4. Cloud Engine, Did\CreatorContextWeb, and HumanConfidence\HumanConfidenceWeb) reads the service to call from the `_51DEGREES_CLOUD_ENDPOINT` environment variable, which is the API base including the `/api/v4/` segment and defaults to `https://cloud.51degrees.com/api/v4/`. This is the same variable the `CloudRequestEngineBuilder` honours when no endpoint is set. A host other than `cloud.51degrees.com` would be used to (a) use an on premise web server, or (b) use a privately hosted version of the 51Degrees cloud for performance reasons. This is the private hosting option of the cloud service. Both run the same service, so the examples work unchanged against either. The 51Degrees cloud offers no star sign product, so the CustomFlowElement\4. Cloud Engine example says so rather than giving a star sign.
+Every example that calls the 51Degrees cloud (CloudRequestEngine\\GettingStarted, CustomFlowElement\\4. Cloud Engine, Did\\CreatorContextWeb, HumanConfidence\\HumanConfidenceWeb, HumanConfidence\\HumanConfidenceGate, and HumanConfidence\\HumanConfidenceJa4Gate) reads the service to call from the `_51DEGREES_CLOUD_ENDPOINT` environment variable, which is the API base including the `/api/v4/` segment and defaults to `https://cloud.51degrees.com/api/v4/`. This is the same variable the `CloudRequestEngineBuilder` honours when no endpoint is set. A host other than `cloud.51degrees.com` would be used to (a) use an on premise web server, or (b) use a privately hosted version of the 51Degrees cloud for performance reasons. This is the private hosting option of the cloud service. Both run the same service, so the examples work unchanged against either. The 51Degrees cloud offers no star sign product, so the CustomFlowElement\\4. Cloud Engine example says so rather than giving a star sign.
 
 ## Web integration
 

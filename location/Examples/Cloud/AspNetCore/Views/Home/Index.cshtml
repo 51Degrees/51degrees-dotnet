@@ -24,9 +24,24 @@
 @{
     ViewData["Title"] = "Location example";
     var country = Model.Country;
-    var state = Model.State;
-    var county = Model.County;
-    var town = Model.Town;
+    var missing = (IReadOnlyList<string>)ViewData[
+        AspNetCore.Controllers.HomeController.MissingPaidProperties];
+    var included = (IReadOnlyList<string>)ViewData[
+        AspNetCore.Controllers.HomeController.IncludedPaidProperties];
+
+    // State, County, Town, and Road need a paid Resource Key, so each is
+    // read only when the key is known to include it.
+    string Paid(string name,
+        Func<FiftyOne.Pipeline.Engines.Data.AspectPropertyValue<string>> get)
+    {
+        if (included.Contains(name))
+        {
+            var value = get();
+            return value.HasValue ? value.Value : $"Unknown ({value.NoValueMessage})";
+        }
+        return missing.Contains(name) ? "Needs a paid Resource Key" :
+            "Unknown (the resource key's properties could not be fetched)";
+    }
 }
 
 <h2>Example</h2>
@@ -41,12 +56,22 @@
         <dt><strong>Country</strong></dt>
         <dv>@(country.HasValue ? country.Value : $"Unknown ({country.NoValueMessage})")</dv>
         <dt><strong>State</strong></dt>
-        <dv>@(state.HasValue ? state.Value : $"Unknown ({state.NoValueMessage})")</dv>
+        <dv>@Paid("State", () => Model.State)</dv>
         <dt><strong>County</strong></dt>
-        <dv>@(county.HasValue ? county.Value : $"Unknown ({county.NoValueMessage})")</dv>
+        <dv>@Paid("County", () => Model.County)</dv>
         <dt><strong>Town/City</strong></dt>
-        <dv>@(town.HasValue ? town.Value : $"Unknown ({town.NoValueMessage})")</dv>
+        <dv>@Paid("Town", () => Model.Town)</dv>
+        <dt><strong>Road</strong></dt>
+        <dv>@Paid("Road", () => Model.Road)</dv>
     </dl>
+    @if (missing.Count > 0)
+    {
+        <p id="paid-properties">
+            @AspNetCore.Controllers.HomeController.NotInKey(missing): create one that includes @(missing.Count == 1 ? "it" : "them") on the
+            <a href="https://51degrees.com/configure?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-aspnetcore-views-home-index.cshtml&amp;utm_term=create-key">configuration page</a>,
+            or <a href="https://51degrees.com/contact-us?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-aspnetcore-views-home-index.cshtml&amp;utm_term=paid-properties">contact us</a> about which key you need.
+        </p>
+    }
     <p>
         When the button below is clicked, JavaScript running on the client-side will be used to obtain additional evidence (i.e. the location information from the device). If no additional information appears then it may indicate an external problem such as JavaScript being disabled in your browser.
     </p>
@@ -73,9 +98,16 @@
             let fieldValues = [];
             if (data.location) {
                 fieldValues.push(["Country", data.location.country]);
-                fieldValues.push(["State", data.location.state]);
-                fieldValues.push(["County", data.location.country]);
-                fieldValues.push(["Town/City", data.location.town]);
+                // A key without one of the paid properties, State, County,
+                // Town, and Road, leaves it out of the results.
+                var paid = function (value) {
+                    return value === undefined ?
+                        "Needs a paid Resource Key" : value;
+                };
+                fieldValues.push(["State", paid(data.location.state)]);
+                fieldValues.push(["County", paid(data.location.county)]);
+                fieldValues.push(["Town/City", paid(data.location.town)]);
+                fieldValues.push(["Road", paid(data.location.road)]);
             }
             else {
                 fieldValue.push(["Location data is empty. This probably means that something has gone wrong with the JavaScript evaluation.", ""])

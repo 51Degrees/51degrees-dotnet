@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 using Examples.OnPremiseEngine.Data;
 using Examples.OnPremiseEngine.FlowElements;
 using System;
+using System.IO;
 
 namespace Examples.OnPremiseEngine
 {
@@ -32,15 +33,23 @@ namespace Examples.OnPremiseEngine
     {
         private static ILoggerFactory _loggerFactory = new LoggerFactory();
 
+        /// <summary>
+        /// The example engine's data file, which the build copies to the
+        /// output folder.
+        /// </summary>
+        private const string DataFileName = "starsigns.csv";
+
         public void RunExample()
         {
             //! [usage]
             // Construct the engine using the data file. Let's disable auto
             // updates as we have not implemented it in this example engine.
+            // The build copies the data file next to the example, so it is
+            // found from there whichever folder the example is run from.
             var starSignEngine = new SimpleOnPremiseEngineBuilder(_loggerFactory, null)
                 .SetAutoUpdate(false)
                 .SetDataFileSystemWatcher(false)
-                .Build("starsigns.csv", false);
+                .Build(Path.Combine(AppContext.BaseDirectory, DataFileName), false);
             // Construct the pipeline with the example engine. Disposing the
             // pipeline also disposes the engine.
             using var pipeline = new PipelineBuilder(_loggerFactory)

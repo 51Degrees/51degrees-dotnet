@@ -24,6 +24,7 @@ using FiftyOne.DeviceDetection.RobotsTxt.Cloud.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
+using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
@@ -34,7 +35,7 @@ namespace FiftyOne.DeviceDetection.RobotsTxt.Cloud.FlowElements;
 /// <summary>
 /// Fluent builder used to create a cloud-based robots.txt engine.
 /// </summary>
-public class RobotsTxtCloudEngineBuilder : AspectEngineBuilderBase<RobotsTxtCloudEngineBuilder, RobotsTxtCloudEngine>
+public class RobotsTxtCloudEngineBuilder : CloudAspectEngineBuilderBase<RobotsTxtCloudEngineBuilder, RobotsTxtCloudEngine>
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<RobotsTxtDataCloud> _dataLogger;
@@ -46,6 +47,7 @@ public class RobotsTxtCloudEngineBuilder : AspectEngineBuilderBase<RobotsTxtClou
     /// The factory to use when creating a logger.
     /// </param>
     public RobotsTxtCloudEngineBuilder(ILoggerFactory loggerFactory)
+        : base(loggerFactory)
     {
         _loggerFactory = loggerFactory;
         _dataLogger = _loggerFactory.CreateLogger<RobotsTxtDataCloud>();

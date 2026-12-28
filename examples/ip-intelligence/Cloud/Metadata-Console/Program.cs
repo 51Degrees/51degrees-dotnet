@@ -87,6 +87,15 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.Metadata
                     // The CloudRequestEngine is actually taking the evidence values and passing
                     // them to the cloud, so that's the engine we want the keys from.
                     OutputEvidenceKeyDetails(pipeline.GetElement<CloudRequestEngine>(), output);
+                    // Town needs a paid Resource Key, and RegisteredName a
+                    // Pro or Bespoke one. When the key in use lacks either,
+                    // say which key the missing ones need.
+                    var missing = ExampleUtils.MissingPaidProperties(pipeline);
+                    if (missing.Count > 0)
+                    {
+                        ExampleUtils.WritePaidKeyNote(
+                            output, ContentSlug, missing);
+                    }
                 }
             }
 

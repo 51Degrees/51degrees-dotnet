@@ -28,8 +28,11 @@ using FiftyOne.Pipeline.Engines.FlowElements;
 using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 
 namespace FiftyOne.DeviceDetection.Shared.Data
 {
@@ -222,6 +225,16 @@ namespace FiftyOne.DeviceDetection.Shared.Data
         private object _dataLock = new object();
         private object _getLock = new object();
 
+        // The names of the properties set on this data from outside it, as
+        // an element that replaces one of the engine's values sets one, or
+        // null until one is. Guarded by _dataLock.
+        private HashSet<string> _setFromOutside;
+
+        // True whilst AsDictionary copies the results into the dictionary,
+        // so those writes are not taken for values set from outside.
+        // Guarded by _dataLock.
+        private bool _populating = false;
+
         /// <summary>
         /// The lock held for each read of the native results, so that only
         /// one thread at a time reads from them. A derived class holds it
@@ -372,6 +385,12 @@ namespace FiftyOne.DeviceDetection.Shared.Data
         /// <see cref="GetValueAsString(string)"/> keeps the signature and
         /// the visibility it has always had, which means nothing that
         /// derives from this class has to change.
+        /// <para>
+        /// A value set on this data from outside, as an element that
+        /// replaces one of the engine's values sets one, is what the
+        /// indexer answers, so it is what this answers too, written as the
+        /// results write a stored value.
+        /// </para>
         /// </remarks>
         /// <param name="propertyName">
         /// The name of the property to get value for.
@@ -383,6 +402,16 @@ namespace FiftyOne.DeviceDetection.Shared.Data
         IAspectPropertyValue<string> IProvidesValuesAsString.GetValueAsString(
             string propertyName)
         {
+            lock (_dataLock)
+            {
+                if (_setFromOutside != null &&
+                    _setFromOutside.Contains(propertyName) &&
+                    base.TryGetValue(propertyName, out object value))
+                {
+                    return AsStoredString(value);
+                }
+            }
+
             // A read of the native results, so under the same lock as every
             // other read of them.
             lock (_getLock)
@@ -391,11 +420,88 @@ namespace FiftyOne.DeviceDetection.Shared.Data
             }
         }
 
+        /// <summary>
+        /// A value set from outside written as the results write a stored
+        /// value. Text is unchanged, a boolean is "True" or "False", a
+        /// number is in the invariant culture and the values of a list are
+        /// joined by "|".
+        /// </summary>
+        private static IAspectPropertyValue<string> AsStoredString(
+            object value)
+        {
+            if (value is IAspectPropertyValue aspect)
+            {
+                if (aspect.HasValue == false)
+                {
+                    return new AspectPropertyValue<string>
+                    {
+                        NoValueMessage = aspect.NoValueMessage
+                    };
+                }
+                value = aspect.Value;
+            }
+            if (value == null)
+            {
+                return new AspectPropertyValue<string>();
+            }
+            if (value is string text)
+            {
+                return new AspectPropertyValue<string>(text);
+            }
+            if (value is IEnumerable list)
+            {
+                return new AspectPropertyValue<string>(string.Join(
+                    "|",
+                    list.Cast<object>().Select(i => Convert.ToString(
+                        i, CultureInfo.InvariantCulture))));
+            }
+            return new AspectPropertyValue<string>(
+                Convert.ToString(value, CultureInfo.InvariantCulture));
+        }
+
         #endregion
 
         #region Overrides
         /// <summary>
-        /// By default, the base dictionary will not be populated as 
+        /// Get or set the value of a property. A value set here, as an
+        /// element that replaces one of the engine's values sets one, is
+        /// answered ahead of the results by every accessor, the stored
+        /// string included. The copy this data's own AsDictionary writes
+        /// through this setter is not counted as set here, so the stored
+        /// string still answers for it.
+        /// </summary>
+        /// <param name="key">
+        /// The name of the property.
+        /// </param>
+        /// <returns>
+        /// The value of the property.
+        /// </returns>
+        public override object this[string key]
+        {
+            get
+            {
+                return base[key];
+            }
+            set
+            {
+                lock (_dataLock)
+                {
+                    base[key] = value;
+                    if (_populating == false)
+                    {
+                        if (_setFromOutside == null)
+                        {
+                            _setFromOutside = new HashSet<string>(
+                                StringComparer.OrdinalIgnoreCase);
+                        }
+                        _setFromOutside.Add(key);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// By default, the base dictionary will not be populated as
         /// doing so is a fairly expensive operation.
         /// Instead, we override the AsDictionary method to populate
         /// the dictionary on-demand.
@@ -456,7 +562,15 @@ namespace FiftyOne.DeviceDetection.Shared.Data
                                     $"type {property.Type.Name}");
                             }
                         };
-                        PopulateFrom(dict);
+                        _populating = true;
+                        try
+                        {
+                            PopulateFrom(dict);
+                        }
+                        finally
+                        {
+                            _populating = false;
+                        }
                         _dictionaryPopulated = true;
                     }
                 }

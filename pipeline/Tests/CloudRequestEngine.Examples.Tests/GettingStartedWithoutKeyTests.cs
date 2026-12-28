@@ -102,4 +102,62 @@ public class GettingStartedWithoutKeyTests
             "The example should link to where a resource key is created. " +
             $"It wrote: {output}");
     }
+
+    [TestMethod]
+    public void Main_NoKeySet_EndsWithFindOutMore()
+    {
+        Method("Main").Invoke(null, new object[] { Array.Empty<string>() });
+
+        var output = _out.ToString();
+        Assert.IsTrue(
+            output.IndexOf("Find out more", StringComparison.Ordinal) >
+                output.IndexOf(ResourceKeyName, StringComparison.Ordinal),
+            "The example should end with the Find out more section. " +
+            $"It wrote: {output}");
+    }
+
+    /// <summary>
+    /// An answer without HardwareVendor, as for a free key or a paid one
+    /// set up without it, gets the line saying how to get it, ending with
+    /// the contact link tagged with the five parameters in order.
+    /// </summary>
+    [TestMethod]
+    public void WriteHardwareVendor_KeyWithoutIt_SaysHowToGetIt()
+    {
+        var output = new StringWriter();
+
+        Method("WriteHardwareVendor").Invoke(
+            null, new object[] { "{\"device\":{\"ismobile\":true}}", output });
+
+        var line = output.ToString().Trim();
+        // A Resource Key's properties can't be changed after it is
+        // created, so the line says to create one, never to add it.
+        StringAssert.StartsWith(line,
+            "HardwareVendor is not in the Resource Key in use. It needs a " +
+            "paid Resource Key: create one that includes it at " +
+            "https://51degrees.com/configure?utm_source=code" +
+            "&utm_medium=example&utm_campaign=51degrees-dotnet" +
+            "&utm_content=examples-cloudrequestengine-gettingstarted-program.cs" +
+            "&utm_term=create-key, or contact us about which key you need " +
+            "at ");
+        Assert.IsFalse(line.Contains("add it", StringComparison.Ordinal),
+            $"The line must not say to add it to the key. It was: {line}");
+        StringAssert.EndsWith(line,
+            "https://51degrees.com/contact-us?utm_source=code" +
+            "&utm_medium=example&utm_campaign=51degrees-dotnet" +
+            "&utm_content=examples-cloudrequestengine-gettingstarted-program.cs" +
+            "&utm_term=paid-properties.");
+    }
+
+    [TestMethod]
+    public void WriteHardwareVendor_KeyWithIt_WritesTheValue()
+    {
+        var output = new StringWriter();
+
+        Method("WriteHardwareVendor").Invoke(
+            null,
+            new object[] { "{\"device\":{\"hardwarevendor\":\"Apple\"}}", output });
+
+        Assert.AreEqual("Hardware vendor: Apple", output.ToString().Trim());
+    }
 }

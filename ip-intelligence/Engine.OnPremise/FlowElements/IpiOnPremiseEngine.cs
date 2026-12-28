@@ -30,8 +30,10 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
+using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -44,7 +46,7 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
     /// range that the IP address fall within
     /// </summary>
     public class IpiOnPremiseEngine : OnPremiseIpiEngineBase<IIpDataOnPremise>,
-        IDataFileProductEngine
+        IDataFileProductEngine, IDataFilePublishedDateEngine
     {
         /// <summary>
         /// Factory used to create a new <see cref="IEngineSwigWrapper"/> when
@@ -74,6 +76,30 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         {
             get;
             set;
+        }
+
+        /// <summary>
+        /// The names of the properties found present in the native results
+        /// of the loaded data file, a true answer from
+        /// <c>ResultsIpi.containsProperty</c>. The answer is constant for the
+        /// lifetime of a loaded data file, so it is kept here to avoid a native
+        /// P/Invoke on every property read. The values are always true. It is
+        /// null while a refresh is in progress, and a new set replaces it in
+        /// <see cref="InitEngineMetaData"/> whenever a data file loads.
+        /// Results keep it only when it was the same before and after they
+        /// were processed, so results from different data files never share
+        /// one. Keyed ordinally so each distinct casing keeps the exact answer
+        /// the native call would give it.
+        /// </summary>
+        internal ConcurrentDictionary<string, bool> PresentProperties =>
+            _presentProperties;
+
+        private volatile ConcurrentDictionary<string, bool> _presentProperties =
+            NewPresentProperties();
+
+        private static ConcurrentDictionary<string, bool> NewPresentProperties()
+        {
+            return new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -279,21 +305,32 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         /// The identifier of the data file to update.
         /// This engine only uses one data file so this parameter is ignored.
         /// </param>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time. <see cref="RefreshCompleted"/> is raised once the refresh
+        /// has finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier)
         {
-            var dataFile = DataFiles.Single();
-            if (_engine == null)
+            lock (RefreshLock)
             {
-                _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
-                // The names and their indexes are fixed at build, so the
-                // table is made here and a refresh keeps it.
-                PropertyIndexes = GetPropertyIndexes(_engine);
+                var dataFile = DataFiles.Single();
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                    // The names and their indexes are fixed at build, so the
+                    // table is made here and a refresh keeps it.
+                    PropertyIndexes = GetPropertyIndexes(_engine);
+                }
+                else
+                {
+                    // No results take the set of present properties until
+                    // the new data file's set replaces it.
+                    _presentProperties = null;
+                    _engine.refreshData();
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData();
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -311,22 +348,34 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         /// The <see cref="Stream"/> containing the data to refresh the
         /// engine with.
         /// </param>
+        /// <remarks>
+        /// A refresh waits for one already in progress, so one runs at a
+        /// time, and the stream is read once the refresh has started.
+        /// <see cref="RefreshCompleted"/> is raised once the refresh has
+        /// finished.
+        /// </remarks>
         public override void RefreshData(string dataFileIdentifier, Stream stream)
         {
-            var data = ReadBytesFromStream(stream);
+            lock (RefreshLock)
+            {
+                var data = ReadBytesFromStream(stream);
 
-            if (_engine == null)
-            {
-                _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
-                // The names and their indexes are fixed at build, so the
-                // table is made here and a refresh keeps it.
-                PropertyIndexes = GetPropertyIndexes(_engine);
+                if (_engine == null)
+                {
+                    _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                    // The names and their indexes are fixed at build, so the
+                    // table is made here and a refresh keeps it.
+                    PropertyIndexes = GetPropertyIndexes(_engine);
+                }
+                else
+                {
+                    // No results take the set of present properties until
+                    // the new data file's set replaces it.
+                    _presentProperties = null;
+                    _engine.refreshData(data, data.Length);
+                }
+                InitEngineMetaData();
             }
-            else
-            {
-                _engine.refreshData(data, data.Length);
-            }
-            InitEngineMetaData();
             RefreshCompleted?.Invoke(this, null);
         }
 
@@ -416,8 +465,15 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
                         }
                     }
                 }
+                // A refresh during processing could give results from a data
+                // file other than the one the set was made for, so the set is
+                // kept with the results only when it is the same set before
+                // and after.
+                var present = PresentProperties;
+                var results = _engine.process(relevantEvidence);
                 (ipData as IpDataOnPremise).SetResults(
-                    _engine.process(relevantEvidence));
+                    results,
+                    ReferenceEquals(present, PresentProperties) ? present : null);
             }
 
             (ipData as IpDataOnPremise).SetEchoIp(
@@ -556,6 +612,10 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
 
         private void InitEngineMetaData()
         {
+            // The set of properties present in the results can change when a new
+            // data file is loaded, so results from it start a new set.
+            _presentProperties = NewPresentProperties();
+
             List<string> engineKeys;
             using (var keys = _engine.getKeys())
             {
@@ -604,6 +664,73 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
             }
             return new DateTime();
         }
+
+        /// <summary>
+        /// Read the published date from the header of a data file without
+        /// loading it. The data update service loads a watched or downloaded
+        /// file only when this date is later than that of the loaded data.
+        /// </summary>
+        /// <param name="dataFileIdentifier">
+        /// The identifier of the data file the file is for.
+        /// This engine only uses one file so this parameter is ignored.
+        /// </param>
+        /// <param name="filePath">
+        /// The path of the file to read.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC, as
+        /// <see cref="GetDataFilePublishedDate"/> gives for the loaded data.
+        /// </returns>
+        /// <exception cref="ApplicationException">
+        /// The file is missing, is not a data file this engine reads, or its
+        /// header has no valid published date.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The native library is from an earlier release and has no function
+        /// that reads the date.
+        /// </exception>
+        DateTime IDataFilePublishedDateEngine.GetDataFilePublishedDate(
+            string dataFileIdentifier,
+            string filePath) => ReadPublishedDate(filePath);
+
+        /// <summary>
+        /// Read the published date from the header of a data file, for the
+        /// engine and for its builder, which has no engine to ask yet.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(string filePath) =>
+            ReadPublishedDate(filePath, EngineIpiSwig.getPublishedTimeFromFile);
+
+        /// <summary>
+        /// Read the published date with the native function given.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(
+            string filePath,
+            Func<string, Date> read)
+        {
+            try
+            {
+                using (var value = read(filePath))
+                {
+                    return new DateTime(
+                        value.getYear(),
+                        value.getMonth(),
+                        value.getDay(),
+                        0,
+                        0,
+                        0,
+                        DateTimeKind.Utc);
+                }
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                throw new InvalidOperationException(
+                    "The native library of the on-premise engine cannot " +
+                    "read the published date of a data file, because it is " +
+                    "from an earlier release than this assembly. Deploy the " +
+                    "native library from the same package version.", ex);
+            }
+        }
+
         private DateTime GetDataFileUpdateAvailableTime()
         {
             if (_engine != null)

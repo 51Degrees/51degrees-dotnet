@@ -25,7 +25,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.FileProviders;
 using FiftyOne.Pipeline.Web.Services;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Core.Configuration;
@@ -80,30 +79,22 @@ namespace FiftyOne.Pipeline.Web
             services.AddOptions<PipelineWebIntegrationOptions>()
                 .Configure(o => BindWebIntegrationOptions(configuration, o));
 
-#if NETCOREAPP2_0 || NETCOREAPP2_1 || NETCOREAPP2_2
-            // Set up a file provider that will allow the client web 
-            // application to find the 51D views embedded in our assembly
-            // when it needs them
-            services.Configure<RazorViewEngineOptions>(o =>
-            {
-                o.FileProviders.Add(new EmbeddedFileProvider(
-                    typeof(FiftyOneJSViewComponent).GetTypeInfo().Assembly,
-                    "FiftyOne.Pipeline.Web"));
-            });
-#else
-            // Set up a file provider that will allow the client web 
-            // application to find the 51D views embedded in our assembly
-            // when it needs them
-            services.AddMvc().AddRazorRuntimeCompilation(o =>
-            {
-                o.FileProviders.Add(new EmbeddedFileProvider(
-                    typeof(FiftyOneJSViewComponent).Assembly, 
-                    "FiftyOne.Pipeline.Web"));
-            });
-#endif
+            // MVC is added here, with Razor runtime compilation for every
+            // view in the app, because apps that use the package rely on it
+            // for both. The FiftyOneJS view is compiled into this assembly,
+            // so it needs no file provider and is not compiled when the app
+            // runs. Microsoft marks the runtime compilation types obsolete
+            // from .NET 10 (ASPDEPR003), and runtime compilation stays on for
+            // the apps that rely on it.
+            services.AddMvc().AddRazorRuntimeCompilation();
 
             // Set up our DI mappings
-            services.AddSingleton<HttpClient>();
+            // The HTTP client the Pipeline's elements call the cloud with,
+            // which does not follow redirects.
+            services.AddSingleton(_ => new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            }));
             services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
             services.AddSingleton<IFlowDataProvider, FlowDataProvider>();
             services.AddSingleton<IClientsidePropertyService,
@@ -233,7 +224,7 @@ namespace FiftyOne.Pipeline.Web
             if (options.ClientSideEvidenceEnabled)
             {
                 // Client-side evidence is enabled so make sure the 
-                // JsonBuilderElement and JavaScriptBundlerElement has been 
+                // JsonBuilderElement and JavaScriptBuilderElement have been 
                 // included.
                 AddJsElements(options);
             }

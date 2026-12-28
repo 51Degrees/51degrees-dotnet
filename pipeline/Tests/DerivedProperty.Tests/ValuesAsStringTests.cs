@@ -24,6 +24,7 @@ using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.DerivedProperty.Data;
+using FiftyOne.Pipeline.DerivedProperty.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
@@ -41,10 +42,10 @@ namespace FiftyOne.Pipeline.DerivedProperty.Tests;
 /// JavaScript fills in, meaning the JavaScript has not run on the request,
 /// and the boolean accessor turns that into False, which no caller can
 /// tell from a measured False. A script comparing the property with text
-/// now reads the stored string, so it can answer differently for a request
-/// nobody has measured. A script comparing with anything else, and an
-/// element that does not offer its stored strings, read through the
-/// indexer exactly as they did before.
+/// or with a boolean reads the stored string, so a request nobody has
+/// measured is never read as one measured and found negative. A script
+/// comparing with a number, and an element that does not offer its stored
+/// strings, read through the indexer.
 /// </summary>
 [TestClass]
 public class ValuesAsStringTests
@@ -78,21 +79,29 @@ public class ValuesAsStringTests
     }
 
     /// <summary>
-    /// A script comparing the same property with a boolean reads the typed
-    /// value through the indexer, as every script always has. The stored
-    /// string is "Unknown", which is not a boolean, so a script that read
-    /// the string here would report the property as unavailable rather
-    /// than answering at all.
+    /// A script comparing the same property with a boolean also reads the
+    /// stored string. "Unknown" is not a boolean, so the property is not
+    /// available and the script has no value, rather than reading the
+    /// "False" the typed value would give. A stored "True" or "False" is
+    /// read as the boolean it names.
     /// </summary>
     [TestMethod]
-    public void ValuesAsString_BoolComparisonStillReadsTheTypedValue()
+    public void ValuesAsString_BoolComparisonReadsTheStoredString()
     {
+        var value = Run(
+            Script("{ Property: device.IsVisible, Eq: false }"),
+            Device(Typed(false), Stored("Unknown")));
+        Assert.IsFalse(value.HasValue);
+        Assert.Contains(
+            "'device.IsVisible' (held 'Unknown' which cannot be read as",
+            value.NoValueMessage);
+
+        Assert.AreEqual("yes", RunCondition(
+            "{ Property: device.IsVisible, Eq: true }",
+            Device(Typed(false), Stored("True"))));
         Assert.AreEqual("yes", RunCondition(
             "{ Property: device.IsVisible, Eq: false }",
-            Device(Typed(false), Stored("Unknown"))));
-        Assert.AreEqual("no", RunCondition(
-            "{ Property: device.IsVisible, Eq: true }",
-            Device(Typed(false), Stored("Unknown"))));
+            Device(Typed(true), Stored("False"))));
     }
 
     /// <summary>
@@ -138,9 +147,117 @@ public class ValuesAsStringTests
         Assert.IsFalse(trace.Properties[0].Available);
     }
 
+    /// <summary>
+    /// The built in HumanConfidence script, run through the element against
+    /// a device source that offers its stored strings as device detection
+    /// does. Until the 51Degrees JavaScript has run, IsVisible and
+    /// HasWebDriver store "Unknown" whilst their typed values are false, so
+    /// HumanConfidence has no value, with a message naming both, rather
+    /// than reading two false values and answering a band. Once both hold
+    /// "True" or "False", the same request gets a band.
+    /// </summary>
+    [TestMethod]
+    public void ValuesAsString_BuiltInHumanConfidenceWaitsForTheJavaScript()
+    {
+        if (Enum.TryParse<BuiltInScript>(
+            "HumanConfidence", out var script) == false)
+        {
+            // The scripts are embedded from a submodule which is not
+            // checked out on every machine.
+            Assert.Inconclusive(
+                "HumanConfidence is not embedded in this build.");
+        }
+
+        // No value, so never Unknown, nor a Medium or Low read from two
+        // false values.
+        var unmeasured = RunHumanConfidence(script, "Unknown", "Unknown");
+        Assert.IsFalse(
+            unmeasured.HasValue,
+            "HumanConfidence answered " +
+            (unmeasured.HasValue ? unmeasured.Value : null) +
+            " before the JavaScript had run.");
+        Assert.Contains(
+            "'device.IsVisible' (held 'Unknown'", unmeasured.NoValueMessage);
+        Assert.Contains(
+            "'device.HasWebDriver' (held 'Unknown'",
+            unmeasured.NoValueMessage);
+        Assert.DoesNotContain("device.IsCrawler", unmeasured.NoValueMessage);
+        Assert.DoesNotContain("device.IsHeadless", unmeasured.NoValueMessage);
+
+        // Every check passes on this request once the window is in view.
+        var measured = RunHumanConfidence(script, "True", "False");
+        Assert.IsTrue(measured.HasValue, measured.NoValueMessage);
+        Assert.AreEqual("High", measured.Value);
+    }
+
     // -----------------------------------------------------------------
     // Helpers.
     // -----------------------------------------------------------------
+
+    /// <summary>
+    /// Runs a built in script through the element once, against a device
+    /// source holding the stored strings given for IsVisible and
+    /// HasWebDriver, with typed values as device detection gives them, and
+    /// an ip source. The browser is a month old and the address and the
+    /// connection both point to a person.
+    /// </summary>
+    private IAspectPropertyValue RunHumanConfidence(
+        BuiltInScript script,
+        string isVisible,
+        string hasWebDriver)
+    {
+        var device = new StubStringSourceElement(
+            _loggerFactory.CreateLogger<FlowElementBase<
+                StubStringSourceData, ElementPropertyMetaData>>(),
+            "device",
+            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                // The typed accessor reads only "True" as true.
+                { "IsCrawler", Typed(false) },
+                { "IsHeadless", Typed(false) },
+                { "IsVisible", Typed(isVisible == "True") },
+                { "HasWebDriver", Typed(hasWebDriver == "True") },
+                { "BrowserReleaseYear", new AspectPropertyValue<int>(2026) },
+                { "BrowserReleaseAge", new AspectPropertyValue<int>(1) },
+                { "BrowserPreviewYear", new AspectPropertyValue<int>(2026) },
+                { "BrowserPreviewAge", new AspectPropertyValue<int>(2) }
+            },
+            new Dictionary<string, IAspectPropertyValue<string>>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                { "IsCrawler", Stored("False") },
+                { "IsHeadless", Stored("False") },
+                { "IsVisible", Stored(isVisible) },
+                { "HasWebDriver", Stored(hasWebDriver) }
+            });
+        var ip = new StubSourceElement(
+            _loggerFactory.CreateLogger<FlowElementBase<
+                StubSourceData, ElementPropertyMetaData>>(),
+            "ip",
+            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "HumanProbability", new AspectPropertyValue<int>(9) },
+                {
+                    "ConnectionType",
+                    new AspectPropertyValue<string>("Broadband")
+                }
+            });
+
+        using (var element = new DerivedPropertyElementBuilder(_loggerFactory)
+            .AddScript(script)
+            .Build())
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
+            .AddFlowElement(device)
+            .AddFlowElement(ip)
+            .AddFlowElement(element)
+            .Build())
+        using (var data = pipeline.CreateFlowData())
+        {
+            data.Process();
+            return (IAspectPropertyValue)data.Get(
+                element.ElementDataKey)["HumanConfidence"];
+        }
+    }
 
     /// <summary>
     /// A script whose single rule gives one answer when the condition

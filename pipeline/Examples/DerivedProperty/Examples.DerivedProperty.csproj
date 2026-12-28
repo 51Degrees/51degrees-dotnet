@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <Platforms>AnyCPU</Platforms>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
@@ -27,6 +27,13 @@
     <None Update="ReaderEngagement.yaml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+  </ItemGroup>
+
+  <!-- The published FiftyOne.Pipeline.DerivedProperty 4.6.2 asks for
+       YamlDotNet 16.3.0, which has a known vulnerability. Naming a fixed
+       version here takes that one instead. -->
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
 </Project>

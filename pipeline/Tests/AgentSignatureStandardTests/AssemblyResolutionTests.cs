@@ -32,7 +32,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
     /// Proves that this test project runs the netstandard2.0 build of the
     /// element, which is the build a .NET Framework consumer loads. Every
     /// other test in this project rests on these two checks, because a
-    /// project reference that quietly fell back to the net8.0 build would
+    /// project reference that quietly fell back to the net10.0 build would
     /// leave all of them checking the System.Text.Json reading paths that
     /// the main test project already covers.
     /// </summary>
@@ -41,7 +41,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
     {
         /// <summary>
         /// The element assembly under test was built for .NET Standard,
-        /// not for net8.0.
+        /// not for net10.0.
         /// </summary>
         [TestMethod]
         public void TheElementAssemblyTargetsNetStandard()

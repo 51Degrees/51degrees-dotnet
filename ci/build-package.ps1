@@ -7,6 +7,10 @@ param (
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 
+# Every warning is an error in the builds 51Degrees runs. Each CI script
+# that builds sets this until the shared workflows set it in every job.
+$env:_51DEGREES_WARNINGS_AS_ERRORS = "true"
+
 # The job that signs the packages has the signing secrets under these names,
 # and nothing is packed unless every one is set.
 foreach ($name in 'STRONG_NAME_KEY_BASE64',
@@ -43,9 +47,14 @@ foreach ($built in Get-ChildItem -Path "$pwd/package-files/*" -Recurse -Director
 # last ones published.
 $versions = Get-PackageVersions -RepoName $RepoName
 $properties = Get-VersionProperties -Versions $versions
+# Platform is named so each shared project builds once. Without it, a project
+# reached only through another project's reference builds without a Platform,
+# and again with the AnyCPU a FiftyOneReference sets, and the two builds can
+# write the same assembly at once.
 $packArgs = @(
     "--output=$PackagesFolder"
     "--configuration=$Configuration"
+    "-p:Platform=AnyCPU"
     "-p:_51DEGREES_REFERENCES=Project"
     "-p:_51DEGREES_BUILT_ON_CI=true"
     "-p:ContinuousIntegrationBuild=true"
@@ -89,7 +98,8 @@ try {
             continue
         }
         Write-Host "::group::Packing $($package.Nuspec) $($v.Next)"
-        dotnet build $package.Projects[0] -c $Configuration -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true @properties
+        # Platform is named for the same reason as in the pack arguments.
+        dotnet build $package.Projects[0] -c $Configuration -p:Platform=AnyCPU -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true @properties
         msbuild $package.Solution -t:build -restore -verbosity:minimal "-p:Configuration=$Configuration" "-p:Platform=Any CPU" "-p:_51DEGREES_REFERENCES=Project" "-p:_51DEGREES_BUILT_ON_CI=true" @properties
         nuget pack $package.Nuspec -NonInteractive -OutputDirectory $PackagesFolder -Properties ($nuspecProperties -join ';') -version $v.Next
         Write-Host "::endgroup::"

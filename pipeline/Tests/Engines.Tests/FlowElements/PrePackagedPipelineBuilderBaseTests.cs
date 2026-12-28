@@ -50,20 +50,31 @@ public class PrePackagedPipelineBuilderBaseTests
     }
 
     /// <summary>
-    /// The whole number given to UseLazyLoading is the timeout in
-    /// milliseconds, as its parameter's name and documentation say.
+    /// The whole number given to UseLazyLoading is the timeout in seconds,
+    /// as its documentation says, so code that passes a number of seconds
+    /// gets that timeout.
     /// </summary>
-    [DataRow(250)]
-    [DataRow(5000)]
+    [DataRow(1)]
+    [DataRow(20)]
     [TestMethod]
-    public void UseLazyLoading_TimeoutIsInMilliseconds(int milliseconds)
+    public void UseLazyLoading_TimeoutIsInSeconds(int seconds)
     {
-        var builder = new TestBuilder().UseLazyLoading(milliseconds);
+        var builder = new TestBuilder().UseLazyLoading(seconds);
 
         Assert.IsTrue(builder.Lazy);
-        Assert.AreEqual(
-            TimeSpan.FromMilliseconds(milliseconds),
-            builder.Timeout);
+        Assert.AreEqual(TimeSpan.FromSeconds(seconds), builder.Timeout);
+    }
+
+    /// <summary>
+    /// The parameter keeps its name, so a call that names it compiles.
+    /// </summary>
+    [TestMethod]
+    public void UseLazyLoading_NamedArgument_Compiles()
+    {
+        var builder =
+            new TestBuilder().UseLazyLoading(timeoutMilliseconds: 3);
+
+        Assert.AreEqual(TimeSpan.FromSeconds(3), builder.Timeout);
     }
 
     /// <summary>

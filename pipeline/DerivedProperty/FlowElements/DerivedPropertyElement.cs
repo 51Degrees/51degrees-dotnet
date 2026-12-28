@@ -40,6 +40,11 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
     ///
     /// The element holds no data file, makes no request and uses no resource
     /// key, so it is a plain flow element rather than an aspect engine.
+    ///
+    /// An element that writes HumanConfidence gives it as Medium, with
+    /// HumanConfidenceSource no value and a message that says why, on a
+    /// request with a sealed Human Confidence result in
+    /// query.humanconfidence, because it cannot redeem one.
     /// </summary>
     public class DerivedPropertyElement :
         FlowElementBase<IDerivedPropertyData, IElementPropertyMetaData>,
@@ -52,9 +57,29 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
         /// </summary>
         public const string DerivedElementDataKey = "derived";
 
+        /// <summary>
+        /// The Evidence that carries a sealed Human Confidence result.
+        /// </summary>
+        private const string SealedResultEvidence = "query.humanconfidence";
+
+        private const string HumanConfidence = "HumanConfidence";
+        private const string HumanConfidenceSource = "HumanConfidenceSource";
+
+        /// <summary>
+        /// Why HumanConfidenceSource has no value on a request with a
+        /// sealed result, because nothing in the Pipeline redeems it where
+        /// this element writes HumanConfidence, whether or not the Pipeline
+        /// has a Cloud Request Engine, worded exactly as the
+        /// specification's table gives it.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed">Specification</see>
+        /// </summary>
+        internal const string NotRedeemedMessage =
+            "No value: nothing in the Pipeline redeems the sealed result. Add a Cloud Request Engine with a License Key valid for Human Confidence, as the package documentation shows.";
+
         private readonly CompiledScript[] _compiled;
         private readonly DerivedScript[] _scripts;
         private readonly IList<IElementPropertyMetaData> _properties;
+        private readonly bool _writesHumanConfidence;
         private readonly IEvidenceKeyFilter _evidenceKeyFilter =
             new EvidenceKeyFilterWhitelist(new List<string>());
 
@@ -112,6 +137,10 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
                         true,
                         s.Output.Category ?? string.Empty))
                 .ToList();
+            _writesHumanConfidence = _scripts.Any(s =>
+                s.Output.IsOverride == false &&
+                string.Equals(s.Output.Name, HumanConfidence,
+                    StringComparison.OrdinalIgnoreCase));
 
             LogScripts();
         }
@@ -122,7 +151,8 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
         /// <summary>
         /// The element takes no evidence at all, because every input is a
         /// property another element has already produced, so the filter is
-        /// empty.
+        /// empty. The one Evidence it reads is query.humanconfidence, which
+        /// no element need accept.
         /// </summary>
         public override IEvidenceKeyFilter EvidenceKeyFilter =>
             _evidenceKeyFilter;
@@ -167,7 +197,31 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
             {
                 _compiled[i].Process(data, derived);
             }
+
+            // A request with a sealed Human Confidence result gives Medium
+            // and HumanConfidenceSource no value, because this element
+            // cannot redeem it.
+            // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#where-the-sealed-result-is-not-redeemed
+            if (_writesHumanConfidence && CarriesSealedResult(data))
+            {
+                derived[HumanConfidence] =
+                    new AspectPropertyValue<string>("Medium");
+                derived[HumanConfidenceSource] =
+                    new AspectPropertyValue<string>
+                    {
+                        NoValueMessage = NotRedeemedMessage,
+                    };
+            }
         }
+
+        /// <summary>
+        /// True where the request's Evidence holds a query.humanconfidence
+        /// that is neither empty nor only white space, the test the cloud
+        /// service and the Cloud Request Engine use.
+        /// </summary>
+        private static bool CarriesSealedResult(IFlowData data) =>
+            data.TryGetEvidence(SealedResultEvidence, out object value) &&
+            string.IsNullOrWhiteSpace(value?.ToString()) == false;
 
         /// <inheritdoc/>
         protected override void ManagedResourcesCleanup()

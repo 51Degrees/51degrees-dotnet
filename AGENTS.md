@@ -169,9 +169,17 @@ dotnet run --project examples/device-detection/Cloud/GettingStarted-Console
 ```
 
 In PowerShell, set `$env:_51DEGREES_RESOURCE_KEY = '<key>'` first. The output
-has the same `Input values:` and `Results:` blocks for five properties. When
-the key lacks a property, the example ends by saying that some properties need
-a paid subscription. The IP Intelligence cloud example reads its key from
+has the same `Input values:` and `Results:` blocks for seven properties.
+`Mobile Device` is in a free Resource Key. `Platform Name`, `Platform Version`,
+`Browser Name`, `Browser Version`, `Hardware Vendor`, and `Hardware Name` need a
+paid Resource Key, so a free key shows them as `not in the resource key in
+use`, and the example ends by saying they need a paid Resource Key, with links
+to create one that includes them and to contact us about which key is needed.
+A Resource Key's properties are chosen when it's created and can't be
+changed afterwards, so no example or page says to add properties to the key
+in use. Properties only a Pro or Bespoke Resource Key has, such as PriceBand,
+RegisteredName, Region, Road, and HumanConfidence, are named as needing one of
+those. The IP Intelligence cloud example reads its key from
 `_51DEGREES_RESOURCE_KEY` instead (`examples/ip-intelligence/README.md`).
 
 ### Pitfalls
@@ -186,16 +194,18 @@ a paid subscription. The IP Intelligence cloud example reads its key from
   download of the repository has no submodules, so clone with Git.
 - **Project references.** `-p:_51DEGREES_REFERENCES=Project`, which CI uses,
   builds the native engines from `cxx`. That needs CMake 3.24 or later, a
-  C++17 compiler, PowerShell 7 and a platform such as `-p:Platform=x64`, as
-  the README says. It is not needed to run the examples.
+  C++17 compiler, and PowerShell 7. The README says which platform the
+  library is for. It is not needed to run the examples.
 - **Platforms the packages cover.** The published
   `FiftyOne.DeviceDetection.Hash.Engine.OnPremise` 4.5.179 has native
   libraries for Windows x64 and x86, Linux x64 and arm64, and macOS x64 and
   arm64. `FiftyOne.IpIntelligence.Engine.OnPremise` 4.5.154 has Windows x64,
   Linux x64 and macOS x64 and arm64 only. Neither has Windows on Arm. On a
   platform a package lacks, the example cannot load the engine.
-- **Warnings are errors.** The example projects set `TreatWarningsAsErrors`,
-  so an SDK newer than the one CI uses can stop the build on a new warning.
+- **Warnings are errors in CI only.** The example projects set
+  `TreatWarningsAsErrors`, which applies only when
+  `_51DEGREES_WARNINGS_AS_ERRORS` is `true`, as CI sets it. A build from a
+  clone shows the warnings and carries on.
 - **The .NET Framework examples.** The `Framework-Web` examples need `msbuild`
   on Windows, as [Frameworks](#frameworks) says, and `dotnet run` cannot run
   them.
@@ -249,6 +259,30 @@ committed SWIG wrappers include through `cxx/src/`, so the repository root is
 on the wrapper's include path. `RebuildSwig` is off in CI, so the committed
 wrappers are what ships.
 
+The engine's `CMakeLists.txt` sets `/W4` (MSVC) or `-Wall -Wextra` (GCC,
+Clang) before it includes cxx, so the cxx libraries build that way too, and
+the wrapper adds the SWIG macros that keep the warnings its prelude would turn
+off. When the `_51DEGREES_WARNINGS_AS_ERRORS` environment variable is `true`,
+in any case, every C and C++ warning is an error: the file sets
+`CMAKE_COMPILE_WARNING_AS_ERROR`, the wrapper adds `/WX` or `-Werror`, linker
+warnings are errors (`/WX`, `-Wl,--fatal-warnings` or `-Wl,-fatal_warnings`),
+and so are CMake's own developer and deprecation warnings, through the
+configure arguments `ci/cmake-warning-args.ps1` writes for the installed
+CMake. Each CI script that builds sets the variable, and every MSBuild
+project's `TreatWarningsAsErrors` depends on it too (the root
+`Directory.Build.targets`). Without it, as in a build from a clone, warnings
+in this repository's code are shown and do not stop the build. The cxx the
+submodule pins sets `CMAKE_COMPILE_WARNING_AS_ERROR` itself, whatever the
+variable says, so each engine turns the wrapper's `COMPILE_WARNING_AS_ERROR`
+off again when the variable is not `true`, and the cxx libraries still stop on
+a warning. The engine also sets cxx's CMake option
+`_51DEGREES_WARNINGS_AS_ERRORS` to `ON` or `OFF` from the same test before it
+includes cxx, which a cxx that reads the option follows and the pinned cxx
+ignores. Fix a warning where it comes from, and a warning in `cxx/` in the
+cxx repository. Never turn one off.
+`ci/native-warnings.Tests.ps1` checks this, and fails when a CI script or
+workflow builds without the variable.
+
 ## Data files
 
 Tests and examples read the data files from `cxx/data/device-detection` and
@@ -279,13 +313,15 @@ at the top. `git log --follow -m` traces a file back through the import.
 
 ## Frameworks
 
-Every package targets `net10.0` as well as the targets it had before, such as
-`netstandard2.0` or `net8.0`, so an application on .NET 10 gets a .NET 10
-build of each package. The library test projects target `net8.0` and
-`net10.0`, apart from `AgentSignatureStandardTests`, which tests the
-`netstandard2.0` build of the agent signature element on `net8.0`, and on
-Windows on .NET Framework 4.6.2 as well. Running every test therefore needs
-the .NET 8 runtime as well as the .NET 10 SDK.
+Every package targets `net10.0`, and most also target `netstandard2.0` (or
+`netstandard2.1`) for .NET Framework and other .NET Standard consumers. No
+project targets .NET 8 or .NET 9, which are out of Microsoft support, so a
+package with no .NET Standard target (`FiftyOne.Did`, `FiftyOne.Pipeline.Web`
+and the two robots.txt packages) needs .NET 10. The test projects and the
+examples target `net10.0`, and on Windows some also target .NET Framework.
+`AgentSignatureStandardTests` tests the `netstandard2.0` build of the agent
+signature element on `net10.0`, and on Windows on .NET Framework 4.6.2 as
+well. Running every test needs the .NET 10 SDK only.
 No `global.json` pins the SDK, so `dotnet` uses the newest SDK installed, and
 CI builds with whatever SDK the runner has. The .NET Framework projects, which
 are the `Web.Framework` integration and the `Framework-Web` examples, are

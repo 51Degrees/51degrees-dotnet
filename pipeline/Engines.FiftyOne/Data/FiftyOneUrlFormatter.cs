@@ -35,7 +35,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         /// <summary>
         /// Constructor for a formatter that names no product. When the
         /// license keys hold several products, the data update service
-        /// asks for the product of the data file the engine has loaded.
+        /// asks for the product of the data file the engine has loaded,
+        /// or, when that is not known or not offered, takes the first
+        /// product listed and logs a warning.
         /// </summary>
         public FiftyOneUrlFormatter()
         {

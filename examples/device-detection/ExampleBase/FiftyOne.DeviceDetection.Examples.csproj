@@ -13,6 +13,6 @@
     
 	<ItemGroup>
 		<FiftyOneReference Include="FiftyOne.DeviceDetection" ProjectPath="..\..\..\device-detection\DeviceDetection\FiftyOne.DeviceDetection.csproj" Version="$(_51DEGREES_DEVICE_DETECTION_VERSION)" />
-		<PackageReference Include="YamlDotNet" Version="16.2.1" />
+		<PackageReference Include="YamlDotNet" Version="18.1.2" />
 	</ItemGroup>
 </Project>

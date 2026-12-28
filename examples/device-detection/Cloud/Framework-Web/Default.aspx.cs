@@ -79,7 +79,7 @@ using System.Web.UI;
 /// work. The previous link will pre-populate a free key with the free properties. A key created
 /// at [this link](https://51degrees.com/configure/hYzn3TV3?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-framework-web-default.aspx.cs&amp;utm_term=header) with a paid subscription also
 /// includes the paid properties used by this example.
-/// See our [documentation](/documentation/4.5/_services__configurator.html) 
+/// See our [documentation](https://51degrees.com/documentation/_services__configurator.html?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-cloud-framework-web-default.aspx.cs&amp;utm_term=header) 
 /// for more detail on resource keys and the configurator site. Once created, set the key in
 /// the '_51DEGREES_RESOURCE_KEY' environment variable before the site starts, or copy it
 /// into the configuration file in place of '!!ENTER_YOUR_RESOURCE_KEY_HERE!!'. With neither,

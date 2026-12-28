@@ -22,7 +22,7 @@
 
 using System;
 using System.Collections.Concurrent;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.Threading;
 
 namespace FiftyOne.Caching
@@ -129,6 +129,27 @@ namespace FiftyOne.Caching
         }
 
         /// <summary>
+        /// What a list found when asked to evict its last item.
+        /// </summary>
+        internal enum EvictResult
+        {
+            /// <summary>
+            /// The cache holds no more than its size, after any eviction.
+            /// </summary>
+            AtSize,
+
+            /// <summary>
+            /// An item was evicted and the cache is still over its size.
+            /// </summary>
+            StillOver,
+
+            /// <summary>
+            /// The list is empty, or holds only the item to keep at its end.
+            /// </summary>
+            NothingToGive
+        }
+
+        /// <summary>
         /// A linked list used in the LruCache implementation in place of the
         /// .NET linked list. This implementation enables items to be moved 
         /// within the linked list.
@@ -176,7 +197,6 @@ namespace FiftyOne.Caching
             /// <param name="item"></param>
             internal void AddNew(CachedItem item)
             {
-                bool added = false;
                 if (item != First)
                 {
                     lock (this)
@@ -195,10 +215,6 @@ namespace FiftyOne.Caching
                                 item.Next = First;
                                 First.Previous = item;
                                 First = item;
-
-                                // Set flag to indicate an item was added and if
-                                // the cache is full an item should be removed.
-                                added = true;
                             }
 
                             // Indicate the item is now ready for another thread
@@ -207,36 +223,39 @@ namespace FiftyOne.Caching
                         }
                     }
                 }
+            }
 
-                // Check if the linked list needs to be trimmed as the cache
-                // size has been exceeded.
-                // Note: We don't use the 'Remove' method here because we
-                // know that we'll be removing the last item in the list
-                // and this allows some slight optimizations.
-                if (added && _cache._dictionary.Count > _cache.CacheSize)
+            /// <summary>
+            /// Removes the last item of the list from the list and from the
+            /// cache's dictionary, if the cache holds more items than its
+            /// size. The cache's count is read once, under the list's lock.
+            /// </summary>
+            /// <param name="keep">
+            /// An item to leave in place if it is the last one, or null.
+            /// </param>
+            /// <returns>What the list found under its lock.</returns>
+            internal EvictResult EvictLast(CachedItem keep)
+            {
+                lock (this)
                 {
-                    lock (this)
+                    var last = Last;
+                    if (last == null || last == keep)
                     {
-                        if (_cache._dictionary.Count > _cache.CacheSize)
-                        {                            
-                            // Indicate that the last item is being removed from 
-                            // the linked list.
-                            Last.IsValid = false;
-
-                            // Remove the item from the dictionary before 
-                            // removing from the linked list.
-                            CachedItem lastItem;
-                            var result = _cache._dictionary.TryRemove(
-                                Last.Key,
-                                out lastItem);
-                            Debug.Assert(result,
-                                "The last key was not in the dictionary");
-                            Debug.Assert(Last == lastItem,
-                                "The item removed does not match the last one");
-                            Last = Last.Previous;
-                            Last.Next = null;
-                        }
+                        return EvictResult.NothingToGive;
                     }
+                    var over = _cache._dictionary.Count - _cache.CacheSize;
+                    if (over <= 0)
+                    {
+                        return EvictResult.AtSize;
+                    }
+
+                    // False only where the dictionary was cleared while the
+                    // item was being added. The item is unlinked either way.
+                    _cache.RemoveFromDictionary(last);
+                    Unlink(last);
+                    return over > 1 ?
+                        EvictResult.StillOver :
+                        EvictResult.AtSize;
                 }
             }
 
@@ -344,8 +363,18 @@ namespace FiftyOne.Caching
             /// </summary>
             internal void Clear()
             {
-                First = null;
-                Last = null;
+                lock (this)
+                {
+                    // Another thread can still hold one of the items, so
+                    // each is marked not valid, which makes a later move,
+                    // replacement or removal of it leave the list alone.
+                    for (var item = First; item != null; item = item.Next)
+                    {
+                        item.IsValid = false;
+                    }
+                    First = null;
+                    Last = null;
+                }
             }
 
             /// <summary>
@@ -373,17 +402,10 @@ namespace FiftyOne.Caching
                     {
                         if (item.IsValid && item.List == this)
                         {
+                            // False only where the dictionary was cleared
+                            // while the item was being added.
+                            _cache.RemoveFromDictionary(item);
                             Unlink(item);
-
-                            // Remove the item from the dictionary.
-                            CachedItem removedItem;
-                            var result = _cache._dictionary.TryRemove(
-                                item.Key,
-                                out removedItem);
-                            Debug.Assert(result,
-                                "The item specified for removal was not in the dictionary");
-                            Debug.Assert(item == removedItem,
-                                "The item removed does not match the expected one");
                             removed = true;
                         }
                     }
@@ -433,11 +455,21 @@ namespace FiftyOne.Caching
 
         #region Fields
 
+#if !NET6_0_OR_GREATER
         /// <summary>
-        /// Random number generator used to determine which cache list to 
-        /// place items into.
+        /// Each thread's own random number generator, used to choose the
+        /// list a new item goes into, as Random is not thread-safe.
         /// </summary>
-        private static readonly Random _random = new Random();
+        [ThreadStatic]
+        private static Random _threadRandom;
+
+        /// <summary>
+        /// Gives each thread's generator a different seed, as generators
+        /// created at the same moment can otherwise share one. Locked
+        /// whenever it is used.
+        /// </summary>
+        private static readonly Random _seeds = new Random();
+#endif
 
         /// <summary>
         /// Hash map of keys to item values.
@@ -655,8 +687,8 @@ namespace FiftyOne.Caching
                 _linkedLists[i].Clear();
             }
             _dictionary.Clear();
-            _misses = 0;
-            _requests = 0;
+            Interlocked.Exchange(ref _misses, 0);
+            Interlocked.Exchange(ref _requests, 0);
         }
         #endregion
 
@@ -669,7 +701,81 @@ namespace FiftyOne.Caching
         /// </returns>
         private CacheLinkedList GetRandomLinkedList()
         {
-            return _linkedLists[_random.Next(_linkedLists.Length)];
+#if NET6_0_OR_GREATER
+            return _linkedLists[Random.Shared.Next(_linkedLists.Length)];
+#else
+            var random = _threadRandom;
+            if (random == null)
+            {
+                int seed;
+                lock (_seeds)
+                {
+                    seed = _seeds.Next();
+                }
+                random = new Random(seed);
+                _threadRandom = random;
+            }
+            return _linkedLists[random.Next(_linkedLists.Length)];
+#endif
+        }
+
+        /// <summary>
+        /// Evicts items until the cache holds no more than its size. Each
+        /// list is locked on its own, one at a time, starting with the
+        /// list of the item just added and moving to the next list when one
+        /// has nothing to give. The item just added is evicted only after a
+        /// round of every list has found nothing else to give.
+        /// </summary>
+        /// <param name="added">The item just added.</param>
+        private void Trim(CachedItem added)
+        {
+            if (_dictionary.Count <= CacheSize)
+            {
+                return;
+            }
+            var keep = added;
+            var index = added.List.Index;
+            var emptyLists = 0;
+            while (true)
+            {
+                switch (_linkedLists[index].EvictLast(keep))
+                {
+                    case EvictResult.AtSize:
+                        return;
+                    case EvictResult.StillOver:
+                        emptyLists = 0;
+                        break;
+                    default:
+                        emptyLists++;
+                        index = (index + 1) % _linkedLists.Length;
+                        if (emptyLists == _linkedLists.Length)
+                        {
+                            if (keep == null)
+                            {
+                                // Every list had nothing to give when it
+                                // was visited. The items over the size are
+                                // still being added or moved, and each add
+                                // trims after it.
+                                return;
+                            }
+                            keep = null;
+                            emptyLists = 0;
+                        }
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Removes the item from the dictionary only if the dictionary holds
+        /// that item for its key.
+        /// </summary>
+        /// <param name="item">The item to remove.</param>
+        /// <returns>True if the item was removed.</returns>
+        private bool RemoveFromDictionary(CachedItem item)
+        {
+            return ((ICollection<KeyValuePair<K, CachedItem>>)_dictionary)
+                .Remove(new KeyValuePair<K, CachedItem>(item.Key, item));
         }
 
         /// <summary>
@@ -715,8 +821,10 @@ namespace FiftyOne.Caching
             // list.
             if (node == newNode)
             {
-                // Set the node as the first item in the list.
+                // Set the node as the first item in the list, then bring
+                // the cache back to its size.
                 newNode.List.AddNew(newNode);
+                Trim(newNode);
             }
             else if (UpdateExisting)
             {

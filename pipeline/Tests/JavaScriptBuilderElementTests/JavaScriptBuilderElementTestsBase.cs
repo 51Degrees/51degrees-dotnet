@@ -23,7 +23,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenQA.Selenium.Chrome;
 using OpenQA.Selenium;
-using FiftyOne.Pipeline.Engines.TestHelpers;
 using FiftyOne.Pipeline.Core.Data;
 using Moq;
 using Newtonsoft.Json.Linq;
@@ -34,7 +33,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 {
     public class JavaScriptBuilderElementTestsBase
     {
-        public string ClientServerUrl { get; private set; }
+        /// <summary>
+        /// The address of the client server, set by the test class that
+        /// starts it.
+        /// </summary>
+        public string ClientServerUrl { get; protected set; }
 
         public static ChromeDriver Driver { get; private set; }
 
@@ -67,6 +70,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             chromeOptions.AddArgument("--no-sandbox");
             chromeOptions.AddArgument("--disable-dev-shm-usage");
             chromeOptions.AddArgument("--disable-gpu");
+            // Talk to Chrome over a pipe, not a debugging port. On the port
+            // ChromeDriver connects to Chrome once, and when that connect
+            // fails it gives up with "unable to connect to renderer". The
+            // pipe exists before Chrome starts, so there is no connect.
+            chromeOptions.AddArgument("--remote-debugging-pipe");
 
             var driver = new ChromeDriver(chromeOptions);
             // Bound a stuck navigation so GoToUrl throws quickly instead of
@@ -134,8 +142,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
         public virtual Task Init() {
             EnsureDriverAlive();
-            ClientServerUrl = $"http://localhost:{TestHttpListener.GetRandomUnusedPort()}/";
-            
+
             _mockjsonBuilderElement = new Mock<IJsonBuilderElement>();
 
             _elementPropertyMetaDatas = new List<IElementPropertyMetaData>() {
@@ -150,6 +157,19 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             LoggerFactory = new LoggerFactory();
 
             return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Clear the session storage of the page the driver is on. Each test
+        /// serves its page on a free port, but the browser is shared, so a
+        /// port given out again would bring back the session storage an
+        /// earlier test left for that origin, and the JavaScript include
+        /// would read it as its own cached response.
+        /// </summary>
+        protected static void ClearSessionStorage()
+        {
+            ((IJavaScriptExecutor)Driver).ExecuteScript(
+                "sessionStorage.clear();");
         }
 
         delegate void GetValueCallback(string key, out object result);
