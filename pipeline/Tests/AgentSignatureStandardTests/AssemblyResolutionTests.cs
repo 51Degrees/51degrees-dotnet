@@ -63,9 +63,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
         }
 
         /// <summary>
-        /// The element assembly under test references Newtonsoft.Json,
-        /// which only its netstandard2.0 build does. This pins the build
-        /// to the one carrying the Newtonsoft branch of JsonReader.
+        /// The element assembly under test references Newtonsoft.Json and
+        /// not System.Text.Json, which the net10.0 build references as well.
+        /// This pins the build to the one carrying the Newtonsoft branch of
+        /// JsonReader.
         /// </summary>
         [TestMethod]
         public void TheElementAssemblyReadsJsonWithNewtonsoft()
@@ -80,6 +81,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                 "Newtonsoft.Json, because the netstandard2.0 build reads " +
                 "JSON with that library. The assemblies referenced were: " +
                 string.Join(", ", references) + ".");
+            Assert.IsFalse(
+                references.Contains("System.Text.Json"),
+                "Expected the element assembly not to reference " +
+                "System.Text.Json, which only the net10.0 build reads " +
+                "JSON with.");
         }
     }
 }

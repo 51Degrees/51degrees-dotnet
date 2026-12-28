@@ -36,16 +36,19 @@
     <!-- The engines project brings FiftyOne.Pipeline.Core and
          FiftyOne.Caching. -->
     <ProjectReference Include="..\Engines\FiftyOne.Pipeline.Engines.csproj" />
+    <!-- The cloud engine reads the agent signature properties from the
+         response the cloud request engine fetches. -->
+    <ProjectReference Include="..\CloudRequestEngine\FiftyOne.Pipeline.CloudRequestEngine.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)'=='netstandard2.0'">
-    <!-- The key directory and the agent card are JSON. The net10.0
-         build reads them with System.Text.Json from the base library,
-         and this build reads them with Newtonsoft. See
-         JsonReader.cs. The package
-         is named here rather than being taken from the engines project,
-         so that this project keeps compiling and keeps asking for what it
-         needs whatever the engines project depends on later. -->
+  <ItemGroup>
+    <!-- The cloud engine reads the cloud response with Newtonsoft in every
+         build. The key directory and the agent card are JSON too. The
+         net10.0 build reads them with System.Text.Json from the base
+         library, and the netstandard2.0 build with Newtonsoft. See
+         JsonReader.cs. The package is named here rather than being taken
+         from another project, so that this project keeps compiling whatever
+         the others depend on later. -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
