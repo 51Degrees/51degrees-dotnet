@@ -282,11 +282,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
             /// <summary>
             /// Produce the entry to answer a request with, starting or
-            /// refreshing the fetch when one is needed.
+            /// refreshing the fetch when one is needed. The loader starts a
+            /// fetch for this request, and is not kept once it has.
             /// </summary>
-            /// <param name="loader">
-            /// Starts a fetch for this request, and is not kept once it has.
-            /// </param>
             /// <returns>
             /// The entry, or null when the fetch had not finished within the
             /// wait budget.
