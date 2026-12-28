@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines;
+using FiftyOne.Pipeline.Engines.Data;
 using Examples.CloudEngine.Data;
 using Examples.CloudEngine.FlowElements;
 using System;
@@ -92,7 +93,7 @@ namespace Examples.CloudEngine
                 .AddEvidence("date-of-birth", dob)
                 .Process();
             // Now get the result of the processing.
-            string starSign = null;
+            IAspectPropertyValue<string> starSign = null;
             try
             {
                 starSign = flowData.Get<IStarSignData>().StarSign;
@@ -113,10 +114,17 @@ namespace Examples.CloudEngine
                     "not offer the star sign product, so no star sign is " +
                     $"available for a date of birth of {dob}.");
             }
+            else if (starSign.HasValue == false)
+            {
+                // The service has the product, and says why this request
+                // has no star sign.
+                Console.WriteLine("No star sign is available for a date of " +
+                    $"birth of {dob}. {starSign.NoValueMessage}");
+            }
             else
             {
                 Console.WriteLine($"With a date of birth of {dob}, " +
-                    $"your star sign is {starSign}.");
+                    $"your star sign is {starSign.Value}.");
             }
             //! [usage]
         }
