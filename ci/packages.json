@@ -96,6 +96,7 @@
       "pipeline/Images"
     ],
     "DependsOn": [
+      "FiftyOne.Pipeline.CloudRequestEngine",
       "FiftyOne.Pipeline.Engines"
     ],
     "Publish": true,

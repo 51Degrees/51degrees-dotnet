@@ -331,3 +331,16 @@ except where the cloud answers with a redirect (the last item below).
   redirects, so a redirect answer from the cloud is a failure and every call
   raises `HttpRequestException` for it. A `DidClient` given an `HttpClient`
   follows that client's own setting, which should not follow redirects.
+
+### Agent signature Properties from the cloud service
+
+`AgentSignatureCloudEngine` reads the agent signature Properties from the cloud
+service's response. Add it to the Pipeline after the Cloud Request Engine, with
+`AgentSignatureCloudEngineBuilder`, and get the values with
+`Get<IAgentSignatureData>()`, as you do with the on-premise element.
+
+It's in `FiftyOne.Pipeline.AgentSignature`, so that package now depends on
+`FiftyOne.Pipeline.CloudRequestEngine`, and on Newtonsoft.Json 13.0.4 or later
+in every build. This can need action. If your .NET 10 application asks for a
+lower version of Newtonsoft.Json itself, raise it, or the restore stops with
+NU1605.
