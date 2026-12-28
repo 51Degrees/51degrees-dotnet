@@ -26,7 +26,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 {
     /// <summary>
     /// The <c>derived</c> Element Data of a Pipeline that uses the cloud
-    /// service, which gives the two Human Confidence Properties.
+    /// service, which gives the Human Confidence Properties.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-consumer-reads">Specification</see>
     /// </summary>
     public interface IDerivedCloudData : IAspectData
@@ -48,5 +48,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// that says why, where it was not redeemed.
         /// </summary>
         IAspectPropertyValue<string> HumanConfidenceSource { get; }
+
+        /// <summary>
+        /// <see cref="HumanConfidence"/> as text only the cloud service
+        /// can read, for a server to redeem. It has no value, with a
+        /// message that says why, where the request carried a sealed result,
+        /// because each one is redeemed once.
+        /// </summary>
+        IAspectPropertyValue<string> HumanConfidenceSealed { get; }
     }
 }

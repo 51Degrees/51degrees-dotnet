@@ -44,6 +44,21 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
 
         private IEnumerable<JsonConverter> _jsonConverters = Enumerable.Empty<JsonConverter>();
 
+        private string[] _excludedProperties = new string[0];
+
+        /// <summary>
+        /// The complete names of the Human Confidence properties a page can
+        /// read. They are left out of the JSON unless
+        /// <see cref="SetIncludeHumanConfidence"/> says otherwise.
+        /// </summary>
+        private static readonly string[] _humanConfidence =
+        {
+            "derived.humanconfidence",
+            "derived.humanconfidencesource",
+        };
+
+        private bool _includeHumanConfidence;
+
         /// <summary>
         /// Constructor
         /// </summary>
@@ -96,6 +111,47 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
         }
 
         /// <summary>
+        /// Set more properties to leave out of the JSON, so that they never
+        /// reach the page. They can still be read from the flow data on the
+        /// server. HumanConfidence and HumanConfidenceSource are left out
+        /// whatever is set here. See
+        /// <see cref="SetIncludeHumanConfidence"/>.
+        /// </summary>
+        /// <param name="names">
+        /// The complete names of the properties, being the element data key
+        /// and the property name, separated by commas. For example,
+        /// `device.ismobile,device.platformname`. Letter case is ignored.
+        /// </param>
+        /// <returns>This builder.</returns>
+        [DefaultValue("No more properties are left out")]
+        public JsonBuilderElementBuilder SetExcludedProperties(string names)
+        {
+            _excludedProperties = (names ?? "")
+                .Split(',')
+                .Select(n => n.Trim())
+                .Where(n => n.Length > 0)
+                .ToArray();
+            return this;
+        }
+
+        /// <summary>
+        /// Set whether HumanConfidence and HumanConfidenceSource are in the
+        /// JSON. Anything in the JSON can be read by whoever loads the page,
+        /// including a bot, so they are left out by default. Read them from
+        /// the flow data on the server instead.
+        /// </summary>
+        /// <param name="include">
+        /// True to put both in the JSON.
+        /// </param>
+        /// <returns>This builder.</returns>
+        [DefaultValue(false)]
+        public JsonBuilderElementBuilder SetIncludeHumanConfidence(bool include)
+        {
+            _includeHumanConfidence = include;
+            return this;
+        }
+
+        /// <summary>
         /// Build and return a new <see cref="JsonBuilderElement"/> with
         /// the currently configured settings.
         /// </summary>
@@ -106,7 +162,11 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
         {
             return new JsonBuilderElement(
                 _loggerFactory.CreateLogger<JsonBuilderElement>(),
-                _jsonConverters, CreateData);
+                _jsonConverters,
+                CreateData,
+                _includeHumanConfidence
+                    ? _excludedProperties
+                    : _excludedProperties.Concat(_humanConfidence));
         }
 
         /// <summary>

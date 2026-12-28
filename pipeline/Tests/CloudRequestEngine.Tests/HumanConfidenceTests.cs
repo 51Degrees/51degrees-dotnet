@@ -440,8 +440,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// HumanConfidence is Medium, HumanConfidenceSource has no value
-        /// and gives the message, the derived Element Data holds the two
-        /// Properties and nothing else, and no error comes from the
+        /// and gives the message, HumanConfidenceSealed has no value, the
+        /// derived Element Data holds the Properties and nothing else, and no error comes from the
         /// Derived Cloud Engine.
         /// </summary>
         private static void AssertNotRedeemed(IFlowData data, string message)
@@ -452,10 +452,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 "HumanConfidenceSource has no value where nothing redeemed.");
             Assert.AreEqual(message, derived.HumanConfidenceSource.NoValueMessage);
             CollectionAssert.AreEquivalent(
-                new[] { "humanconfidence", "humanconfidencesource" },
+                new[]
+                {
+                    "humanconfidence",
+                    "humanconfidencesource",
+                    "humanconfidencesealed",
+                },
                 derived.AsDictionary().Keys
                     .Select(k => k.ToLowerInvariant()).ToList(),
                 "No status Property is added.");
+            Assert.IsFalse(derived.HumanConfidenceSealed.HasValue);
             Assert.IsFalse(
                 data.Errors?.Any(e => e.FlowElement is DerivedCloudEngine) ?? false,
                 "A read of the two Properties adds no error of its own.");
@@ -540,6 +546,67 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
+        /// The response's sealed text is given unchanged beside the plain
+        /// value, and stops a browser caching the page's script.
+        /// </summary>
+        [TestMethod]
+        public void Sealed_GivenBesideTheValue()
+        {
+            var pipeline = NewPipeline();
+            _handler.Answer = () => Json("{\"derived\":{" +
+                "\"humanconfidence\":\"Low\"," +
+                "\"humanconfidencesource\":\"Passive\"," +
+                "\"humanconfidencesealed\":\"" + SealedResult + "\"}}");
+
+            using var data = Process(pipeline);
+
+            Assert.AreEqual("Low", Derived(data).HumanConfidence.Value);
+            Assert.AreEqual(SealedResult,
+                Derived(data).HumanConfidenceSealed.Value);
+            Assert.IsTrue(((INoCacheData)Derived(data)).NoCache);
+        }
+
+        /// <summary>
+        /// A null in the response gives no value with the cloud service's
+        /// reason, and data with no sealed text can be cached.
+        /// </summary>
+        [TestMethod]
+        public void Sealed_NullGivesTheReason()
+        {
+            var pipeline = NewPipeline();
+            _handler.Answer = () => Json("{\"derived\":{" +
+                "\"humanconfidence\":\"Low\"," +
+                "\"humanconfidencesealed\":null," +
+                "\"humanconfidencesealednullreason\":\"a reason\"}}");
+
+            using var data = Process(pipeline);
+
+            Assert.IsFalse(Derived(data).HumanConfidenceSealed.HasValue);
+            Assert.AreEqual("a reason",
+                Derived(data).HumanConfidenceSealed.NoValueMessage);
+            Assert.IsFalse(((INoCacheData)Derived(data)).NoCache);
+        }
+
+        /// <summary>
+        /// A request that carries a sealed result gives no new one, and says
+        /// why.
+        /// </summary>
+        [TestMethod]
+        public void Sealed_NoValueWhereTheRequestCarriesOne()
+        {
+            var pipeline = NewPipeline();
+            CallFromPage(pipeline);
+            _handler.Answer = () => Json(RedeemAnswer("\"High\"", "Active"));
+
+            using var data = Redeem(pipeline);
+
+            Assert.AreEqual("High", Derived(data).HumanConfidence.Value);
+            Assert.IsFalse(Derived(data).HumanConfidenceSealed.HasValue);
+            Assert.AreEqual(DerivedCloudEngine.SEALED_RESULT_SENT,
+                Derived(data).HumanConfidenceSealed.NoValueMessage);
+        }
+
+        /// <summary>
         /// In a Pipeline with no Cloud Request Engine, a request that
         /// carries a sealed result gives HumanConfidence Medium and
         /// HumanConfidenceSource no value with the reason, with no error
@@ -563,15 +630,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.IsEmpty(_handler.Requests);
             CollectionAssert.AreEquivalent(
-                new[] { "HumanConfidence", "HumanConfidenceSource" },
+                new[]
+                {
+                    "HumanConfidence",
+                    "HumanConfidenceSource",
+                    "HumanConfidenceSealed",
+                },
                 pipeline.ElementAvailableProperties[
                     Constants.DERIVED_ELEMENT_DATA_KEY].Keys.ToList());
         }
 
         /// <summary>
         /// In a Pipeline with no Cloud Request Engine, a request that
-        /// carries no sealed result gives neither Property a value, and a
-        /// read of either gives the reason, with no error and no request.
+        /// carries no sealed result gives no Property a value, and a
+        /// read of any gives the reason, with no error and no request.
         /// </summary>
         [TestMethod]
         public void NoCloudRequestEngine_NoSealedResult_NoValueAndTheReason()
@@ -584,7 +656,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             {
                 var derived = Derived(data);
                 foreach (var value in new[] {
-                    derived.HumanConfidence, derived.HumanConfidenceSource })
+                    derived.HumanConfidence, derived.HumanConfidenceSource,
+                    derived.HumanConfidenceSealed })
                 {
                     Assert.IsFalse(value.HasValue);
                     Assert.AreEqual(

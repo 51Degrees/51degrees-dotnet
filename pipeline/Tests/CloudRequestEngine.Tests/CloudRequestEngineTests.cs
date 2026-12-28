@@ -1911,6 +1911,9 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             DisplayName = "Sealed Active result")]
         [DataRow("'Derived':{{'HumanConfidence':'sealed-{0}'}}",
             DisplayName = "Sealed result with no source")]
+        [DataRow("'derived':{{'humanconfidence':'High'," +
+            "'humanconfidencesealed':'sealed-{0}'}}",
+            DisplayName = "Sealed result beside a plain value")]
         [DataRow("'derived':{{'humanconfidence':'Unknown'," +
             "'humanconfidencesource':'Passive'}},'marker':'{0}'",
             DisplayName = "Unknown, which is not a value")]

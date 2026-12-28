@@ -84,6 +84,11 @@ namespace FiftyOne.DeviceDetection
             FlowElements.Add(new CloudPassThroughEngineBuilder(
                 LoggerFactory, "browserderived").Build());
 
+            // The network element is surfaced the same way, for the same
+            // reason.
+            FlowElements.Add(new CloudPassThroughEngineBuilder(
+                LoggerFactory, "network").Build());
+
             // Build and return the pipeline
             return base.Build();
         }

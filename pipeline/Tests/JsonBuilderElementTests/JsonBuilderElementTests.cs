@@ -194,6 +194,104 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         }
 
         /// <summary>
+        /// Check that the properties named in the setting are left out of
+        /// the JSON, whatever their letter case, with every other property
+        /// kept, and that no name leaves every property in.
+        /// </summary>
+        [TestMethod]
+        [DataRow(null, "property,other,othernullreason")]
+        [DataRow("", "property,other,othernullreason")]
+        [DataRow("test.property", "other,othernullreason")]
+        [DataRow(" Test.Property , TEST.OTHER ,", "")]
+        [DataRow("test.other", "property")]
+        [DataRow("property,another.property", "property,other,othernullreason")]
+        public void JsonBuilder_ExcludedProperties(
+            string excluded, string expected)
+        {
+            _elementDataMock.Setup(ed => ed.AsDictionary()).
+                Returns(new Dictionary<string, object>() {
+                    { "Property", "a value" },
+                    { "Other", new AspectPropertyValue<string>()
+                        { NoValueMessage = "a reason" } }
+                });
+            _jsonBuilderElement = new JsonBuilderElementBuilder(_loggerFactory)
+                .SetExcludedProperties(excluded)
+                .Build();
+
+            var test = (JObject)JObject.Parse(TestIteration(1))["test"];
+
+            CollectionAssert.AreEquivalent(
+                expected.Split(',', StringSplitOptions.RemoveEmptyEntries),
+                test.Properties().Select(p => p.Name).ToArray());
+        }
+
+        /// <summary>
+        /// Check that the Human Confidence value and its source are left out
+        /// of the JSON by default, with any reason for no value, and stay
+        /// out when other properties are named. The sealed value stays in,
+        /// and only the setting puts the other two back.
+        /// </summary>
+        [TestMethod]
+        [DataRow(null, null, "sealed")]
+        [DataRow(false, null, "sealed")]
+        [DataRow(null, "derived.other", "sealed")]
+        [DataRow(true, null, "plain,source,sealed")]
+        [DataRow(true, "derived.humanconfidence", "source,sealed")]
+        public void JsonBuilder_HumanConfidence_LeftOutByDefault(
+            bool? include, string excluded, string expected)
+        {
+            var names = new Dictionary<string, string[]>()
+            {
+                { "plain", new[] { "humanconfidence" } },
+                { "source", new[] { "humanconfidencesource",
+                    "humanconfidencesourcenullreason" } },
+                { "sealed", new[] { "humanconfidencesealed" } },
+            };
+            var elementData = new Mock<IElementData>();
+            elementData.Setup(ed => ed.AsDictionary()).
+                Returns(new Dictionary<string, object>() {
+                    { "HumanConfidence",
+                        new AspectPropertyValue<string>("High") },
+                    { "HumanConfidenceSource", new AspectPropertyValue<string>()
+                        { NoValueMessage = "a reason" } },
+                    { "HumanConfidenceSealed",
+                        new AspectPropertyValue<string>("text") }
+                });
+            var builder = new JsonBuilderElementBuilder(_loggerFactory)
+                .SetExcludedProperties(excluded);
+            if (include.HasValue)
+            {
+                builder.SetIncludeHumanConfidence(include.Value);
+            }
+            _jsonBuilderElement = builder.Build();
+            var json = TestIteration(1, new Dictionary<string, object>()
+                { { "derived", elementData.Object } });
+
+            CollectionAssert.AreEquivalent(
+                expected.Split(',').SelectMany(e => names[e]).ToArray(),
+                ((JObject)JObject.Parse(json)["derived"])
+                    .Properties().Select(p => p.Name).ToArray());
+        }
+
+        /// <summary>
+        /// Check that a class made from the element keeps every property in
+        /// the JSON, as a service that gives its answers as JSON needs.
+        /// </summary>
+        [TestMethod]
+        public void JsonBuilder_HumanConfidence_InASubclass()
+        {
+            var elementData = new Mock<IElementData>();
+            elementData.Setup(ed => ed.AsDictionary()).
+                Returns(new Dictionary<string, object>()
+                    { { "HumanConfidence", "High" } });
+            _jsonBuilderElement = new TestJsonBuilderElement(_loggerFactory);
+            var json = JObject.Parse(TestIteration(1, new Dictionary<string, object>()
+                { { "derived", elementData.Object } }));
+
+            Assert.AreEqual("High", (string)json["derived"]["humanconfidence"]);
+        }
+
+        /// <summary>
         /// Data class used in the nested properties test.
         /// </summary>
         private class NestedData : ElementDataBase
