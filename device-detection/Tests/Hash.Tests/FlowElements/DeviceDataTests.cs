@@ -30,9 +30,11 @@ using FiftyOne.Pipeline.Engines.FlowElements;
 using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using FiftyOne.Pipeline.Core.Data.Types;
 using Moq;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 
 namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
@@ -169,6 +171,138 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             results.Setup(r => r.getValueAsInteger(It.IsAny<string>())).Returns(intValue.Object);
             results.Setup(r => r.getValueAsDouble(It.IsAny<string>())).Returns(doubleValue.Object);
             results.Setup(r => r.getValues(It.IsAny<string>())).Returns(vectorValue.Object);
+        }
+
+        /// <summary>
+        /// With one set of results, every read through a native value object
+        /// goes by the property's position in the engine's table, being the
+        /// read a typed getter falls back to when the fast read by name finds
+        /// no value, and every list read. The reads by name answer with no
+        /// value, so a read by name would show here as no value.
+        /// </summary>
+        [TestMethod]
+        public void DeviceData_ValueObjectReadsGoByPosition()
+        {
+            using (var flowData = Wrapper.Pipeline.CreateFlowData())
+            {
+                var engine = (DeviceDetectionHashEngine)Wrapper.GetEngine();
+                var name = engine.PropertyIndexes.Keys.First();
+                var index = engine.PropertyIndexes[name];
+                var data = new DeviceDataHash(
+                    _logger.Object,
+                    flowData.Pipeline,
+                    engine,
+                    _missingPropertyService.Object);
+                var results = new Mock<IResultsSwigWrapper>();
+                ConfigureNativeGettersNoValue(results);
+                ConfigureNativeGettersByIndex(results, index);
+                data.SetResults(results.Object);
+
+                Assert.IsTrue(Read<bool>(data, "GetValueAsBool", name).Value);
+                Assert.AreEqual(7, Read<int>(data, "GetValueAsInteger", name).Value);
+                Assert.AreEqual(1.5, Read<double>(data, "GetValueAsDouble", name).Value);
+                Assert.AreEqual("by position", Read<string>(data, "GetValueAsString", name).Value);
+                Assert.AreEqual(
+                    "by position",
+                    Read<JavaScript>(data, "GetValueAsJavaScript", name).Value.ToString());
+                CollectionAssert.AreEqual(
+                    new[] { "by position" },
+                    data.GetValues(name).Value.ToArray());
+
+                results.Verify(r => r.getValueAsBool(It.IsAny<string>()), Times.Never);
+                results.Verify(r => r.getValueAsInteger(It.IsAny<string>()), Times.Never);
+                results.Verify(r => r.getValueAsDouble(It.IsAny<string>()), Times.Never);
+                results.Verify(r => r.getValueAsString(It.IsAny<string>()), Times.Never);
+                results.Verify(r => r.getValues(It.IsAny<string>()), Times.Never);
+            }
+        }
+
+        /// <summary>
+        /// With more than one set of results, the results read may come from
+        /// another engine, whose positions differ, so every read goes by name.
+        /// </summary>
+        [TestMethod]
+        public void DeviceData_ValueObjectReadsGoByNameWithSeveralResults()
+        {
+            using (var flowData = Wrapper.Pipeline.CreateFlowData())
+            {
+                var engine = (DeviceDetectionHashEngine)Wrapper.GetEngine();
+                var name = engine.PropertyIndexes.Keys.First();
+                var data = new DeviceDataHash(
+                    _logger.Object,
+                    flowData.Pipeline,
+                    engine,
+                    _missingPropertyService.Object);
+                var first = new Mock<IResultsSwigWrapper>();
+                ConfigureNativeGettersNoValue(first);
+                first.Setup(r => r.containsProperty(name)).Returns(true);
+                var second = new Mock<IResultsSwigWrapper>();
+                ConfigureNativeGettersNoValue(second);
+                data.SetResults(first.Object);
+                data.SetResults(second.Object);
+
+                Read<bool>(data, "GetValueAsBool", name);
+                data.GetValues(name);
+
+                first.Verify(r => r.getValueAsBool(name), Times.Once);
+                first.Verify(r => r.getValues(name), Times.Once);
+                first.Verify(r => r.getValueAsBool(It.IsAny<int>()), Times.Never);
+                first.Verify(r => r.getValues(It.IsAny<int>()), Times.Never);
+            }
+        }
+
+        /// <summary>
+        /// Call one of the protected typed getters of the data.
+        /// </summary>
+        private static IAspectPropertyValue<T> Read<T>(
+            DeviceDataHash data,
+            string getter,
+            string propertyName)
+        {
+            return (IAspectPropertyValue<T>)typeof(DeviceDataHash)
+                .GetMethod(
+                    getter,
+                    BindingFlags.Instance | BindingFlags.NonPublic,
+                    null,
+                    new[] { typeof(string) },
+                    null)
+                .Invoke(data, new object[] { propertyName });
+        }
+
+        /// <summary>
+        /// Configure the mock native results to give a value for every getter
+        /// that takes the given required property index.
+        /// </summary>
+        private static void ConfigureNativeGettersByIndex(
+            Mock<IResultsSwigWrapper> results,
+            int index)
+        {
+            var stringValue = new Mock<IValueSwigWrapper<string>>();
+            stringValue.Setup(v => v.hasValue()).Returns(true);
+            stringValue.Setup(v => v.getValue()).Returns("by position");
+            var boolValue = new Mock<IValueSwigWrapper<bool>>();
+            boolValue.Setup(v => v.hasValue()).Returns(true);
+            boolValue.Setup(v => v.getValue()).Returns(true);
+            var intValue = new Mock<IValueSwigWrapper<int>>();
+            intValue.Setup(v => v.hasValue()).Returns(true);
+            intValue.Setup(v => v.getValue()).Returns(7);
+            var doubleValue = new Mock<IValueSwigWrapper<double>>();
+            doubleValue.Setup(v => v.hasValue()).Returns(true);
+            doubleValue.Setup(v => v.getValue()).Returns(1.5);
+            var vectorValue = new Mock<IValueSwigWrapper<VectorStringSwig>>();
+            vectorValue.Setup(v => v.hasValue()).Returns(true);
+            vectorValue.Setup(v => v.getValue()).Returns(() =>
+            {
+                var vector = new VectorStringSwig();
+                vector.Add("by position");
+                return vector;
+            });
+
+            results.Setup(r => r.getValueAsString(index)).Returns(stringValue.Object);
+            results.Setup(r => r.getValueAsBool(index)).Returns(boolValue.Object);
+            results.Setup(r => r.getValueAsInteger(index)).Returns(intValue.Object);
+            results.Setup(r => r.getValueAsDouble(index)).Returns(doubleValue.Object);
+            results.Setup(r => r.getValues(index)).Returns(vectorValue.Object);
         }
 
         /// <summary>
