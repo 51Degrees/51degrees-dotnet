@@ -167,6 +167,10 @@ Both products:
 - If a watched data file can't be opened, because it's in use or the process
   isn't allowed to read it, the service keeps trying for 10 minutes and then
   reports `AUTO_UPDATE_TIMEOUT`.
+- When too many files change at once, the file system watcher can lose the
+  event for a new data file. The service now looks at the file when the watcher
+  reports an error, and if it has changed it's handled as if the event had
+  arrived, update events included. Each error is logged as a warning.
 - In the update on start-up, the Device Detection Hash and IP Intelligence
   on-premise engines compare the download's published date with that of the file
   on disk. They save the download only if it's newer and its header can be read,
