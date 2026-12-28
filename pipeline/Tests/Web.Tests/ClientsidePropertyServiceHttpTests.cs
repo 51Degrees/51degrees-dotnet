@@ -58,7 +58,7 @@ namespace FiftyOne.Pipeline.Web.Tests
         /// of the hash rather than by running it. A process that seeds its
         /// hash at random cannot give it.
         /// </summary>
-        private const string EXPECTED_ETAG = "W/\"b083455b4a776eb1\"";
+        private const string EXPECTED_ETAG = "W/\"fd734a9f0c746451\"";
 
         private const string JS_CONTENT = "JAVASCRIPT CONTENT";
         private const string JSON_CONTENT = "JSON CONTENT";

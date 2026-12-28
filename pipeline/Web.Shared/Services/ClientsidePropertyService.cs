@@ -129,6 +129,22 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         private const ulong FnvPrime = 1099511628211;
 
         /// <summary>
+        /// The first byte hashed for every ETag. Raise it when responses a
+        /// browser may already hold must not be used again, as no ETag made
+        /// before then matches. 2 because a response that must not be
+        /// cached was once given an ETag.
+        /// </summary>
+        private const byte ETagVersion = 2;
+
+        /// <summary>
+        /// Set once the Pipeline has given data a browser must not cache,
+        /// and never cleared. Whether a request has such data is known only
+        /// once it is processed, so from then on a request whose
+        /// If-None-Match matches is processed too.
+        /// </summary>
+        private volatile bool _givesNoCacheData;
+
+        /// <summary>
         /// Create a new ClientsidePropertyService
         /// </summary>
         /// <param name="pipeline"></param>
@@ -246,6 +262,10 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             bool noCache = flowData.ElementDataAsEnumerable()
                 .OfType<FiftyOne.Pipeline.Engines.Data.INoCacheData>()
                 .Any(d => d.NoCache);
+            if (noCache)
+            {
+                _givesNoCacheData = true;
+            }
 
             IEvidenceKeyFilter pipelineEvidenceKeyFilter = null;
             try
@@ -357,8 +377,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// specification says the endpoint "MUST NOT process a request whose
         /// 'If-None-Match' header matches". Returns false, having written
         /// nothing, when the request has no If-None-Match, it does not match,
-        /// or the Pipeline's evidence key filter cannot be read, and the
-        /// caller then processes the request.
+        /// the Pipeline's evidence key filter cannot be read, or the
+        /// Pipeline has given data a browser must not cache, and the caller
+        /// then processes the request.
         /// </summary>
         internal bool ServeNotModified(
             IContextAdapter context,
@@ -367,6 +388,10 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             if (context == null) throw new ArgumentNullException(nameof(context));
             if (flowData == null) throw new ArgumentNullException(nameof(flowData));
 
+            if (_givesNoCacheData)
+            {
+                return false;
+            }
             var ifNoneMatch = context.Request.GetHeaderValue("If-None-Match");
             if (string.IsNullOrWhiteSpace(ifNoneMatch))
             {
@@ -418,9 +443,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
 
         /// <summary>
         /// The ETag for the evidence the filter takes from the request,
-        /// being a weak entity tag holding a 64 bit FNV-1a hash of each
-        /// evidence name, in lower case, and value, in the order of the
-        /// names. The hash has no per-process seed, unlike
+        /// being a weak entity tag holding a 64 bit FNV-1a hash of
+        /// <see cref="ETagVersion"/>, then each evidence name, in lower
+        /// case, and value, in the order of the names. The hash has no per-process seed, unlike
         /// <see cref="string.GetHashCode()"/>, so the same evidence gives the
         /// same ETag in every process running the same build.
         /// </summary>
@@ -445,7 +470,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                     StringComparer.Ordinal.Compare(a.Key, b.Key);
             });
 
-            var hash = FnvOffsetBasis;
+            var hash = AddByte(FnvOffsetBasis, ETagVersion);
             foreach (var entry in entries)
             {
                 hash = AddText(hash, entry.Key, true);
