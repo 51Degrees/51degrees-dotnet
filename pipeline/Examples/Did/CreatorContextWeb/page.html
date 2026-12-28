@@ -305,6 +305,9 @@
   // the default.
   var OBJECT_NAME = "fod";
 
+  // The sealed Human Confidence value from the client script's answer.
+  var sealedHumanConfidence = "";
+
   // The 51Did is created by the 51Degrees client script, never by a
   // request of our own. The service creates one only once the page has
   // run the snippets it asks for and sent what they collected, so a page
@@ -312,15 +315,16 @@
   // finished and is given nothing at all. The script runs those snippets,
   // sends them with its own request, and calls back through its complete
   // function with the answer, which carries the six identifiers because
-  // the resource key is entitled to them. The usage and the email address
-  // travel on the script's own address, and the service puts both into
-  // the request the script makes.
+  // the resource key is entitled to them. The usage, the email address and
+  // this session's transaction value, which the server made, travel on the
+  // script's own address.
   function created() {
     return new Promise(function (resolve, reject) {
       var script = document.createElement("script");
       script.async = true;
       script.src = API + RESOURCE + ".js?id.usage=non-marketing"
-        + "&id.email=" + encodeURIComponent("demo@51did.example");
+        + "&id.email=" + encodeURIComponent("demo@51did.example")
+        + "&transaction=" + CHALLENGE;
       script.onerror = function () {
         reject(new Error("the 51Degrees client script at " + script.src
           + " did not load"));
@@ -333,7 +337,13 @@
             + "on the page, so nothing can be created here"));
           return;
         }
-        object.complete(function (data) { resolve(data || {}); });
+        object.complete(function (data) {
+          // The sealed Human Confidence value goes to this page's own
+          // server unread. Only the server can redeem it.
+          sealedHumanConfidence = (data && data.derived
+            && data.derived.humanconfidence) || "";
+          resolve(data || {});
+        });
       };
       document.head.appendChild(script);
     });
@@ -473,10 +483,11 @@
         // A page could otherwise report whatever it liked.
         show("s-signature", "sealed in the encrypted result", NONE);
         // 3. Redeem on OUR server, which adds the licence key the
-        // browser never sees.
+        // browser never sees and the transaction it kept for this session,
+        // and redeems the sealed Human Confidence value too.
         return fetch("/redeem?51did=" + owid
             + "&result=" + encodeURIComponent(sealed)
-            + "&challenge=" + CHALLENGE)
+            + "&humanConfidence=" + encodeURIComponent(sealedHumanConfidence))
           .then(asJson)
           .then(function (redeemed) {
             // The signature outcome comes out of the seal with the

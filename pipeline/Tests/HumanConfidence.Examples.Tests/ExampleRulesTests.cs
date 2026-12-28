@@ -36,8 +36,9 @@ namespace FiftyOne.HumanConfidence.Examples.Tests;
 /// listens on port 5151 unless told otherwise, reads its resource key and
 /// its endpoint from the agreed variables, ends its page with a Find out
 /// more section whose links are tagged, links to contact us for a key that
-/// does not carry the property, and never says how the cloud works the
-/// level out, because a cloud property is read, not re-derived.
+/// does not carry the property, redeems the sealed value on the server as
+/// the documentation says, and never says how the cloud works the level
+/// out, because a cloud property is read, not re-derived.
 /// </summary>
 [TestClass]
 public class ExampleRulesTests
@@ -236,7 +237,7 @@ public class ExampleRulesTests
     /// Confidence, up to the configuration link, with the link itself.
     /// </summary>
     private const string CreateAKey =
-        "It needs a Pro or Bespoke Resource Key: create one that includes it";
+        "It needs a Pro or Bespoke Resource Key. Create one that includes it";
 
     /// <summary>
     /// The configuration page link, tagged with the file it's in and the
@@ -318,95 +319,89 @@ public class ExampleRulesTests
     }
 
     /// <summary>
-    /// Text that would mean the example redeems a sealed value, or calls
-    /// the cloud, itself. The Pipeline's Cloud Request Engine does both.
+    /// The server redeems the sealed value at hc/redeem, posting it as
+    /// sealedResult with the session's transaction value, and sends the
+    /// License Key in the X-51D-License-Key header. Only a status of
+    /// success gives a level, and the License Key is never in the page.
     /// </summary>
-    private static readonly string[] RedeemsItself =
-    {
-        "hc/redeem",
-        "id/redeem",
-        "sealedResult",
-        "HttpClient",
-        "PostAsync",
-        "GetStringAsync",
-        "JsonResponse",
-    };
-
     [TestMethod]
-    public void TheExampleNeverRedeemsASealedValueItself()
+    public void TheServerRedeemsAtHcRedeemWithTheLicenseKeyInAHeader()
     {
-        var found = new List<string>();
-        foreach (var file in SourceFiles())
+        var program = Text(Program);
+        foreach (var expected in new[]
         {
-            var text = Text(file);
-            foreach (var phrase in RedeemsItself)
-            {
-                if (text.Contains(phrase, StringComparison.OrdinalIgnoreCase))
-                {
-                    found.Add($"{file}: \"{phrase}\"");
-                }
-            }
+            "api + \"hc/redeem\"",
+            "[\"sealedResult\"] = sealedValue",
+            "[\"transaction\"] = transaction",
+            "request.Headers.Add(\"X-51D-License-Key\", license)",
+            "status.GetString() == \"success\"",
+        })
+        {
+            StringAssert.Contains(program, expected,
+                $"{Program} should redeem as the documentation says.");
         }
-        Assert.AreEqual(0, found.Count,
-            "Redemption belongs to the Cloud Request Engine, and an " +
-            "example only reads HumanConfidence and HumanConfidenceSource, " +
-            "so these should go:\n" + string.Join("\n", found));
-        var code = string.Join("\n", SourceFiles()
-            .Where(f => f.EndsWith(".cs", StringComparison.Ordinal))
-            .Select(Text));
-        StringAssert.Contains(code, "IDerivedCloudData",
-            "The server reads the two Properties from the derived Element Data.");
+        var page = Text(Page);
+        foreach (var name in new[] { "_51DEGREES_LICENSE_KEY", "X-51D-License-Key" })
+        {
+            Assert.DoesNotContain(name, page,
+                $"{Page} should not hold the License Key.");
+        }
+        Assert.DoesNotContain("hc/redeem", page,
+            $"{Page} should leave redeeming to the server.");
     }
 
     /// <summary>
-    /// The server issues a page for each page it serves, and the page loads
-    /// the cloud's own client script from the address the page gives, which
-    /// carries the page's transaction, so the page sends the transaction to
-    /// the cloud itself. The page sends its page id back beside the sealed
-    /// value, and never loads a client script from the server's Pipeline.
+    /// The server makes a transaction value for each session, puts it in
+    /// the 51Degrees script's address, and takes it out of the session when
+    /// it redeems. The page loads the cloud's script,
+    /// not one from a server Pipeline.
     /// </summary>
     [TestMethod]
-    public void EachPageLoadsTheCloudsClientScriptWithItsOwnTransaction()
+    public void EachSessionsScriptAddressCarriesItsTransaction()
     {
         var program = Text(Program);
         var page = Text(Page);
-        StringAssert.Contains(program, "IssueHumanConfidencePage()",
-            $"{Program} should issue a page for each page it serves.");
-        StringAssert.Contains(program, ".ScriptUrl(api, resource)",
-            $"{Program} should give the page the client script's address.");
+        StringAssert.Contains(program, "\".js?transaction=\"",
+            $"{Program} should put the transaction in the script address.");
+        StringAssert.Contains(program, "session.Remove(TransactionKey)",
+            $"{Program} should take the transaction value out of the session.");
+        StringAssert.Contains(program, "CacheControl = \"no-store\"",
+            $"{Program} should keep the page out of every cache.");
         StringAssert.Contains(page, "script.src = SCRIPT_URL;",
-            $"{Page} should load the client script from that address.");
-        StringAssert.Contains(page, "body.set(\"humanconfidencepage\", PAGE)",
-            $"{Page} should send its page id back beside the sealed value.");
+            $"{Page} should load the script from that address.");
         Assert.DoesNotContain("51Degrees.core.js", page + program,
-            "The page loads the cloud's client script, not the Pipeline's.");
+            "The page loads the cloud's script, not a Pipeline's.");
     }
 
     /// <summary>
-    /// Through the browser HumanConfidence is always sealed, so the page,
-    /// and the page code the README gives, always send it back with the
-    /// page id, and never read HumanConfidenceSource to decide.
-    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#when-humanconfidence-arrives-sealed">Specification</see>
+    /// The page, and the page code the README gives, only pass the sealed
+    /// value on. Neither reads a level, because the browser only holds a
+    /// sealed value and the server decides.
     /// </summary>
     [TestMethod]
-    public void ThePageAlwaysSendsTheSealedValueBack_AndNeverReadsTheSource()
+    public void ThePageSendsTheSealedValueOn_AndNeverReadsALevel()
     {
         var page = Text(Page);
+        var script = page.Substring(
+            page.IndexOf("<script>", StringComparison.Ordinal));
         var readMe = Text(ReadMe);
         var start = readMe.IndexOf("```javascript", StringComparison.Ordinal);
         Assert.IsTrue(start >= 0,
             $"{ReadMe} should give the page code a consumer writes.");
         var end = readMe.IndexOf("```", start + 3, StringComparison.Ordinal);
         var pageCode = readMe.Substring(start, end - start);
-        foreach (var (name, code) in new[] { (Page, page), (ReadMe, pageCode) })
+        foreach (var (name, code) in new[] { (Page, script), (ReadMe, pageCode) })
         {
+            StringAssert.Contains(code, "humanconfidence: ",
+                $"{name} should send the sealed value to the server.");
+            foreach (var level in new[] { "\"High\"", "\"Medium\"", "\"Low\"" })
+            {
+                Assert.DoesNotContain(level, code,
+                    $"{name} should not read a level.");
+            }
             Assert.DoesNotContain(".humanconfidencesource",
                 code.ToLowerInvariant(),
                 $"{name} should not read HumanConfidenceSource.");
-            StringAssert.Contains(code, "body.set(\"humanconfidence\", ",
-                $"{name} should send the sealed value back.");
-            StringAssert.Contains(code, "body.set(\"humanconfidencepage\", PAGE)",
-                $"{name} should send the page id beside it.");
         }
     }
 

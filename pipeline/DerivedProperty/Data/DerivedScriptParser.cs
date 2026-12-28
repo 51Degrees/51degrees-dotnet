@@ -304,6 +304,19 @@ namespace FiftyOne.Pipeline.DerivedProperty.Data
                     Line = (int)exception.Start.Line
                 };
             }
+            catch (InvalidOperationException exception)
+            {
+                // YamlDotNet stops reading text it cannot read in other
+                // ways, such as text nested more deeply than it reads, with
+                // this exception, which carries no position.
+                throw new DerivedScriptParseException(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "the text is not valid {0}: {1}",
+                        LooksLikeJson(text) ? "JSON" : "YAML",
+                        exception.Message),
+                    exception);
+            }
 
             if (stream.Documents.Count == 0)
             {

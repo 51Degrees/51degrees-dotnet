@@ -48,6 +48,10 @@ namespace FiftyOne.Pipeline.Web.Framework
         {
             if (_initialised == false)
             {
+                // Registered before anything loads the packages the pipeline
+                // uses.
+                BindingFallback.Register();
+
                 // Replace the browser capabilities provider with one that is 51Degrees
                 // enabled if not done so already and detection is enabled.
                 if (HttpCapabilitiesBase.BrowserCapabilitiesProvider is

@@ -117,6 +117,12 @@ Both products:
   property with text or with `true` or `false` reads a value another element
   set for that property, such as a script that replaces it, as every other
   caller does, where it read the string the data file holds.
+- The packages that read YAML, `FiftyOne.Pipeline.DerivedProperty` and
+  `FiftyOne.Pipeline.Translation`, use YamlDotNet 18.1.2, whose assembly
+  version is 18.0.0.0. An application that pins an earlier YamlDotNet, or a
+  .NET Framework application with a binding redirect for it, raises them to
+  match. A derived property script nested more deeply than YamlDotNet reads is
+  refused as not valid, as any other script that cannot be read is.
 
 ### Names of environment variables and build options
 
