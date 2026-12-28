@@ -331,3 +331,18 @@ except where the cloud answers with a redirect (the last item below).
   redirects, so a redirect answer from the cloud is a failure and every call
   raises `HttpRequestException` for it. A `DidClient` given an `HttpClient`
   follows that client's own setting, which should not follow redirects.
+
+### Usage sharing marks a changed value on its own element
+
+Usage sharing's XML has the form the specification gives it. This can need action if
+you send usage to a server of your own with `ShareUsageUrl`:
+
+- A value is plain element text, with no CDATA section around it.
+- A value with a character XML doesn't allow has `escaped="true"` on its element.
+  The `BadSchema` element at the end of the record is still there, but it's
+  deprecated and the next minor version leaves it out.
+- The session id, the client IP, and the name of a field have such a character
+  replaced too. Only `BadSchema` says so.
+- A value longer than 10,000 characters is cut there and has `truncated="true"`
+  on its element, without the text `[TRUNCATED BY USAGE SHARING]` in front. An
+  emoji counts as one character and isn't cut in half.

@@ -119,7 +119,7 @@ public class ShareUsageRepeatTests
                 xml,
                 $"<SessionId>{Regex.Escape(sessionId)}</SessionId>").Count,
             "Both records should carry the session id.");
-        Assert.Contains($"<![CDATA[{ChangedWidth}]]>", xml,
+        Assert.Contains($">{ChangedWidth}</", xml,
             "The second record should carry the changed value.");
     }
 

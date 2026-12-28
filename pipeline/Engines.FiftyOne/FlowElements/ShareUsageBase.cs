@@ -105,6 +105,14 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             /// </summary>
             public Dictionary<string, Dictionary<string, string>> EvidenceData { get; private set; } =
                 new Dictionary<string, Dictionary<string, string>>();
+
+            /// <summary>
+            /// The first part and the rest of the key of each evidence value
+            /// in <see cref="EvidenceData"/> that was cut to the longest
+            /// that is shared.
+            /// </summary>
+            internal HashSet<(string Category, string Field)> Truncated { get; } =
+                new HashSet<(string, string)>();
         }
 
         /// <summary>
@@ -1399,10 +1407,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                         string evidenceValue = entry.Value.ToString();
                         // If the value is longer than the permitted length 
                         // then truncate it.
-                        if (evidenceValue.Length > Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH)
+                        var end = EndOfSharedValue(evidenceValue);
+                        if (end < evidenceValue.Length)
                         {
-                            evidenceValue = "[TRUNCATED BY USAGE SHARING] " +
-                                evidenceValue.Remove(Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH);
+                            evidenceValue = evidenceValue.Remove(end);
+                            data.Truncated.Add((category, field));
                         }
 
                         // Add the evidence to the dictionary.
@@ -1418,6 +1427,29 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             }
 
             return data;
+        }
+
+        /// <summary>
+        /// Where a value is cut to the longest that is shared, which is its
+        /// own length when it is no longer than that. The limit counts
+        /// Unicode code points, so a surrogate pair is one and is never
+        /// split.
+        /// </summary>
+        private static int EndOfSharedValue(string value)
+        {
+            if (value.Length <= Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH)
+            {
+                return value.Length;
+            }
+            var end = 0;
+            for (var count = 0;
+                count < Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH &&
+                    end < value.Length;
+                count++)
+            {
+                end += char.IsSurrogatePair(value, end) ? 2 : 1;
+            }
+            return end;
         }
 
         /// <summary>
@@ -1588,14 +1620,14 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                 throw new ArgumentNullException(nameof(data));
             }
 
-            // Used to record whether the evidence within a flow data contains invalid XML
-            // characters such as control characters.
-            var flagBadSchema = false;
+            // Whether anything in the record has a character that XML does not
+            // allow, which the BadSchema element says.
+            var anyEscaped = false;
 
             // The identifier of this element, the same in every record
             writer.WriteElementString("ProcessId", _processId);
             // The SessionID used to track a series of requests
-            writer.WriteElementString("SessionId", data.SessionId);
+            writer.WriteElementString("SessionId", Encode(data.SessionId, ref anyEscaped));
             // The sequence number of the request in a series of requests.
             writer.WriteElementString("Sequence", data.Sequence.ToString(
                 CultureInfo.InvariantCulture));
@@ -1604,7 +1636,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                 "yyyy-MM-ddTHH:mm:ss", 
                 CultureInfo.InvariantCulture));
             // The client IP of the request
-            writer.WriteElementString("ClientIP", data.ClientIP);
+            writer.WriteElementString("ClientIP", Encode(data.ClientIP, ref anyEscaped));
             // The values that do not change while the element lives, in the
             // first record, once an hour, and once the address of this
             // machine is known when they were written without it
@@ -1619,12 +1651,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             {
                 foreach (var entry in category.Value)
                 {
+                    var escaped = false;
+                    var value = EncodeInvalidXMLChars(entry.Value, ref escaped);
                     if (category.Key.Length > 0)
                     {
                         writer.WriteStartElement(category.Key);
-                        writer.WriteAttributeString("Name", EncodeInvalidXMLChars(entry.Key, ref flagBadSchema));
-                        writer.WriteCData(EncodeInvalidXMLChars(entry.Value, ref flagBadSchema));
-                        writer.WriteEndElement();
                     }
                     else
                     {
@@ -1637,19 +1668,41 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                             entry.Key.Substring(
                                 Core.Constants.EVIDENCE_SEPERATOR.Length) :
                             entry.Key;
-                        writer.WriteElementString(
-                            EncodeInvalidXMLChars(name, ref flagBadSchema),
-                            EncodeInvalidXMLChars(
-                                entry.Value, ref flagBadSchema));
+                        writer.WriteStartElement(Encode(name, ref anyEscaped));
                     }
+                    // Say how the value differs from the evidence.
+                    if (escaped)
+                    {
+                        anyEscaped = true;
+                        writer.WriteAttributeString("escaped", "true");
+                    }
+                    if (data.Truncated.Contains((category.Key, entry.Key)))
+                    {
+                        writer.WriteAttributeString("truncated", "true");
+                    }
+                    if (category.Key.Length > 0)
+                    {
+                        writer.WriteAttributeString(
+                            "Name", Encode(entry.Key, ref anyEscaped));
+                    }
+                    writer.WriteString(value);
+                    writer.WriteEndElement();
                 }
             }
-            // If any written value contained invalid characters, add the 'BadSchema' element.
-            if (flagBadSchema)
+            // Kept for a reader that looks for it. The escaped attribute
+            // replaces it, and the next minor version leaves it out.
+            if (anyEscaped)
             {
                 writer.WriteElementString("BadSchema", "true");
             }
         }
+
+        /// <summary>
+        /// The text with each character XML does not allow replaced, or null
+        /// for null. The flag is set where one was.
+        /// </summary>
+        private string Encode(string text, ref bool escaped) =>
+            text == null ? null : EncodeInvalidXMLChars(text, ref escaped);
 
         /// <summary>
         /// The invariant values for the record being written, or null when
@@ -1785,8 +1838,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// The text to encode
         /// </param>
         /// <param name="flagBadSchema">
-        /// A flag storing whether this usage message inculdes any invalid characters 
-        /// that we have had to encod.
+        /// Set to true if the text has a character that is replaced, and
+        /// left as it is if not.
         /// </param>
         /// <returns>
         /// The encoded version of <paramref name="text"/>
@@ -1802,8 +1855,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             }
 
             // Validate characters in string. If not valid check chars 
-            // individually and build new string with encoded chars. Set _flag 
-            // to add "bad schema" element into usage data.
+            // individually and build new string with encoded chars.
 
             try
             {

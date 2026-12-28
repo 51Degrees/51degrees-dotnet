@@ -592,9 +592,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             }
             // Check that the expected values are populated.
             Assert.Contains("<ClientIP>1.2.3.4</ClientIP>", _xmlContent[0]);
-            Assert.Contains("<header Name=\"x-forwarded-for\"><![CDATA[5.6.7.8]]></header>", _xmlContent[0]);
-            Assert.Contains("<header Name=\"forwarded-for\"><![CDATA[2001::]]></header>", _xmlContent[0]);
-            Assert.Contains($"<cookie Name=\"{Engines.Constants.FIFTYONE_COOKIE_PREFIX}Profile\"><![CDATA[123456]]></cookie>", _xmlContent[0]);
+            Assert.Contains("<header Name=\"x-forwarded-for\">5.6.7.8</header>", _xmlContent[0]);
+            Assert.Contains("<header Name=\"forwarded-for\">2001::</header>", _xmlContent[0]);
+            Assert.Contains($"<cookie Name=\"{Engines.Constants.FIFTYONE_COOKIE_PREFIX}Profile\">123456</cookie>", _xmlContent[0]);
             Assert.DoesNotContain("<cookie Name=\"RemoveMe\">", _xmlContent[0]);
         }
 
@@ -739,7 +739,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             }
             // Check that the expected values are populated.
             Assert.Contains("<ClientIP>1.2.3.4</ClientIP>", _xmlContent[0]);
-            Assert.Contains($"<header Name=\"user-agent\"><![CDATA[{useragent}]]></header>", _xmlContent[0]);
+            Assert.Contains($"<header Name=\"user-agent\">{useragent}</header>", _xmlContent[0]);
             Assert.DoesNotContain("<header Name=\"x-forwarded-for\">", _xmlContent[0]);
             Assert.DoesNotContain("<header Name=\"forwarded-for\">", _xmlContent[0]);
         }
@@ -1162,7 +1162,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         /// </summary>
         /// <param name="config"></param>
         [TestMethod]
-        public void ShareUsageElement_BadSchema()
+        public void ShareUsageElement_InvalidXmlCharacter_Escaped()
         {
             // Arrange
             CreateShareUsage(1, 1, 1, new List<string>(), new List<string>(), new List<KeyValuePair<string, string>>());
@@ -1191,9 +1191,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 while (xr.Read()) { }
             }
             // Check that the expected values are populated.
-            Assert.Contains(@"iPhone\x0018", _xmlContent[0]);
+            Assert.Contains(
+                @"<header escaped=""true"" Name=""user-agent"">iPhone\x0018</header>",
+                _xmlContent[0]);
             Assert.Contains("<BadSchema>true</BadSchema>", _xmlContent[0]);
-
         }
 
         /// <summary>
@@ -1264,7 +1265,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             Assert.Contains("a\U0001F600\\x0001b", xml);
             Assert.Contains("kept", xml);
+            Assert.Contains("<query escaped=\"true\" Name=\"51D_Emoji\">", xml);
             Assert.Contains("<BadSchema>true</BadSchema>", xml);
+            Assert.Contains("<query Name=\"51D_Other\">", xml);
         }
 
         /// <summary>
@@ -1281,7 +1284,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             Assert.Contains(@"a\xfffeb\xffffc", xml);
             Assert.Contains("kept", xml);
+            Assert.Contains("<query escaped=\"true\" Name=\"51D_Fffe\">", xml);
             Assert.Contains("<BadSchema>true</BadSchema>", xml);
+            Assert.Contains("<query Name=\"51D_Other\">", xml);
         }
 
         /// <summary>
@@ -1298,7 +1303,155 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             Assert.Contains(@"a\xd83db", xml);
             Assert.Contains("kept", xml);
+            Assert.Contains("<query escaped=\"true\" Name=\"51D_Lone\">", xml);
             Assert.Contains("<BadSchema>true</BadSchema>", xml);
+            Assert.Contains("<query Name=\"51D_Other\">", xml);
+        }
+
+        /// <summary>
+        /// The limit counts whole characters of the value as it was given. A
+        /// value of exactly the limit is not cut, one that is longer is cut
+        /// between characters, and a character that is replaced counts as
+        /// one.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a", 0, false)]
+        [DataRow("a", 1, true)]
+        [DataRow("\U0001F600", 0, false)]
+        [DataRow("\U0001F600", 1, true)]
+        [DataRow("\u0001", 0, false)]
+        [DataRow("\u0001", 1, true)]
+        public void ShareUsageElement_LimitCountsCharacters(
+            string character, int extra, bool truncated)
+        {
+            var max = Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH;
+            var xml = ShareAllAndGetMessage(new KeyValuePair<string, object>(
+                "query.51D_Long",
+                string.Concat(Enumerable.Repeat(character, max + extra))));
+
+            var escaped = character == "\u0001";
+            var expected = string.Concat(Enumerable.Repeat(
+                escaped ? "\\x0001" : character, max));
+            Assert.Contains(
+                "<query" +
+                (escaped ? " escaped=\"true\"" : string.Empty) +
+                (truncated ? " truncated=\"true\"" : string.Empty) +
+                $" Name=\"51D_Long\">{expected}</query>",
+                xml);
+        }
+
+        /// <summary>
+        /// Text that XML gives a meaning to reads back as it was given.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a<b>&amp;\"'")]
+        [DataRow("<![CDATA[a]]>")]
+        public void ShareUsageElement_Markup_ReadsBackAsGiven(string value)
+        {
+            var xml = ShareAllAndGetMessage(
+                new KeyValuePair<string, object>("query.51D_Markup", value),
+                new KeyValuePair<string, object>(".note", value));
+
+            var read = System.Xml.Linq.XDocument.Parse(xml);
+            Assert.AreEqual(value, read.Descendants("query").Single().Value);
+            Assert.AreEqual(value, read.Descendants("note").Single().Value);
+            Assert.DoesNotContain("<![CDATA[", xml);
+            Assert.DoesNotContain("escaped=", xml);
+        }
+
+        /// <summary>
+        /// Writes one record to text.
+        /// </summary>
+        private sealed class RecordWriter : ShareUsageElement
+        {
+            private readonly HttpClient _client;
+
+            public RecordWriter() : this(new HttpClient())
+            {
+            }
+
+            private RecordWriter(HttpClient client)
+                : base(new Mock<ILogger<ShareUsageBase>>().Object,
+                      client, 1, 100, 1000, 100, 100, 1, false,
+                      "http://51Degrees.com/test", new List<string>(),
+                      new List<string>(),
+                      new List<KeyValuePair<string, string>>(),
+                      Engines.Constants.DEFAULT_ASP_COOKIE_NAME,
+                      new Mock<ITracker>().Object, false)
+            {
+                _client = client;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing)
+                {
+                    _client.Dispose();
+                }
+            }
+
+            public string Write(string sessionId, string clientIp)
+            {
+                var text = new StringWriter();
+                using (var writer = XmlWriter.Create(text, WriterSettings))
+                {
+                    WriteData(writer, new ShareUsageData()
+                    {
+                        SessionId = sessionId,
+                        ClientIP = clientIp,
+                    });
+                }
+                return text.ToString();
+            }
+        }
+
+        /// <summary>
+        /// The session id and the client IP have their own elements, and are
+        /// written with the same characters replaced.
+        /// </summary>
+        [TestMethod]
+        public void ShareUsageElement_SessionIdAndClientIp_Written()
+        {
+            using var element = new RecordWriter();
+
+            var xml = element.Write("s\u0001", "1.2.3.4\u0001");
+
+            Assert.Contains(@"<SessionId>s\x0001</SessionId>", xml);
+            Assert.Contains(@"<ClientIP>1.2.3.4\x0001</ClientIP>", xml);
+            Assert.Contains("<BadSchema>true</BadSchema>", xml);
+        }
+
+        /// <summary>
+        /// A replaced character in the name of a field marks the record, as
+        /// the attribute is about the value.
+        /// </summary>
+        [TestMethod]
+        public void ShareUsageElement_NameWithInvalidCharacter_MarksTheRecord()
+        {
+            var xml = ShareAllAndGetMessage(
+                new KeyValuePair<string, object>("query.51D_a\u0001", "v"));
+
+            Assert.Contains(@"<query Name=""51D_a\x0001"">v</query>", xml);
+            Assert.Contains("<BadSchema>true</BadSchema>", xml);
+        }
+
+        /// <summary>
+        /// An element that the field names, because its key has no prefix,
+        /// is marked like any other.
+        /// </summary>
+        [TestMethod]
+        public void ShareUsageElement_NoPrefix_ValueMarked()
+        {
+            var max = Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH;
+            var xml = ShareAllAndGetMessage(
+                new KeyValuePair<string, object>(
+                    ".note", "\u0001" + new string('a', max)));
+
+            Assert.Contains(
+                "<note escaped=\"true\" truncated=\"true\">\\x0001" +
+                new string('a', max - 1) + "</note>",
+                xml);
         }
 
         /// <summary>
@@ -1541,11 +1694,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 while (xr.Read()) { }
             }
             // Check that the expected values are populated.
-            Assert.Contains("<header Name=\"notblocked\"><![CDATA[abc]]></header>", _xmlContent[0]);
+            Assert.Contains("<header Name=\"notblocked\">abc</header>", _xmlContent[0]);
             Assert.DoesNotContain("<query Name=\"somevalue\">", _xmlContent[0]);
             Assert.DoesNotContain("zyx", _xmlContent[0]);
-            Assert.Contains("<cookie Name=\"51D_mycookie\"><![CDATA[wvu]]></cookie>", _xmlContent[0]);
-            Assert.Contains("<someprefix Name=\"anothervalue\"><![CDATA[987]]></someprefix>", _xmlContent[0]);
+            Assert.Contains("<cookie Name=\"51D_mycookie\">wvu</cookie>", _xmlContent[0]);
+            Assert.Contains("<someprefix Name=\"anothervalue\">987</someprefix>", _xmlContent[0]);
         }
 
         /// <summary>
@@ -1600,7 +1753,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             }
             // Check that the expected values are populated or not.
             Assert.AreEqual(expected, _xmlContent[0].Contains(
-                $"<{prefix} Name=\"somevalue\"><![CDATA[123]]></{prefix}>"));
+                $"<{prefix} Name=\"somevalue\">123</{prefix}>"));
         }
 
         /// <summary>
@@ -1652,7 +1805,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 var key = pair.Key.Substring(pair.Key.IndexOf('.') + 1);
                 var value = pair.Value;
                 Assert.AreEqual(expected, _xmlContent[0].Contains(
-                    $"<{prefix} Name=\"{key}\"><![CDATA[{value}]]></{prefix}>"),
+                    $"<{prefix} Name=\"{key}\">{value}</{prefix}>"),
                     $"Expected '{pair.Key}' to be present");
             }
         }
@@ -1889,7 +2042,7 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
             CreateShareUsage(1, 1, 1, new List<string>(), new List<string>(), new List<KeyValuePair<string, string>>());
 
             string longValue = new string('a', Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH + 100);
-            string expectedValue = "[TRUNCATED BY USAGE SHARING] " +
+            string expectedValue =
                 new string('a', Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH);
             Dictionary<string, object> evidenceData = new Dictionary<string, object>()
             {
@@ -1914,7 +2067,7 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
                 while (xr.Read()) { }
             }
             // Check that the value was truncated and marked as such.
-            Assert.Contains($"<header Name=\"user-agent\"><![CDATA[{expectedValue}]]></header>", _xmlContent[0]);
+            Assert.Contains($"<header truncated=\"true\" Name=\"user-agent\">{expectedValue}</header>", _xmlContent[0]);
             Assert.DoesNotContain(longValue, _xmlContent[0]);
         }
 
