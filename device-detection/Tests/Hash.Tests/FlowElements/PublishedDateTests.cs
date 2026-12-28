@@ -670,11 +670,13 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
                     }
                 }
 
+#if !NETFRAMEWORK
                 if (Directory.Exists("/proc/self/fd"))
                 {
                     Assert.AreEqual(0, Directory.GetFiles("/proc/self/fd")
                         .Count(f => new FileInfo(f).LinkTarget == path));
                 }
+#endif
                 using (new FileStream(
                     path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {
