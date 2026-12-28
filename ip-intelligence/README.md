@@ -1,4 +1,4 @@
-# 51Degrees IP Intelligence Engines
+# 51Degrees IP Intelligence for .NET
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-dotnet/main/.github/images/logo-160.png "Data rewards the curious") **Pipeline API**
 
@@ -123,7 +123,7 @@ dotnet pack [Project] -o "[PackagesFolder]" /p:PackageVersion=0.0.0 -c [Configur
 
 ##### ⚠️ Notes on packaging `FiftyOne.IpIntelligence.Engine.OnPremise`
 
-📝 Using `AnyCPU` might prevent the unmanaged (C++) code from being built into `.Native.dll` library. Use `x64`/`arm64` specifically.
+📝 Built as `AnyCPU`, the project compiles the unmanaged (C++) code into a `.Native.dll` library for the machine it is built on. On Windows, name `x64` or `ARM64` to build it for that platform.
 
 📝 If creating cross-platform package from multiple native dlls, put all 4x `FiftyOne.IpIntelligence.Engine.OnPremise.Native.dll` into respective folders:
 

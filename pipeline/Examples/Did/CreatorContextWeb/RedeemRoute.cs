@@ -59,13 +59,15 @@ public static class RedeemRoute
     /// The 51Did as the page sent it, in the URL-safe alphabet.
     /// </param>
     /// <param name="result">The encrypted result the page relayed.</param>
-    /// <param name="challenge">The challenge the page was issued.</param>
+    /// <param name="transaction">
+    /// The transaction this server issued for the session and kept.
+    /// </param>
     /// <returns>The answer for the page.</returns>
     public static async Task<RedeemAnswer> HandleAsync(
         DidClient client,
         string? did,
         string? result,
-        string? challenge)
+        string? transaction)
     {
         // 1. Parse. The page sends the URL-safe form, which FromBase64
         //    accepts. A value that is not a 51Did at all is the page's own
@@ -97,7 +99,7 @@ public static class RedeemRoute
             //    under their current names and their obsolete ones, so this
             //    works against every cloud release.
             var redeemed = await client.RedeemSealedResultAsync(
-                fodId, result ?? string.Empty, challenge);
+                fodId, result ?? string.Empty, transaction);
             return new RedeemAnswer(
                 redeemed.StatusCode, Json, ToJson(redeemed, serverSignature));
         }
@@ -185,6 +187,55 @@ public static class RedeemRoute
         body["serverSignature"] = serverSignature;
         return JsonSerializer.Serialize(body);
     }
+
+    /// <summary>
+    /// Redeems the sealed Human Confidence value the page received from the
+    /// client script, at the cloud's hc/redeem endpoint with the License
+    /// Key and this session's transaction, and gives the Value for this
+    /// server to act on. It is never sent to the page.
+    /// </summary>
+    /// <param name="client">
+    /// The client holding the License Key, or null where none is set.
+    /// </param>
+    /// <param name="sealedResult">The sealed value the page relayed.</param>
+    /// <param name="transaction">
+    /// The transaction this server issued for the session and kept.
+    /// </param>
+    /// <returns>High, Medium or Low.</returns>
+    public static async Task<string> HumanConfidenceAsync(
+        HumanConfidenceClient? client,
+        string? sealedResult,
+        string transaction)
+    {
+        // Without a License Key or a sealed value there is nothing to
+        // redeem, so the session counts as Medium.
+        if (client is null || string.IsNullOrWhiteSpace(sealedResult))
+        {
+            return HumanConfidenceRedeemResult.NotRedeemedValue;
+        }
+        try
+        {
+            return HumanConfidenceOf(
+                await client.RedeemSealedResultAsync(sealedResult, transaction));
+        }
+        catch (Exception e) when (
+            e is HttpRequestException or ArgumentException
+                or NotSupportedException or TaskCanceledException)
+        {
+            // No usable answer from the cloud counts as Medium.
+            return HumanConfidenceRedeemResult.NotRedeemedValue;
+        }
+    }
+
+    /// <summary>
+    /// The Human Confidence Value the server acts on. Any outcome other than
+    /// success, and a success without High, Medium or Low, counts as Medium.
+    /// </summary>
+    public static string HumanConfidenceOf(HumanConfidenceRedeemResult redeemed)
+        => redeemed.Redemption == RedemptionOutcome.Success
+            && redeemed.HumanConfidence is "High" or "Medium" or "Low"
+            ? redeemed.HumanConfidence
+            : HumanConfidenceRedeemResult.NotRedeemedValue;
 
     private static RedeemAnswer Errors(int status, string message)
         => new RedeemAnswer(status, Json, JsonSerializer.Serialize(

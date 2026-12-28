@@ -48,11 +48,18 @@
 //    was (secondsSinceVerified). This server is the only party holding
 //    the licence key, which the browser never sees. See RedeemRoute.cs.
 //
-// This server serves page.html with a fresh challenge per load, which the
-// cloud binds through both steps, and redeems the encrypted result server
-// side. A production server would also remember the challenge it issued
-// and reject a redemption carrying any other, which this demo keeps out
-// of scope.
+// This server makes a fresh transaction value for each page load and
+// keeps it in the visitor's session. The page sends it in the 51Degrees
+// script request and with verify-full, and the cloud binds the encrypted
+// result to it. At redeem this server takes the value out of the session,
+// so it is used once, and sends its own copy.
+//
+// The client script's answer also carries a sealed Human Confidence
+// value, which the page cannot read. The page hands it to this server
+// with the 51Did. Before answering the page, this server redeems it at
+// hc/redeem with the License Key and the same transaction, treats any
+// outcome other than success as Medium, and acts on the Value. The Value
+// stays on the server.
 //
 // What a run costs. Every call to cloud.51degrees.com is one use against
 // the subscription behind the resource key. A browser-based context check
@@ -76,10 +83,17 @@
 //                            defaults to 5151
 //
 // See ../README.md for the flow and the copy-and-paste proof.
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Examples.Did.CreatorContextWeb;
 using FiftyOne.Did.Client;
 using Microsoft.AspNetCore.Mvc;
+
+// The cookie naming the visitor's session on this server.
+const string SessionCookie = "creator-context-session";
+// Random bytes in a session id and in a transaction value.
+const int SessionIdBytes = 16;
+const int TransactionBytes = 16;
 
 var resource = Environment.GetEnvironmentVariable("_51DEGREES_RESOURCE_KEY");
 if (string.IsNullOrEmpty(resource))
@@ -127,6 +141,11 @@ if (string.IsNullOrEmpty(licence))
 // works unchanged against either.
 using var client = new DidClient(resource, licence);
 var api = client.Endpoint;
+// Redeems the sealed Human Confidence value at hc/redeem. It needs the
+// License Key, so without one every session counts as Medium.
+using var humanConfidenceClient = string.IsNullOrEmpty(licence)
+    ? null
+    : new HumanConfidenceClient(licence, api);
 
 // Both are read PER REQUEST, not once at start-up. A demo left running
 // while its page is edited would otherwise keep serving the version it
@@ -145,13 +164,42 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(ports.Select(p => $"http://*:{p}").ToArray());
 var app = builder.Build();
 
-app.MapGet("/", () =>
-    Results.Content(
+// The transaction value each session was last given. It lives in this
+// process only, which is enough for a demo on one server.
+var transactions = new ConcurrentDictionary<string, string>();
+
+// The session id from the visitor's cookie, or a new one set on the
+// response. HttpOnly keeps it from the page's script.
+string Session(HttpContext context)
+{
+    if (context.Request.Cookies.TryGetValue(SessionCookie, out var id)
+        && !string.IsNullOrEmpty(id))
+    {
+        return id;
+    }
+    id = Convert.ToHexString(RandomNumberGenerator.GetBytes(SessionIdBytes));
+    context.Response.Cookies.Append(SessionCookie, id, new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+    });
+    return id;
+}
+
+app.MapGet("/", (HttpContext context) =>
+{
+    // A fresh transaction for this load, kept in the session. no-store
+    // stops a cache giving one visitor's value to another.
+    var transaction = Convert.ToHexString(
+        RandomNumberGenerator.GetBytes(TransactionBytes));
+    transactions[Session(context)] = transaction;
+    context.Response.Headers.CacheControl = "no-store";
+    return Results.Content(
         ReadPage().Replace("__RESOURCE__", resource)
-            .Replace("__CHALLENGE__", Convert.ToHexString(
-                RandomNumberGenerator.GetBytes(16)))
+            .Replace("__CHALLENGE__", transaction)
             .Replace("__API__", api),
-        "text/html; charset=utf-8"));
+        "text/html; charset=utf-8");
+});
 
 app.MapGet("/examples-main.min.css", () =>
     Results.Bytes(ReadCss(), "text/css"));
@@ -162,11 +210,32 @@ app.MapGet("/examples-main.min.css", () =>
 // RedeemRoute.HandleAsync, which is the part to copy into your own
 // server.
 app.MapGet("/redeem", async (
+    HttpContext context,
     [FromQuery(Name = "51did")] string did,
     string result,
-    string? challenge) =>
+    string? humanConfidence = null) =>
 {
-    var answer = await RedeemRoute.HandleAsync(client, did, result, challenge);
+    // The transaction comes out of this server's session, so it is used
+    // once.
+    var session = Session(context);
+    if (!transactions.TryRemove(session, out var transaction))
+    {
+        // Nothing can redeem without it, so the session counts as Medium.
+        Console.WriteLine(
+            $"Human Confidence for this session: {HumanConfidenceRedeemResult.NotRedeemedValue}");
+        return Results.Content(
+            "{\"errors\":[\"This session has no transaction. Reload the page.\"]}",
+            "application/json", statusCode: StatusCodes.Status400BadRequest);
+    }
+    // Human Confidence first. The server redeems the sealed value the
+    // client script gave the page and acts on the Value before the page
+    // gets any answer. This demo writes it to the console, where a real
+    // server would use it to decide what the session gets. It is never
+    // sent to the page.
+    var value = await RedeemRoute.HumanConfidenceAsync(
+        humanConfidenceClient, humanConfidence, transaction);
+    Console.WriteLine($"Human Confidence for this session: {value}");
+    var answer = await RedeemRoute.HandleAsync(client, did, result, transaction);
     return Results.Content(
         answer.Body, answer.ContentType, statusCode: answer.StatusCode);
 });

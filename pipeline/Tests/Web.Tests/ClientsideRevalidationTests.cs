@@ -22,6 +22,7 @@
 
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
@@ -63,7 +64,28 @@ public class ClientsideRevalidationTests
     private const string OtherETag = "W/\"0000000000000000\"";
 
     /// <summary>
-    /// Counts the requests it processes, and fails when told to.
+    /// The ETag of the evidence these requests supply, as made before
+    /// responses that must not be cached stopped having one. Worked out from
+    /// the definition of the hash.
+    /// </summary>
+    private const string ETagBefore = "W/\"13a97a1ce4f3a84b\"";
+
+    /// <summary>
+    /// Data that a browser must not cache.
+    /// </summary>
+    private sealed class NoCacheData : ElementDataBase, INoCacheData
+    {
+        public NoCacheData(IPipeline pipeline)
+            : base(NullLogger<NoCacheData>.Instance, pipeline)
+        {
+        }
+
+        public bool NoCache => true;
+    }
+
+    /// <summary>
+    /// Counts the requests it processes, fails when told to, and gives data
+    /// that must not be cached when told to.
     /// </summary>
     private sealed class CountingElement
         : FlowElementBase<IElementData, IElementPropertyMetaData>
@@ -76,6 +98,8 @@ public class ClientsideRevalidationTests
         public int Processed { get; private set; }
 
         public bool Fail { get; set; }
+
+        public bool NoCache { get; set; }
 
         public override string ElementDataKey => "counting";
 
@@ -92,6 +116,10 @@ public class ClientsideRevalidationTests
             if (Fail)
             {
                 throw new InvalidOperationException("The element failed.");
+            }
+            if (NoCache)
+            {
+                data.GetOrAdd(ElementDataKey, p => new NoCacheData(p));
             }
         }
 
@@ -241,6 +269,69 @@ public class ClientsideRevalidationTests
         Assert.AreEqual(200, failed.Response.StatusCode);
         Assert.AreEqual(NotCached, Header(failed, "Cache-Control"));
         Assert.AreEqual(2, _element.Processed);
+    }
+
+    /// <summary>
+    /// A browser that holds a copy from before, with the ETag it had then,
+    /// gets the content rather than a 304 that keeps the old copy in use.
+    /// </summary>
+    [TestMethod]
+    public void NoCacheData_ETagFromBefore_GetsTheContent()
+    {
+        _element.NoCache = true;
+
+        var context = Send(JavaScriptPath, "GET", ETagBefore);
+
+        AssertNotCached(context);
+        Assert.AreEqual(1, _element.Processed);
+    }
+
+    /// <summary>
+    /// A browser that holds a copy from a request with nothing to keep out
+    /// of the cache gets the content once the Pipeline gives data that must
+    /// not be cached for the same evidence.
+    /// </summary>
+    [DataTestMethod]
+    [DataRow(JavaScriptPath)]
+    [DataRow(JsonPath)]
+    public void NoCacheData_ETagFromACachedResponse_GetsTheContent(
+        string path)
+    {
+        var eTag = Header(Send(path, "GET"), "ETag");
+        Assert.AreNotEqual(string.Empty, eTag);
+        _element.NoCache = true;
+        AssertNotCached(Send(path, "GET"));
+
+        AssertNotCached(Send(path, "GET", eTag));
+        Assert.AreEqual(3, _element.Processed);
+    }
+
+    /// <summary>
+    /// After the Pipeline has given data that must not be cached, a request
+    /// with none still gets a 304 when its If-None-Match matches. It is
+    /// processed first, to know that.
+    /// </summary>
+    [TestMethod]
+    public void NoCacheDataEarlier_MatchingIfNoneMatch_NotModified()
+    {
+        var eTag = Header(Send(JavaScriptPath, "GET"), "ETag");
+        _element.NoCache = true;
+        Send(JavaScriptPath, "GET");
+        _element.NoCache = false;
+
+        var context = Send(JavaScriptPath, "GET", eTag);
+
+        Assert.AreEqual(304, context.Response.StatusCode);
+        Assert.AreEqual(eTag, Header(context, "ETag"));
+        Assert.AreEqual(3, _element.Processed);
+    }
+
+    private static void AssertNotCached(HttpContext context)
+    {
+        Assert.AreEqual(200, context.Response.StatusCode);
+        Assert.AreEqual(NotCached, Header(context, "Cache-Control"));
+        Assert.AreEqual(string.Empty, Header(context, "ETag"));
+        Assert.IsTrue(context.Response.Body.Length > 0);
     }
 
     /// <summary>

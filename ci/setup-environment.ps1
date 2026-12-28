@@ -54,6 +54,6 @@ if (-not $LiveCloudTests) {
 
 # A chromedriver on PATH is used even when it no longer matches the installed
 # Chrome, and the images ship ones that lag behind. Skipping PATH makes
-# Selenium Manager fetch a matching driver for the browser tests.
+# Selenium Manager fetch a driver that matches the installed Chrome, and the
+# browser tests run on that Chrome, not on one Selenium Manager downloads.
 $env:SE_SKIP_DRIVER_IN_PATH = "true"
-$env:SE_BROWSER_VERSION = "stable"

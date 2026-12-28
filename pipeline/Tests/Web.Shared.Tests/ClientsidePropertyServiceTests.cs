@@ -58,7 +58,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
         /// The ETag of the evidence above, worked out from the definition of
         /// the hash rather than by running it.
         /// </summary>
-        private const string DEFAULT_ETAG = "W/\"44ddae7e9f1b3dfb\"";
+        private const string DEFAULT_ETAG = "W/\"212ec70f62091cdb\"";
 
         private const string JS_CONTENT = @"JAVASCRIPT CONTENT";
         private const string JSON_CONTENT = @"JSON CONTENT";
@@ -122,7 +122,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
         /// <summary>
         /// A response built from data that a browser must not cache is
         /// served, but is not cached and carries no ETag, even where the
-        /// request's If-None-Match matches.
+        /// request's If-None-Match matches. This is the service on its own,
+        /// with a request already processed. ClientsideRevalidationTests
+        /// covers the middleware, which can answer before processing.
         /// </summary>
         [TestMethod]
         [DataRow(false)]

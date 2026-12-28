@@ -2085,7 +2085,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 						var shownFrom = from == url ? shownUrl :
 							LicenseKeyMask.MaskUri(
 								from,
-								dataFile.Configuration.DataUpdateLicenseKeys);
+								dataFile.Configuration.DataUpdateLicenseKeys, _logger);
 						var needed = ProductNeeded(dataFile);
 						var chosen = needed == null ? null :
 							offered.FirstOrDefault(p => string.Equals(
@@ -2193,7 +2193,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 			// The URL carries the license keys, which must not appear in full
 			// in a log entry or an error message.
 			var licenseKeys = dataFile.Configuration.DataUpdateLicenseKeys;
-			string shownUrl = LicenseKeyMask.MaskUri(url, licenseKeys);
+			string shownUrl = LicenseKeyMask.MaskUri(url, licenseKeys, _logger);
             LogInfoMessage($"Checking for update from {shownUrl}", dataFile);
 
 			using (HttpRequestMessage message = new HttpRequestMessage(HttpMethod.Get, url))
@@ -2287,7 +2287,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 									ProductOf(firstProductUrl.AbsoluteUri),
 									ProductOf(url.AbsoluteUri),
 									LicenseKeyMask.MaskUri(
-										firstProductUrl, licenseKeys),
+										firstProductUrl, licenseKeys, _logger),
 									true);
 								nextUrl = firstProductUrl;
 								chooseProductNext = false;
@@ -2368,7 +2368,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 											answeredBy == null || answeredBy == url ?
 											shownUrl :
 											LicenseKeyMask.MaskUri(
-												answeredBy, licenseKeys);
+												answeredBy, licenseKeys, _logger);
 										throw new DataUpdateException($"HTTP status code '{response.StatusCode}' " +
 											$"from data update service at " +
 											$"'{shownAnswer}' for engine '{dataFile.EngineType?.Name}'", result);

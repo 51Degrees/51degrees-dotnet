@@ -12,7 +12,10 @@ name: Examples against published packages
 #
 # It runs by hand, nightly, from another workflow once a release is on
 # nuget.org, and on a pull request that changes it. An example that needs a
-# change not yet released fails here until the release.
+# change not yet released fails here until the release. One test is the
+# exception, ServerRoutePassThroughTests, which its project leaves out while
+# the published FiftyOne.Pipeline.CloudRequestEngine is 4.6.2 or older, and
+# the job summary says so.
 
 on:
   workflow_dispatch:
