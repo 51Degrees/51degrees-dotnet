@@ -70,7 +70,8 @@ public class HardwareLookupMatchingNothingTests
         var output = new StringWriter();
 
         new NativeModelLookup.Example().Run(
-            StandInKey, loggerFactory, output, standIn.EndPoint);
+            StandInKey, loggerFactory, output, standIn.EndPoint,
+            CloudStandIn.RequestTimeoutSeconds);
 
         AssertSaysNoDevices(output.ToString(), standIn, "native model name",
             NativeModelLookup.Example.NoHardwareLookup,
@@ -112,7 +113,8 @@ public class HardwareLookupMatchingNothingTests
         var output = new StringWriter();
 
         new NativeModelLookup.Example().Run(
-            StandInKey, loggerFactory, output, standIn.EndPoint);
+            StandInKey, loggerFactory, output, standIn.EndPoint,
+            CloudStandIn.RequestTimeoutSeconds);
 
         AssertSaysNoDevices(output.ToString(), standIn, "native model name",
             NativeModelLookup.Example.NoHardwareLookup,

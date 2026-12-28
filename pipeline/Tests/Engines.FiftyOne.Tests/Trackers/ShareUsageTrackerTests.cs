@@ -112,51 +112,93 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Trackers
 		[TestMethod]
 		public void ShareUsageTracker_RepeatEvidence_AfterSessionTimeout()
 		{
-			var shareUsageTracker = new ShareUsageTracker(new CacheConfiguration()
-				{
-					Builder = new LruPutCacheBuilder(),
-					Size = 1000
-				},
-				_interval,
-				_evidenceKeyFilter);
-
-			int trackedEvents = 0;
-			for (var i = 0; i < 2; i++)
+			using (var tracker = ClockedTracker())
 			{
-				if (shareUsageTracker.Track(_data.Object))
-					trackedEvents++;
-
-                // Wait some time equal to the interval to elapse.
-				Thread.Sleep(_interval);
+				Assert.IsTrue(tracker.Track(_data.Object),
+					"New evidence was not shared.");
+				_elapsed += _interval - TimeSpan.FromTicks(1);
+				Assert.IsFalse(tracker.Track(_data.Object),
+					"A repeat just inside the interval was shared.");
+				_elapsed += TimeSpan.FromTicks(1);
+				Assert.IsTrue(tracker.Track(_data.Object),
+					"A repeat once the interval had passed was not shared.");
 			}
-			Assert.AreEqual(2, trackedEvents);
 		}
 
 		/// <summary>
 		/// A repeat is shared at most once in each interval. Sharing a
 		/// repeat after the interval starts a new interval, so a repeat
-		/// straight after it is not shared.
+		/// is not shared again until that one has passed.
 		/// </summary>
 		[TestMethod]
 		public void ShareUsageTracker_RepeatEvidence_SharedOncePerInterval()
 		{
-			var interval = TimeSpan.FromMilliseconds(500);
-			var shareUsageTracker = new ShareUsageTracker(new CacheConfiguration()
+			using (var tracker = ClockedTracker())
+			{
+				Assert.IsTrue(tracker.Track(_data.Object),
+					"New evidence was not shared.");
+				_elapsed += _interval + _interval;
+				Assert.IsTrue(tracker.Track(_data.Object),
+					"A repeat after the interval was not shared.");
+				Assert.IsFalse(tracker.Track(_data.Object),
+					"A repeat straight after a repeat was shared was also " +
+					"shared, so the time it was shared was not stored.");
+				_elapsed += _interval - TimeSpan.FromTicks(1);
+				Assert.IsFalse(tracker.Track(_data.Object),
+					"A repeat inside the second interval was shared.");
+			}
+		}
+
+		/// <summary>
+		/// Setting the computer's clock back or forward does not change
+		/// when a repeat is shared.
+		/// </summary>
+		[TestMethod]
+		[DataRow(-60)]
+		[DataRow(60)]
+		public void ShareUsageTracker_RepeatEvidence_ClockChangeKeepsInterval(
+			int minutes)
+		{
+			using (var tracker = ClockedTracker())
+			{
+				Assert.IsTrue(tracker.Track(_data.Object),
+					"New evidence was not shared.");
+				_systemTime += TimeSpan.FromMinutes(minutes);
+				_elapsed += _interval - TimeSpan.FromTicks(1);
+				Assert.IsFalse(tracker.Track(_data.Object),
+					"A repeat just inside the interval was shared.");
+				_elapsed += TimeSpan.FromTicks(1);
+				Assert.IsTrue(tracker.Track(_data.Object),
+					"A repeat once the interval had passed was not shared.");
+			}
+		}
+
+		/// <summary>
+		/// The time on the computer's clock in the tests that set it.
+		/// </summary>
+		private DateTime _systemTime =
+			new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+		/// <summary>
+		/// The time that has passed in the tests that set it.
+		/// </summary>
+		private TimeSpan _elapsed = TimeSpan.Zero;
+
+		/// <summary>
+		/// A tracker whose clock moves only when a test moves it.
+		/// </summary>
+		private ShareUsageTracker ClockedTracker()
+		{
+			return new ShareUsageTracker(new CacheConfiguration()
 				{
 					Builder = new LruPutCacheBuilder(),
 					Size = 1000
 				},
-				interval,
-				_evidenceKeyFilter);
-
-			Assert.IsTrue(shareUsageTracker.Track(_data.Object),
-				"New evidence was not shared.");
-			Thread.Sleep(interval + TimeSpan.FromMilliseconds(250));
-			Assert.IsTrue(shareUsageTracker.Track(_data.Object),
-				"A repeat after the interval was not shared.");
-			Assert.IsFalse(shareUsageTracker.Track(_data.Object),
-				"A repeat straight after a repeat was shared was also " +
-				"shared, so the time it was shared was not stored.");
+				_interval,
+				_evidenceKeyFilter)
+			{
+				Clock = new SteadyUtcClock(() => _systemTime, () => _elapsed)
+			};
 		}
 
 		/// <summary>

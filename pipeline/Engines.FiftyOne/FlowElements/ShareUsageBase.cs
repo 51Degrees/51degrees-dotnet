@@ -573,6 +573,20 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         internal virtual TimeSpan ClockNow => ShareUsageBackOff.Now;
 
         /// <summary>
+        /// Waits out a pause, or a part of one, whose end is measured on
+        /// <see cref="ClockNow"/>.
+        /// </summary>
+        /// <param name="delay">
+        /// How long to wait.
+        /// </param>
+        /// <param name="cancel">
+        /// Ends the wait at once when canceled.
+        /// </param>
+        internal virtual Task DelayAsync(
+            TimeSpan delay, CancellationToken cancel) =>
+            Task.Delay(delay, cancel);
+
+        /// <summary>
         /// The longest in milliseconds that a send waits for the address of
         /// this machine.
         /// </summary>
@@ -628,6 +642,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             get => _sendDataTask;
             private set => _sendDataTask = value;
         }
+
+        /// <summary>
+        /// The sending that disposal started, which can still be running
+        /// once disposal has given up on it. Null until disposal starts.
+        /// </summary>
+        internal Task DisposeTask { get; private set; }
 
 
         /// <summary>
@@ -1201,8 +1221,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                     while (EvidenceCollection.Count > 0 &&
                         stop.IsCancellationRequested == false)
                     {
-                        if (_backOff.Remaining(ShareUsageBackOff.Now) >
-                            TimeSpan.Zero)
+                        if (_backOff.Remaining(ClockNow) > TimeSpan.Zero)
                         {
                             Logger.LogInformation(string.Format(
                                 CultureInfo.InvariantCulture,
@@ -1215,6 +1234,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                         SendOnceAsync().GetAwaiter().GetResult();
                     }
                 });
+                DisposeTask = flush;
                 if (flush.Wait(DisposeTimeoutMilliseconds) == false)
                 {
                     stop.Cancel();
@@ -1470,10 +1490,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                 do
                 {
                     TimeSpan pause;
-                    while ((pause = _backOff.Remaining(ShareUsageBackOff.Now)) >
+                    while ((pause = _backOff.Remaining(ClockNow)) >
                         TimeSpan.Zero)
                     {
-                        await Task.Delay(
+                        await DelayAsync(
                             pause < LongestWait ? pause : LongestWait,
                             closing).ConfigureAwait(false);
                     }
@@ -1518,7 +1538,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
 
             if (_sendFailed)
             {
-                var pause = _backOff.Failed(ShareUsageBackOff.Now);
+                var pause = _backOff.Failed(ClockNow);
                 if (pause > TimeSpan.Zero)
                 {
                     Logger.LogWarning(string.Format(

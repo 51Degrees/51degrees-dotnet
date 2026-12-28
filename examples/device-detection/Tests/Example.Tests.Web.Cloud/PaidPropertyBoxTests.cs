@@ -84,7 +84,8 @@ public class PaidPropertyBoxTests
     /// <summary>
     /// Hosts an example with the stand-in's key and address also given as
     /// configuration, for an example that reads them from its settings
-    /// rather than the environment when it is hosted by a test.
+    /// rather than the environment when it is hosted by a test, and with a
+    /// longer limit on each request than the example's own.
     /// </summary>
     private sealed class StandInFactory<T> : WebApplicationFactory<T>
         where T : class
@@ -108,6 +109,8 @@ public class PaidPropertyBoxTests
                     {
                         [parameters + "ResourceKey"] = StandInKey,
                         [parameters + "EndPoint"] = _endPoint,
+                        [parameters + "TimeOutSeconds"] =
+                            CloudStandIn.RequestTimeoutSeconds.ToString(),
                     }));
         }
     }

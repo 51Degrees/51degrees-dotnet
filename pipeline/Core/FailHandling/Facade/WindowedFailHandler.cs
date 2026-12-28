@@ -118,6 +118,11 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Facade
         private readonly object _lock = new object();
 
         /// <summary>
+        /// The clock the window is measured with, which a test can replace.
+        /// </summary>
+        internal Func<TimeSpan> Clock { get; set; } = MonotonicClock.Now;
+
+        /// <summary>
         /// Designated constructor.
         /// </summary>
         /// <param name="recoveryStrategy">
@@ -247,7 +252,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Facade
                     }
                 }
                 var ex = exceptionFactory?.Invoke(
-                    $"Recovered exception from {(DateTime.Now - cachedException.DateTime).TotalSeconds}s ago.",
+                    $"Recovered exception from {(Clock() - cachedException.Moment).TotalSeconds}s ago.",
                     cachedException.Exception);
                 if (!(ex is null))
                 {
@@ -304,7 +309,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Facade
             {
                 ++_requestsInProgress;
             }
-            return new AttemptScope(AttemptFinished);
+            return new AttemptScope(AttemptFinished, Clock);
         }
 
         private void AttemptFinished(CachedException cachedException)
@@ -411,11 +416,11 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Facade
         /// </returns>
         private CachedException UpdateFailures(CachedException newFailure)
         {
-            DateTime tooLongAgo = DateTime.Now - _failuresWindow;
+            TimeSpan tooLongAgo = Clock() - _failuresWindow;
             while (_failures.Count > 0)
             {
                 var entry = _failures.Peek();
-                if (entry.DateTime < tooLongAgo)
+                if (entry.Moment < tooLongAgo)
                 {
                     _ = _failures.Dequeue();
                 } 

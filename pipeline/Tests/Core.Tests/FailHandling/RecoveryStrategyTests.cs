@@ -21,11 +21,11 @@
  * ********************************************************************* */
 
 
+using FiftyOne.Pipeline.Core.FailHandling;
 using FiftyOne.Pipeline.Core.FailHandling.ExceptionCaching;
 using FiftyOne.Pipeline.Core.FailHandling.Recovery;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.Core.Tests
@@ -33,6 +33,62 @@ namespace FiftyOne.Pipeline.Core.Tests
     [TestClass]
     public class RecoveryStrategyTests
     {
+        /// <summary>
+        /// The time on the clock the strategies are given. It moves only
+        /// when a test moves it, so no test waits for a period to pass.
+        /// </summary>
+        private TimeSpan _now = TimeSpan.FromHours(1);
+
+        /// <summary>
+        /// The smallest step the clock can take.
+        /// </summary>
+        private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
+
+        /// <summary>
+        /// A failure that happens now.
+        /// </summary>
+        private CachedException Failure(string message) =>
+            new CachedException(new Exception(message), _now);
+
+        private SimpleRecoveryStrategy Simple(double recoverySeconds) =>
+            new SimpleRecoveryStrategy(recoverySeconds)
+            {
+                Clock = () => _now
+            };
+
+        private ExponentialBackoffRecoveryStrategy Exponential(
+            double initialDelaySeconds,
+            double maxDelaySeconds,
+            double multiplier) =>
+            new ExponentialBackoffRecoveryStrategy(
+                initialDelaySeconds, maxDelaySeconds, multiplier)
+            {
+                Clock = () => _now
+            };
+
+        /// <summary>
+        /// Moves the clock on by the delay and checks that the strategy
+        /// refuses until the delay has passed, and allows a request on
+        /// the next tick.
+        /// </summary>
+        private void AssertRecoversAfter(
+            IRecoveryStrategy strategy, double seconds)
+        {
+            var failed = _now;
+            Assert.IsFalse(strategy.MayTryNow(out _, out _),
+                "Should be in recovery as soon as the failure is recorded.");
+            _now = failed + TimeSpan.FromSeconds(seconds);
+            Assert.IsFalse(strategy.MayTryNow(out var held, out _),
+                $"Should still be in recovery {seconds}s after the failure.");
+            Assert.IsNotNull(held,
+                "The exception that prevents the request was not returned.");
+            _now += Tick;
+            Assert.IsTrue(strategy.MayTryNow(out var ended, out _),
+                $"Should allow a request once {seconds}s have passed.");
+            Assert.IsNull(ended,
+                "An exception was returned after the recovery.");
+        }
+
         #region InstantRecoveryStrategy
 
         [TestMethod]
@@ -132,26 +188,115 @@ namespace FiftyOne.Pipeline.Core.Tests
         [TestMethod]
         public void SimpleRecoveryStrategyShouldReturnTrueAfterRecovery()
         {
-            IRecoveryStrategy strategy 
-                = new SimpleRecoveryStrategy(recoverySeconds: 0.1);
+            var strategy = Simple(recoverySeconds: 3);
 
-            var ex = new CachedException(new System.Exception("dummy exception"));
-
+            var ex = Failure("dummy exception");
             strategy.RecordFailure(ex);
 
             Assert.IsFalse(strategy.MayTryNow(out var ex2, out _),
                 $"{nameof(SimpleRecoveryStrategy)}.{nameof(IRecoveryStrategy.MayTryNow)}"
-                + " should return false before failure.");
+                + " should return false after failure.");
             Assert.AreSame(ex, ex2,
                 "The returned exception is a different object.");
 
-            Thread.Sleep(millisecondsTimeout: 200);
+            AssertRecoversAfter(strategy, 3);
+        }
 
-            Assert.IsTrue(strategy.MayTryNow(out var ex3, out _),
-                $"{nameof(SimpleRecoveryStrategy)}.{nameof(IRecoveryStrategy.MayTryNow)}"
-                + " should return true after recovery.");
-            Assert.IsNull(ex3,
-                $"{nameof(ex3)} is not null.");
+        /// <summary>
+        /// The period starts when the failure happened, which can be
+        /// before it is recorded.
+        /// </summary>
+        [TestMethod]
+        public void SimpleRecoveryStrategyShouldCountFromTheFailure()
+        {
+            var strategy = Simple(recoverySeconds: 3);
+            var ex = Failure("dummy exception");
+
+            _now += TimeSpan.FromSeconds(2);
+            strategy.RecordFailure(ex);
+
+            AssertRecoversAfter(strategy, 1);
+        }
+
+        /// <summary>
+        /// A period too long to add to the clock never ends.
+        /// </summary>
+        [TestMethod]
+        public void SimpleRecoveryStrategyShouldAcceptAVeryLongPeriod()
+        {
+            var strategy = Simple(recoverySeconds: double.MaxValue);
+
+            strategy.RecordFailure(Failure("dummy exception"));
+            _now += TimeSpan.FromDays(365000);
+
+            Assert.IsFalse(strategy.MayTryNow(out _, out _),
+                "Should still be in recovery.");
+        }
+
+        /// <summary>
+        /// A strategy of a caller's own can only make an exception with
+        /// the public constructor. The exception still has the time of
+        /// day, and still works with the strategies here.
+        /// </summary>
+        [TestMethod]
+        public void ExceptionMadeByACustomStrategyShouldStartRecovery()
+        {
+            var strategy = new CustomStrategy(
+                new SimpleRecoveryStrategy(recoverySeconds: 3600));
+            var before = DateTime.Now;
+            var earliest = MonotonicClock.Now();
+
+            strategy.RecordFailure(
+                new CachedException(new Exception("dummy exception")));
+
+            Assert.IsGreaterThanOrEqualTo(earliest, strategy.Made.Moment,
+                "The exception was timed before it was made.");
+            Assert.IsLessThanOrEqualTo(
+                MonotonicClock.Now(), strategy.Made.Moment,
+                "The exception was timed after it was made.");
+            Assert.IsFalse(strategy.MayTryNow(out var held, out _),
+                "Should be in recovery after the failure.");
+            Assert.AreSame(strategy.Made, held,
+                "The returned exception is a different object.");
+            Assert.AreEqual(DateTimeKind.Local, held.DateTime.Kind);
+            Assert.IsLessThan(
+                TimeSpan.FromMinutes(30),
+                (held.DateTime - before).Duration(),
+                "The exception should have the time of day it was made.");
+
+            strategy.Reset();
+            Assert.IsTrue(strategy.MayTryNow(out _, out _),
+                "Should allow a request once reset.");
+        }
+
+        /// <summary>
+        /// Makes an exception of its own for every failure, as a strategy
+        /// outside this package can.
+        /// </summary>
+        private class CustomStrategy : IRecoveryStrategy
+        {
+            private readonly IRecoveryStrategy _inner;
+
+            public CustomStrategy(IRecoveryStrategy inner)
+            {
+                _inner = inner;
+            }
+
+            public CachedException Made { get; private set; }
+
+            public void RecordFailure(CachedException cachedException)
+            {
+                Made = new CachedException(
+                    new Exception("wrapped", cachedException.Exception));
+                _inner.RecordFailure(Made);
+            }
+
+            public bool MayTryNow(
+                out CachedException cachedException,
+                out Func<string> suspensionStatus) =>
+                _inner.MayTryNow(out cachedException, out suspensionStatus);
+
+            public void Reset() => _inner.Reset();
         }
 
         #endregion
@@ -194,12 +339,12 @@ namespace FiftyOne.Pipeline.Core.Tests
         [TestMethod]
         public void ExponentialBackoffRecoveryStrategyShouldReturnTrueAfterRecovery()
         {
-            IRecoveryStrategy strategy = new ExponentialBackoffRecoveryStrategy(
-                initialDelaySeconds: 0.1,
+            var strategy = Exponential(
+                initialDelaySeconds: 1.0,
                 maxDelaySeconds: 60.0,
                 multiplier: 2.0);
 
-            var ex = new CachedException(new System.Exception("dummy exception"));
+            var ex = Failure("dummy exception");
             strategy.RecordFailure(ex);
 
             Assert.IsFalse(strategy.MayTryNow(out var ex2, out _),
@@ -208,75 +353,68 @@ namespace FiftyOne.Pipeline.Core.Tests
             Assert.AreSame(ex, ex2,
                 "The returned exception should be the same object.");
 
-            Thread.Sleep(millisecondsTimeout: 200);
-
-            Assert.IsTrue(strategy.MayTryNow(out var ex3, out _),
-                $"{nameof(ExponentialBackoffRecoveryStrategy)}.{nameof(IRecoveryStrategy.MayTryNow)}"
-                + " should return true after recovery.");
-            Assert.IsNull(ex3,
-                $"{nameof(ex3)} should be null after recovery.");
+            AssertRecoversAfter(strategy, 1);
         }
 
         [TestMethod]
         public void ExponentialBackoffRecoveryStrategyShouldDoubleDelayOnConsecutiveFailures()
         {
-            // Use larger delays to avoid timing sensitivity on CI environments
-            // where Thread.Sleep can overshoot significantly under load
-            IRecoveryStrategy strategy = new ExponentialBackoffRecoveryStrategy(
+            var strategy = Exponential(
                 initialDelaySeconds: 0.5,
                 maxDelaySeconds: 10.0,
                 multiplier: 2.0);
 
-            // First failure - should delay for 0.5 seconds
-            var ex1 = new CachedException(new System.Exception("failure 1"));
-            strategy.RecordFailure(ex1);
+            strategy.RecordFailure(Failure("failure 1"));
+            AssertRecoversAfter(strategy, 0.5);
 
+            strategy.RecordFailure(Failure("failure 2"));
+            AssertRecoversAfter(strategy, 1);
+
+            strategy.RecordFailure(Failure("failure 3"));
+            AssertRecoversAfter(strategy, 2);
+
+            strategy.Reset();
+            strategy.RecordFailure(Failure("failure after a success"));
+            AssertRecoversAfter(strategy, 0.5);
+        }
+
+        /// <summary>
+        /// A failure at the moment the recovery ends is a new failure, and
+        /// one just before it is not.
+        /// </summary>
+        [TestMethod]
+        public void ExponentialBackoffRecoveryStrategyShouldCountAFailureAtTheRecoveryMoment()
+        {
+            var strategy = Exponential(
+                initialDelaySeconds: 1.0,
+                maxDelaySeconds: 60.0,
+                multiplier: 2.0);
+            strategy.RecordFailure(Failure("failure 1"));
+
+            _now += TimeSpan.FromSeconds(1) - Tick;
+            strategy.RecordFailure(Failure("same failure"));
+            _now += Tick;
             Assert.IsFalse(strategy.MayTryNow(out _, out _),
-                "Should be in recovery after first failure.");
+                "Should still be in recovery at the recovery moment.");
 
-            // Wait for first recovery (0.5s delay + margin)
-            Thread.Sleep(millisecondsTimeout: 700);
-            Assert.IsTrue(strategy.MayTryNow(out _, out _),
-                "Should be available after first recovery period.");
-
-            // Second consecutive failure - should delay for 1.0 seconds (doubled)
-            var ex2 = new CachedException(new System.Exception("failure 2"));
-            strategy.RecordFailure(ex2);
-
-            Assert.IsFalse(strategy.MayTryNow(out _, out _),
-                "Should be in recovery after second failure.");
-
-            // Should still be in recovery after 0.7 seconds (delay is 1.0s, 300ms margin)
-            Thread.Sleep(millisecondsTimeout: 700);
-            Assert.IsFalse(strategy.MayTryNow(out _, out _),
-                "Should still be in recovery after 0.7 seconds (delay should be 1.0s).");
-
-            // Should be available after full second delay period
-            Thread.Sleep(millisecondsTimeout: 400);
-            Assert.IsTrue(strategy.MayTryNow(out _, out _),
-                "Should be available after full second delay period.");
+            strategy.RecordFailure(Failure("failure 2"));
+            AssertRecoversAfter(strategy, 2);
         }
 
         [TestMethod]
         public void ExponentialBackoffRecoveryStrategyShouldRespectMaxDelay()
         {
-            IRecoveryStrategy strategy = new ExponentialBackoffRecoveryStrategy(
+            var strategy = Exponential(
                 initialDelaySeconds: 1.0,
                 maxDelaySeconds: 2.0, // Cap at 2 seconds
                 multiplier: 10.0);    // Large multiplier to test capping
 
-            // First failure - 1 second delay
-            var ex1 = new CachedException(new System.Exception("failure 1"));
-            strategy.RecordFailure(ex1);
-            Thread.Sleep(millisecondsTimeout: 1100);
-            Assert.IsTrue(strategy.MayTryNow(out _, out _), "Should recover after 1 second.");
+            strategy.RecordFailure(Failure("failure 1"));
+            AssertRecoversAfter(strategy, 1);
 
-            // Second failure - should be capped at 2 seconds, not 10 seconds
-            var ex2 = new CachedException(new System.Exception("failure 2"));
-            strategy.RecordFailure(ex2);
-            Thread.Sleep(millisecondsTimeout: 2100);
-            Assert.IsTrue(strategy.MayTryNow(out _, out _), 
-                "Should recover after 2 seconds (capped), not 10 seconds.");
+            // Capped at 2 seconds, not 10 seconds.
+            strategy.RecordFailure(Failure("failure 2"));
+            AssertRecoversAfter(strategy, 2);
         }
 
         private const double INITIAL_DELAY_SECONDS_DEFAULT = 2.0;
@@ -308,14 +446,14 @@ namespace FiftyOne.Pipeline.Core.Tests
         [TestMethod]
         public void ExponentialBackoffRecoveryStrategyShouldHandleConcurrentFailures()
         {
-            var strategy = new ExponentialBackoffRecoveryStrategy(
+            var strategy = Exponential(
                 initialDelaySeconds: 0.5,
                 maxDelaySeconds: 10.0,
                 multiplier: 2.0);
 
-            var ex1 = new CachedException(new System.Exception("failure 1"));
-            var ex2 = new CachedException(new System.Exception("failure 2"));
-            var ex3 = new CachedException(new System.Exception("failure 3"));
+            var ex1 = Failure("failure 1");
+            var ex2 = Failure("failure 2");
+            var ex3 = Failure("failure 3");
 
             // Record multiple failures concurrently
             var tasks = new[]
@@ -327,14 +465,8 @@ namespace FiftyOne.Pipeline.Core.Tests
 
             Task.WaitAll(tasks);
 
-            // Should still be in recovery mode
-            Assert.IsFalse(strategy.MayTryNow(out _, out _),
-                "Should be in recovery after concurrent failures.");
-
-            // Should eventually recover
-            Thread.Sleep(millisecondsTimeout: 1000);
-            Assert.IsTrue(strategy.MayTryNow(out _, out _),
-                "Should eventually recover from concurrent failures.");
+            // They count as one failure, so the delay is the first one.
+            AssertRecoversAfter(strategy, 0.5);
         }
 
         [TestMethod]
@@ -342,8 +474,7 @@ namespace FiftyOne.Pipeline.Core.Tests
         {
             // This test verifies the fix for the race condition where multiple threads
             // calling RecordFailure simultaneously could cause unexpected skips of exponential stages
-            // Uses larger delays to avoid timing sensitivity on CI environments
-            var strategy = new ExponentialBackoffRecoveryStrategy(
+            var strategy = Exponential(
                 initialDelaySeconds: 0.5,
                 maxDelaySeconds: 10.0,
                 multiplier: 2.0);
@@ -355,10 +486,10 @@ namespace FiftyOne.Pipeline.Core.Tests
             // Multiple threads calling RecordFailure simultaneously should NOT
             // cause the exponential stage to increment multiple times
 
-            var ex1 = new CachedException(new System.Exception("failure 1"));
-            var ex2 = new CachedException(new System.Exception("failure 2"));
-            var ex3 = new CachedException(new System.Exception("failure 3"));
-            var ex4 = new CachedException(new System.Exception("failure 4"));
+            var ex1 = Failure("failure 1");
+            var ex2 = Failure("failure 2");
+            var ex3 = Failure("failure 3");
+            var ex4 = Failure("failure 4");
 
             // Record failures in rapid succession (simulating concurrent access)
             // The fix should prevent unconditional increment of consecutive failures
@@ -367,33 +498,14 @@ namespace FiftyOne.Pipeline.Core.Tests
             strategy.RecordFailure(ex3); // Should NOT increment (same failure window due to race condition fix)
             strategy.RecordFailure(ex4); // Should NOT increment (same failure window due to race condition fix)
 
-            // Should be in recovery for stage 1 (0.5 seconds), NOT stage 4 (4.0 seconds)
-            Assert.IsFalse(strategy.MayTryNow(out _, out _),
-                "Should be in recovery after recording failures.");
+            // Should recover after the stage 1 delay (0.5 seconds), not the
+            // stage 4 delay (4.0 seconds)
+            AssertRecoversAfter(strategy, 0.5);
 
-            // Should recover after stage 1 delay (~0.5s), not stage 4 delay (~4.0s)
-            Thread.Sleep(millisecondsTimeout: 700);
-            Assert.IsTrue(strategy.MayTryNow(out _, out _),
-                "Should recover after stage 1 delay, proving race condition was prevented.");
-
-            // Now record a genuinely new failure after recovery window
-            Thread.Sleep(millisecondsTimeout: 50);
-            var ex5 = new CachedException(new System.Exception("failure 5"));
-            strategy.RecordFailure(ex5);
-
-            // This should now be stage 2 (1.0 seconds)
-            Assert.IsFalse(strategy.MayTryNow(out _, out _),
-                "Should be in recovery for stage 2.");
-
-            // Should still be in recovery after 0.7s (stage 2 delay is 1.0s, 300ms margin)
-            Thread.Sleep(millisecondsTimeout: 700);
-            Assert.IsFalse(strategy.MayTryNow(out _, out _),
-                "Should still be in recovery after 0.7s (stage 2 delay is 1.0s).");
-
-            // Should recover after stage 2 delay
-            Thread.Sleep(millisecondsTimeout: 400);
-            Assert.IsTrue(strategy.MayTryNow(out _, out _),
-                "Should recover after stage 2 delay.");
+            // Now record a genuinely new failure after the recovery window,
+            // which should be stage 2 (1.0 seconds)
+            strategy.RecordFailure(Failure("failure 5"));
+            AssertRecoversAfter(strategy, 1);
         }
 
         #endregion

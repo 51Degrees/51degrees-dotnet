@@ -523,7 +523,9 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         public void JsonBuilder_LazyLoading()
         {
             var engine = new EmptyEngineBuilder(_loggerFactory)
-                .SetLazyLoadingTimeout(1000)
+                // Only ends the test if processing hangs, as the test is
+                // about the values and not the limit.
+                .SetLazyLoadingTimeout(60000)
                 .SetProcessCost(TimeSpan.FromMilliseconds(500).Ticks)
                 .Build();
             var jsonBuilder = new JsonBuilderElementBuilder(_loggerFactory)

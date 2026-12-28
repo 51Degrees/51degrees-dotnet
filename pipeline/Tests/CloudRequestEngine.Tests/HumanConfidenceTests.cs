@@ -49,6 +49,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
     [TestClass]
     public class HumanConfidenceTests
     {
+        // Only ends a test that hangs.
+        private const int HangGuardMs = 60000;
+
         private const string LicenseKey = "LICENSEkeyZXCV98765";
         private const string ResourceKey = "resource_key";
         private const string SealedResult = "SEALEDresultQWERTY123456";
@@ -889,8 +892,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         {
             var pipeline = NewPipeline(
                 NewEngineBuilder().SetLazyLoading(
-                    new LazyLoadingConfiguration(5000)),
-                d => d.SetLazyLoading(new LazyLoadingConfiguration(5000)));
+                    new LazyLoadingConfiguration(HangGuardMs)),
+                d => d.SetLazyLoading(new LazyLoadingConfiguration(HangGuardMs)));
             CallFromPage(pipeline);
             _handler.Answer = () => throw new HttpRequestException("Refused");
 

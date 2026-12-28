@@ -206,7 +206,10 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.Configurator
             string resourceKey = args.Length > 0 ? args[0] :
                 ExampleUtils.GetResourceKeyFromEnv();
 
-            Example.Run(resourceKey, Console.Out);
+            Example.Run(
+                resourceKey,
+                Console.Out,
+                ExampleUtils.GetCloudTimeoutFromEnv());
 
             ExampleUtils.WriteFindOutMore(
                 Console.Out, ContentSlug, onPremise: false);

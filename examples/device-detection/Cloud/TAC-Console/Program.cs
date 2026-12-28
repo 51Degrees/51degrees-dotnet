@@ -239,6 +239,8 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.TacLookup
             {
                 options.SetResourceKey(resourceKey);
             }
+            // Wait as long for each cloud request as the environment says, if it does.
+            options.SetCloudTimeout(ExampleUtils.GetCloudTimeoutFromEnv());
 
             // Each failure is reported in plain words and the example still
             // ends with the Find out more section. A failed request to the

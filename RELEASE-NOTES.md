@@ -101,6 +101,13 @@ Both products:
   events of two refreshes can arrive in either order.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
+- The time a cloud request engine waits after repeated failures, and the time
+  the failures are counted over, are measured as time elapsed. A change to the
+  computer's clock, such as for daylight saving, does not lengthen or shorten
+  them.
+- Usage sharing measures the interval in which it does not share the same
+  evidence again as time elapsed. A change to the computer's clock does not
+  lengthen or shorten it, and does not move the times the tracker stores.
 - The test helpers find the data files in the `cxx` data folders.
 - The built in HumanConfidence derived property script is version 0.10.0.
   HumanConfidence is High, Medium or Low, and never Unknown. With on-premise

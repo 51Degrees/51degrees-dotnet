@@ -20,9 +20,11 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.DeviceDetection.Examples;
 using FiftyOne.Example.Tests.Shared;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -110,6 +112,12 @@ public enum StandInAnswer
 /// </summary>
 internal sealed class CloudStandIn : IDisposable
 {
+    /// <summary>
+    /// The seconds a test gives a request to the stand-in. It answers at
+    /// once, so the limit is only there to end a hang.
+    /// </summary>
+    public const int RequestTimeoutSeconds = 60;
+
     /// <summary>
     /// The service's answer for a key without the hardware element, cut
     /// down to one device property.
@@ -281,6 +289,20 @@ internal sealed class CloudStandIn : IDisposable
     /// The endpoint to give an example in place of the cloud service's.
     /// </summary>
     public string EndPoint { get; }
+
+    /// <summary>
+    /// The environment an example runs in to call this stand-in with the
+    /// key, and to wait <see cref="RequestTimeoutSeconds"/> for each
+    /// request.
+    /// </summary>
+    public Dictionary<string, string> ExampleEnvironment(string key) =>
+        new Dictionary<string, string>
+        {
+            [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = key,
+            [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = EndPoint,
+            [ExampleUtils.CLOUD_TIMEOUT_ENV_VAR] =
+                RequestTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+        };
 
     /// <summary>
     /// The path of every request received so far.

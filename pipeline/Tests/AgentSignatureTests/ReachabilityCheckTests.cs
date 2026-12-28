@@ -26,7 +26,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 
@@ -95,10 +95,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetHttpClient(client)
                     .SetReachabilityCheckUrl(
                         Fixtures.SignatureAgentDirectoryUrl)
+                    .SetFetchTimeout(HangGuard)
                     .Build())
                 {
                     Assert.IsTrue(
-                        WaitFor(() => logger.Information.Count > 0),
+                        WaitFor(() => logger.SaysInInformation(
+                            Fixtures.SignatureAgentDirectoryUrl)),
                         "Expected the log to say the key directory was " +
                         "reached at start up.");
                     Assert.AreEqual(
@@ -122,21 +124,53 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         public void BuildDoesNotWaitForOrFailOnTheCheck()
         {
             var logger = new CapturingLoggerFactory();
-            var watch = Stopwatch.StartNew();
-            using (new AgentSignatureElementBuilder(logger)
-                // Nothing answers here, and no client is given, so the
-                // element makes its own and the fetch runs for real.
-                .SetReachabilityCheckUrl(
-                    "https://no-such-host.invalid/.well-known/http-message-signatures-directory")
-                .SetFetchTimeout(TimeSpan.FromSeconds(5))
-                .Build())
+            using (var handler = new FakeHttpHandler())
+            using (var client = new HttpClient(handler, false))
             {
-                watch.Stop();
+                // The check is held on whichever thread makes it, so an
+                // element that made it while being built would not be
+                // built until the check is let go. Nothing is registered
+                // at the address, so the check then fails.
+                handler.HoldOnCallingThread(
+                    Fixtures.SignatureAgentDirectoryUrl);
+                AgentSignatureElement element = null;
+                Exception error = null;
+                var build = new Thread(() =>
+                {
+                    try
+                    {
+                        element = new AgentSignatureElementBuilder(logger)
+                            .SetHttpClient(client)
+                            .SetReachabilityCheckUrl(
+                                Fixtures.SignatureAgentDirectoryUrl)
+                            .SetFetchTimeout(HangGuard + HangGuard)
+                            .Build();
+                    }
+                    catch (Exception e)
+                    {
+                        error = e;
+                    }
+                });
+                build.IsBackground = true;
+                build.Start();
+                var built = build.Join(HangGuard);
+                handler.Release();
                 Assert.IsTrue(
-                    watch.ElapsedMilliseconds < 1000,
-                    "Expected building the element to return without " +
-                    "waiting for the check, and it took " +
-                    watch.ElapsedMilliseconds + "ms.");
+                    build.Join(HangGuard),
+                    "The build did not end once the check was let go.");
+                using (element)
+                {
+                    Assert.IsNull(error, $"The build failed. {error}");
+                    Assert.IsTrue(
+                        built,
+                        "Expected the element to be built while the check " +
+                        "was held, and it was not built until the check " +
+                        "was let go.");
+                    Assert.IsTrue(
+                        WaitFor(() => logger.Errors.Count > 0),
+                        "Expected the check to fail once it was let go, " +
+                        "which shows that it was made.");
+                }
             }
         }
 
@@ -152,11 +186,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             using (var handler = new FakeHttpHandler())
             using (var client = new HttpClient(handler, false))
             {
-                using (new AgentSignatureElementBuilder(logger)
+                using (var element = new AgentSignatureElementBuilder(logger)
                     .SetHttpClient(client)
                     .Build())
                 {
-                    Thread.Sleep(50);
+                    Assert.IsNull(
+                        element.ReachabilityCheck,
+                        "Expected no check to be started where no address " +
+                        "was configured.");
                     Assert.AreEqual(
                         0,
                         handler.CallCount,
@@ -186,21 +223,28 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             var logger = new CapturingLoggerFactory();
             using (var handler = new FakeHttpHandler())
             {
-                // Nothing is added to the handler, so the fetch is still
-                // in flight when the element is disposed underneath it.
+                // The fetch is held, so it is still in flight when the
+                // element is disposed underneath it.
+                handler.Hold();
                 var client = new HttpClient(handler, false);
                 var element = new AgentSignatureElementBuilder(logger)
                     .SetHttpClient(client)
                     .SetReachabilityCheckUrl(
                         Fixtures.SignatureAgentDirectoryUrl)
+                    .SetFetchTimeout(HangGuard + HangGuard)
                     .Build();
+                Assert.IsTrue(
+                    WaitFor(() => handler.CallCount > 0),
+                    "Expected the check to start its fetch.");
                 element.Dispose();
                 client.Dispose();
 
-                // Give the check every chance to log before concluding it
-                // stayed quiet, so this fails when the guard is removed
-                // rather than passing on timing.
-                Thread.Sleep(200);
+                // The check has ended before its silence is judged, so this
+                // fails when the guard is removed rather than passing on
+                // timing.
+                Assert.IsTrue(
+                    element.ReachabilityCheck.Wait(HangGuard),
+                    "Expected the check to end once the client was gone.");
 
                 Assert.AreEqual(
                     0,
@@ -211,18 +255,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             }
         }
 
-        private static bool WaitFor(Func<bool> condition)
-        {
-            for (var i = 0; i < 100; i++)
-            {
-                if (condition())
-                {
-                    return true;
-                }
-                Thread.Sleep(20);
-            }
-            return false;
-        }
+        /// <summary>
+        /// How long a test waits for a step before it reads as a hang.
+        /// </summary>
+        private static readonly TimeSpan HangGuard = TimeSpan.FromMinutes(1);
+
+        private static bool WaitFor(Func<bool> condition) =>
+            SpinWait.SpinUntil(condition, HangGuard);
 
         /// <summary>
         /// Keeps the lines written to the log so a test can read them.
@@ -244,6 +283,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
             public void Dispose()
             {
+            }
+
+            /// <summary>
+            /// True once an information line has the text. The element
+            /// writes others that say it was created.
+            /// </summary>
+            public bool SaysInInformation(string text)
+            {
+                lock (this)
+                {
+                    return Information.Any(line => line.Contains(text));
+                }
             }
 
             private sealed class CapturingLogger : ILogger

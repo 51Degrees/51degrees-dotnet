@@ -35,6 +35,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Scope
     public class AttemptScope: IAttemptScope
     {
         private readonly Action<CachedException> _onDispose;
+        private readonly Func<TimeSpan> _clock;
 
         private CachedException _exception = null;
         private bool _disposed = false;
@@ -46,7 +47,24 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Scope
         /// Action to perform once the scope is disposed.
         /// </param>
         public AttemptScope(Action<CachedException> onDispose)
+            : this(onDispose, MonotonicClock.Now)
         {
+        }
+
+        /// <summary>
+        /// Constructor for a scope that times a failure by another clock.
+        /// </summary>
+        /// <param name="onDispose">
+        /// Action to perform once the scope is disposed.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
+        internal AttemptScope(
+            Action<CachedException> onDispose,
+            Func<TimeSpan> clock)
+        {
+            _clock = clock;
             if ((_onDispose = onDispose) is null)
             {
                 throw new ArgumentNullException(nameof(onDispose));
@@ -67,7 +85,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Scope
         /// </param>
         public void RecordFailure(Exception exception)
         {
-            _exception = new CachedException(exception);
+            _exception = new CachedException(exception, _clock());
         }
 
         /// <summary>

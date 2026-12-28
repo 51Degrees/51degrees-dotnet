@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.Tests.Shared;
 using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
@@ -34,13 +35,12 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
     /// <summary>
-    /// Measures the time minification adds to each script the JavaScript
+    /// Measures the processor time minification adds to each script the JavaScript
     /// builder renders, and fails when it is far beyond what every runner
     /// measures, so a slow minification library is caught before release.
     /// </summary>
@@ -58,10 +58,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         // response.
         private const int PayloadProperties = 200;
 
-        // The most minification may add to the median script. The
-        // runners measured took 6 to 12 ms, apart from macOS on Intel at
-        // 43 and 58 ms, so 500 ms is about nine times the slowest and only
-        // a gross slowdown reaches it. Each build logs the time it took.
+        // The most processor time minification may add to the median
+        // script. The runners measured took 6 to 12 ms by elapsed time,
+        // which is no less, apart from macOS on Intel at 43 and 58 ms, so
+        // only a gross slowdown reaches 500 ms. Each build logs the time
+        // it took.
         private const double MaxAddedMilliseconds = 500;
 
         private delegate void GetValueCallback(
@@ -134,10 +135,9 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             Renderer renderer,
             JavaScriptBuilderElement element)
         {
-            var stopwatch = Stopwatch.StartNew();
+            var start = ThreadCpuTime.Now;
             renderer.Render(element);
-            stopwatch.Stop();
-            return stopwatch.Elapsed.TotalMilliseconds;
+            return (ThreadCpuTime.Now - start).TotalMilliseconds;
         }
 
         private static double Median(List<double> values)

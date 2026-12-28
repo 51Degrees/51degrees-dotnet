@@ -184,7 +184,11 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.Metadata
             }
             else
             {
-                new Example().Run(resourceKey, loggerFactory, Console.Out);
+                new Example().Run(
+                    resourceKey,
+                    loggerFactory,
+                    Console.Out,
+                    ExampleUtils.GetCloudTimeoutFromEnv());
             }
 
             // Dispose the logger to ensure any messages get flushed

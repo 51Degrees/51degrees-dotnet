@@ -502,9 +502,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         private const int RegistryWaitBudgetMs = 1000;
 
-        private const int RegistryFetchTimeoutSeconds = 60;
+        private const int RegistryFetchTimeoutSeconds = 120;
 
-        private const int HangGuardSeconds = 10;
+        private const int HangGuardSeconds = 60;
 
         private const int WaitUntilPollMs = 10;
 

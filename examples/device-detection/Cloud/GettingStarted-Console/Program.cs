@@ -264,6 +264,8 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
             {
                 options.SetResourceKey(resourceKey);
             }
+            // Wait as long for each cloud request as the environment says, if it does.
+            options.SetCloudTimeout(ExampleUtils.GetCloudTimeoutFromEnv());
 
             new Example().Run(options, Console.Out);
 

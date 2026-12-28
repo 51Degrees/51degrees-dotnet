@@ -67,6 +67,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// </summary>
         public int FetchCount => Element.FetchCount;
 
+        /// <summary>
+        /// How long a request waits for a fetch, and how long a fetch may
+        /// take, where a test sets neither. It is there only to end a hang,
+        /// as the handler answers at once.
+        /// </summary>
+        private static readonly TimeSpan HangGuard = TimeSpan.FromMinutes(1);
+
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHandler;
 
@@ -80,6 +87,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             _httpClient = new HttpClient(handler, false);
             var builder = new AgentSignatureElementBuilder(
                 NullLoggerFactory.Instance)
+                // A fetch runs on the thread pool, so how long it takes
+                // depends on the machine. A request waits for it to finish
+                // unless a test sets a budget of its own.
+                .SetWaitBudget(HangGuard)
+                .SetFetchTimeout(HangGuard)
                 .SetHttpClient(_httpClient)
                 .SetClock(() => Now);
             configure?.Invoke(builder);
@@ -132,7 +144,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// Build a harness from a configuration given straight to the
         /// element's constructor, as code that does not use the builder
         /// does. The fake directory serves the public part of the Ed25519
-        /// test key.
+        /// test key. A wait budget or fetch time limit left at its default is
+        /// replaced, so that a request waits for its fetch.
         /// </summary>
         /// <param name="configuration">
         /// The configuration. Its client and clock are set to the
@@ -159,6 +172,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             Handler = handler;
             _ownsHandler = true;
             _httpClient = new HttpClient(handler, false);
+            if (configuration.WaitBudget == Constants.DEFAULT_WAIT_BUDGET)
+            {
+                configuration.WaitBudget = HangGuard;
+            }
+            if (configuration.FetchTimeout == Constants.DEFAULT_FETCH_TIMEOUT)
+            {
+                configuration.FetchTimeout = HangGuard;
+            }
             configuration.HttpClient = _httpClient;
             configuration.Clock = () => Now;
             Element = new AgentSignatureElement(

@@ -55,7 +55,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Facade
             if (!_recoveryStrategy.MayTryNow(out var cachedException, out _))
             {
                 var ex = exceptionFactory?.Invoke(
-                    $"Recovered exception from {(DateTime.Now - cachedException.DateTime).TotalSeconds}s ago.",
+                    $"Recovered exception from {(MonotonicClock.Now() - cachedException.Moment).TotalSeconds}s ago.",
                     cachedException.Exception);
                 if (!(ex is null))
                 {

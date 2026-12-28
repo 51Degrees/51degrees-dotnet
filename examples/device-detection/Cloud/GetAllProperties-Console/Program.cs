@@ -213,7 +213,10 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GetAllProperties
                         $"Using the resource key from " +
                         $"'{ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR}'.");
                 }
-                new Example().Run(resourceKey);
+                new Example().Run(
+                    resourceKey,
+                    cloudRequestTimeoutSeconds:
+                        ExampleUtils.GetCloudTimeoutFromEnv());
             }
 
             ExampleUtils.WriteFindOutMore(
