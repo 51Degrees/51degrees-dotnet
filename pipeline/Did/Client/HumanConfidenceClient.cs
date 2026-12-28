@@ -22,6 +22,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -177,7 +178,8 @@ namespace FiftyOne.Did.Client
                 RedeemPath,
                 $"The service at {Endpoint} does not offer {RedeemPath}.",
                 nameof(sealedResult),
-                new[] { _licenseKey, sealedResult, transaction });
+                CloudCall.LicenseKeys(_licenseKey)
+                    .Concat(new[] { sealedResult, transaction }));
             return HumanConfidenceRedeemResult.FromResponse((int)status, body);
         }
 

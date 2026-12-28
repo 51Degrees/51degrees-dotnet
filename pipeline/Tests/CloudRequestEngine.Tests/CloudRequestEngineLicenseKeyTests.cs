@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
+using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
@@ -164,6 +165,150 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 data.AddEvidence("query.User-Agent", "iPhone");
                 data.Process();
                 return data.GetFromElement(engine).JsonResponse;
+            }
+        }
+
+        /// <summary>
+        /// No value and no reason in the response holds any part of a
+        /// License Key the cloud repeats, as written, in lower case or
+        /// escaped by JSON or for a URL.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("SECRET+KEY123")]
+        [DataRow("secret+key123")]
+        [DataRow("SECRET\\u002BKEY123")]
+        [DataRow("SECRET%2BKEY123")]
+        public void Process_AnswerRepeatsLicenseKey_KeyHidden(string sent)
+        {
+            const string answer = "{\"device\":{\"ismobile\":null," +
+                "\"ismobilenullreason\":\"Not with KEY.\"," +
+                "\"name\":\"Is KEY\",\"released\":\"2026-01-02T03:04:05Z\"}," +
+                "\"hardware\":{\"profiles\":[{\"a\":[\"KEY\"]}]}}";
+            _handler.DataAnswer = answer.Replace("KEY", sent);
+            using (var engine = NewBuilder()
+                .SetLicenseKey("SECRET+KEY123")
+                .SetRequestedProperties(new List<string> { "device.ismobile" })
+                .Build())
+            {
+                Assert.AreEqual(
+                    answer.Replace("KEY", "(hidden)"), ProcessOnce(engine));
+            }
+        }
+
+        /// <summary>
+        /// Each License Key of several set as one string is hidden, on its
+        /// own as well as joined.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("KEY+ONE111,SECRETTWO22222", "KEY+ONE111")]
+        [DataRow("KEY+ONE111, SECRETTWO22222", "secrettwo22222")]
+        [DataRow("KEY+ONE111|SECRETTWO22222", "key\\u002bone111")]
+        [DataRow("KEY+ONE111|SECRETTWO22222", "KEY+ONE111|SECRETTWO22222")]
+        public void Process_AnswerRepeatsOneKeyOfSeveral_KeyHidden(
+            string keys, string sent)
+        {
+            const string answer = "{\"device\":{\"ismobile\":null," +
+                "\"ismobilenullreason\":\"Not with KEY.\"}}";
+            _handler.DataAnswer = answer.Replace("KEY", sent);
+            using (var engine = NewBuilder()
+                .SetLicenseKey(keys)
+                .SetRequestedProperties(new List<string> { "device.ismobile" })
+                .Build())
+            {
+                Assert.AreEqual(
+                    answer.Replace("KEY", "(hidden)"), ProcessOnce(engine));
+            }
+        }
+
+        /// <summary>
+        /// A License Key is hidden in the text of an error as JSON escapes
+        /// it.
+        /// </summary>
+        [TestMethod]
+        public void HiddenText_EscapedKey_Hidden()
+        {
+            Assert.AreEqual(
+                "a (hidden) b (hidden) c",
+                HiddenText.Hide(
+                    "a SECRET\\u002BKEY123 b secret+key123 c",
+                    HiddenText.LicenseKeys("SECRET+KEY123,OTHER")));
+        }
+
+        /// <summary>
+        /// A page can guess the words around the License Key in an answer
+        /// and send them with part of the key as its sealed result. No part
+        /// of the key is left where the two overlap or touch.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("4 for this account of yours, sorry", "The license key (hidden)")]
+        [DataRow("The license key T", "(hidden) for this account of yours, sorry")]
+        [DataRow("NOTREAL", "The license key (hidden) for this account of yours, sorry")]
+        [DataRow(" for this account of yours, sorry", "The license key (hidden)")]
+        public void HiddenText_ValueOverlapsKey_NoPartLeft(
+            string sealedResult, string expected)
+        {
+            const string key = "TESTKEYNOTREALABCDEFGH1234";
+            Assert.AreEqual(expected, HiddenText.Hide(
+                "The license key " + key + " for this account of yours, sorry",
+                new[] { sealedResult, key }));
+        }
+
+        /// <summary>
+        /// A value that overlaps itself is hidden whole.
+        /// </summary>
+        [TestMethod]
+        public void HiddenText_ValueOverlapsItself_Hidden()
+        {
+            Assert.AreEqual("is (hidden).", HiddenText.Hide(
+                "is abcabcabc.", new[] { "abcabc" }));
+        }
+
+        /// <summary>
+        /// A sealed result comes from the browser, so it can be anything. A
+        /// million characters are hidden with the key, in good time. The
+        /// limit leaves room for a busy machine.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("Ab1.", 250000, "")]
+        [DataRow("+", 1000000, "")]
+        [DataRow("a", 500000, "b")]
+        public void HiddenText_MillionCharacters_HiddenSoon(
+            string part, int count, string middle)
+        {
+            var half = string.Concat(Enumerable.Repeat(part, count));
+            var sealedResult =
+                middle.Length > 0 ? half + middle + half : half;
+            var almost = " " + new string('a', 1000000);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+
+            var hidden = HiddenText.Hide(
+                "Refused secret+key123 and " + sealedResult + almost,
+                new[] { sealedResult, "SECRET+KEY123" });
+
+            Assert.IsTrue(
+                watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+            // Compared first, so a failure does not print the whole text.
+            Assert.IsTrue(
+                hidden == "Refused (hidden) and (hidden)" + almost);
+        }
+
+        /// <summary>
+        /// A response without the License Key is kept as it came, spaces and
+        /// numbers included, even where it has the longest part of it.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("No match")]
+        [DataRow("SECRET")]
+        public void Process_AnswerWithoutLicenseKey_Unchanged(string name)
+        {
+            _handler.DataAnswer = "{ \"device\": {\"price\": 51.50, " +
+                "\"name\": \"" + name + "\" } }";
+            using (var engine = NewBuilder()
+                .SetLicenseKey("SECRET+KEY")
+                .SetRequestedProperties(new List<string> { "device.ismobile" })
+                .Build())
+            {
+                Assert.AreEqual(_handler.DataAnswer, ProcessOnce(engine));
             }
         }
 
