@@ -92,6 +92,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         public string CardUrl { get; set; }
 
         /// <summary>
+        /// The key directory's address, where the directory was read and no
+        /// card came with it, so a configured registry may have the card.
+        /// Null otherwise.
+        /// </summary>
+        public string RegistryKeyUrl { get; set; }
+
+        /// <summary>
         /// True once the key directory has been read, which decides what a
         /// missing purpose is explained by.
         /// </summary>

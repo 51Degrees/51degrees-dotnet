@@ -29,6 +29,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -144,8 +145,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
             public Loggers Loggers { get; } = new Loggers();
             public FakeHttpHandler Handler { get; } = new FakeHttpHandler();
-            public DateTimeOffset Now { get; set; } =
+            private static readonly DateTimeOffset Now =
                 DateTimeOffset.FromUnixTimeSeconds(1735689700);
+            public TimeSpan Later { get; set; }
             public HumanConfidencePage Page { get; }
             public string Transaction { get; }
             public string Values => $"{Sealed}/{Transaction}/{Key}";
@@ -171,6 +173,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 var element = new AgentSignatureElementBuilder(Loggers)
                     .SetHttpClient(new HttpClient(Handler))
                     .SetClock(() => Now)
+                    .SetTimestamp(() => Stopwatch.GetTimestamp() +
+                        (long)Later.TotalSeconds * Stopwatch.Frequency)
                     .SetWaitBudget(TimeSpan.FromMilliseconds(waitBudget))
                     .SetAllowInlineDirectory(true)
                     .Build();
@@ -302,13 +306,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             var reason = answers
                 ? "the response status was 404"
                 : "the request failed with HttpRequestException";
-            if (type == "cimd")
-            {
-                StringAssert.Contains(
-                    harness.Entry("agent card at"),
-                    $"at {ShownUrl} could not be read because {reason}.");
-                reason = "the agent card could not be read";
-            }
             StringAssert.Contains(
                 harness.Entry("key directory at"),
                 $"at {ShownUrl} could not be read because {reason}.");
@@ -495,7 +492,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             StringAssert.Contains(
                 harness.Entry("key directory at"), $"'{url}'");
 
-            harness.Now += TimeSpan.FromHours(2);
+            harness.Later = TimeSpan.FromHours(2);
             harness.Process(url, "jwks_uri", withTransaction: value);
 
             StringAssert.Contains(

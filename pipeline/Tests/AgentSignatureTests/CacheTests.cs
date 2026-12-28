@@ -350,10 +350,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         "but it was asked " + Text(handler.CallCount) +
                         " times and " + Describe(second) + ".");
 
-                    // Move the element's clock past the point at which the
+                    // Age the cache past the point at which the
                     // failure stops being remembered.
-                    harness.Now = harness.Now + negativeLifetime +
-                        TimeSpan.FromMinutes(1);
+                    harness.Age(
+                        negativeLifetime + TimeSpan.FromMinutes(1));
 
                     var third = harness.ProcessSigned(signed);
                     Assert.AreEqual(
@@ -407,8 +407,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         Describe(first) + ".");
 
                     handler.Hold();
-                    harness.Now = harness.Now + lifetime +
-                        TimeSpan.FromMinutes(1);
+                    harness.Age(lifetime + TimeSpan.FromMinutes(1));
 
                     var watch = Stopwatch.StartNew();
                     var second = harness.ProcessSigned(signed);
@@ -471,8 +470,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
                     // The agent goes away, so the refresh cannot succeed.
                     handler.Remove(Fixtures.SignatureAgentDirectoryUrl);
-                    harness.Now = harness.Now + lifetime +
-                        TimeSpan.FromMinutes(1);
+                    harness.Age(lifetime + TimeSpan.FromMinutes(1));
 
                     var second = harness.ProcessSigned(signed);
                     Assert.AreEqual(
@@ -541,8 +539,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     handler.AddDirectory(
                         Fixtures.SignatureAgentDirectoryUrl,
                         RequestSigner.PublicPart(Fixtures.RsaKey()));
-                    harness.Now = harness.Now + lifetime +
-                        TimeSpan.FromMinutes(1);
+                    harness.Age(lifetime + TimeSpan.FromMinutes(1));
 
                     var stale = harness.ProcessSigned(signed);
                     Assert.AreEqual(
@@ -593,7 +590,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void LeastRecentlyUsedOriginIsFetchedAgain()
         {
-            var now = DateTimeOffset.FromUnixTimeSeconds(1735689700);
             using (var handler = new FakeHttpHandler())
             using (var httpClient = new HttpClient(handler, false))
             {
@@ -608,11 +604,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 var fetcher = new DirectoryFetcher(
                     httpClient,
                     NullLogger.Instance,
-                    () => now,
                     Constants.DEFAULT_MAX_RESPONSE_BYTES);
                 using (var cache = new DirectoryCache(
                     fetcher,
-                    () => now,
                     2,
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(5),
@@ -675,7 +669,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void RequestAlreadyAbandonedStartsNoFetch()
         {
-            var now = DateTimeOffset.FromUnixTimeSeconds(1735689700);
             using (var handler = new FakeHttpHandler())
             using (var httpClient = new HttpClient(handler, false))
             {
@@ -685,11 +678,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 var fetcher = new DirectoryFetcher(
                     httpClient,
                     NullLogger.Instance,
-                    () => now,
                     Constants.DEFAULT_MAX_RESPONSE_BYTES);
                 using (var cache = new DirectoryCache(
                     fetcher,
-                    () => now,
                     10,
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(5),
@@ -973,7 +964,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void FailureUnderOneTypeDoesNotAnswerAnotherType()
         {
-            var now = DateTimeOffset.FromUnixTimeSeconds(1735689700);
             var keysUrl = OriginAlpha + "/keys";
             using (var handler = new FakeHttpHandler())
             using (var httpClient = new HttpClient(handler, false))
@@ -990,11 +980,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 var fetcher = new DirectoryFetcher(
                     httpClient,
                     NullLogger.Instance,
-                    () => now,
                     Constants.DEFAULT_MAX_RESPONSE_BYTES);
                 using (var cache = new DirectoryCache(
                     fetcher,
-                    () => now,
                     Constants.DEFAULT_CACHE_SIZE,
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(5),
@@ -1049,7 +1037,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void RequestDuringARefreshIsAnsweredFromTheCopyHeld()
         {
-            var now = DateTimeOffset.FromUnixTimeSeconds(1735689700);
+            var time = 5L;
             var url = OriginAlpha + Constants.DIRECTORY_PATH;
             using (var handler = new FakeHttpHandler())
             using (var httpClient = new HttpClient(handler, false))
@@ -1059,11 +1047,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 var fetcher = new DirectoryFetcher(
                     httpClient,
                     NullLogger.Instance,
-                    () => now,
-                    Constants.DEFAULT_MAX_RESPONSE_BYTES);
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES,
+                    () => time);
                 using (var cache = new DirectoryCache(
                     fetcher,
-                    () => now,
                     Constants.DEFAULT_CACHE_SIZE,
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(5),
@@ -1076,7 +1063,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
                     // The copy is now stale, and the next fetch will not
                     // finish until the handler is released.
-                    now = now.AddMinutes(11);
+                    time += 11 * 60 * Stopwatch.Frequency;
                     handler.Hold();
                     try
                     {
@@ -1113,37 +1100,28 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// throwing. The loader turns everything the fetcher can throw
         /// into an entry, so faulting takes something throwing inside the
         /// loader's own catch, which the test arranges by making the clock
-        /// throw exactly once. Waiting on a faulted task throws what the
-        /// task holds, so without the guard the exception would leave the
-        /// cache and fail the request.
+        /// throw. The failure is not kept, so the next request fetches
+        /// again.
         /// </summary>
         [TestMethod]
         public void FetchTaskThatFaultedAnswersAsAFailure()
         {
-            var now = DateTimeOffset.FromUnixTimeSeconds(1735689700);
-            var throwOnce = true;
-            Func<DateTimeOffset> clock = () =>
-            {
-                if (throwOnce)
-                {
-                    throwOnce = false;
-                    throw new InvalidOperationException(
-                        "The test's clock throwing stands for anything " +
-                        "unexpected thrown inside the loader's catch.");
-                }
-                return now;
-            };
+            var throwing = true;
+            Func<long> clock = () => throwing
+                ? throw new InvalidOperationException(
+                    "The test's clock throwing stands for anything " +
+                    "unexpected thrown inside the loader's catch.")
+                : 5;
             using (var handler = new ThrowingHandler())
             using (var httpClient = new HttpClient(handler, false))
             {
                 var fetcher = new DirectoryFetcher(
                     httpClient,
                     NullLogger.Instance,
-                    clock,
-                    Constants.DEFAULT_MAX_RESPONSE_BYTES);
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES,
+                    clock);
                 using (var cache = new DirectoryCache(
                     fetcher,
-                    clock,
                     Constants.DEFAULT_CACHE_SIZE,
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(5),
@@ -1163,6 +1141,63 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         entry.Success,
                         "A faulted fetch was expected to answer as a " +
                         "failure.");
+
+                    var fetches = cache.FetchCount;
+                    throwing = false;
+                    cache.Lookup(agent, CancellationToken.None, out _);
+                    Assert.AreEqual(
+                        fetches + 1,
+                        cache.FetchCount,
+                        "The next request was expected to fetch again.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// A fetch that fails with an exception whose message cannot be
+        /// read is a failed fetch as any other is, and is kept as one. The
+        /// clock throws it once, as the fetcher makes its own entry for the
+        /// handler's failure.
+        /// </summary>
+        [TestMethod]
+        public void AFailureWhoseMessageCannotBeReadIsKept()
+        {
+            var throwing = 1;
+            Func<long> clock = () =>
+                Interlocked.Exchange(ref throwing, 0) == 1
+                    ? throw new AnswerHandler.UnreadableException()
+                    : 5;
+            using (var handler = new ThrowingHandler())
+            using (var httpClient = new HttpClient(handler, false))
+            {
+                var fetcher = new DirectoryFetcher(
+                    httpClient,
+                    NullLogger.Instance,
+                    Constants.DEFAULT_MAX_RESPONSE_BYTES,
+                    clock);
+                using (var cache = new DirectoryCache(
+                    fetcher,
+                    Constants.DEFAULT_CACHE_SIZE,
+                    TimeSpan.FromMinutes(10),
+                    TimeSpan.FromMinutes(5),
+                    TimeSpan.FromSeconds(30),
+                    TimeSpan.FromSeconds(30),
+                    1))
+                {
+                    var agent = AgentFor(OriginAlpha);
+                    for (var i = 0; i < 2; i++)
+                    {
+                        Assert.AreEqual(
+                            DirectoryLookupOutcome.Resolved,
+                            cache.Lookup(
+                                agent, CancellationToken.None, out var entry));
+                        Assert.IsFalse(entry.Success);
+                        Assert.AreEqual(
+                            "an exception whose message could not be read",
+                            entry.FailureReason);
+                    }
+                    Assert.AreEqual(0, throwing);
+                    Assert.AreEqual(1, cache.FetchCount);
                 }
             }
         }

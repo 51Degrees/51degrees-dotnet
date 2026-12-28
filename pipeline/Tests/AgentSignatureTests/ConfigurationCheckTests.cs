@@ -432,7 +432,6 @@ public class ConfigurationCheckTests
         var fetcher = new DirectoryFetcher(
             client,
             NullLogger.Instance,
-            () => DateTimeOffset.UtcNow,
             Constants.DEFAULT_MAX_RESPONSE_BYTES);
 
         var cards = await fetcher.FetchRegistryAsync(
