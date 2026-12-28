@@ -106,7 +106,8 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
 
         /// <summary>
         /// The cache control value for a response to a request whose
-        /// processing recorded errors. A browser may keep the response but
+        /// processing recorded errors, or that is built from data a browser
+        /// must not cache. A browser may keep the response but
         /// must ask again before using it, and the response carries no ETag,
         /// so the next request gets a full response rather than a 304.
         /// </summary>
@@ -250,9 +251,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
 
             // A response built from data a browser must not cache is not
             // cached and carries no ETag.
-            bool noCache = flowData.ElementDataAsEnumerable()
-                .OfType<FiftyOne.Pipeline.Engines.Data.INoCacheData>()
-                .Any(d => d.NoCache);
+            bool noCache = HasNoCacheData(flowData);
 
             IEvidenceKeyFilter pipelineEvidenceKeyFilter = null;
             try
@@ -273,9 +272,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             bool matched = IfNoneMatchMatches(
                 context.Request.GetHeaderValue("If-None-Match"), eTag);
 
-            if (matched && noCache == false)
+            if (matched)
             {
-                WriteMatched(context, eTag);
+                WriteMatched(context, eTag, noCache == false);
             }
             else
             {
@@ -358,6 +357,25 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         }
 
         /// <summary>
+        /// Whether any Element Data says a browser must not cache a response
+        /// built from it. Data that cannot say is not cached either.
+        /// </summary>
+        private bool HasNoCacheData(IFlowData flowData)
+        {
+            try
+            {
+                return flowData.ElementDataAsEnumerable()
+                    .OfType<FiftyOne.Pipeline.Engines.Data.INoCacheData>()
+                    .Any(d => d.NoCache);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Failed to find whether the response can be cached");
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Answers a request for the JavaScript or JSON whose If-None-Match
         /// matches the ETag of the evidence in <paramref name="flowData"/>,
         /// which has not been processed, because the web integration
@@ -396,7 +414,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             }
             context.Response.Clear();
             context.Response.ClearHeaders();
-            WriteMatched(context, eTag);
+            WriteMatched(context, eTag, true);
             return true;
         }
 
@@ -407,14 +425,19 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// processing is failing, so a browser holding a good response keeps
         /// it with its ETag and max-age. With no ETag, as when "*" matched a
         /// Pipeline whose evidence key filter could not be read, the 304 is
-        /// not cached. Any other method gets a 412 (RFC 9110 section 13.1.2).
+        /// not cached. Neither is it when the request was processed and gave
+        /// data a browser must not cache, as a 200 would not be. Any other
+        /// method gets a 412 (RFC 9110 section 13.1.2).
         /// </summary>
-        private void WriteMatched(IContextAdapter context, string eTag)
+        private void WriteMatched(
+            IContextAdapter context,
+            string eTag,
+            bool shouldCache)
         {
             if (IsGetOrHead(context.Request))
             {
                 context.Response.StatusCode = 304;
-                SetCachingHeaders(context, eTag, eTag != null);
+                SetCachingHeaders(context, eTag, shouldCache && eTag != null);
             }
             else
             {
