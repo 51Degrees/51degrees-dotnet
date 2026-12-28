@@ -82,14 +82,15 @@ public class BrokenDataFileTests
         var good = File.ReadAllBytes(source.FullName);
         File.WriteAllBytes(master, good);
 
-        var broken = (byte[])good.Clone();
-        BitConverter.GetBytes(
-            BitConverter.ToUInt32(good, ComponentCountOffset) + 1)
-            .CopyTo(broken, ComponentCountOffset);
+        // Only later data is loaded, so the broken file is a later one too.
         var later = (byte[])good.Clone();
         var year = BitConverter.ToInt16(good, PublishedYearOffset);
         BitConverter.GetBytes((short)(year + 1))
             .CopyTo(later, PublishedYearOffset);
+        var broken = (byte[])later.Clone();
+        BitConverter.GetBytes(
+            BitConverter.ToUInt32(good, ComponentCountOffset) + 1)
+            .CopyTo(broken, ComponentCountOffset);
 
         var loggerFactory = new LoggerFactory();
         var service = new DataUpdateService(

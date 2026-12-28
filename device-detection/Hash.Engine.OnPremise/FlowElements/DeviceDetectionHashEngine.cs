@@ -29,6 +29,7 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
+using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
@@ -46,7 +47,8 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/device-detection-specification/pipeline-elements/device-detection-on-premise.md">Specification</see>
     /// </summary>
     public class DeviceDetectionHashEngine : 
-        OnPremiseDeviceDetectionEngineBase<IDeviceDataHash>        
+        OnPremiseDeviceDetectionEngineBase<IDeviceDataHash>,
+        IDataFilePublishedDateEngine
     {
         /// <summary>
         /// The underlying native engine used by this .net instance. Set by
@@ -726,6 +728,72 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                 }
             }
             return new DateTime();
+        }
+
+        /// <summary>
+        /// Read the published date from the header of a data file without
+        /// loading it. The data update service loads a watched or downloaded
+        /// file only when this date is later than that of the loaded data.
+        /// </summary>
+        /// <param name="dataFileIdentifier">
+        /// The identifier of the data file the file is for.
+        /// This engine only uses one file so this parameter is ignored.
+        /// </param>
+        /// <param name="filePath">
+        /// The path of the file to read.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC, as
+        /// <see cref="GetDataFilePublishedDate"/> gives for the loaded data.
+        /// </returns>
+        /// <exception cref="ApplicationException">
+        /// The file is missing, is not a data file this engine reads, or its
+        /// header has no valid published date.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The native library is from an earlier release and has no function
+        /// that reads the date.
+        /// </exception>
+        DateTime IDataFilePublishedDateEngine.GetDataFilePublishedDate(
+            string dataFileIdentifier,
+            string filePath) => ReadPublishedDate(filePath);
+
+        /// <summary>
+        /// Read the published date from the header of a data file, for the
+        /// engine and for its builder, which has no engine to ask yet.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(string filePath) =>
+            ReadPublishedDate(filePath, EngineHashSwig.getPublishedTimeFromFile);
+
+        /// <summary>
+        /// Read the published date with the native function given.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(
+            string filePath,
+            Func<string, Date> read)
+        {
+            try
+            {
+                using (var value = read(filePath))
+                {
+                    return new DateTime(
+                        value.getYear(),
+                        value.getMonth(),
+                        value.getDay(),
+                        0,
+                        0,
+                        0,
+                        DateTimeKind.Utc);
+                }
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                throw new InvalidOperationException(
+                    "The native library of the on-premise engine cannot " +
+                    "read the published date of a data file, because it is " +
+                    "from an earlier release than this assembly. Deploy the " +
+                    "native library from the same package version.", ex);
+            }
         }
 
         /// <summary>
