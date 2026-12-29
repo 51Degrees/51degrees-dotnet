@@ -223,6 +223,13 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         private IReadOnlyList<IFlowElement> _allPublicFlowElements;
 
         /// <summary>
+        /// The Flow Elements as they were added, groups of parallel Flow
+        /// Elements included, whatever the visibility of their types.
+        /// </summary>
+        internal IReadOnlyList<IFlowElement> AddedFlowElements =>
+            _flowElements;
+
+        /// <summary>
         /// The elements of this pipeline, those in instances of
         /// <see cref="ParallelElements"/> included, whether or not their type
         /// is public.

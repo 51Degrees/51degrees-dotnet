@@ -78,7 +78,20 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         #endregion
 
         #region Internal Methods
-        internal void SetResults(IResultsSwigWrapper results)
+        internal void SetResults(IResultsSwigWrapper results) =>
+            SetResults(results, _engine);
+
+        /// <summary>
+        /// Add results to the data.
+        /// </summary>
+        /// <param name="results">The results.</param>
+        /// <param name="engine">
+        /// The engine that made them, which is not always the engine that
+        /// made this data, because Hash engines in one pipeline share it.
+        /// </param>
+        internal void SetResults(
+            IResultsSwigWrapper results,
+            DeviceDetectionHashEngine engine)
         {
             // Results that arrive after disposal, from processing that was
             // still running, are freed here as nothing will read them.
@@ -87,8 +100,17 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                 results.Dispose();
             }
             CheckState();
+            // Results that cannot be added any more throw here, and then the
+            // ones the data has are still the last engine's.
             Results.AddResult(results);
+            _resultsEngine = engine;
         }
+
+        /// <summary>
+        /// The engine that made the last results added, being the only ones
+        /// where there is one set.
+        /// </summary>
+        private DeviceDetectionHashEngine _resultsEngine;
         #endregion
 
         #region Private Methods
@@ -136,6 +158,28 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
             CheckState();
             return Results.ResultsList.Count == 1 ?
                 Results.ResultsList[0] : GetResultsContainingProperty(propertyName);
+        }
+
+        /// <summary>
+        /// Get the results to read a property from, with the property's
+        /// required property index when there is one set of results and the
+        /// engine that made it has an index for the name, or -1 to read it
+        /// by name.
+        /// </summary>
+        private IResultsSwigWrapper GetSingleResults(
+            string propertyName,
+            out int index)
+        {
+            CheckState();
+            var list = Results.ResultsList;
+            if (list.Count == 1 &&
+                _resultsEngine != null &&
+                _resultsEngine.PropertyIndexes.TryGetValue(propertyName, out index))
+            {
+                return list[0];
+            }
+            index = -1;
+            return GetSingleResults(propertyName);
         }
 
         private IResultsSwigWrapper GetResultsContainingProperty(string propertyName)
@@ -312,7 +356,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         protected override IAspectPropertyValue<bool> GetValueAsBool(string propertyName)
         {
             var result = new AspectPropertyValue<bool>();
-            var results = GetSingleResults(propertyName);
+            var results = GetSingleResults(propertyName, out var index);
 
             if (results != null)
             {
@@ -324,7 +368,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                     result.Value = fast;
                     return result;
                 }
-                using (var value = results.getValueAsBool(propertyName))
+                using (var value = index >= 0 ?
+                    results.getValueAsBool(index) :
+                    results.getValueAsBool(propertyName))
                 {
                     if (value.hasValue())
                     {
@@ -342,7 +388,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         protected override IAspectPropertyValue<double> GetValueAsDouble(string propertyName)
         {
             var result = new AspectPropertyValue<double>();
-            var results = GetSingleResults(propertyName);
+            var results = GetSingleResults(propertyName, out var index);
 
             if (results != null)
             {
@@ -351,7 +397,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                     result.Value = fast;
                     return result;
                 }
-                using (var value = results.getValueAsDouble(propertyName))
+                using (var value = index >= 0 ?
+                    results.getValueAsDouble(index) :
+                    results.getValueAsDouble(propertyName))
                 {
                     if (value.hasValue())
                     {
@@ -369,7 +417,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         protected override IAspectPropertyValue<int> GetValueAsInteger(string propertyName)
         {
             var result = new AspectPropertyValue<int>();
-            var results = GetSingleResults(propertyName);
+            var results = GetSingleResults(propertyName, out var index);
 
             if (results != null)
             {
@@ -378,7 +426,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                     result.Value = fast;
                     return result;
                 }
-                using (var value = results.getValueAsInteger(propertyName))
+                using (var value = index >= 0 ?
+                    results.getValueAsInteger(index) :
+                    results.getValueAsInteger(propertyName))
                 {
                     if (value.hasValue())
                     {
@@ -398,10 +448,12 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
             var result = new AspectPropertyValue<IReadOnlyList<string>>();
             lock (ResultsLock)
             {
-                var results = GetSingleResults(propertyName);
+                var results = GetSingleResults(propertyName, out var index);
                 if (results != null)
                 {
-                    using (var value = results.getValues(propertyName))
+                    using (var value = index >= 0 ?
+                        results.getValues(index) :
+                        results.getValues(propertyName))
                     {
                         if (value.hasValue())
                         {
@@ -441,7 +493,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         protected override IAspectPropertyValue<string> GetValueAsString(string propertyName)
         {
             var result = new AspectPropertyValue<string>();
-            var results = GetSingleResults(propertyName);
+            var results = GetSingleResults(propertyName, out var index);
 
             if (results != null)
             {
@@ -450,7 +502,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                     result.Value = fast;
                     return result;
                 }
-                using (var value = results.getValueAsString(propertyName))
+                using (var value = index >= 0 ?
+                    results.getValueAsString(index) :
+                    results.getValueAsString(propertyName))
                 {
                     if (value.hasValue())
                     {
@@ -468,7 +522,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         protected override IAspectPropertyValue<JavaScript> GetValueAsJavaScript(string propertyName)
         {
             var result = new AspectPropertyValue<JavaScript>();
-            var results = GetSingleResults(propertyName);
+            var results = GetSingleResults(propertyName, out var index);
 
             if (results != null)
             {
@@ -478,7 +532,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                     result.Value = new JavaScript(fast);
                     return result;
                 }
-                using (var value = results.getValueAsString(propertyName))
+                using (var value = index >= 0 ?
+                    results.getValueAsString(index) :
+                    results.getValueAsString(propertyName))
                 {
                     if (value.hasValue())
                     {

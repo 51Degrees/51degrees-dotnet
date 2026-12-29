@@ -46,7 +46,8 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
     /// range that the IP address fall within
     /// </summary>
     public class IpiOnPremiseEngine : OnPremiseIpiEngineBase<IIpDataOnPremise>,
-        IDataFileProductEngine, IDataFilePublishedDateEngine
+        IDataFileProductEngine, IDataFilePublishedDateEngine,
+        IDataTierEngine
     {
         /// <summary>
         /// Factory used to create a new <see cref="IEngineSwigWrapper"/> when
@@ -278,10 +279,16 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         }
 
         /// <summary>
-        /// The tier of the data that is currently being used by this engine.
-        /// For example, 'Lite' or 'Enterprise'
+        /// The type of the data file that is currently being used by this
+        /// engine, which is 'IPIV41' for every tier.
         /// </summary>
         public override string DataSourceTier => _engine.getType();
+
+        /// <summary>
+        /// The product of the data file, for example 'IPIV4Enterprise', which
+        /// is what the properties name in their data tiers.
+        /// </summary>
+        string IDataTierEngine.DataTier => _engine.getProduct();
 
         /// <summary>
         /// True if the data used by this engine will automatically be
@@ -473,7 +480,8 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
                 var results = _engine.process(relevantEvidence);
                 (ipData as IpDataOnPremise).SetResults(
                     results,
-                    ReferenceEquals(present, PresentProperties) ? present : null);
+                    ReferenceEquals(present, PresentProperties) ? present : null,
+                    this);
             }
 
             (ipData as IpDataOnPremise).SetEchoIp(
@@ -773,7 +781,7 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
 
         /// <summary>
         /// Get the product value held in the data file being used by the
-        /// engine, for example 'Enterprise'. The data update service
+        /// engine, for example 'IPIV4Enterprise'. The data update service
         /// makes the name of the product to request from it.
         /// </summary>
         /// <param name="identifier">

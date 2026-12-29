@@ -78,10 +78,23 @@ namespace Examples.CloudEngine.FlowElements
             {
                 return;
             }
+            // Get the results for the star sign component.
             var starSign = new Dictionary<string, object>(
                 section, StringComparer.OrdinalIgnoreCase);
-            // Now get the values from the star sign results.
-            starSignData.StarSign = starSign["starsign"].ToString();
+            // Now get the value from the star sign results. Where there is
+            // none, the response can say why, under the property's name
+            // followed by 'nullreason'.
+            var value = new AspectPropertyValue<string>();
+            if (starSign.TryGetValue("starsign", out var name) && name != null)
+            {
+                value.Value = name.ToString();
+            }
+            else
+            {
+                starSign.TryGetValue("starsignnullreason", out var reason);
+                value.NoValueMessage = reason?.ToString() ?? "Unknown";
+            }
+            starSignData.StarSign = value;
         }
     }
     //! [class]

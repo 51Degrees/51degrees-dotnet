@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Parsing;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -67,6 +68,28 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         public const string SignatureParamsName = "@signature-params";
 
         /// <summary>
+        /// Whether a list of covered components names one component
+        /// identifier more than once. RFC 9421 section 2 has each occur
+        /// only once, and has two identifiers with the same name and the
+        /// same parameters be one, whatever order the parameters are in.
+        /// </summary>
+        /// <param name="components">The covered components.</param>
+        /// <returns>True where an identifier is repeated.</returns>
+        public static bool HasRepeatedIdentifier(IList<SfItem> components)
+        {
+            var seen = new HashSet<string>();
+            foreach (var component in components)
+            {
+                if (seen.Add(StructuredFieldSerializer
+                    .SerializeInAnyOrder(component)) == false)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Build the signature base.
         /// </summary>
         /// <param name="components">
@@ -81,7 +104,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         /// </param>
         /// <param name="text">The signature base.</param>
         /// <returns>
-        /// False when one of the covered components could not be rebuilt.
+        /// False when one of the covered components could not be rebuilt,
+        /// or the base would be longer than
+        /// <see cref="Constants.MAX_SIGNATURE_BASE_BYTES"/>.
         /// </returns>
         public static bool TryBuild(
             IList<SfItem> components,
@@ -89,9 +114,56 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             IComponentResolver resolver,
             out string text)
         {
+            return TryBuild(
+                components, signatureParams, resolver, out text, out _);
+        }
+
+        /// <summary>
+        /// Build the signature base, where it holds no more than
+        /// <see cref="Constants.MAX_SIGNATURE_BASE_BYTES"/>.
+        /// </summary>
+        /// <remarks>
+        /// The limit applies to the whole base. A value that cannot be
+        /// rebuilt decides before its length does.
+        /// </remarks>
+        /// <param name="components">
+        /// The covered components in the order the signer listed them.
+        /// </param>
+        /// <param name="signatureParams">
+        /// The signature parameters, being the strict serialization of the
+        /// member value of the 'Signature-Input' header.
+        /// </param>
+        /// <param name="resolver">
+        /// The source of the component values.
+        /// </param>
+        /// <param name="text">The signature base.</param>
+        /// <param name="tooLarge">
+        /// True where the base was not built because it would be longer
+        /// than the limit.
+        /// </param>
+        /// <returns>
+        /// False when one of the covered components could not be rebuilt,
+        /// or the base would be longer than the limit.
+        /// </returns>
+        public static bool TryBuild(
+            IList<SfItem> components,
+            string signatureParams,
+            IComponentResolver resolver,
+            out string text,
+            out bool tooLarge)
+        {
             text = null;
-            var builder = new StringBuilder();
+            tooLarge = false;
+            var lines = new List<KeyValuePair<string, string>>(
+                components.Count);
             var seen = new HashSet<string>();
+            // Every part of the base is ASCII, so it has as many bytes as
+            // characters. The identifiers and the parameters are, because a
+            // structured field holds nothing else, and the values are
+            // checked below.
+            long length =
+                ("\"" + SignatureParamsName + "\": ").Length +
+                signatureParams.Length;
             foreach (var component in components)
             {
                 if ((component.Value is string name) == false)
@@ -107,10 +179,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                 var identifier =
                     StructuredFieldSerializer.Serialize(component);
                 // A component listed twice makes the base ambiguous, which
-                // RFC 9421 section 2.5 forbids. Comparing the serialised
-                // identifiers catches two spellings of one identifier as
-                // well as two identical ones.
-                if (seen.Add(identifier) == false)
+                // RFC 9421 section 2.5 forbids. The order of the parameters
+                // does not tell two apart, though the line keeps the order
+                // the signer sent.
+                if (seen.Add(StructuredFieldSerializer
+                    .SerializeInAnyOrder(component)) == false)
                 {
                     return false;
                 }
@@ -119,9 +192,35 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
                 {
                     return false;
                 }
-                builder.Append(identifier);
+                // RFC 9421 section 2.5 makes the base of ASCII characters
+                // alone, so a value with any other cannot be rebuilt, and
+                // no other text is put in its place.
+                if (IsAscii(value) == false)
+                {
+                    return false;
+                }
+                // The identifier, ": ", the value and "\n".
+                length += identifier.Length + 2 + value.Length + 1;
+                if (length > Constants.MAX_SIGNATURE_BASE_BYTES)
+                {
+                    tooLarge = true;
+                    return false;
+                }
+                lines.Add(new KeyValuePair<string, string>(identifier, value));
+            }
+            // The limit is for a base with no component too, where the
+            // parameters are the whole of it.
+            if (length > Constants.MAX_SIGNATURE_BASE_BYTES)
+            {
+                tooLarge = true;
+                return false;
+            }
+            var builder = new StringBuilder((int)length);
+            foreach (var line in lines)
+            {
+                builder.Append(line.Key);
                 builder.Append(": ");
-                builder.Append(value);
+                builder.Append(line.Value);
                 builder.Append("\n");
             }
             builder.Append("\"");
@@ -133,24 +232,104 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         }
 
         /// <summary>
+        /// Whether a covered component has no parameter, or no other than
+        /// the one given. RFC 9421 section 2.5 has a component not be
+        /// rebuilt where it has a parameter that is not known or does not
+        /// apply to it.
+        /// </summary>
+        /// <param name="component">The component.</param>
+        /// <param name="name">
+        /// The one parameter that applies to the component, or null where
+        /// none does.
+        /// </param>
+        /// <returns>False where it has any other parameter.</returns>
+        public static bool HasNoParameterBut(SfItem component, string name)
+        {
+            if (component.Parameters != null)
+            {
+                foreach (var parameter in component.Parameters)
+                {
+                    if (string.Equals(
+                        parameter.Name, name, StringComparison.Ordinal)
+                        == false)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Trim the white space that is not part of a header's value, which
+        /// is spaces and tabs alone, as RFC 9110 section 5.6.3 has it.
+        /// </summary>
+        /// <param name="value">The value. May be null.</param>
+        /// <returns>The value without them.</returns>
+        public static string TrimHeader(string value)
+        {
+            return value?.Trim(' ', '\t');
+        }
+
+        /// <summary>
+        /// Build the '\@scheme' derived component, as RFC 9421 section 2.2.4
+        /// describes, from the protocol of the request.
+        /// </summary>
+        /// <param name="protocol">The protocol. May be null.</param>
+        /// <returns>The scheme.</returns>
+        public static string BuildScheme(string protocol)
+        {
+            return LowerIfAscii(TrimHeader(protocol));
+        }
+
+        /// <summary>
+        /// Lower the case of a value that is all ASCII, and give any other
+        /// back as it is.
+        /// </summary>
+        private static string LowerIfAscii(string value)
+        {
+            if (value == null)
+            {
+                return null;
+            }
+            return IsAscii(value) ? value.ToLowerInvariant() : value;
+        }
+
+        private static bool IsAscii(string value)
+        {
+            foreach (var character in value)
+            {
+                if (character > 0x7F)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
         /// Build the '\@authority' derived component from the value of the
         /// Host header, as RFC 9421 section 2.2.3 describes. The host is
-        /// lower cased and a port that is the default for the scheme is
-        /// removed.
+        /// lower cased, and a port that is empty or the default for the
+        /// scheme is removed.
         /// </summary>
         /// <param name="host">The value of the Host header.</param>
         /// <param name="scheme">
         /// The scheme of the request, used only to decide which port is the
         /// default one. May be null.
         /// </param>
-        /// <returns>The authority.</returns>
+        /// <returns>
+        /// The authority, or null where the header names no host.
+        /// </returns>
         public static string BuildAuthority(string host, string scheme)
         {
-            if (string.IsNullOrEmpty(host))
+            var authority = LowerIfAscii(TrimHeader(host));
+            // RFC 9110 sections 4.2.1 and 4.2.2 have an address with no host
+            // refused, and one that starts with a colon has only a port.
+            if (string.IsNullOrEmpty(authority) || authority[0] == ':')
             {
                 return null;
             }
-            var authority = host.Trim().ToLowerInvariant();
             var defaultPort =
                 string.Equals(scheme, "http", System.StringComparison.Ordinal)
                     ? ":80"
@@ -161,10 +340,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
             var searchFrom = authority.LastIndexOf(']');
             var separator = authority.IndexOf(
                 ':', searchFrom < 0 ? 0 : searchFrom);
-            if (separator >= 0 &&
-                authority.Substring(separator) == defaultPort)
+            if (separator >= 0)
             {
-                authority = authority.Substring(0, separator);
+                // RFC 3986 section 6.2.3 has an empty port dropped too, with
+                // its colon.
+                var port = authority.Substring(separator);
+                if (port == ":" || port == defaultPort)
+                {
+                    authority = authority.Substring(0, separator);
+                }
             }
             return authority;
         }

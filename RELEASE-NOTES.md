@@ -29,7 +29,7 @@ These changes can break an application on .NET 8 or .NET 9:
   build `FiftyOne.Pipeline.Engines` reads JSON with Newtonsoft.Json and
   decompresses data files with SharpZipLib, which it brings as dependencies,
   and the agent signature element reads JSON with Newtonsoft.Json and verifies
-  RSA-PSS signatures with BouncyCastle.
+  RSA-PSS and ECDSA P-256 signatures with BouncyCastle.
 
 ### Data files are loaded by published date
 
@@ -164,9 +164,21 @@ Both products:
   logs the error and returns the status instead if the file system watcher is
   on, the engine has no temporary copy, or the file wasn't written after that
   copy.
+- A Translation Engine with a full locale such as `fr_FR` as its fixed language
+  accepts no evidence, because none can change what it returns. It used to accept `query.translation`,
+  `query.accept-language`, and `header.accept-language`. If nothing else in the
+  Pipeline accepts them, they're no longer in the ETag or the `Vary` header. In
+  a web application they aren't in the request to the cloud either, and the two
+  from the query string aren't in shared usage or in what the page's script
+  sends back. This can need action if an element of your own reads one of
+  them. List it in that element's evidence key filter.
 - If a watched data file can't be opened, because it's in use or the process
   isn't allowed to read it, the service keeps trying for 10 minutes and then
   reports `AUTO_UPDATE_TIMEOUT`.
+- When too many files change at once, the file system watcher can lose the
+  event for a new data file. The service now looks at the file when the watcher
+  reports an error, and if it has changed it's handled as if the event had
+  arrived, update events included. Each error is logged as a warning.
 - In the update on start-up, the Device Detection Hash and IP Intelligence
   on-premise engines compare the download's published date with that of the file
   on disk. They save the download only if it's newer and its header can be read,
@@ -190,8 +202,23 @@ Both products:
   file whose path is a symbolic link is updated by copying too, which keeps the
   link. If the copy fails as well, the status is
   `AUTO_UPDATE_NEW_FILE_CANT_RENAME`.
+- `GetWeighted` is a new extension method that reads any IP Intelligence
+  property as weighted values, for example
+  `data.GetWeighted<string>("RegisteredName")`. A property with one value gives
+  a list of one. What the properties themselves give hasn't changed. If another
+  element sets one of the values, the on-premise engine's own value is still
+  what `GetWeighted` gives, and with the cloud engine it's the one that was set.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
+- If you build the on-premise IP Intelligence engine without a property that
+  your data file has, reading that property now gives the reason
+  `PropertyExcludedFromEngineConfiguration`. It used to give
+  `DataFileUpgradeRequired`, whichever data file you had. So did a property the
+  engine was built with, where there was no result to read it from, and that
+  gives `Unknown` now. The case of a tier's name no longer matters. This can
+  need action if your code checks the reason or the message. An engine of your
+  own whose `DataSourceTier` isn't one of the names its properties give in
+  `DataTiersWherePresent` can implement the new `IDataTierEngine`.
 - The test helpers find the data files in the `cxx` data folders.
 - The built in HumanConfidence derived property script is version 0.10.0.
   HumanConfidence is High, Medium or Low, and never Unknown. With on-premise
@@ -214,6 +241,84 @@ Both products:
   .NET Framework application with a binding redirect for it, raises them to
   match. A derived property script nested more deeply than YamlDotNet reads is
   refused as not valid, as any other script that cannot be read is.
+- `IsCrawler` is true for any request with a Web Bot Auth signature, even if the
+  signature doesn't verify. That makes HumanConfidence Low. On-premise,
+  HumanConfidence still has no value until the 51Degrees JavaScript has run.
+- The agent signature element must come after device detection, and can't share a
+  parallel group with another element. If it does, or it comes first, the
+  Pipeline still builds, but you get a warning and `IsCrawler` isn't set.
+  Device detection also has to have `IsCrawler` loaded and available, so check
+  your property names, Resource Key, or data file.
+- If you've written your own device detection engine and it has a results cache,
+  or overrides `Process`, the element leaves `IsCrawler` alone and you get one
+  warning. The next minor version throws `PipelineConfigurationException` there
+  instead. Use an `ICopyingFlowCache`, which gives each request a copy. There
+  isn't one in our packages, so you'd write it. If you override `Process` and
+  each request gets its own data, override `ProcessGivesEachRequestItsOwnData` to
+  return true. Our on-premise and cloud device detection engines aren't affected.
+  If yours isn't built on `AspectEngineBase`, the element can't tell whether each
+  request gets its own data, so you get a warning and `IsCrawler` isn't set.
+- `FetchTimeout` ends every fetch, whichever client you set with
+  `SetHttpClient`, unless you've set it to infinite.
+- Key directories, agent cards, and registries are only fetched from globally
+  reachable addresses, going by the IANA IPv4 and IPv6 Special-Purpose Address
+  Registries, and never from multicast or site-local ones. If a name resolves to
+  several addresses, each one is checked. The element's own client doesn't use a
+  proxy.
+  It uses TLS 1.2 or 1.3, or TLS 1.2 only on .NET Framework, so a key directory
+  that requires 1.3 can't be fetched there. If you call `SetHttpClient`, your
+  client must apply the address rule, or use a proxy that does.
+- The signature base is limited to 64 KB (`Constants.MAX_SIGNATURE_BASE_BYTES`).
+  A longer one is Unverified, with the new reason `BaseTooLarge`.
+- RSA keys must be 2048 to 8192 bits, with an odd exponent from 3 to 2^31 - 1
+  in at most 4 bytes. A request signed with any other RSA key is Invalid, with
+  `SignatureMismatch`. The limits are in `Constants`, as `MIN_RSA_MODULUS_BITS`,
+  `MAX_RSA_MODULUS_BITS`, `MAX_RSA_EXPONENT_BITS`, and `MAX_RSA_EXPONENT_BYTES`.
+- Some requests get a different result from the last release:
+
+  | Request, right in every other way | Last release | This release |
+  |---|---|---|
+  | `Signature` and `Signature-Input` empty or only spaces, or one empty and the other missing | Invalid, `Malformed` | Absent, `NoSignature` |
+  | `Signature`, `Signature-Input`, or `Signature-Agent` sent as several lines, one of them empty, with `FiftyOne.Pipeline.Web` | The empty line is left out | Invalid, `Malformed` |
+  | `tag` as a Token (`tag=web-bot-auth`) | Verified | Invalid, `TagMismatch` |
+  | `keyid` as a Token | Verified | Invalid, `MissingParameter` |
+  | `key` of a `signature-agent` component as a Token | Verified | Unverified, `NoAgent` |
+  | `key` of a `signature` or `signature-input` component as a Token | Verified | Unverified, `ComponentUnavailable` |
+  | `nonce` as a Token | `AgentSignatureNonce` has the value | `AgentSignatureNonce` has no value |
+  | `alg` as a Token, and a key with no `alg` that is an RSA key, or an Ed25519 or P-256 key with no `crv` or with `kty` in another case | Verified | Unverified, `UnsupportedAlgorithm` |
+  | `alg` as a Token, and an Ed25519 key with `alg` ES256 | Unverified, `UnsupportedAlgorithm` | Invalid, `SignatureMismatch` |
+  | `alg` as a Token, and an RSA or P-256 key whose `alg` isn't supported, such as RS256 or ES384 | `AgentSignatureAlgorithm` is the signature's `alg` | `AgentSignatureAlgorithm` is the key's `alg` in lower case |
+  | The same component named twice | Unverified, `ComponentUnavailable` | Invalid, `Malformed` |
+  | A component with a parameter that isn't for it, such as `"@path";sf`, `"@method";key="a"`, or `"host";x=1` | Verified | Unverified, `ComponentUnavailable` |
+  | A covered value with a character outside ASCII | Verified, or Invalid, `SignatureMismatch` | Unverified, `ComponentUnavailable` |
+  | Host header with only a port (`:8080`) or only spaces, with `@authority` covered | Verified, or Invalid, `SignatureMismatch` | Unverified, `ComponentUnavailable` |
+  | Host header with an empty port (`example.com:`), signed as `example.com` | Invalid, `SignatureMismatch` | Verified |
+  | Host header with an empty port, signed as `example.com:` | Verified | Invalid, `SignatureMismatch` |
+  | `@target-uri` signed with a `?` at its end and no query after it | Invalid, `SignatureMismatch` | Unverified, `ComponentUnavailable` |
+  | `Signature-Agent` sent as two lines, with `FiftyOne.Pipeline.Web`, and signed as one value with a comma and a space between them | Invalid, `SignatureMismatch` | Verified |
+  | `Signature-Agent` sent as two lines, with `FiftyOne.Pipeline.Web`, and signed as one value with only a comma between them | Verified | Invalid, `SignatureMismatch` |
+  | `type` in `Signature-Agent` with no value, or a number | Verified | Invalid, `Malformed` |
+  | Address in `Signature-Agent` with a character that RFC 3986 doesn't allow, such as a space, `\`, `\|`, `^`, or `{`, or with a `%` without two hexadecimal digits | Verified | Invalid, `Malformed` |
+  | Host in `Signature-Agent` with a label that starts with a hyphen or an underscore, or is longer than 63 characters, or an IPv6 address with a zone | Verified | Invalid, `Malformed` |
+  | `Signature-Agent` of type `directory` with a path that leads back to the root, such as `/.` or `/a/..` | Verified | Invalid, `Malformed` |
+  | `Signature-Agent` of type `directory` with an `@` and nothing in front of it | Unverified, `DirectoryUnavailable` | Invalid, `Malformed` |
+  | Address in `Signature-Agent` of type `jwks_uri` or `cimd` with an `@` and nothing in front of it | Verified | Unverified, `DirectoryUnavailable` |
+  | `data:` URI in `Signature-Agent` with a space in it, or a media type that only starts with the right one | Verified | Invalid, `Malformed` |
+  | Ed25519 key with `crv` in another case | Verified | Invalid, `SignatureMismatch` |
+  | Ed25519, RSA, or P-256 key with `kty` in another case, where the key has an `alg`, or the signature has one as a String | Verified | Invalid, `SignatureMismatch` |
+  | Ed25519 or P-256 key with no `crv`, where the key has an `alg`, or the signature has one as a String | Verified | Invalid, `SignatureMismatch` |
+  | RSA key with a zero byte in front of the modulus, where the key has an `alg`, or the signature has one as a String | Verified | Invalid, `SignatureMismatch` |
+  | P-256 key with `crv` in lower case (`p-256`) and no `alg` | Unverified, `UnsupportedAlgorithm` | Invalid, `SignatureMismatch` |
+  | P-256 key with `crv` in lower case and `alg` ES256 | Verified | Invalid, `SignatureMismatch` |
+  | Key directory with a `Content-Digest` that doesn't match, and no signature, or one whose `tag` isn't `http-message-signatures-directory` | Verified | Unverified, `DirectoryUnavailable` |
+  | Key directory with a signature over `"@authority";req=?0` | Verified | Unverified, `DirectoryUnavailable` |
+  | Key directory with a `Signature`, a `Signature-Input`, or both, that don't give a signature that can be read, and with no signature in `Signature-Input` whose `tag` is `http-message-signatures-directory` | Unverified, `DirectoryUnavailable` | Verified |
+  | Key directory with a `Content-Digest` that can't be read as a Dictionary (`sha-256=:!!:`), and a signature whose `tag` is `http-message-signatures-directory` | Unverified, `DirectoryUnavailable` | Verified |
+  | Key directory with a signature whose `keyid` is a Token | Verified | Unverified, `DirectoryUnavailable` |
+  | Key directory with a signature whose `tag` is a Token | The signature is checked | The signature isn't read |
+
+  The other rules for signatures are in the
+  [specification](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md).
 
 ### The cloud response is parsed once
 
@@ -275,6 +380,12 @@ These changes can break code or scripts that name the old ones:
   in place of `FiftyOnePipelineCoreVersion`. A `Directory.Build.local.props`
   that sets the old name needs the new one.
 
+### Two IP Intelligence engines in one Pipeline
+
+If a Pipeline has two on-premise IP Intelligence engines with different lists of
+Properties, and the first one fails for a request, the second one's results are
+now read correctly. Before this a Property could have another Property's value.
+
 ### Code written for the last release
 
 Code written for the last release keeps compiling and starting. Where this
@@ -292,9 +403,9 @@ release would otherwise throw, it goes on and logs one warning.
   in a parallel group, is built with one warning. The builders that add usage
   sharing add it last.
 - The Agent Signature Element ignores, with one warning, a registry address
-  that is not HTTPS, carries user information or is written as a private
-  address. The warning leaves out the address's user information and query.
-  No agent card properties come from such a registry.
+  that is not HTTPS, carries user information, or is written as an address the
+  element does not fetch from. The warning leaves out the address's user
+  information and query. No agent card properties come from such a registry.
 - An Agent Signature Element built from an `AgentSignatureConfiguration`
   given to its constructor uses each period as given, as the last release
   did, so `Timeout.InfiniteTimeSpan` as `WaitBudget` or `FetchTimeout` still

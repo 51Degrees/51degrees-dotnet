@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Data;
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.Core.Attributes;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
@@ -32,7 +33,11 @@ using System.Net.Http;
 namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 {
     /// <summary>
-    /// Builder for the <see cref="AgentSignatureElement"/>.
+    /// Builder for the <see cref="AgentSignatureElement"/>. Add the element
+    /// after Device Detection and outside any parallel group, because it
+    /// sets IsCrawler in Device Detection's results for a request that
+    /// carries a Web Bot Auth signature, where Device Detection's Properties
+    /// include it.
     /// </summary>
     /// <remarks>
     /// Most options can also be set from a pipeline configuration file, by
@@ -72,14 +77,27 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 throw new ArgumentNullException(nameof(loggerFactory));
             }
             LoggerFactory = loggerFactory;
-            _dataLogger = loggerFactory.CreateLogger<AgentSignatureData>();
+            _dataLogger = new GuardedLogger<AgentSignatureData>(
+                loggerFactory.CreateLogger<AgentSignatureData>());
         }
 
         /// <summary>
         /// Set the client the element fetches key directories and agent
         /// cards with. By default the element makes a client of its own and
-        /// disposes it with itself. A client set here is not disposed by the
-        /// element, because whoever supplied it owns it.
+        /// disposes it with itself. That client resolves each name once,
+        /// connects only to an address the IANA Special-Purpose Address
+        /// Registries do not mark as not globally reachable, follows no
+        /// redirect and uses no proxy. A client set here is used as it is
+        /// given, and the element still refuses such an address written in
+        /// a URL before calling it. Such a client resolves names itself, so
+        /// it resolves each name once, checks every address against the
+        /// same rule, and connects only to a checked address, or it sends
+        /// the fetches through a proxy that does. Such a client cannot
+        /// tell the element that it refused a name's addresses, so the
+        /// element logs that refusal as a warning, as it does an outage. A
+        /// client set here is not disposed by the element, because whoever
+        /// supplied it owns it.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
         /// </summary>
         /// <param name="httpClient">The client.</param>
         /// <returns>This builder.</returns>
@@ -362,7 +380,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// Set the source of the current time, so that a test can check
-        /// signatures whose times are fixed.
+        /// signatures whose times are fixed. It does not move the clock
+        /// <see cref="SetTimestamp"/> sets.
         /// </summary>
         /// <param name="clock">The source of the current time.</param>
         /// <returns>This builder.</returns>
@@ -370,6 +389,22 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Func<DateTimeOffset> clock)
         {
             Configuration.Clock = clock;
+            return this;
+        }
+
+        /// <summary>
+        /// Set the clock that how long a key directory, an agent card, or a
+        /// failed fetch is kept, and the limits on warnings, are measured
+        /// on, so that a test can move it.
+        /// </summary>
+        /// <param name="timestamp">
+        /// The clock, as <see cref="Keys.WarnedItems"/> takes it.
+        /// </param>
+        /// <returns>This builder.</returns>
+        internal AgentSignatureElementBuilder SetTimestamp(
+            Func<long> timestamp)
+        {
+            Configuration.Timestamp = timestamp;
             return this;
         }
 

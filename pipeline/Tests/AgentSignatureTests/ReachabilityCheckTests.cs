@@ -45,7 +45,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// <summary>
         /// A deployment that cannot reach the keys gets one line saying so
         /// at the level an operator is watching, and the line names the
-        /// address and what the request will report.
+        /// address and what the request will report. The fetch has no line
+        /// of its own.
         /// </summary>
         [TestMethod]
         public void UnreachableDirectoryIsReportedAsAnError()
@@ -72,6 +73,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         "Expected the message to name the address that " +
                         "could not be reached, and it was '" +
                         logger.Errors[0] + "'.");
+                    Assert.AreEqual(
+                        0,
+                        logger.Others.Count,
+                        string.Join(" | ", logger.Others));
                 }
             }
         }
@@ -233,6 +238,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
             public IList<string> Information { get; } = new List<string>();
 
+            /// <summary>
+            /// The lines at any other level about a key directory.
+            /// </summary>
+            public IList<string> Others { get; } = new List<string>();
+
             public void AddProvider(ILoggerProvider provider)
             {
             }
@@ -282,6 +292,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         else if (logLevel == LogLevel.Information)
                         {
                             _factory.Information.Add(line);
+                        }
+                        else if (line.Contains("key directory"))
+                        {
+                            _factory.Others.Add(line);
                         }
                     }
                 }

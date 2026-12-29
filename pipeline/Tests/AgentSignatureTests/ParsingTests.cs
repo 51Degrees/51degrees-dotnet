@@ -615,10 +615,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         /// <summary>
         /// A field value of no characters is an empty dictionary, which
-        /// RFC 8941 section 4.2.2 requires, so the parser accepts it. The
-        /// element still reads such a request as Malformed, because a
-        /// 'Signature-Input' header offering no signature at all is not a
-        /// request that can be checked.
+        /// RFC 8941 section 4.2.2 requires, so the parser accepts it. What
+        /// the element makes of such a header is in EmptyHeaderTests.
         /// </summary>
         [TestMethod]
         public void EmptyFieldValueIsAnEmptyDictionary()
@@ -633,29 +631,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 0,
                 result.Count,
                 "The empty string should give a dictionary of no members.");
-
-            using (var harness = ElementHarness.Create())
-            {
-                var outcome = harness.Process(new Dictionary<string, string>
-                {
-                    { Constants.EVIDENCE_SIGNATURE_KEY, string.Empty },
-                    { Constants.EVIDENCE_SIGNATURE_INPUT_KEY, string.Empty },
-                    { Constants.EVIDENCE_HOST_KEY, "example.com" },
-                    { "header.protocol", "https" },
-                });
-                Assert.AreEqual(
-                    Constants.STATUS_INVALID,
-                    outcome.AgentSignature.Value,
-                    "A request whose signature headers are empty offers " +
-                        "no signature to check, so it should read '" +
-                        Constants.STATUS_INVALID + "'.");
-                Assert.AreEqual(
-                    Constants.REASON_MALFORMED,
-                    outcome.AgentSignatureReason.Value,
-                    "A request whose signature headers are empty should " +
-                        "read the '" + Constants.REASON_MALFORMED +
-                        "' reason.");
-            }
         }
 
         /// <summary>

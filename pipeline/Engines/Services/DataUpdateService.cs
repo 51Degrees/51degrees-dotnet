@@ -397,6 +397,9 @@ namespace FiftyOne.Pipeline.Engines.Services
 									watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
 									watcher.Changed += DataFileUpdated;
 									watcher.Created += DataFileUpdated;
+									watcher.Error += DataFileWatcherError;
+									dataFile.WatchedFileWriteTime = _fileSystem.File
+										.GetLastWriteTimeUtc(dataFile.DataFilePath);
 									watcher.EnableRaisingEvents = true;
 									dataFile.FileWatcher = watcher;
 								}
@@ -813,6 +816,57 @@ namespace FiftyOne.Pipeline.Engines.Services
                 }
             }
 		}
+
+        /// <summary>
+        /// Event handler that is called when the watcher reports an error,
+        /// such as more events arriving than it can hold. An event for the
+        /// data file can be among the lost ones, so when the file has a write
+        /// time the service has not seen it is handled as a changed file is.
+        /// Otherwise nothing is done.
+        /// </summary>
+        /// <param name="sender">
+        /// The <see cref="FileSystemWatcher"/> sender of the event.
+        /// </param>
+        /// <param name="e">
+        /// The event arguments.
+        /// </param>
+        private void DataFileWatcherError(object sender, ErrorEventArgs e)
+        {
+            AspectEngineDataFile dataFile = null;
+#pragma warning disable CA1031 // Do not catch general exception types
+            try
+            {
+                lock (_configurations)
+                {
+                    dataFile = _configurations.FirstOrDefault(c =>
+                        c.FileWatcher != null && c.FileWatcher == sender);
+                }
+                if (dataFile == null || dataFile.TimerClosed)
+                {
+                    return;
+                }
+                _logger.LogWarning(
+                    e.GetException(),
+                    "The file system watcher for the data file " +
+                    $"'{dataFile.DataFilePath}' reported an error, so the " +
+                    "file is checked for a change it may have missed.");
+                if (WrittenSinceLastUpdate(dataFile, dataFile.DataFilePath) &&
+                    _fileSystem.File.GetLastWriteTimeUtc(dataFile.DataFilePath) !=
+                        dataFile.WatchedFileWriteTime)
+                {
+                    DataFileUpdated(sender, new FileSystemEventArgs(
+                        WatcherChangeTypes.Changed,
+                        Path.GetDirectoryName(dataFile.DataFilePath),
+                        Path.GetFileName(dataFile.DataFilePath)));
+                }
+            }
+            catch (Exception ex)
+            {
+                // The watcher raises this event on a thread it owns.
+                LogUpdateException(ex, dataFile);
+            }
+#pragma warning restore CA1031 // Do not catch general exception types
+        }
 
         /// <summary>
         /// Refreshes the engine from the file the watcher reported when the
@@ -1679,6 +1733,8 @@ namespace FiftyOne.Pipeline.Engines.Services
 								{
 									if (dataFile.TimerClosed == false)
 									{
+										dataFile.WatchedFileWriteTime = _fileSystem.File
+											.GetLastWriteTimeUtc(dataFile.DataFilePath);
 										dataFile.FileWatcher.EnableRaisingEvents = true;
 										restored = true;
 									}

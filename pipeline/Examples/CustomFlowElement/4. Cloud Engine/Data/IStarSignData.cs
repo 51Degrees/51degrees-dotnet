@@ -27,7 +27,10 @@ namespace Examples.CloudEngine.Data
     //! [class]
     public interface IStarSignData : IAspectData
     {
-        string StarSign { get; }
+        /// <summary>
+        /// The star sign, or the reason there is none.
+        /// </summary>
+        IAspectPropertyValue<string> StarSign { get; }
     }
     //! [class]
 }

@@ -104,14 +104,14 @@ BeforeAll {
 
     # Runs the script in the folder New-Fixture made and returns everything
     # it printed, as one string, and its exit code.
-    function Invoke-Lanes([string]$Root) {
+    function Invoke-Lanes([string]$Root, [hashtable]$More = @{}) {
         $savedPath = $env:PATH
         $env:PATH = (Join-Path $Root 'tools') + [IO.Path]::PathSeparator + $env:PATH
         Push-Location $Root
         try {
             $global:LASTEXITCODE = 0
             $output = & $Script -RepoName $Repo -Name 'Release_x64' -Configuration 'Release' `
-                -Filter '^FiftyOne\..*\.dll$' -OutputFolder 'unit' *>&1 |
+                -Filter '^FiftyOne\..*\.dll$' -OutputFolder 'unit' @More *>&1 |
                 Out-String
             [pscustomobject]@{ Output = $output; ExitCode = $LASTEXITCODE }
         } finally {
@@ -204,6 +204,32 @@ Describe 'run-test-lanes.ps1 when a memory lane assembly fails' {
     }
 
     It 'exits 1' {
+        $Run.ExitCode | Should -Be 1
+    }
+}
+
+# The stand-in for dotnet is a script that PowerShell runs itself on Windows,
+# so there is no process to end there.
+Describe 'run-test-lanes.ps1 with an assembly that does not end' -Skip:$IsWindows {
+    BeforeAll {
+        $script:Root = New-Fixture -Assemblies $Exclusive, $Pooled
+        $dotnet = Join-Path $Root 'tools' 'dotnet'
+        $name = Get-BaseName $Exclusive
+        $text = [IO.File]::ReadAllText($dotnet)
+        [IO.File]::WriteAllText($dotnet, $text.Replace(
+            "touch ", "[ `"`$name`" = '$name' ] && while :; do sleep 1; done`ntouch "))
+        $script:Run = Invoke-Lanes $Root @{ AssemblyLimit = '00:00:05' }
+        $script:Output = $Run.Output
+    }
+
+    It 'ends it at the limit and says what it was doing' {
+        $Output | Should -Match ([regex]::Escape("$Exclusive FAILED"))
+        $Output | Should -Match 'The assembly was still running after 00:00:05, so it was ended'
+        $Output | Should -Match 'Process \d+ \S+: [\d,.]+s of processor time, [\d,.]+ MB'
+    }
+
+    It 'runs the assemblies after it, and exits 1' {
+        $Output | Should -Match ([regex]::Escape("$Pooled passed"))
         $Run.ExitCode | Should -Be 1
     }
 }
