@@ -250,6 +250,12 @@ These changes can break code or scripts that name the old ones:
   in place of `FiftyOnePipelineCoreVersion`. A `Directory.Build.local.props`
   that sets the old name needs the new one.
 
+### Two IP Intelligence engines in one Pipeline
+
+If a Pipeline has two on-premise IP Intelligence engines with different lists of
+Properties, and the first one fails for a request, the second one's results are
+now read correctly. Before this a Property could have another Property's value.
+
 ### Code written for the last release
 
 Code written for the last release keeps compiling and starting. Where this
