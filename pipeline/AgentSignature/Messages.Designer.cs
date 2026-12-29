@@ -124,6 +124,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The signature was not in the request headers, so this element did not check it..
+        /// </summary>
+        internal static string NoValueDetailPassedOn {
+            get {
+                return ResourceManager.GetString("NoValueDetailPassedOn", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to No signature headers were present in the request.
         /// </summary>
         internal static string NoValueDetailAbsent {
@@ -345,6 +354,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         internal static string ExceptionCacheSizeTooSmall {
             get {
                 return ResourceManager.GetString("ExceptionCacheSizeTooSmall", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The fixed scheme must be exactly 'http' or 'https', and '{0}' is neither.
+        /// </summary>
+        internal static string ExceptionFixedSchemeInvalid {
+            get {
+                return ResourceManager.GetString("ExceptionFixedSchemeInvalid", resourceCulture);
             }
         }
 

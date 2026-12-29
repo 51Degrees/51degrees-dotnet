@@ -568,6 +568,34 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// Where forwarded evidence isn't trusted, a signature under the
+        /// query prefix leaves IsCrawler as Device Detection set it.
+        /// </summary>
+        [TestMethod]
+        public void PassedOnSignatureLeavesIsCrawler()
+        {
+            using (var fixture = new Fixture(Outcome.Verified))
+            {
+                var evidence = new Dictionary<string, object>
+                {
+                    { "header.user-agent", DesktopChrome },
+                };
+                foreach (var entry in Signed(new SigningOptions()))
+                {
+                    evidence[entry.Key.Replace("header.", "query.")] =
+                        entry.Value;
+                }
+                var data = fixture.Process(evidence);
+
+                Assert.AreEqual(
+                    Constants.REASON_FORWARDED_NOT_TRUSTED,
+                    data.Get<IAgentSignatureData>()
+                        .AgentSignatureReason.Value);
+                AssertCrawler(data, false);
+            }
+        }
+
+        /// <summary>
         /// Without Device Detection in the Pipeline the element writes
         /// nothing for it, adds no error, and its own Properties read as
         /// they would anyway.

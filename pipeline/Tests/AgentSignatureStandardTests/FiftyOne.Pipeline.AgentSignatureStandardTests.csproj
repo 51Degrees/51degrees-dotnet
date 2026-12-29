@@ -111,6 +111,12 @@
         Include="..\AgentSignatureTests\ComponentRuleTests.cs"
         Link="ComponentRuleTests.cs" />
     <Compile
+        Include="..\AgentSignatureTests\RequestSchemeTests.cs"
+        Link="RequestSchemeTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\GatewaySchemeTests.cs"
+        Link="GatewaySchemeTests.cs" />
+    <Compile
         Include="..\AgentSignatureTests\KeptTimeTests.cs"
         Link="KeptTimeTests.cs" />
     <Compile
@@ -155,6 +161,12 @@
     <None
         Include="..\AgentSignatureTests\Fixtures\rsapss-1536.json"
         Link="Fixtures\rsapss-1536.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <!-- The cases of the request scheme tests. -->
+    <None
+        Include="..\AgentSignatureTests\Fixtures\scheme-cases.tsv"
+        Link="Fixtures\scheme-cases.tsv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

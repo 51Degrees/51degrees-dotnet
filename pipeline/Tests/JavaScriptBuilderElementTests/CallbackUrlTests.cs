@@ -560,6 +560,20 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         }
 
         /// <summary>
+        /// The callback URL has the scheme of the protocol evidence, which
+        /// a header can give, whatever the scheme of the connection is.
+        /// </summary>
+        [TestMethod]
+        [DataRow("https", "http")]
+        [DataRow("http", "https")]
+        public void Element_SchemeOfTheConnection_IsNotUsed(
+            string protocol, string connection)
+        {
+            Assert.Contains($"{Request}{protocol}://example.com/json')",
+                Render(Element(), "example.com", protocol, connection));
+        }
+
+        /// <summary>
         /// A configured protocol is used for every request, so one the
         /// script cannot send its request with is refused when the element
         /// is built, whether through the builder or the constructor.
@@ -765,14 +779,16 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         /// <summary>
         /// Processes a mocked request whose host evidence is
         /// <paramref name="host"/>, and protocol evidence
-        /// <paramref name="protocol"/> when one is given, and returns the
-        /// rendered script, which is not minified so that the URL can be
-        /// found in it.
+        /// <paramref name="protocol"/> and scheme of the connection
+        /// <paramref name="connection"/> when they are given, and returns
+        /// the rendered script, which is not minified so that the URL can
+        /// be found in it.
         /// </summary>
         private static string Render(
             JavaScriptBuilderElement element,
             string host,
-            string protocol = null)
+            string protocol = null,
+            string connection = null)
         {
             var evidence = new Dictionary<string, object>
             {
@@ -781,6 +797,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             if (protocol != null)
             {
                 evidence[Core.Constants.EVIDENCE_PROTOCOL] = protocol;
+            }
+            if (connection != null)
+            {
+                evidence[Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY] =
+                    connection;
             }
 
             var flowData = new Mock<IFlowData>();

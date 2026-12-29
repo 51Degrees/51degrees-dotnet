@@ -24,6 +24,7 @@ using FiftyOne.Pipeline.AgentSignature.Data;
 using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.Core.Attributes;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
@@ -283,6 +284,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// evidence and a typed query string look the same once they have
         /// arrived.
         /// </para>
+        /// <para>
+        /// With it on, the scheme a gateway gives in the Forwarded,
+        /// X-Origin-Proto or X-Forwarded-Proto header also counts, unless
+        /// <see cref="SetFixedScheme"/> is used. Turn it on only where the
+        /// gateway sets each of the three on every request, or removes the
+        /// one the sender wrote. With it off, or where no header gives a
+        /// scheme, the scheme is that of the connection the request arrived
+        /// on, which a web integration gives as
+        /// <see cref="Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY"/>.
+        /// </para>
         /// </remarks>
         /// <param name="trust">True to trust forwarded evidence.</param>
         /// <returns>This builder.</returns>
@@ -291,6 +302,29 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             bool trust)
         {
             Configuration.TrustForwardedEvidence = trust;
+            return this;
+        }
+
+        /// <summary>
+        /// Set the scheme every request to the site is taken to have when a
+        /// signature is checked, exactly 'http' or 'https'. None is set by
+        /// default, and the scheme is worked out for each request.
+        /// </summary>
+        /// <remarks>
+        /// Set it where a gateway takes HTTPS and calls the site over HTTP,
+        /// so that no header has to be trusted for the scheme. A signature
+        /// that was forwarded is checked with the protocol that was
+        /// forwarded with it.
+        /// </remarks>
+        /// <param name="scheme">The scheme, or null for none.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown when the scheme is neither 'http' nor 'https'.
+        /// </exception>
+        public AgentSignatureElementBuilder SetFixedScheme(string scheme)
+        {
+            Configuration.FixedScheme =
+                AgentSignatureConfiguration.CheckFixedScheme(scheme);
             return this;
         }
 

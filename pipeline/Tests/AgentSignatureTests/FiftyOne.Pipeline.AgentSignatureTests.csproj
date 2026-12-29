@@ -34,6 +34,9 @@
     <None Update="Fixtures\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="Fixtures\scheme-cases.tsv">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <!-- The rule above is not recursive, so the vendored conformance suite
          in the sub folder needs a rule of its own. The licence and the
          provenance note travel with the data. -->

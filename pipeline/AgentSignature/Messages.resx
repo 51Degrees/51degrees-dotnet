@@ -82,6 +82,9 @@
   <data name="NoValueDetailAbsent" xml:space="preserve">
     <value>No signature headers were present in the request</value>
   </data>
+  <data name="NoValueDetailPassedOn" xml:space="preserve">
+    <value>The signature was not in the request headers, so this element did not check it.</value>
+  </data>
   <data name="NoValueDetailNotSent" xml:space="preserve">
     <value>The signature did not carry this information</value>
   </data>
@@ -153,6 +156,9 @@
   </data>
   <data name="ExceptionCacheSizeTooSmall" xml:space="preserve">
     <value>The cache must be allowed to hold at least one key directory.</value>
+  </data>
+  <data name="ExceptionFixedSchemeInvalid" xml:space="preserve">
+    <value>The fixed scheme must be exactly 'http' or 'https', and '{0}' is neither.</value>
   </data>
   <data name="ExceptionMaxResponseBytesTooSmall" xml:space="preserve">
     <value>The response limit must allow at least one byte to be read.</value>

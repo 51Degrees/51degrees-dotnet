@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Keys;
+using FiftyOne.Pipeline.Core.Exceptions;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -121,9 +122,35 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// because forwarded evidence and a typed query string are
         /// indistinguishable once they arrive.
         /// </para>
+        /// <para>
+        /// With it on, the scheme a gateway gives in the Forwarded,
+        /// X-Origin-Proto or X-Forwarded-Proto header also counts, unless
+        /// <see cref="FixedScheme"/> is set. Turn it on only where the
+        /// gateway sets each of the three on every request, or removes the
+        /// one the sender wrote. With it off, or where no header gives a
+        /// scheme, the scheme is that of the connection the request arrived
+        /// on, which a web integration gives as
+        /// <see cref="Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY"/>.
+        /// </para>
         /// </remarks>
         public bool TrustForwardedEvidence { get; set; } =
             Constants.DEFAULT_TRUST_FORWARDED_EVIDENCE;
+
+        /// <summary>
+        /// The scheme every request to the site is taken to have when a
+        /// signature is checked, exactly 'http' or 'https'. Null, the
+        /// default, means it is worked out for each request. The element is
+        /// not built with any other value.
+        /// </summary>
+        /// <remarks>
+        /// Set it where a gateway takes HTTPS and calls the site over HTTP,
+        /// so that no header has to be trusted for the scheme. With it set,
+        /// the element does not accept the scheme of the connection or the
+        /// three headers a gateway can give the scheme in, because they
+        /// cannot change the result. A signature that was forwarded is
+        /// checked with the protocol that was forwarded with it.
+        /// </remarks>
+        public string FixedScheme { get; set; }
 
         /// <summary>
         /// The address of a key directory to fetch once at start up, so
@@ -211,6 +238,30 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         Constants.MAXIMUM_PERIOD));
             }
             return value;
+        }
+
+        /// <summary>
+        /// Refuses a fixed scheme that is not exactly 'http' or 'https'.
+        /// </summary>
+        /// <param name="scheme">The scheme, or null for none.</param>
+        /// <returns>The scheme.</returns>
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown when the scheme is anything else.
+        /// </exception>
+        internal static string CheckFixedScheme(string scheme)
+        {
+            if (scheme != null &&
+                string.Equals(
+                    scheme, "http", StringComparison.Ordinal) == false &&
+                string.Equals(
+                    scheme, "https", StringComparison.Ordinal) == false)
+            {
+                throw new PipelineConfigurationException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    Messages.ExceptionFixedSchemeInvalid,
+                    scheme));
+            }
+            return scheme;
         }
 
         /// <summary>

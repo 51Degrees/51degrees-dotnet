@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Web.Services;
 using FiftyOne.Pipeline.Web.Shared.Data;
+using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
@@ -850,6 +851,87 @@ namespace FiftyOne.Pipeline.Web.Tests
             _flowData.Verify(f => f.AddEvidence(
                 Core.Constants.EVIDENCE_PROTOCOL, expected),
                 Times.Once);
+        }
+
+        /// <summary>
+        /// The scheme of the connection is added where an element asks for
+        /// it, and is never what a header, the request's own scheme, or the
+        /// client certificate says.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow(true, "HTTP/1.1", "http", "http", "https")]
+        [DataRow(true, "HTTP/2", null, "http", "https")]
+        [DataRow(true, "HTTP/1.1", null, null, "https")]
+        [DataRow(false, "HTTP/3", null, "http", "https")]
+        [DataRow(false, "HTTP/1.1", "https", "https", "http")]
+        [DataRow(false, "HTTP/2", null, "https", "http")]
+        [DataRow(false, "HTTP/1.1", null, null, "http")]
+        [DataRow(false, null, null, null, "http")]
+        [DataRow(false, null, "https", "https", null)]
+        [DataRow(false, "HTTP/1.1", null, null, null)]
+        public void WebRequestEvidenceService_SchemeOfTheConnection(
+            bool isTls,
+            string protocol,
+            string originProto,
+            string forwardedProto,
+            string expected)
+        {
+            SetRequiredKey(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY);
+            var headers = new HeaderDictionary();
+            if (originProto != null)
+            {
+                headers["X-Origin-Proto"] = originProto;
+            }
+            if (forwardedProto != null)
+            {
+                headers["X-Forwarded-Proto"] = forwardedProto;
+            }
+            _request.SetupGet(r => r.Headers).Returns(headers);
+            var features = new FeatureCollection();
+            features.Set(new Mock<ITlsConnectionFeature>().Object);
+            if (isTls)
+            {
+                features.Set(new Mock<ITlsHandshakeFeature>().Object);
+            }
+            _request.SetupGet(r => r.HttpContext.Features).Returns(features);
+            _request.SetupGet(r => r.Protocol).Returns(protocol);
+            _request.SetupGet(r => r.IsHttps).Returns(expected != "https");
+            // No method is a request object that came over no connection,
+            // which has no scheme.
+            var times = expected == null ? Times.Never() : Times.Once();
+            _request.SetupGet(r => r.Method)
+                .Returns(expected == null ? string.Empty : "GET");
+
+            _service.AddEvidenceFromRequest(_flowData.Object, _request.Object);
+
+            _flowData.Verify(f => f.AddEvidence(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY, expected),
+                times);
+            _flowData.Verify(f => f.AddEvidence(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                It.IsAny<object>()),
+                times);
+        }
+
+        /// <summary>
+        /// Where no element asks for the scheme of the connection, it is
+        /// not added.
+        /// </summary>
+        [TestMethod]
+        public void WebRequestEvidenceService_SchemeNotRequired()
+        {
+            SetRequiredKeys(new List<string>()
+            {
+                Core.Constants.EVIDENCE_PROTOCOL,
+                Core.Constants.EVIDENCE_REQUEST_METHOD_KEY,
+            });
+
+            _service.AddEvidenceFromRequest(_flowData.Object, _request.Object);
+
+            _flowData.Verify(f => f.AddEvidence(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                It.IsAny<object>()),
+                Times.Never);
         }
 
         /// <summary>

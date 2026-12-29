@@ -87,15 +87,23 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// test key.
         /// </summary>
         /// <param name="evidence">The evidence.</param>
+        /// <param name="trustForwarded">
+        /// Whether forwarded evidence is trusted.
+        /// </param>
+        /// <param name="fixedScheme">
+        /// The fixed scheme, or null for none.
+        /// </param>
         /// <returns>What the element made of it.</returns>
         public static IAgentSignatureData Run(
-            IDictionary<string, string> evidence)
+            IDictionary<string, string> evidence,
+            bool trustForwarded = false,
+            string fixedScheme = null)
         {
             return Run(evidence, new FakeResponse
             {
                 Body = "{\"keys\":[" + RequestSigner.PublicPart(
                     Fixtures.Ed25519Key()) + "]}",
-            });
+            }, trustForwarded, fixedScheme);
         }
 
         /// <summary>
@@ -104,10 +112,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// </summary>
         /// <param name="evidence">The evidence.</param>
         /// <param name="directory">The key directory response.</param>
+        /// <param name="trustForwarded">
+        /// Whether forwarded evidence is trusted.
+        /// </param>
+        /// <param name="fixedScheme">
+        /// The fixed scheme, or null for none.
+        /// </param>
         /// <returns>What the element made of it.</returns>
         public static IAgentSignatureData Run(
             IDictionary<string, string> evidence,
-            FakeResponse directory)
+            FakeResponse directory,
+            bool trustForwarded = false,
+            string fixedScheme = null)
         {
             using (var handler = new FakeHttpHandler())
             using (var client = new HttpClient(handler, false))
@@ -120,6 +136,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                     // The handler answers at once, but the fetch still
                     // crosses threads, so a slow machine is given time.
                     .SetWaitBudget(TimeSpan.FromSeconds(30))
+                    .SetTrustForwardedEvidence(trustForwarded)
+                    .SetFixedScheme(fixedScheme)
                     .Build();
                 using (var pipeline = new PipelineBuilder(
                     NullLoggerFactory.Instance)

@@ -127,6 +127,23 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 .ToArray();
 
         /// <summary>
+        /// The Evidence keys the request carries only where the cloud
+        /// service lists the key, whether or not another Flow Element in
+        /// the Pipeline accepts it. The agent signature element accepts
+        /// them to work out the scheme of the request on this server.
+        /// </summary>
+        private static readonly string[] LISTED_ONLY_EVIDENCE =
+        {
+            Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "forwarded",
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "x-origin-proto",
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "x-forwarded-proto",
+        };
+
+        /// <summary>
         /// The prefix of every cookie's Evidence key, with its separator.
         /// </summary>
         private static readonly string COOKIE_KEY_PREFIX =
@@ -1923,7 +1940,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// Generate the Content to send in the POST request. Each Evidence
-        /// value but those <see cref="IsNeverShared"/> leaves out is sent
+        /// value but those <see cref="IsNeverShared"/> and
+        /// <see cref="IsLeftOutUnlessListed"/> leave out is sent
         /// under its key with the prefix removed, and Referer is sent
         /// without its query string (<see cref="SentEvidence"/>). Keys
         /// ignore letter case, so one name under two prefixes is one field,
@@ -1986,6 +2004,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing
             var evidence = data.GetEvidence().AsDictionary()
                 .Where(e => IsNeverShared(e.Key, data.Pipeline) == false)
+                .Where(e => IsLeftOutUnlessListed(e.Key) == false)
                 .ToDictionary(
                     e => e.Key,
                     e => SentEvidence.Value(e.Key, e.Value));
@@ -2060,7 +2079,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// is left out as well, because 'request-method' in the request is
         /// always the method of the request line. Every other header but
         /// Cookie, Authorization, and Proxy-Authorization is sent, whether
-        /// or not the cloud service lists it. Letter case is ignored.
+        /// or not the cloud service lists it, except the three that
+        /// <see cref="IsLeftOutUnlessListed"/> leaves out. Letter case is
+        /// ignored.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#what-is-never-shared">Specification</see>
         /// </summary>
         /// <param name="key">The Evidence key.</param>
@@ -2112,6 +2133,22 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
             return false;
         }
+
+        /// <summary>
+        /// True for a key in <see cref="LISTED_ONLY_EVIDENCE"/> that the
+        /// cloud service does not list, or while its list is not there.
+        /// Letter case is ignored. This reads the list only where it has
+        /// been fetched, so it never makes a request and never throws. The
+        /// getter of <see cref="EvidenceKeyFilter"/> can do both.
+        /// </summary>
+        /// <param name="key">The Evidence key.</param>
+        /// <returns>True if the request must not carry the key.</returns>
+        private bool IsLeftOutUnlessListed(string key) =>
+            LISTED_ONLY_EVIDENCE.Contains(
+                key, StringComparer.OrdinalIgnoreCase) &&
+            (_lazyEvidenceKeyFilter.IsValueCreated &&
+            _lazyEvidenceKeyFilter.Value is CloudEvidenceKeyFilter cloud &&
+            cloud.Listed.Include(key)) == false;
 
         /// <summary>
         /// True when the name after the prefix starts 51D_. Letter case is

@@ -677,7 +677,7 @@ namespace FiftyOne.Pipeline.Web.Framework
             /// <summary>
             /// Add the method, the path and the whole query string of the
             /// request to the evidence, exactly as the request carried
-            /// them.
+            /// them, and the scheme of the connection it arrived on.
             /// </summary>
             /// <remarks>
             /// These are only added where an element in the pipeline has
@@ -696,9 +696,13 @@ namespace FiftyOne.Pipeline.Web.Framework
             /// closest the framework can give.
             /// </para>
             /// <para>
-            /// All three are added together, with an empty query string
+            /// All are added together, with an empty query string
             /// where the request carried none, so that a missing key always
             /// means this integration did not supply the request line.
+            /// </para>
+            /// <para>
+            /// The scheme is what 'IsSecureConnection' gives and never what
+            /// a header says.
             /// </para>
             /// </remarks>
             public void AddRequestLineToEvidence(HttpRequest request)
@@ -708,6 +712,15 @@ namespace FiftyOne.Pipeline.Web.Framework
                     CheckAndAdd(
                         Core.Constants.EVIDENCE_REQUEST_METHOD_KEY,
                         request.HttpMethod ?? string.Empty);
+                }
+                // A request object made by hand has no headers and came over
+                // no connection, so it has no scheme either.
+                if (Wants(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY) &&
+                    request.Headers.Count > 0)
+                {
+                    CheckAndAdd(
+                        Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                        request.IsSecureConnection ? "https" : "http");
                 }
 
                 // The path and the query are split out of the request
