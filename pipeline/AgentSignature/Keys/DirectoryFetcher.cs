@@ -210,14 +210,31 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// The reason a line gives for an exception. For an address a
-        /// request named it is the element's own words or the kind of the
-        /// error, and otherwise the reason itself.
+        /// The reason a line gives for an exception. Where the line shows
+        /// another text for the address it is the element's own words or the
+        /// kind of the error, and otherwise the reason itself.
         /// </summary>
-        private static string ReasonShown(Exception exception, string shown)
+        private static string ReasonShown(Exception exception, string shown) =>
+            shown == null ? Reason(exception) : KindOf(exception);
+
+        /// <summary>
+        /// The address of a registry, or of a card it lists, as a log line
+        /// gives it, which is without its query and fragment.
+        /// </summary>
+        internal static string WithoutQuery(string url)
         {
-            if (shown == null ||
-                IsRefusal(exception) ||
+            var end = url == null ? -1 : url.IndexOfAny(new[] { '?', '#' });
+            return end < 0 ? url : url.Substring(0, end);
+        }
+
+        /// <summary>
+        /// The reason for an exception in the element's own words, or the
+        /// kind of the error, which is a socket's error code or the type of
+        /// the innermost exception.
+        /// </summary>
+        internal static string KindOf(Exception exception)
+        {
+            if (IsRefusal(exception) ||
                 exception is NullReferenceException)
             {
                 return Reason(exception);
@@ -293,7 +310,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 Messages.LogCardFetchFailed,
                 _registryCardsWarned,
                 token,
-                null)
+                WithoutQuery(url))
                 .ConfigureAwait(false);
         }
 
@@ -423,7 +440,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             catch (Exception exception)
 #pragma warning restore CA1031
             {
-                LogRegistryFailure(url, Reason(exception));
+                LogRegistryFailure(url, KindOf(exception));
                 return new List<string>();
             }
         }
@@ -1126,7 +1143,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// Log that a registry could not be read.
+        /// Log that a registry could not be read. Its address is written
+        /// without the query and fragment.
         /// </summary>
         /// <param name="url">The registry URL.</param>
         /// <param name="reason">Why not.</param>
@@ -1135,7 +1153,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             Lines.Write(LogLevel.Warning, string.Format(
                 CultureInfo.InvariantCulture,
                 Messages.LogRegistryFetchFailed,
-                LogText.CleanQuoted(url),
+                LogText.CleanQuoted(WithoutQuery(url)),
                 reason));
         }
 

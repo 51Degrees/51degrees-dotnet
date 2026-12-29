@@ -1501,7 +1501,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                                 Messages.LogRegistryCardsNotRead,
                                 cardUrls.Count - read,
                                 cardUrls.Count,
-                                LogText.CleanQuoted(registry)));
+                                Shown(registry)));
                         }
                         // The next registry can take all the time there is
                         // left, and its lines have nothing to do with these.
@@ -1523,9 +1523,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 lines.Write(LogLevel.Warning, string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogRegistryFetchFailed,
-                    string.Join(
-                        ", ", _registries.Select(LogText.CleanQuoted)),
-                    LogText.CleanMessage(exception)));
+                    string.Join(", ", _registries.Select(Shown)),
+                    DirectoryFetcher.KindOf(exception)));
             }
             return result;
         }
@@ -1599,6 +1598,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </summary>
         private string Shown(string text, IFlowData data) =>
             LogText.CleanQuoted(ErrorLog.TextOf(this, text, data));
+
+        /// <summary>
+        /// What a line shows for the address of a registry, which leaves out
+        /// its query and fragment.
+        /// </summary>
+        private static string Shown(string registry) =>
+            LogText.CleanQuoted(DirectoryFetcher.WithoutQuery(registry));
 
         private void LogDirectoryPending(
             string keyUrl, TimeSpan? waited, IFlowData data)

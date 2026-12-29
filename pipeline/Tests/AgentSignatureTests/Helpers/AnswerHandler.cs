@@ -70,19 +70,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 case HandlerFailure.NoResponse:
                     Answers[url] =
                         () => Task.FromResult<HttpResponseMessage>(null);
-                    return "Handler did not return a response message.";
+                    return "the request failed with InvalidOperationException";
                 case HandlerFailure.NoTask:
                     Answers[url] = () => null;
                     return "the HTTP client gave no response that could be " +
                         "read";
                 case HandlerFailure.ThrowsWithNoMessage:
                     Answers[url] = () => throw new UnreadableException();
-                    return "the HTTP client gave an exception whose " +
-                        "message could not be read";
+                    return "the request failed with UnreadableException";
                 default:
                     Answers[url] = () =>
                         throw new NotSupportedException("no route to " + url);
-                    return "no route to " + url;
+                    return "the request failed with NotSupportedException";
             }
         }
 

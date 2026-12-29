@@ -83,17 +83,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             var loggers = new WarningLoggerFactory();
             var handler = new AnswerHandler();
             var reason = handler.Fail(url, failure);
-            // For an address a request named, the line gives the kind of an
-            // exception and not its message.
-            if (failure != HandlerFailure.NoTask)
-            {
-                reason = "the request failed with " +
-                    (failure == HandlerFailure.NoResponse
-                        ? nameof(InvalidOperationException)
-                        : failure == HandlerFailure.ThrowsWithNoMessage
-                            ? nameof(AnswerHandler.UnreadableException)
-                            : nameof(NotSupportedException));
-            }
             using (var client = new HttpClient(handler, true))
             {
                 var element = new AgentSignatureElementBuilder(loggers)
