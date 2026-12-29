@@ -473,7 +473,8 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
                 var results = _engine.process(relevantEvidence);
                 (ipData as IpDataOnPremise).SetResults(
                     results,
-                    ReferenceEquals(present, PresentProperties) ? present : null);
+                    ReferenceEquals(present, PresentProperties) ? present : null,
+                    this);
             }
 
             (ipData as IpDataOnPremise).SetEchoIp(

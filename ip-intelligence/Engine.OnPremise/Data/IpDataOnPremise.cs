@@ -69,7 +69,6 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             IMissingPropertyService missingPropertyService)
             : base(logger, pipeline, engine, missingPropertyService)
         {
-            _engine = engine;
             _asDict = new Lazy<IReadOnlyDictionary<string, object>>(AsStrippedDictionary);
         }
 
@@ -85,10 +84,12 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
         private readonly Lazy<IReadOnlyDictionary<string, object>> _asDict;
 
         /// <summary>
-        /// The engine that made this data, which holds the index of each
-        /// property name it was built with.
+        /// The engine that made the last results added, being the only ones
+        /// where there is one set. It holds the index of each property name
+        /// it was built with. It is not always the engine that made this
+        /// data, because the engines in one pipeline share it.
         /// </summary>
-        private readonly IpiOnPremiseEngine _engine;
+        private IpiOnPremiseEngine _resultsEngine;
 
         /// <summary>
         /// The reason reported for both echo properties when the request did
@@ -160,12 +161,19 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
         /// The engine's set of the properties present in results of the data
         /// file these results came from, or null if it is not known.
         /// </param>
+        /// <param name="engine">
+        /// The engine that made the results.
+        /// </param>
         internal void SetResults(
             ResultsIpiSwig results,
-            ConcurrentDictionary<string, bool> presentProperties)
+            ConcurrentDictionary<string, bool> presentProperties,
+            IpiOnPremiseEngine engine)
         {
-            _presentProperties = presentProperties;
+            // Results that cannot be added any more throw here, and then the
+            // ones the data has are still the last engine's.
             Results.AddResult(results);
+            _presentProperties = presentProperties;
+            _resultsEngine = engine;
         }
 
         /// <summary>
@@ -230,12 +238,13 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
 
         /// <summary>
         /// Gets the results to read a property from, with the property's
-        /// required property index when the name is in the engine's table,
-        /// or -1 to read it by name.
+        /// required property index when there is one set of results and the
+        /// engine that made it has an index for the name, or -1 to read it
+        /// by name.
         /// </summary>
         private ResultsIpiSwig GetResults(string propertyName, out int index)
         {
-            var indexes = _engine?.PropertyIndexes;
+            var indexes = _resultsEngine?.PropertyIndexes;
             if (indexes != null &&
                 indexes.TryGetValue(propertyName, out index))
             {
