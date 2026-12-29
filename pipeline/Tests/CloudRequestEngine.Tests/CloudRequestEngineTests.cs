@@ -1742,6 +1742,50 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
+        /// Whether three requests, one with a value, one without it, and one
+        /// with another value, share an answer, by the key of the value.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, "query.kept")]
+        [DataRow(false, "header.kept")]
+        [DataRow(false, "Header.KEPT")]
+        [DataRow(false, "server.kept")]
+        [DataRow(false, "kept")]
+        [DataRow(false, "header.dotted.name")]
+        [DataRow(false, "header.51D_x")]
+        [DataRow(false, "server.51d_x")]
+        [DataRow(true, "header.other")]
+        [DataRow(true, "header.x51D_x")]
+        public void ValidateCacheHitOrMiss_ByName(bool hit, string key)
+        {
+            _evidenceKeysResponse = "[ 'query.User-Agent', 'query.kept', 'query.dotted.name' ]";
+            _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
+            ConfigureMockedClient(r => true);
+
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+
+            using var pipeline = new PipelineBuilder(_loggerFactory).AddFlowElement(engine).Build();
+            var hits = new List<bool>();
+            foreach (var value in new[] { "first", null, "second" })
+            {
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                if (value != null)
+                {
+                    data.AddEvidence(key, value);
+                }
+                data.Process();
+                hits.Add(data.GetFromElement(engine).CacheHit);
+            }
+
+            CollectionAssert.AreEqual(new[] { false, hit, hit }, hits);
+        }
+
+        /// <summary>
         /// For a resource key with differing levels of access, test two 
         /// requests made using the same user-agent but with different lat/lon
         /// values. The lat/lon values are 51D_ values, which are part of the
