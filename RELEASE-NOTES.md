@@ -302,7 +302,7 @@ Both products:
   canceled. A read can end early, and a warning then says so.
 - A card is used as soon as it's read. If there's no card to use, a request can
   wait for one, within its `WaitBudget`, in the first `FetchTimeout` of each
-  read. That can be once an hour now, on a site with few signed requests.
+  read. That can be once an hour now.
 - Registries are read at the same time, so a client set with `SetHttpClient` can
   have one fetch running for each. A card that two registries list is fetched
   for each of them. A registry that's added twice is read once, and a card
