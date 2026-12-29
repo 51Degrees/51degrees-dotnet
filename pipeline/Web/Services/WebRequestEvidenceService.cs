@@ -25,10 +25,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Web.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Primitives;
 
 namespace FiftyOne.Pipeline.Web.Services
 {
@@ -39,6 +41,18 @@ namespace FiftyOne.Pipeline.Web.Services
     /// </summary>
     public class WebRequestEvidenceService : IWebRequestEvidenceService
     {
+        /// <summary>
+        /// The headers whose empty lines are kept. All three are
+        /// Dictionaries that the agent signature element reads.
+        /// </summary>
+        private static readonly HashSet<string> KeepsEmptyLines =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Signature",
+                "Signature-Input",
+                "Signature-Agent",
+            };
+
         /// <summary>
         /// The start of the evidence key of each request header.
         /// </summary>
@@ -155,7 +169,8 @@ namespace FiftyOne.Pipeline.Web.Services
                     if (wantsHeaders &&
                         target.Wants(HeaderPrefix, header.Key, out var key))
                     {
-                        target.Add(key, header.Value.ToString());
+                        target.Add(
+                            key, GetText(header.Key, header.Value));
                     }
                 }
                 var wantsCookies = target.WantsAny(CookiePrefix);
@@ -245,9 +260,28 @@ namespace FiftyOne.Pipeline.Web.Services
             catch (Exception ex)
 #pragma warning restore CA1031 // Do not catch general exception types
             {
-                _logger.LogWarning(ex, Messages.MessageEvidenceError);
+                ErrorLog.Write(
+                    _logger, LogLevel.Warning, ex, null, target.FlowData,
+                    Messages.MessageEvidenceError);
             }
         }
+
+        /// <summary>
+        /// The text of a header, which can be sent as several lines.
+        /// </summary>
+        /// <remarks>
+        /// The lines of the three headers that carry a signature are joined
+        /// with a comma and a space, as RFC 9421 section 2.1 has it, and an
+        /// empty line keeps its comma, as RFC 9110 section 5.2 has it. Other
+        /// headers are read with 'StringValues.ToString'.
+        /// </remarks>
+        /// <param name="name">The name of the header.</param>
+        /// <param name="lines">The value of each line.</param>
+        /// <returns>The text.</returns>
+        private static string GetText(string name, StringValues lines) =>
+            lines.Count > 1 && KeepsEmptyLines.Contains(name)
+                ? string.Join(", ", (IEnumerable<string>)lines)
+                : lines.ToString();
 
         /// <summary>
         /// Logs the first error from a filter that was asked about a prefix.
@@ -288,6 +322,12 @@ namespace FiftyOne.Pipeline.Web.Services
                 _service = null;
                 _values = values;
             }
+
+            /// <summary>
+            /// The flow data the values go to, or null where they go to a
+            /// dictionary.
+            /// </summary>
+            public IFlowData FlowData => _flowData;
 
             /// <summary>
             /// True if a value whose key starts with the prefix might be

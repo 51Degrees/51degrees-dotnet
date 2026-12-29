@@ -81,13 +81,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// Retrieve the raw JSON response from the 
+        /// Retrieve the JSON response, as
+        /// <see cref="CloudRequestData.JsonResponse"/> gives it, from the
         /// <see cref="CloudRequestEngine"/> in this pipeline, extract 
         /// the data for this specific engine and populate the 
         /// <code>TData</code> instance accordingly.
         /// </summary>
         /// <param name="data">
-        /// The <see cref="IFlowData"/> to get the raw JSON data from.
+        /// The <see cref="IFlowData"/> to get the JSON data from.
         /// </param>
         /// <param name="aspectData">
         /// The <code>TData</code> instance to populate with values.

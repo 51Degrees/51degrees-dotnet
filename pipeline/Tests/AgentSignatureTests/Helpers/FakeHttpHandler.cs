@@ -77,6 +77,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// looks like to the reader.
         /// </summary>
         public bool DeclareLength { get; set; } = true;
+
+        /// <summary>
+        /// How long the handler waits before it answers, which is not at
+        /// all unless a test sets it.
+        /// </summary>
+        public TimeSpan Delay { get; set; }
     }
 
     /// <summary>
@@ -143,6 +149,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// The URLs the handler has been asked for, in no particular order.
         /// </summary>
         public IList<string> RequestedUrls => _requested.ToList();
+
+        /// <summary>
+        /// Called with each URL as the handler is asked for it, before it
+        /// answers.
+        /// </summary>
+        public Action<string> Asked { get; set; }
 
         /// <summary>
         /// The last 'Accept' header value the handler saw.
@@ -258,6 +270,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         }
 
         /// <summary>
+        /// The error every request fails with once it is let go, or null to
+        /// answer it.
+        /// </summary>
+        public Exception Failure { get; set; }
+
+        /// <summary>
         /// Hold every request open until <see cref="Release"/> is called, so
         /// that a test can see what a request does while a fetch is still
         /// running.
@@ -297,6 +315,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             Interlocked.Increment(ref _callCount);
             var url = request.RequestUri.AbsoluteUri;
             _requested.Add(url);
+            Asked?.Invoke(url);
             if (_holdCaller.ContainsKey(url))
             {
                 _callerGate.Wait(cancellationToken);
@@ -318,11 +337,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             }
             cancellationToken.ThrowIfCancellationRequested();
 
+            if (Failure != null)
+            {
+                throw Failure;
+            }
             if (_responses.TryGetValue(url, out var configured) == false)
             {
                 throw new HttpRequestException(
                     "The test handler was not told what to answer '" +
                     url + "' with.");
+            }
+
+            if (configured.Delay > TimeSpan.Zero)
+            {
+                await Task.Delay(configured.Delay, cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             var message = new HttpResponseMessage(configured.StatusCode)

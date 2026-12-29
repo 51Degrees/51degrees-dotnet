@@ -126,6 +126,41 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Serialize one item with its parameters in the order of their
+        /// text and not the order they were sent in, so two items that
+        /// differ only in that order give the same text.
+        /// </summary>
+        /// <param name="item">The item to serialize.</param>
+        /// <returns>The text to compare items by.</returns>
+        public static string SerializeInAnyOrder(SfItem item)
+        {
+            if (item == null)
+            {
+                throw new ArgumentNullException(nameof(item));
+            }
+            if (item.Parameters == null || item.Parameters.Count < 2)
+            {
+                return Serialize(item);
+            }
+            var parameters = new string[item.Parameters.Count];
+            var builder = new StringBuilder();
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                builder.Clear();
+                AppendParameter(builder, item.Parameters[i]);
+                parameters[i] = builder.ToString();
+            }
+            Array.Sort(parameters, StringComparer.Ordinal);
+            builder.Clear();
+            AppendBareValue(builder, item.Value);
+            foreach (var parameter in parameters)
+            {
+                builder.Append(parameter);
+            }
+            return builder.ToString();
+        }
+
         private static void Append(StringBuilder builder, SfMember member)
         {
             if (member.IsInnerList)
@@ -183,15 +218,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             }
             foreach (var parameter in parameters)
             {
-                builder.Append(';');
-                builder.Append(parameter.Name);
-                if (parameter.Value is bool flag && flag)
-                {
-                    continue;
-                }
-                builder.Append('=');
-                AppendBareValue(builder, parameter.Value);
+                AppendParameter(builder, parameter);
             }
+        }
+
+        private static void AppendParameter(
+            StringBuilder builder,
+            SfParameter parameter)
+        {
+            builder.Append(';');
+            builder.Append(parameter.Name);
+            if (parameter.Value is bool flag && flag)
+            {
+                return;
+            }
+            builder.Append('=');
+            AppendBareValue(builder, parameter.Value);
         }
 
         private static void AppendBareValue(

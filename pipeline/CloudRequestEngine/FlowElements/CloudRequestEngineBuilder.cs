@@ -93,6 +93,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
         /// does, because one that follows them has done so before the
         /// engine sees the answer.
+        /// An exception it throws is given back as the same object, with the
+        /// License Key, the sealed result, and the transaction hidden in its
+        /// message where that can be set. Nothing else on it is changed.
         /// </param>
         public CloudRequestEngineBuilder(
             ILoggerFactory loggerFactory,
@@ -520,8 +523,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 catch (Exception disposeEx)
                 {
                     _loggerFactory.CreateLogger<CloudRequestEngineBuilder>()
-                        .LogWarning(disposeEx,
-                            "Failed to dispose engine after warmup failure.");
+                        .LogWarning(
+                            "Failed to dispose engine after warmup failure. " +
+                            "{Error}",
+                            engine.ErrorText(disposeEx));
                 }
                 throw;
             }

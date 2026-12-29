@@ -20,8 +20,21 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\CloudRequestEngine\FiftyOne.Pipeline.CloudRequestEngine.csproj" />
     <ProjectReference Include="..\..\Engines.TestHelpers\FiftyOne.Pipeline.Engines.TestHelpers.csproj" />
     <ProjectReference Include="..\..\Web\FiftyOne.Pipeline.Web.csproj" />
+    <ProjectReference Include="..\..\AgentSignature\FiftyOne.Pipeline.AgentSignature.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- HeaderLinesTests signs requests with the agent signature element's
+         own test helpers, shared by link. -->
+    <Compile Include="..\AgentSignatureTests\Helpers\FakeHttpHandler.cs" Link="Helpers\FakeHttpHandler.cs" />
+    <Compile Include="..\AgentSignatureTests\Helpers\RequestSigner.cs" Link="Helpers\RequestSigner.cs" />
+    <Compile Include="..\AgentSignatureTests\Helpers\Fixtures.cs" Link="Helpers\Fixtures.cs" />
+    <None Include="..\AgentSignatureTests\Fixtures\ed25519.json" Link="Fixtures\ed25519.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 </Project>

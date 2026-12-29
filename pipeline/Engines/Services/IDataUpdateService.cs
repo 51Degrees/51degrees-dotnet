@@ -66,6 +66,16 @@ namespace FiftyOne.Pipeline.Engines.Services
         /// <exception cref="DataUpdateException">
         /// Thrown if some problem occurs during the update process.
         /// </exception>
+        /// <remarks>
+        /// When there is a data update URL, the check requests it and does
+        /// not look at the file in place of the data file. With no such URL,
+        /// it refreshes the engine from that file when it is newer. The
+        /// 51Degrees Distributor's own URL with no License Key counts as no
+        /// URL.
+        /// The <see cref="DataUpdateService"/> gives the failure to the
+        /// caller, and throws none, in
+        /// <see cref="DataUpdateService.CheckForUpdate(IOnPremiseAspectEngine, string, out Exception)"/>.
+        /// </remarks>
         AutoUpdateStatus CheckForUpdate(
             IOnPremiseAspectEngine engine,
             string dataFileIdentifier = null);

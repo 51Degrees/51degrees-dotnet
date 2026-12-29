@@ -149,7 +149,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                             // Mark the span before the exception carries
                             // on into the error handling below.
                             activity?.SetStatus(
-                                ActivityStatusCode.Error, ex.Message);
+                                ActivityStatusCode.Error,
+                                ErrorLog.MessageOf(element, ex, data));
                             throw;
                         }
                         finally
@@ -196,7 +197,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                     data.AddError(innerException, element, true, !suppress);
                     if (suppress && Logger.IsEnabled(LogLevel.Debug))
                     {
-                        Logger.LogDebug(innerException,
+                        ErrorLog.Write(
+                            Logger, LogLevel.Debug, innerException, element, data,
                             "Suppressed error during processing of " +
                             $"'{element?.GetType().Name}'.");
                     }

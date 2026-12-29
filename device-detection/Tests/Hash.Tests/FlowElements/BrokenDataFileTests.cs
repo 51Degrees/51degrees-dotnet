@@ -45,17 +45,27 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
     /// file.
     /// </summary>
     /// <remarks>
-    /// The broken file is the Lite data file with a version the native code
-    /// does not support in its first 16 bytes. Each change is one write of those
-    /// bytes in place, so the file watcher sees each change once and never a
-    /// partial file. Each test holds two copies of the data file beside its
-    /// engine, so in a 32 bit process it takes the base class's turn.
+    /// One broken file is the Lite data file with a version the native code
+    /// does not support in its first 16 bytes, so its header cannot be read.
+    /// The other has the next year in its published date and one more
+    /// component in its header than the file holds, so only the refresh
+    /// fails. The later file has the next year in its published date, as only
+    /// later data is loaded. Each change is one write of the start of the
+    /// header in place, so the file watcher sees each change once and never a
+    /// partial file. Each test
+    /// holds up to four copies of the data file beside its engine, so in a 32
+    /// bit process it takes the base class's turn.
     /// </remarks>
     [TestClass]
     public class BrokenDataFileTests : TestsBase
     {
-        // The version is four 32 bit numbers at the start of the file.
-        private const int VersionEnd = 4 * sizeof(int);
+        // The version is four 32 bit numbers at the start of the file, and
+        // the published date starts with a 16 bit year. The count in the
+        // components' collection header is at byte 94, as collection
+        // positions are 32 bit.
+        private const int PublishedYearOffset = 66;
+        private const int ComponentCountOffset = 94;
+        private const int WrittenEnd = ComponentCountOffset + sizeof(uint);
         private static readonly int[] UnsupportedVersion = { 1, 2, 3, 4 };
 
         private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
@@ -136,7 +146,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             {
                 var before = Lookup(pipeline, engine);
 
-                WriteVersion(_master, _broken);
+                WriteHeader(_master, _broken);
                 Exception thrown = null;
                 try
                 {
@@ -159,19 +169,38 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
         }
 
         /// <summary>
-        /// The data update service reports a refresh from a broken file as a
-        /// failure, the engine keeps answering, and a later good file is still
-        /// applied.
+        /// The data update service reports a broken file as a failed check
+        /// when its header cannot be read, and as a failed refresh when the
+        /// rest of a later file cannot be used. The engine keeps answering,
+        /// and a later good file is still applied.
         /// </summary>
         [TestMethod]
-        [DataRow(PerformanceProfiles.LowMemory)]
-        [DataRow(PerformanceProfiles.MaxPerformance)]
-        [DataRow(PerformanceProfiles.HighPerformance)]
-        [DataRow(PerformanceProfiles.Balanced)]
-        [DataRow(PerformanceProfiles.BalancedTemp)]
+        [DataRow(PerformanceProfiles.LowMemory, false)]
+        [DataRow(PerformanceProfiles.MaxPerformance, false)]
+        [DataRow(PerformanceProfiles.HighPerformance, false)]
+        [DataRow(PerformanceProfiles.Balanced, false)]
+        [DataRow(PerformanceProfiles.BalancedTemp, false)]
+        [DataRow(PerformanceProfiles.LowMemory, true)]
+        [DataRow(PerformanceProfiles.MaxPerformance, true)]
+        [DataRow(PerformanceProfiles.HighPerformance, true)]
+        [DataRow(PerformanceProfiles.Balanced, true)]
+        [DataRow(PerformanceProfiles.BalancedTemp, true)]
         public void Watcher_BrokenFile_ReportsFailureAndAppliesLaterFile(
-            PerformanceProfiles profile)
+            PerformanceProfiles profile,
+            bool headerReadable)
         {
+            var later = (byte[])_good.Clone();
+            var year = BitConverter.ToInt16(_good, PublishedYearOffset);
+            BitConverter.GetBytes((short)(year + 1))
+                .CopyTo(later, PublishedYearOffset);
+            var broken = _broken;
+            if (headerReadable)
+            {
+                broken = (byte[])later.Clone();
+                BitConverter.GetBytes(
+                    BitConverter.ToUInt32(_good, ComponentCountOffset) + 1)
+                    .CopyTo(broken, ComponentCountOffset);
+            }
             var loggerFactory = new LoggerFactory();
             var service = new DataUpdateService(
                 loggerFactory.CreateLogger<DataUpdateService>(),
@@ -207,18 +236,20 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             {
                 var before = Lookup(pipeline, engine);
 
-                WriteVersion(_master, _broken);
+                WriteHeader(_master, broken);
                 var brokenAt = clock.ElapsedMilliseconds;
                 Assert.IsTrue(
-                    WaitFor(reports, AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED),
-                    "The update service did not report the failed refresh. " +
+                    WaitFor(reports, headerReadable ?
+                        AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED :
+                        AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR),
+                    "The update service did not report the failure. " +
                     Reported(seen, brokenAt, -1));
                 Assert.AreEqual(
                     before,
                     Lookup(pipeline, engine),
                     "The engine does not answer from the data it had.");
 
-                WriteVersion(_master, _good);
+                WriteHeader(_master, later);
                 var goodAt = clock.ElapsedMilliseconds;
                 Assert.IsTrue(
                     WaitFor(reports, AutoUpdateStatus.AUTO_UPDATE_SUCCESS),
@@ -253,11 +284,11 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
             }
         }
 
-        // Writes the version bytes from the data in place with one write. The
-        // service only refreshes for a later write time, so the write waits
+        // Writes the start of the header from the data in place with one write.
+        // The service only refreshes for a later write time, so the write waits
         // until the clock is clear of the last one, and it tries again while
         // the service or the native code has the file open.
-        private static void WriteVersion(string path, byte[] data)
+        private static void WriteHeader(string path, byte[] data)
         {
             var last = File.GetLastWriteTimeUtc(path);
             while (DateTime.UtcNow - last < WriteTimeStep)
@@ -275,7 +306,7 @@ namespace FiftyOne.DeviceDetection.Hash.Tests.FlowElements
                         FileAccess.Write,
                         FileShare.ReadWrite))
                     {
-                        stream.Write(data, 0, VersionEnd);
+                        stream.Write(data, 0, WrittenEnd);
                     }
                     return;
                 }

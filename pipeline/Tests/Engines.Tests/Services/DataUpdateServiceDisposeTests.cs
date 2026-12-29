@@ -403,7 +403,7 @@ public class DataUpdateServiceDisposeTests
         var service = new DataUpdateService(
             NullLogger<DataUpdateService>.Instance,
             new HttpClient(_http),
-            new CopyHookFileSystem(() => _file.Dispose()),
+            new CopyHookFileSystem((from, to) => _file.Dispose()),
             (callback, state, dueTime) => null);
         service.RegisterDataFile(_file);
         _http.Respond = () => new HttpResponseMessage(HttpStatusCode.OK)
@@ -502,12 +502,13 @@ public class DataUpdateServiceDisposeTests
         }
     }
 
-    // The real file system, apart from running an action before each copy.
-    private sealed class CopyHookFileSystem : IFileSystem
+    // The real file system, apart from running an action before each copy,
+    // which is given both paths.
+    internal sealed class CopyHookFileSystem : IFileSystem
     {
         private readonly RealFileSystem _real = new RealFileSystem();
 
-        public CopyHookFileSystem(Action beforeCopy)
+        public CopyHookFileSystem(Action<string, string> beforeCopy)
         {
             File = new CopyHookFileWrapper(beforeCopy);
         }
@@ -532,9 +533,9 @@ public class DataUpdateServiceDisposeTests
     private sealed class CopyHookFileWrapper : IFileWrapper
     {
         private readonly FileWrapper _real = new FileWrapper();
-        private readonly Action _beforeCopy;
+        private readonly Action<string, string> _beforeCopy;
 
-        public CopyHookFileWrapper(Action beforeCopy)
+        public CopyHookFileWrapper(Action<string, string> beforeCopy)
         {
             _beforeCopy = beforeCopy;
         }
@@ -544,7 +545,7 @@ public class DataUpdateServiceDisposeTests
             string destFileName,
             bool overwrite = false)
         {
-            _beforeCopy();
+            _beforeCopy(sourceFileName, destFileName);
             _real.Copy(sourceFileName, destFileName, overwrite);
         }
 

@@ -205,5 +205,25 @@ namespace FiftyOne.Pipeline.Core.Tests.Services
             Assert.IsNotNull(result.InnerException);
             Assert.Contains(Masked, result.InnerException.Message);
         }
+
+        /// <summary>
+        /// A value that is hidden already stays as it is, and the rest of the
+        /// parameter is masked.
+        /// </summary>
+        [TestMethod]
+        [DataRow("license=(hidden),SECONDKEY", "license=(hidden),*****DKEY")]
+        [DataRow("license=[hidden],SECONDKEY", "license=[hidden],*****DKEY")]
+        [DataRow("license=FIRSTKEY|(hidden)", "license=****TKEY|(hidden)")]
+        [DataRow("license=(hidden).more", "license=*********more")]
+        [DataRow("license=[hidden].more", "license=*********more")]
+        [DataRow("license=(hidden)SECOND", "license=**********COND")]
+        [DataRow("(license=(hidden)), or", "(license=(hidden)), or")]
+        [DataRow("license=(hidden)&a=b", "license=(hidden)&a=b")]
+        [DataRow("license=(hidden), or", "license=(hidden), or")]
+        [DataRow("license=[hidden]. Then", "license=[hidden]. Then")]
+        public void MaskText_ValueHiddenAlready(string text, string expected)
+        {
+            Assert.AreEqual(expected, LicenseKeyMask.MaskText(text));
+        }
     }
 }

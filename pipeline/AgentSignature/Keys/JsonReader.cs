@@ -75,6 +75,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     value = Convert(document.RootElement);
                 }
 #else
+                if (JsonSyntax.IsValid(json) == false)
+                {
+                    return false;
+                }
                 using (var reader = new JsonTextReader(
                     new System.IO.StringReader(json)))
                 {
@@ -156,7 +160,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 case JTokenType.String:
                     return token.Value<string>();
                 case JTokenType.Integer:
-                    return token.Value<long>();
+                    // One too large for a long is held as a BigInteger, and
+                    // is read as a double, as the other library reads it.
+                    return ((JValue)token).Value is long whole
+                        ? (object)whole
+                        : (double)token;
                 case JTokenType.Float:
                     return token.Value<double>();
                 case JTokenType.Boolean:
@@ -230,7 +238,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
                 if (value is double fraction)
                 {
-                    return (long)fraction;
+                    // A number past the range of a long is read as the
+                    // nearest long.
+                    return fraction >= long.MaxValue ? long.MaxValue :
+                        fraction <= long.MinValue ? long.MinValue :
+                        (long)fraction;
                 }
                 if (value is string text &&
                     long.TryParse(

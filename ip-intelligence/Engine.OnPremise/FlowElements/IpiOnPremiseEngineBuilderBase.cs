@@ -341,6 +341,21 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         {
             return EngineIpiSwig.getProductFromFile(fileName);
         }
+
+        /// <summary>
+        /// Reads the published date from the header of an IP Intelligence data file
+        /// without loading it.
+        /// </summary>
+        /// <param name="fileName">
+        /// The path of the data file.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC.
+        /// </returns>
+        protected override DateTime GetPublishedDateFromFile(string fileName)
+        {
+            return IpiOnPremiseEngine.ReadPublishedDate(fileName);
+        }
         #endregion
 
         #region Abstract Methods

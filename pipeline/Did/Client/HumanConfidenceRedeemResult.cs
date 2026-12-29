@@ -139,7 +139,11 @@ namespace FiftyOne.Did.Client
         /// </summary>
         public int StatusCode { get; }
 
-        /// <summary>The response body exactly as received.</summary>
+        /// <summary>
+        /// The response body as received, except that a client hides its
+        /// License Key in it, and the sealed result and the transaction of
+        /// the call in a null reason.
+        /// </summary>
         public string Raw { get; }
 
         /// <summary>

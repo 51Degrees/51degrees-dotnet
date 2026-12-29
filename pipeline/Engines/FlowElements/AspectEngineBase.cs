@@ -31,6 +31,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -49,7 +50,8 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
     /// about the properties it populates.
     /// </typeparam>
     public abstract class AspectEngineBase<T, TMeta> : 
-        FlowElementBase<T, TMeta>, IAspectEngine<T, TMeta>
+        FlowElementBase<T, TMeta>, IAspectEngine<T, TMeta>,
+        ISharesElementData
         where T : IAspectData
         where TMeta : IAspectPropertyMetaData
     {
@@ -59,6 +61,20 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// </summary>
         private IFlowCache _cache;
         private bool _cacheHitOrMiss;
+
+        /// <summary>
+        /// True from when the engine is given a cache that could give one
+        /// Element Data instance to more than one request. It stays true,
+        /// as results from that cache can still be in use after another
+        /// takes its place.
+        /// </summary>
+        private volatile bool _hasSharedCache;
+
+        /// <summary>
+        /// Whether the engine's override of Process could do the same, which
+        /// is looked up once.
+        /// </summary>
+        private readonly Lazy<bool> _processShares;
 
         /// <summary>
         /// <see cref="FlowElementBase{T, TMeta}.CreateElementData"/> as the
@@ -144,6 +160,7 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
             : base(logger, aspectDataFactory)
         {
             _createElementData = CreateElementData;
+            _processShares = new Lazy<bool>(ProcessShares);
         }
 
         /// <summary>
@@ -161,8 +178,57 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// </exception>
         public virtual void SetCache(IFlowCache cache)
         {
-            _cache = cache ?? throw new ArgumentNullException(nameof(cache));
+            if (cache == null)
+            {
+                throw new ArgumentNullException(nameof(cache));
+            }
+            if (cache is ICopyingFlowCache == false)
+            {
+                _hasSharedCache = true;
+            }
+            _cache = cache;
             _cache.FlowElement = this;
+        }
+
+        /// <summary>
+        /// True where an engine that overrides
+        /// <see cref="FlowElementBase{T, TMeta}.Process(IFlowData)"/> gives
+        /// each request Element Data of its own, so the override is not
+        /// treated as a results cache. It counts only for the override
+        /// declared in the same class or one it derives from, so a subclass
+        /// that overrides Process again says so again.
+        /// </summary>
+        protected virtual bool ProcessGivesEachRequestItsOwnData => false;
+
+        /// <summary>
+        /// Whether this engine could give one Element Data instance to more
+        /// than one request: it has had a cache that does not give each
+        /// request a copy, or it overrides
+        /// <see cref="FlowElementBase{T, TMeta}.Process(IFlowData)"/> and
+        /// does not say that the override gives each request its own.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/features/caching.md?plain=1#L132-L146">Specification</see>
+        /// </summary>
+        bool ISharesElementData.SharesElementData =>
+            _hasSharedCache || _processShares.Value;
+
+        private bool ProcessShares()
+        {
+            var process = GetType().GetMethod(
+                nameof(Process), new[] { typeof(IFlowData) });
+            if (process == null ||
+                process.DeclaringType == process.GetBaseDefinition().DeclaringType)
+            {
+                return false;
+            }
+            // The answer is read from the class that declares it, which has
+            // to be the class of the Process override or below it.
+            var answer = GetType().GetProperty(
+                nameof(ProcessGivesEachRequestItsOwnData),
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetMethod;
+            var answered = answer != null &&
+                (answer.DeclaringType == process.DeclaringType ||
+                    answer.DeclaringType.IsSubclassOf(process.DeclaringType));
+            return answered == false || ProcessGivesEachRequestItsOwnData == false;
         }
 
         /// <summary>

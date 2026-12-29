@@ -107,8 +107,9 @@ namespace Examples.ClientSideEvidence.Shared
                 string[] dateSections = dateString.Split('/');
                 try
                 {
+                    // Any leap year, so that 29 February is a date.
                     monthAndDay = new DateTime(
-                        1,
+                        2000,
                         int.Parse(dateSections[1]),
                         int.Parse(dateSections[0]));
                     validDateOfBirth = true;
@@ -123,8 +124,7 @@ namespace Examples.ClientSideEvidence.Shared
                 // "date-of-birth" is valid, so set the star sign.
                 foreach (var starSign in _starSigns)
                 {
-                    if (monthAndDay > starSign.Start &&
-                        monthAndDay < starSign.End)
+                    if (starSign.Contains(monthAndDay))
                     {
                         // The star sign has been found, so set it in the
                         // results.

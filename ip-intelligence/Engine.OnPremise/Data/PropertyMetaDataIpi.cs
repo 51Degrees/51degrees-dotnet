@@ -160,7 +160,7 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
         /// <summary>
         /// A list of the string names of the data tiers that this property
         /// is available in.
-        /// For example: 'Lite' or 'Enterprise' 
+        /// For example: 'IPIV4Lite' or 'IPIV4Enterprise'
         /// </summary>
         public IList<string> DataTiersWherePresent { get; }
 

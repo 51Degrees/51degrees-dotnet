@@ -52,6 +52,13 @@ if (-not $LiveCloudTests) {
 # its own _51DEGREES_ name before this script runs, and each test reads the
 # key it needs by that name.
 
+# Every pwsh a user starts reads and writes one start-up profile in the cache
+# folder, and the build and the tests start several at once. A pwsh that reads
+# a damaged profile crashes with "The given assembly name was invalid" before
+# it runs anything. The runtime leaves the profile alone on a machine with
+# fewer processors than this, which is a hexadecimal number.
+$env:DOTNET_MultiCoreJitMinNumCpus = "1000"
+
 # A chromedriver on PATH is used even when it no longer matches the installed
 # Chrome, and the images ship ones that lag behind. Skipping PATH makes
 # Selenium Manager fetch a driver that matches the installed Chrome, and the

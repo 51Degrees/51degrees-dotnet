@@ -186,6 +186,45 @@ processing stops automatically when the client disconnects.
 An element with long-running work can check `flowData.GetStopToken()` itself
 to stop sooner; elements that don't are simply skipped once the token is cancelled.
 
+## Errors and log entries
+
+The Cloud Request Engine leaves the License Key, the sealed Human Confidence
+result, and the transaction out of its own error messages.
+
+An exception that your own `HttpClient` or handler throws is given back as the
+same object. The License Key, the sealed result, and the transaction are hidden
+in its message where that can be set, and nothing else on it is changed.
+
+A log entry about an error of the Cloud Request Engine holds the text of the
+error and not the exception. The License Key, the sealed result, and the
+transaction are left out of that text. The same goes for an entry about another
+element that throws the engine's exception again, on its own or as a cause. An
+entry about any other error in the Pipeline leaves them out too. The
+transaction is the one kept for the page, sent or not, and any `transaction` or
+`challenge` in the Evidence. The License Key of every Cloud Request Engine in
+the Pipeline is left out. In a Pipeline with a `DerivedCloudEngine` and no Cloud
+Request Engine, the values in the Evidence are left out.
+
+The message of the error that `Process` throws, which is an `AggregateException`
+or a type derived from it, and the `errors` the JSON Builder writes, leave the
+same values out. `IFlowData.Errors` and
+`InnerExceptions` hold the exceptions themselves.
+
+In `JsonResponse` of `CloudRequestData`, `(hidden)` takes the place of the
+License Key. In the reason a Property has no value it takes the place of the
+sealed result, the transaction, the challenge, and the page id of the request
+too. A number equal to the License Key becomes the string `"(hidden)"`.
+Everything else is as the service sent it.
+
+A request with a value named `humanconfidence`, `humanconfidencepage`,
+`transaction`, or `challenge`, under any prefix, is not cached. It is neither
+served from the results cache nor stored in it. A blank value isn't counted.
+
+An element of your own can do the same for its values. Override `ErrorLogText`
+of `FlowElementBase`, which is given the error, its text, and the element that
+reports it, and returns the text to log. Where no element returns any, the log
+entry holds the exception.
+
 ## Tracing
 
 The pipeline emits an OpenTelemetry-compatible tracing span for every flow

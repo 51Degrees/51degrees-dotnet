@@ -30,9 +30,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
     /// <summary>
     /// A results cache that neither stores nor serves a result for a
     /// request whose response is for that request alone, being one that
-    /// carries a sealed Human Confidence result, because the sealed result
-    /// redeems once and the redeemed Value is for that request. Every other
-    /// request uses the cache it wraps.
+    /// carries a sealed Human Confidence result or another value made for
+    /// one request. Every other request uses the cache it wraps.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/caching.md#values-created-for-one-request">Specification</see>
     /// </summary>
     internal sealed class SealedResultFlowCache : IFlowCache

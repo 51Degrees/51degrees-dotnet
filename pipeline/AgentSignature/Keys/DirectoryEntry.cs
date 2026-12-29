@@ -51,9 +51,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public AgentCard Card { get; }
 
         /// <summary>
-        /// When the attempt finished.
+        /// When the attempt finished, on the clock of
+        /// <see cref="DirectoryFetcher.Timestamp"/>, or null where it did
+        /// not finish.
         /// </summary>
-        public DateTimeOffset FetchedAt { get; }
+        public long? FetchedAt { get; }
 
         /// <summary>
         /// A short description of what went wrong, or null when the attempt
@@ -77,7 +79,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             bool success,
             KeyDirectory directory,
             AgentCard card,
-            DateTimeOffset fetchedAt,
+            long? fetchedAt,
             string failureReason,
             TimeSpan? maxAge)
         {
@@ -96,7 +98,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="card">
         /// The agent card the keys came from, or null.
         /// </param>
-        /// <param name="fetchedAt">When the attempt finished.</param>
+        /// <param name="fetchedAt">
+        /// As <see cref="FetchedAt"/> has it.
+        /// </param>
         /// <param name="maxAge">
         /// The 'max-age' the response asked for, or null.
         /// </param>
@@ -104,7 +108,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public static DirectoryEntry Succeeded(
             KeyDirectory directory,
             AgentCard card,
-            DateTimeOffset fetchedAt,
+            long? fetchedAt,
             TimeSpan? maxAge)
         {
             return new DirectoryEntry(
@@ -114,13 +118,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <summary>
         /// Create an entry for an attempt that failed.
         /// </summary>
-        /// <param name="fetchedAt">When the attempt finished.</param>
+        /// <param name="fetchedAt">
+        /// As <see cref="FetchedAt"/> has it.
+        /// </param>
         /// <param name="failureReason">
         /// A short description of what went wrong.
         /// </param>
         /// <returns>The entry.</returns>
         public static DirectoryEntry Failed(
-            DateTimeOffset fetchedAt,
+            long? fetchedAt,
             string failureReason)
         {
             return new DirectoryEntry(
