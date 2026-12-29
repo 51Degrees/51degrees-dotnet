@@ -1205,12 +1205,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// Sets the results cache, which never serves or stores the answer
         /// to a request carrying a session id, a sequence, a JA4 or HTTP/2
-        /// settings, because that answer is made for one visitor, or a
-        /// <c>51D_</c> query or cookie value the cloud service does not
-        /// list, whose name changes each time the page script is served. A
-        /// Pipeline with the sequence element, which the web integration
-        /// adds by default, gives every request a session id and a
-        /// sequence, so there every request goes to the cloud service. See
+        /// settings, because that answer is made for one visitor, or a value
+        /// whose name the cloud service lists, or starts <c>51D_</c>, under a
+        /// key the service does not list. A Pipeline with the sequence
+        /// element, which the web integration adds by default, gives every
+        /// request a session id and a sequence, so there every request goes to
+        /// the cloud service. See
         /// <see cref="PageIterationAwareCache"/>. Nor does it store or serve
         /// the result of a request that carries a sealed Human Confidence
         /// result, a transaction, a challenge, or a page id, as
@@ -1224,7 +1224,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 new SealedResultFlowCache(
                     cache ?? throw new ArgumentNullException(nameof(cache)),
                     HasValueOfItsOwn),
-                IsListed));
+                SkipsCacheFor));
         }
 
         /// <summary>
@@ -1236,13 +1236,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             ValuesOf(data).Count > 0;
 
         /// <summary>
-        /// True when the cloud service listed the evidence key.
+        /// True when the cloud service did not list the evidence key, and
+        /// listed its name under another prefix or the name starts
+        /// <c>51D_</c>.
         /// </summary>
         /// <param name="key">The evidence key.</param>
-        /// <returns>True for a listed key.</returns>
-        private bool IsListed(string key)
-            => EvidenceKeyFilter is CloudEvidenceKeyFilter cloud &&
-                cloud.Listed.Include(key);
+        /// <returns>True for such a key.</returns>
+        private bool SkipsCacheFor(string key)
+            => EvidenceKeyFilter is CloudEvidenceKeyFilter cloud
+                ? cloud.Listed.Include(key) == false && cloud.HasListedName(key)
+                : CloudEvidenceKeyFilter.IsStoredValue(key);
 
         /// <summary>
         /// A response made for one visitor is never stored in the results

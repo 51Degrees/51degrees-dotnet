@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.Core.Data;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 {
@@ -42,8 +43,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// <see cref="EvidenceKeyFilterWhitelist.Whitelist"/> holds only the keys
     /// the cloud listed, so the discovery results hold those keys alone. The
     /// results cache key holds the name and value of every key this filter
-    /// accepts, and the cache leaves alone a request carrying a stored
-    /// value that is not listed (see <c>PageIterationAwareCache</c>).
+    /// accepts, and the cache leaves alone a request carrying a key that is
+    /// not listed and has a listed or <c>51D_</c> name (see <c>PageIterationAwareCache</c>).
     /// </para>
     /// </summary>
     internal sealed class CloudEvidenceKeyFilter : EvidenceKeyFilterWhitelist
@@ -74,12 +75,37 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         {
             Listed = new EvidenceKeyFilterWhitelist(
                 cloudKeys, StringComparer.OrdinalIgnoreCase);
+            _listedNames = new HashSet<string>(
+                cloudKeys.Select(NameOf), StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>
         /// The keys the cloud service listed, and no others.
         /// </summary>
         public EvidenceKeyFilterWhitelist Listed { get; }
+
+        /// <summary>
+        /// The names of the listed keys, without their prefixes.
+        /// </summary>
+        private readonly HashSet<string> _listedNames;
+
+        /// <summary>
+        /// True when the cloud listed the key's name under any prefix, or the
+        /// name starts <c>51D_</c>. Letter case is ignored.
+        /// </summary>
+        /// <param name="key">The evidence key.</param>
+        /// <returns>True for such a name.</returns>
+        internal bool HasListedName(string key)
+        {
+            var name = NameOf(key);
+            return _listedNames.Contains(name) || name.StartsWith(
+                StoredValuePrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string NameOf(string key) =>
+            key.Substring(key.IndexOf(
+                Core.Constants.EVIDENCE_SEPERATOR,
+                StringComparison.Ordinal) + 1);
 
         /// <summary>
         /// True for a listed key or a page script's stored value.
