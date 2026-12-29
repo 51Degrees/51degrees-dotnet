@@ -39,6 +39,20 @@ namespace FiftyOne.Common.TestHelpers
         // A list of the loggers that have been created by this factory.
         public List<TestLogger> Loggers { get; set; } = new List<TestLogger>();
 
+        /// <summary>
+        /// A copy of the loggers created so far.
+        /// </summary>
+        private TestLogger[] CurrentLoggers
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return Loggers.ToArray();
+                }
+            }
+        }
+
         public void AddProvider(ILoggerProvider provider)
         {
             throw new NotImplementedException();
@@ -68,7 +82,7 @@ namespace FiftyOne.Common.TestHelpers
         /// </param>
         public void AssertMaxWarnings(int count)
         {
-            var allWarnings = Loggers.SelectMany(l => l.WarningEntries);
+            var allWarnings = CurrentLoggers.SelectMany(l => l.WarningEntries);
             if (allWarnings.Count() > count)
             {
                 var message = $"{allWarnings.Count()} warnings occurred " +
@@ -92,7 +106,7 @@ namespace FiftyOne.Common.TestHelpers
         /// </param>
         public void AssertMaxErrors(int count)
         {
-            var allErrors = Loggers.SelectMany(l => l.ErrorEntries);
+            var allErrors = CurrentLoggers.SelectMany(l => l.ErrorEntries);
             if (allErrors.Count() > count)
             {
                 var message = $"{allErrors.Count()} errors occurred during test" +
