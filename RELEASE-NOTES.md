@@ -164,6 +164,14 @@ Both products:
   logs the error and returns the status instead if the file system watcher is
   on, the engine has no temporary copy, or the file wasn't written after that
   copy.
+- A Translation Engine with a full locale such as `fr_FR` as its fixed language
+  accepts no evidence, because none can change what it returns. It used to accept `query.translation`,
+  `query.accept-language`, and `header.accept-language`. If nothing else in the
+  Pipeline accepts them, they're no longer in the ETag or the `Vary` header. In
+  a web application they aren't in the request to the cloud either, and the two
+  from the query string aren't in shared usage or in what the page's script
+  sends back. This can need action if an element of your own reads one of
+  them. List it in that element's evidence key filter.
 - If a watched data file can't be opened, because it's in use or the process
   isn't allowed to read it, the service keeps trying for 10 minutes and then
   reports `AUTO_UPDATE_TIMEOUT`.
