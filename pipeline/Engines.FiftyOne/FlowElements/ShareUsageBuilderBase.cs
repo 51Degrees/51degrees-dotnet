@@ -146,7 +146,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// </summary>
         protected bool TrackSession { get; private set; } = Constants.SHARE_USAGE_DEFAULT_TRACK_SESSION;
         /// <summary>
-        /// If set to true then all evidence values will be shared.
+        /// If set to true then all evidence values but those never shared
+        /// will be shared.
         /// </summary>
         protected bool ShareAllEvidence { get; private set; } = Constants.SHARE_USAGE_DEFAULT_SHARE_ALL_EVIDENCE;
 
@@ -308,10 +309,13 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// Configure the usage sharing element to share all evidence.
         /// This will override the blocked header and included query
         /// string parameter settings. A cookie whose name does not start
-        /// '51D_' is still not shared.
+        /// '51D_', and the Authorization and Proxy-Authorization headers,
+        /// are never shared, and Referer is always shared without its query
+        /// string.
         /// </summary>
         /// <param name="shareAll">
-        /// If set to true then all evidence will be shared
+        /// If set to true then all evidence but what is never shared will be
+        /// shared
         /// </param>
         /// <returns>
         /// This builder instance
@@ -324,14 +328,15 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         }
 
         /// <summary>
-        /// By default, every HTTP header but Cookie is shared. Individual
-        /// headers can be excluded from sharing by adding them to this
-        /// list.
+        /// By default, every HTTP header but Cookie, Authorization, and
+        /// Proxy-Authorization is shared, and Referer is shared without its
+        /// query string. Individual headers can be excluded from sharing by
+        /// adding them to this list.
         /// </summary>
         /// <param name="blockedHeaders">
         /// The (case insensitive) names of the headers to block.
         /// </param>
-        [DefaultValue("All HTTP Headers are shared except cookies that do not start with 51D_")]
+        [DefaultValue("All HTTP Headers are shared except Cookie, Authorization, and Proxy-Authorization, and Referer is shared without its query string")]
         public ShareUsageBuilderBase<T> SetBlockedHttpHeaders(List<string> blockedHeaders)
         {
             BlockedHttpHeaders = blockedHeaders;
@@ -339,14 +344,15 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         }
 
         /// <summary>
-        /// By default, every HTTP header but Cookie is shared. Individual
-        /// headers can be excluded from sharing by adding them to this
-        /// list.
+        /// By default, every HTTP header but Cookie, Authorization, and
+        /// Proxy-Authorization is shared, and Referer is shared without its
+        /// query string. Individual headers can be excluded from sharing by
+        /// adding them to this list.
         /// </summary>
         /// <param name="blockedHeader">
         /// The (case insensitive) name of the header to block.
         /// </param>
-        [DefaultValue("All HTTP Headers are shared except cookies that do not start with 51D_")]
+        [DefaultValue("All HTTP Headers are shared except Cookie, Authorization, and Proxy-Authorization, and Referer is shared without its query string")]
         public ShareUsageBuilderBase<T> SetBlockedHttpHeader(string blockedHeader)
         {
             BlockedHttpHeaders.Add(blockedHeader);

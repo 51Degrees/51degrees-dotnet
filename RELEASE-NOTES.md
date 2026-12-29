@@ -348,6 +348,18 @@ Both products:
   can change the result and isn't in the list.
 - `EvidenceKeyFilterAggregator` implements `IVaryHeaders`. If you add a filter
   with case-sensitive keys to it, `Vary` now has that filter's headers too.
+- The Cloud Request Engine and usage sharing never send the Authorization or
+  Proxy-Authorization header, and send Referer only up to its first "?". A
+  Referer that starts with one is sent empty. The rule is for evidence under the
+  `header.` prefix, in any letter case. A query parameter with one of
+  the names is sent as any other is. This is so in every configuration,
+  including one that shares all evidence.
+- The Cloud Request Engine doesn't accept Authorization or Proxy-Authorization
+  when the cloud service lists them. A web integration adds either header to the
+  evidence, and names it in Vary, only where another flow element accepts it.
+- The Cloud Request Engine's results cache and the check for repeated usage
+  compare Referer as it is sent. The evidence holds the whole values, and other
+  flow elements read them.
 
 ### The cloud response is parsed once
 

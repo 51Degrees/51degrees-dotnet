@@ -28,8 +28,9 @@ using System.Linq;
 namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 {
     /// <summary>
-    /// The evidence keys the cloud service lists, plus every query and
-    /// cookie key whose name starts <c>51D_</c>.
+    /// The evidence keys the cloud service lists, but for the headers the
+    /// engine never sends, plus every query and cookie key whose name
+    /// starts <c>51D_</c>.
     /// <para>
     /// The page script stores what its snippets work out under names that
     /// start <c>51D_</c>, and posts them back with the session id and the
@@ -41,13 +42,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// </para>
     /// <para>
     /// <see cref="EvidenceKeyFilterWhitelist.Whitelist"/> holds only the keys
-    /// the cloud listed, so the discovery results hold those keys alone. The
-    /// results cache key holds the name and value of every key this filter
-    /// accepts, and the cache leaves alone a request carrying a key that is
-    /// not listed and has a listed or <c>51D_</c> name (see <c>PageIterationAwareCache</c>).
+    /// the cloud listed and the engine sends, so the discovery results hold
+    /// those keys alone. The results cache key holds the name of every key
+    /// this filter accepts, and the value as the engine sends it, and the
+    /// cache leaves alone a request carrying a key that is not listed and has
+    /// a listed or <c>51D_</c> name (see <c>PageIterationAwareCache</c>).
     /// </para>
     /// </summary>
-    internal sealed class CloudEvidenceKeyFilter : EvidenceKeyFilterWhitelist
+    internal sealed class CloudEvidenceKeyFilter :
+        EvidenceKeyFilterWhitelist, IEvidenceValueFilter
     {
         /// <summary>
         /// The start of the name of every value the page script stores.
@@ -71,13 +74,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// </summary>
         /// <param name="cloudKeys">The listed keys.</param>
         public CloudEvidenceKeyFilter(List<string> cloudKeys)
-            : base(cloudKeys, StringComparer.OrdinalIgnoreCase)
+            : base(Sent(cloudKeys), StringComparer.OrdinalIgnoreCase)
         {
             Listed = new EvidenceKeyFilterWhitelist(
                 cloudKeys, StringComparer.OrdinalIgnoreCase);
             _listedNames = new HashSet<string>(
                 cloudKeys.Select(NameOf), StringComparer.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// The keys without those the engine never sends.
+        /// </summary>
+        private static List<string> Sent(List<string> keys) =>
+            keys.Where(key => SentEvidence.IsNeverSent(key) == false)
+                .ToList();
 
         /// <summary>
         /// The keys the cloud service listed, and no others.
@@ -166,6 +176,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
             }
             return order;
         }
+
+        /// <inheritdoc/>
+        public object UsedValue(string key, object value) =>
+            SentEvidence.Value(key, value);
 
         /// <summary>
         /// True when the key is a query or cookie key whose name starts

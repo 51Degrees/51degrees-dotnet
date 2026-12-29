@@ -36,8 +36,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests;
 /// <summary>
 /// The request to the cloud carries no Evidence that usage sharing never
 /// shares, as the Processing section of the Cloud Request Engine
-/// specification sets out. Every header but Cookie, and every 51D_
-/// value, still goes when the cloud does not list it.
+/// specification sets out. Every header but Cookie, Authorization, and
+/// Proxy-Authorization, and every 51D_ value, still goes when the cloud
+/// does not list it. <see cref="CloudRequestEngineHeaderRulesTests"/>
+/// covers the headers with rules of their own.
 /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
 /// </summary>
 [TestClass]

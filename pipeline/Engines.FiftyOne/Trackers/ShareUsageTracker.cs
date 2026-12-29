@@ -242,6 +242,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
             {
                 return base.GenerateKey(data);
             }
+            var valueFilter = _filter as IEvidenceValueFilter;
             var builder = new DataKeyBuilder();
             foreach (var entry in ShareUsageEvidence.Find(evidence))
             {
@@ -250,7 +251,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
                     builder.Add(
                         _filter.Order(entry.Key) ?? int.MinValue,
                         entry.Key,
-                        entry.Value);
+                        valueFilter == null ?
+                            entry.Value :
+                            valueFilter.UsedValue(entry.Key, entry.Value));
                 }
             }
             return builder.Build();

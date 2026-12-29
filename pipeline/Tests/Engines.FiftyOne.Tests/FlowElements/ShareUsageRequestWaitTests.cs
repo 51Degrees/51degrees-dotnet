@@ -325,9 +325,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         /// The thread of a request does not stop to wait, with places in the
         /// queue and without. A wait in the path of a request, however
         /// short, is counted once for each request. The few that are allowed
-        /// are for the runtime's own work, such as collecting garbage.
+        /// are for the runtime's own work, such as collecting garbage. It does
+        /// not run alongside other tests, because the garbage they make is
+        /// collected in this process too, and this thread waits for that.
         /// </summary>
         [TestMethod]
+        [DoNotParallelize]
         [OSCondition(OperatingSystems.Linux)]
         [DataRow(20000)]
         [DataRow(10)]

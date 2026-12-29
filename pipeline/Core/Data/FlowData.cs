@@ -1149,7 +1149,8 @@ namespace FiftyOne.Pipeline.Core.Data
         /// The key holds each included evidence key's name, in lower case,
         /// followed by its value, so requests that hold the same values
         /// under different keys get different keys, and key names that
-        /// differ only in letter case give the same key.
+        /// differ only in letter case give the same key. Where the filter's
+        /// element uses only part of a value, the key holds that part.
         /// </summary>
         /// <param name="filter">
         /// An <see cref="IEvidenceKeyFilter"/> instance that defines the 
@@ -1175,6 +1176,7 @@ namespace FiftyOne.Pipeline.Core.Data
             // compare equal keep the order they were found in.
             var evidence = _evidence.AsDictionary();
             var entries = new List<KeyEntry>(evidence.Count);
+            var valueFilter = filter as IEvidenceValueFilter;
             foreach (var entry in evidence)
             {
                 if (filter.Include(entry.Key))
@@ -1182,7 +1184,9 @@ namespace FiftyOne.Pipeline.Core.Data
                     entries.Add(new KeyEntry(
                         filter.Order(entry.Key),
                         entry.Key.ToLowerInvariant(),
-                        entry.Value,
+                        valueFilter == null ?
+                            entry.Value :
+                            valueFilter.UsedValue(entry.Key, entry.Value),
                         entries.Count));
                 }
             }
