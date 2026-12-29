@@ -210,8 +210,11 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
             _fixedLanguage = fixedLanguage != null ? ValidateLocale(fixedLanguage) : null;
             Languages = ParseSources(sources, _behavior);
 
-            _evidenceKeyFilter =
-                new EvidenceKeyFilterWhitelist(_evidenceKeyWhiteListValues);
+            // An element accepts only the evidence that can change its
+            // results, which none can with a fixed language.
+            _evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
+                _fixedLanguage == null ?
+                    _evidenceKeyWhiteListValues : new List<string>());
             _translationProperties = translations.ToArray();
             _properties = _translationProperties
                 .Select(translation => translation.DestinationProperty)
