@@ -61,69 +61,6 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The agent signature element sets IsCrawler in Device Detection&apos;s data, so it has to come after Device Detection and outside any parallel group. In this Pipeline the two are in one parallel group, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.
-        /// </summary>
-        internal static string MessageIsCrawlerBeside {
-            get {
-                return ResourceManager.GetString("MessageIsCrawlerBeside", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The agent signature element sets IsCrawler in Device Detection&apos;s data, so it has to come after Device Detection and outside any parallel group. In this Pipeline it is in a parallel group that comes after Device Detection, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.
-        /// </summary>
-        internal static string MessageIsCrawlerInGroup {
-            get {
-                return ResourceManager.GetString("MessageIsCrawlerInGroup", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The agent signature element sets IsCrawler in Device Detection&apos;s data, so it has to come after Device Detection and outside any parallel group. In this Pipeline the order of the Flow Elements is not known, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.
-        /// </summary>
-        internal static string MessageIsCrawlerOrderUnknown {
-            get {
-                return ResourceManager.GetString("MessageIsCrawlerOrderUnknown", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The agent signature element sets IsCrawler in Device Detection&apos;s data, so it has to come after Device Detection and outside any parallel group. In this Pipeline Device Detection comes after it, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.
-        /// </summary>
-        internal static string MessageIsCrawlerPosition {
-            get {
-                return ResourceManager.GetString("MessageIsCrawlerPosition", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The agent signature element sets IsCrawler in Device Detection&apos;s data, so each request needs data of its own there. In this Pipeline a Flow Element with Device Detection&apos;s key, &apos;device&apos;, is not built on AspectEngineBase, so it cannot say whether it gives each request its own data. The element does not set IsCrawler, and a signed request keeps the IsCrawler value that Flow Element gives it. To have it set, build that Flow Element on AspectEngineBase.
-        /// </summary>
-        internal static string MessageIsCrawlerNotEngine {
-            get {
-                return ResourceManager.GetString("MessageIsCrawlerNotEngine", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Setting IsCrawler in Device Detection&apos;s data threw {0}, so IsCrawler may not be true for a signed request. The request goes on. This is logged once for each Pipeline.
-        /// </summary>
-        internal static string MessageIsCrawlerNotSet {
-            get {
-                return ResourceManager.GetString("MessageIsCrawlerNotSet", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The agent signature element sets IsCrawler in Device Detection&apos;s data, so each request needs data of its own there. In this Pipeline Device Detection has a results cache, or its own override of Process, that could give the same data to more than one request, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it. The next minor version refuses this with an exception. Remove the cache or use one that gives each request a copy of its own, or, where the Process override gives each request its own data, say so with ProcessGivesEachRequestItsOwnData.
-        /// </summary>
-        internal static string MessageIsCrawlerShared {
-            get {
-                return ResourceManager.GetString("MessageIsCrawlerShared", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to No signature headers were present in the request.
         /// </summary>
         internal static string NoValueDetailAbsent {

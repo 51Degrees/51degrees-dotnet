@@ -26,7 +26,6 @@ using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
-using FiftyOne.Pipeline.Core.TypedMap;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
@@ -51,11 +50,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
     /// normal case, because only a handful of agents sign today. An absent
     /// signature is never evidence against a request.
     ///
-    /// A request that carries a Web Bot Auth signature, verified or not,
-    /// also has IsCrawler set to true in Device Detection's Element Data,
-    /// where Device Detection's Properties include IsCrawler, so the element
-    /// is added to the Pipeline after Device Detection and outside any
-    /// parallel group.
+    /// The element gives Properties of its own, and writes nothing into the
+    /// results of any other Flow Element.
     /// </remarks>
     public class AgentSignatureElement :
         FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>
@@ -354,330 +350,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Constants.EVIDENCE_SIGNATURE_INPUT_NAME,
                 out var inputValue);
 
-            var outcome = Evaluate(
-                data,
-                source,
-                signatureValue,
-                inputValue,
-                out var webBotAuth);
-            Apply(outcome, elementData);
-
-            // A request that carries a Web Bot Auth signature says it comes
-            // from an agent, whether or not the signature checks out and
-            // whatever its User-Agent says. Setting IsCrawler where Device
-            // Detection put it lets every Flow Element after this one,
-            // Human Confidence among them, see that.
-            if (webBotAuth)
-            {
-                SetIsCrawler(data);
-            }
-        }
-
-        /// <summary>
-        /// Settles, as the Pipeline is built, whether the element sets
-        /// IsCrawler in it, and warns once where it does not. That is where
-        /// Device Detection comes after it, where another Flow Element can
-        /// run beside it in a parallel group, and where Device Detection
-        /// could give one Element Data instance to more than one request,
-        /// as with most results caches, or cannot say whether it could, as
-        /// only an Engine can. Such a Pipeline is still built, and
-        /// the element still gives its own properties. An engine that is
-        /// given such a cache later is warned of by the next request the
-        /// element would set IsCrawler for.
-        /// </summary>
-        /// <remarks>
-        /// A parallel group is one step of the run order, at the place it
-        /// was added, and holds the members of any group inside it, so the
-        /// element runs on its own where its step holds nothing else. A
-        /// Pipeline of another implementation that runs Flow Elements in
-        /// parallel does not say in what order, so the element does not set
-        /// IsCrawler there either. There is no warning where the Pipeline
-        /// has no Device Detection.
-        /// </remarks>
-        /// <param name="pipeline">The Pipeline the element is added to.</param>
-        public override void AddPipeline(IPipeline pipeline)
-        {
-            base.AddPipeline(pipeline);
-            if (pipeline == null)
-            {
-                return;
-            }
-            var devices = pipeline.AllFlowElements()
-                .Where(IsDeviceDetection)
-                .ToList();
-            if (devices.Count == 0)
-            {
-                return;
-            }
-            var warning = GetPlaceWarning(pipeline.RunSteps()) ??
-                (devices.All(IsCrawlerTarget.CanSayWhetherItShares)
-                    ? null
-                    : Messages.MessageIsCrawlerNotEngine);
-            var target = warning == null
-                ? new IsCrawlerTarget(pipeline, devices)
-                : null;
-            if (target?.SharesElementData == true)
-            {
-                warning = Messages.MessageIsCrawlerShared;
-            }
-            if (warning != null)
-            {
-                Logger.LogWarning(warning);
-                return;
-            }
-            lock (_targetsLock)
-            {
-                _targets = _targets
-                    .Concat(new[] { target })
-                    .ToArray();
-            }
-        }
-
-        /// <summary>
-        /// The warning for the element's place in a Pipeline that has Device
-        /// Detection, or null where it sets IsCrawler there.
-        /// </summary>
-        /// <param name="steps">
-        /// The steps the Pipeline runs, or null where they are not known.
-        /// </param>
-        private string GetPlaceWarning(
-            IReadOnlyList<IReadOnlyList<IFlowElement>> steps)
-        {
-            if (steps == null)
-            {
-                return Messages.MessageIsCrawlerOrderUnknown;
-            }
-            IReadOnlyList<IFlowElement> own = null;
-            foreach (var step in steps)
-            {
-                if (own != null)
-                {
-                    if (step.Any(IsDeviceDetection))
-                    {
-                        return Messages.MessageIsCrawlerPosition;
-                    }
-                }
-                else if (step.Any(e => ReferenceEquals(e, this)))
-                {
-                    own = step;
-                }
-            }
-            if (own == null || own.Count == 1)
-            {
-                return null;
-            }
-            return own.Any(IsDeviceDetection)
-                ? Messages.MessageIsCrawlerBeside
-                : Messages.MessageIsCrawlerInGroup;
-        }
-
-        private static bool IsDeviceDetection(IFlowElement element) =>
-            string.Equals(
-                element.ElementDataKey,
-                Constants.DEVICE_ELEMENT_DATA_KEY,
-                StringComparison.OrdinalIgnoreCase);
-
-        /// <summary>
-        /// The key of Device Detection's Element Data, built once.
-        /// </summary>
-        private static readonly ITypedKey<IElementData> DeviceKey =
-            new TypedKey<IElementData>(Constants.DEVICE_ELEMENT_DATA_KEY);
-
-        /// <summary>
-        /// The Pipelines the element sets IsCrawler in. A Pipeline is added
-        /// as it is built, by a new array, so a request reads it with no
-        /// lock.
-        /// </summary>
-        private volatile IsCrawlerTarget[] _targets = new IsCrawlerTarget[0];
-
-        private readonly object _targetsLock = new object();
-
-        /// <summary>
-        /// Set IsCrawler to true in Device Detection's Element Data, where
-        /// Device Detection's Properties include it. Where the Pipeline has
-        /// no Device Detection, or the element is in a place it does not set
-        /// IsCrawler from, there is nothing to set, and that is not an
-        /// error.
-        /// </summary>
-        /// <remarks>
-        /// Where Device Detection loads its data lazily, it may still be
-        /// writing on another thread, so the element waits for it as reading
-        /// a property does, and writes nothing where that wait does not end
-        /// in time. A cloud engine can load its Properties as it processes,
-        /// so they are looked at again after the wait where they were not
-        /// known before it. Whether the data is shared is looked at again too,
-        /// because the engine can have been given a cache in that time.
-        /// An engine and its Element Data can be the application's own, so
-        /// whatever they throw here is a warning, and the request goes on.
-        /// </remarks>
-        /// <param name="data">The flow data.</param>
-        private void SetIsCrawler(IFlowData data)
-        {
-            var target = FindTarget(data.Pipeline);
-            if (target == null)
-            {
-                return;
-            }
-            try
-            {
-                SetIsCrawler(data, target);
-            }
-#pragma warning disable CA1031 // Do not catch general exception types
-            catch (Exception exception)
-#pragma warning restore CA1031
-            {
-                if (target.TakeNotSetWarning())
-                {
-                    Lines.Write(LogLevel.Warning, string.Format(
-                        CultureInfo.InvariantCulture,
-                        Messages.MessageIsCrawlerNotSet,
-                        exception.GetType().Name));
-                }
-            }
-        }
-
-        private void SetIsCrawler(IFlowData data, IsCrawlerTarget target)
-        {
-            if (IsShared(target))
-            {
-                return;
-            }
-            var included = target.IncludesIsCrawler();
-            if (included != false &&
-                data.TryGetValue(DeviceKey, out var device) &&
-                device != null &&
-                HasFinishedWriting(device) &&
-                (included ?? target.IncludesIsCrawler()) == true &&
-                IsShared(target) == false)
-            {
-                device[Constants.PROPERTY_IS_CRAWLER] =
-                    new AspectPropertyValue<bool>(true);
-            }
-        }
-
-        /// <summary>
-        /// Whether Device Detection could give the request's Element Data to
-        /// another, which is warned of once.
-        /// </summary>
-        private bool IsShared(IsCrawlerTarget target)
-        {
-            if (target.SharesElementData == false)
-            {
-                return false;
-            }
-            if (target.TakeWarning())
-            {
-                Lines.Write(LogLevel.Warning, Messages.MessageIsCrawlerShared);
-            }
-            return true;
-        }
-
-        private IsCrawlerTarget FindTarget(IPipeline pipeline)
-        {
-            foreach (var target in _targets)
-            {
-                if (ReferenceEquals(target.Pipeline, pipeline))
-                {
-                    return target;
-                }
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Whether the engines that write Device Detection's Element Data
-        /// have finished, waiting for those that load lazily for as long
-        /// as the longest of their own property timeouts.
-        /// </summary>
-        /// <param name="device">Device Detection's Element Data.</param>
-        /// <returns>
-        /// False where a lazily loading engine has not finished in that
-        /// time, or failed.
-        /// </returns>
-        private static bool HasFinishedWriting(IElementData device)
-        {
-            var aspect = device as IAspectData;
-            if (aspect == null || aspect.ProcessTask == null)
-            {
-                return true;
-            }
-            var lazy = aspect.Engines
-                .Where(e => e?.LazyLoadingConfiguration != null)
-                .Select(e => e.LazyLoadingConfiguration)
-                .ToList();
-            if (lazy.Count == 0)
-            {
-                return true;
-            }
-            // -1 waits without end, as a property read with that timeout
-            // does. Anything lower is not a timeout, so the wait is taken
-            // as not finished, where a property read would throw.
-            var timeout = lazy.Max(c => c.PropertyTimeoutMs);
-            if (timeout < -1)
-            {
-                return false;
-            }
-            var tokens = lazy
-                .Where(c => c.CancellationToken.HasValue)
-                .Select(c => c.CancellationToken.Value)
-                .ToArray();
-            try
-            {
-                if (tokens.Length == 0)
-                {
-                    return aspect.ProcessTask.Wait(timeout);
-                }
-                using (var cancel =
-                    CancellationTokenSource.CreateLinkedTokenSource(tokens))
-                {
-                    return aspect.ProcessTask.Wait(timeout, cancel.Token);
-                }
-            }
-            catch (AggregateException)
-            {
-                return false;
-            }
-            catch (OperationCanceledException)
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Whether the two headers carry a Web Bot Auth signature, being a
-        /// 'Signature-Input' member whose value is an Inner List tagged
-        /// web-bot-auth, and whose label is also a member of 'Signature'
-        /// whose value is a Byte Sequence. Section 4.1 of RFC 9421 has a
-        /// signature input be an Inner List of the covered components with
-        /// the signature's parameters on it, and section 5.2 of
-        /// draft-ietf-webbotauth-httpsig-protocol-01 makes the tag one of
-        /// those parameters, so a bare item with the tag is not a signature
-        /// input. Section 4.2 of RFC 9421 has a signature be a Byte
-        /// Sequence, so a member of another type is not the signature for
-        /// its label. Whether that signature checks out does not matter.
-        /// </summary>
-        /// <param name="input">The parsed 'Signature-Input' header.</param>
-        /// <param name="signature">The parsed 'Signature' header.</param>
-        /// <returns>True where at least one signature is tagged.</returns>
-        private static bool CarriesWebBotAuth(
-            SfDictionary input,
-            SfDictionary signature)
-        {
-            foreach (var entry in input.Members)
-            {
-                if (entry.Value.IsInnerList &&
-                    string.Equals(
-                        entry.Value.GetQuotedStringParameter("tag"),
-                        Constants.TAG_WEB_BOT_AUTH,
-                        StringComparison.Ordinal) &&
-                    signature.TryGetValue(entry.Key, out var member) &&
-                    member.IsInnerList == false &&
-                    member.Item.Value is byte[])
-                {
-                    return true;
-                }
-            }
-            return false;
+            Apply(
+                Evaluate(data, source, signatureValue, inputValue),
+                elementData);
         }
 
         /// <summary>
@@ -841,15 +516,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             IFlowData data,
             string source,
             string signatureHeader,
-            string inputHeader,
-            out bool webBotAuth)
+            string inputHeader)
         {
             var outcome = new AgentSignatureOutcome
             {
                 MissingDetailMessage = Messages.NoValueDetailNotSent,
             };
 
-            webBotAuth = false;
             var comparer = StringComparer.Ordinal;
             if (signatureHeader == null ||
                 inputHeader == null ||
@@ -866,7 +539,6 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Constants.REASON_MALFORMED,
                     Messages.NoValueDetailMalformed);
             }
-            webBotAuth = CarriesWebBotAuth(input, signature);
             if (SignatureCandidate.TryBuild(
                     input, signature, out var candidates) == false)
             {

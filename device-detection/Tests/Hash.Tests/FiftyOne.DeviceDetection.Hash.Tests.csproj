@@ -30,7 +30,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<FiftyOneReference Include="FiftyOne.Pipeline.AgentSignature" ProjectPath="..\..\..\pipeline\AgentSignature\FiftyOne.Pipeline.AgentSignature.csproj" Version="$(_51DEGREES_PIPELINE_AGENT_SIGNATURE_VERSION)" />
 		<ProjectReference Include="..\..\Shared\FiftyOne.DeviceDetection.Shared.csproj" />
 		<ProjectReference Include="..\..\Hash.Engine.OnPremise\FiftyOne.DeviceDetection.Hash.Engine.OnPremise.csproj" />
 		<ProjectReference Include="..\TestHelpers\FiftyOne.DeviceDetection.TestHelpers.csproj" />
