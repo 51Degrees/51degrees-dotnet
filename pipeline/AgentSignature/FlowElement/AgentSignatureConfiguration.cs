@@ -72,7 +72,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// The time limit on a single key directory fetch.
-        /// Timeout.InfiniteTimeSpan sets no limit.
+        /// Timeout.InfiniteTimeSpan sets no limit. Within it the element's
+        /// own client tries at most 8 of a host's addresses.
         /// </summary>
         public TimeSpan FetchTimeout { get; set; } =
             Constants.DEFAULT_FETCH_TIMEOUT;

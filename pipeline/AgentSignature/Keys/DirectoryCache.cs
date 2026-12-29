@@ -261,7 +261,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 using (var source = new CancellationTokenSource(_fetchTimeout))
                 {
                     return await fetcher
-                        .FetchAsync(url, type, source.Token, shown)
+                        .FetchAsync(
+                            url,
+                            type,
+                            new FetchLimit(
+                                source.Token,
+                                _fetchTimeout,
+                                _fetcher.Timestamp),
+                            shown)
                         .ConfigureAwait(false);
                 }
             }

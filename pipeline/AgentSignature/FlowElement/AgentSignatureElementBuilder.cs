@@ -179,7 +179,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// Set the time limit on a single key directory fetch.
+        /// Set the time limit on a single key directory fetch. Within it the
+        /// element's own client tries at most 8 of a host's addresses.
         /// </summary>
         /// <param name="fetchTimeout">The period.</param>
         /// <returns>This builder.</returns>

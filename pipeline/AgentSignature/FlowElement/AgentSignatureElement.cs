@@ -245,7 +245,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         var entry = await fetcher.FetchAsync(
                             url,
                             Constants.AGENT_TYPE_DIRECTORY,
-                            source.Token).ConfigureAwait(false);
+                            new FetchLimit(
+                                source.Token,
+                                _configuration.FetchTimeoutUsed,
+                                fetcher.Timestamp)).ConfigureAwait(false);
                         if (entry.Success)
                         {
                             Lines.Write(LogLevel.Information, string.Format(
@@ -1153,6 +1156,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 using (var source = new CancellationTokenSource(
                     _configuration.FetchTimeoutUsed))
                 {
+                    var limit = new FetchLimit(
+                        source.Token,
+                        _configuration.FetchTimeoutUsed,
+                        fetcher.Timestamp);
                     // The whole load shares one time limit, and the cards
                     // are fetched one after another, so both loops stop
                     // once it runs out. Without the checks every card left
@@ -1170,7 +1177,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                             continue;
                         }
                         var cardUrls = await fetcher
-                            .FetchRegistryAsync(registry, source.Token)
+                            .FetchRegistryAsync(registry, limit)
                             .ConfigureAwait(false);
                         var read = 0;
                         foreach (var cardUrl in cardUrls)
@@ -1180,7 +1187,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                                 break;
                             }
                             var card = await fetcher
-                                .FetchCardAsync(cardUrl, source.Token)
+                                .FetchCardAsync(cardUrl, limit)
                                 .ConfigureAwait(false);
                             // One that came after the limit is left out,
                             // however well it was read.
