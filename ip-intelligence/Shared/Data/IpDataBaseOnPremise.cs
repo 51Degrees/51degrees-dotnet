@@ -756,6 +756,129 @@ namespace FiftyOne.IpIntelligence.Shared.Data
             }
             return false;
         }
+
+        /// <summary>
+        /// The property's values with the weightings the data file gives
+        /// them, read from the results of the engine and not from what has
+        /// been set in this data since.
+        /// </summary>
+        internal override IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>
+            ReadWeighted<T>(string propertyName)
+        {
+            if (propertyName == null)
+            {
+                throw new ArgumentNullException(nameof(propertyName));
+            }
+            if (HasInResults(propertyName) == false)
+            {
+                // Waits for lazy loading, and throws with the reason where
+                // the property is missing.
+                var value = GetAs<object>(propertyName);
+                if (HasInResults(propertyName) == false)
+                {
+                    return ToWeighted<T>(propertyName, value);
+                }
+            }
+            var type = ValueType(GetPropertyType(propertyName));
+            if (type != typeof(object) && type != typeof(T))
+            {
+                throw NotOfType(propertyName, typeof(T));
+            }
+            lock (_getLock)
+            {
+                return (IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>)
+                    RoundCoordinates(
+                        propertyName,
+                        ReadWeighted(propertyName, typeof(T)));
+            }
+        }
+
+        private bool HasInResults(string propertyName) =>
+            Results.HasResults() && PropertyIsAvailable(propertyName);
+
+        private object ReadWeighted(string propertyName, Type type)
+        {
+            if (type == typeof(string))
+            {
+                return GetValuesAsWeightedStringList(propertyName);
+            }
+            if (type == typeof(WktString))
+            {
+                return Convert(
+                    GetValuesAsWeightedWKTStringList(
+                        propertyName, CoordinateDecimalPlaces),
+                    text => new WktString(text));
+            }
+            if (type == typeof(int))
+            {
+                return GetValuesAsWeightedIntegerList(propertyName);
+            }
+            if (type == typeof(bool))
+            {
+                return GetValuesAsWeightedBoolList(propertyName);
+            }
+            if (type == typeof(float))
+            {
+                return GetValuesAsWeightedFloatList(propertyName);
+            }
+            if (type == typeof(double))
+            {
+                return GetValuesAsWeightedDoubleList(propertyName);
+            }
+            if (type == typeof(IPAddress))
+            {
+                // Ip and IpV6 come from the evidence and not from the data
+                // file, so they have no weighting to read.
+                return IsFromEvidence(propertyName) ?
+                    ToWeighted<IPAddress>(
+                        propertyName, GetValueAsIp(propertyName)) :
+                    GetValuesAsWeightedIPList(propertyName);
+            }
+            throw NotOfType(propertyName, type);
+        }
+
+        private static bool IsFromEvidence(string propertyName) =>
+            string.Equals(
+                propertyName, "Ip", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                propertyName, "IpV6", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The type of one value of a property, which is the type itself
+        /// unless the property gives a list.
+        /// </summary>
+        private static Type ValueType(Type type)
+        {
+            if (IsGeneric(type, typeof(IReadOnlyList<>)))
+            {
+                type = type.GenericTypeArguments[0];
+            }
+            return IsGeneric(type, typeof(IWeightedValue<>)) ?
+                type.GenericTypeArguments[0] : type;
+        }
+
+        private static bool IsGeneric(Type type, Type definition) =>
+            type.IsGenericType &&
+            type.GetGenericTypeDefinition() == definition;
+
+        private static IAspectPropertyValue<IReadOnlyList<IWeightedValue<TTo>>>
+            Convert<TFrom, TTo>(
+                IAspectPropertyValue<IReadOnlyList<IWeightedValue<TFrom>>> from,
+                Func<TFrom, TTo> convert)
+        {
+            if (from.HasValue == false)
+            {
+                return new AspectPropertyValue<IReadOnlyList<IWeightedValue<TTo>>>
+                {
+                    NoValueMessage = from.NoValueMessage
+                };
+            }
+            return new AspectPropertyValue<IReadOnlyList<IWeightedValue<TTo>>>(
+                from.Value
+                .Select(v => (IWeightedValue<TTo>)new WeightedValue<TTo>(
+                    v.RawWeighting, convert(v.Value)))
+                .ToList());
+        }
         #endregion
 
         /// <summary>

@@ -21,6 +21,7 @@
  * ********************************************************************* */
 using System.Net;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
@@ -58,6 +59,49 @@ namespace FiftyOne.IpIntelligence.Shared
 			IAspectEngine engine,
 			IMissingPropertyService missingPropertyService)
 			: base(logger, pipeline, engine, missingPropertyService) { }
+
+		/// <summary>
+		/// The property's values, each with its weighting. This is what
+		/// <see cref="WeightedDataExtensions"/> reads.
+		/// </summary>
+		internal virtual IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>
+			ReadWeighted<T>(string propertyName) =>
+			ToWeighted<T>(propertyName, GetAs<object>(propertyName));
+
+		/// <summary>
+		/// The value of a property as weighted values. A value with no
+		/// weighting of its own is the only one, so it gets all of it.
+		/// </summary>
+		internal static IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>
+			ToWeighted<T>(string propertyName, object value)
+		{
+			switch (value)
+			{
+				case null:
+					return new AspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>();
+				case IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>> list:
+					return list;
+				case IAspectPropertyValue none when none.HasValue == false:
+					return new AspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>
+					{
+						NoValueMessage = none.NoValueMessage
+					};
+				case IAspectPropertyValue<T> single:
+					return new AspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>(
+						new List<IWeightedValue<T>>
+						{
+							new WeightedValue<T>(ushort.MaxValue, single.Value)
+						});
+				default:
+					throw NotOfType(propertyName, typeof(T));
+			}
+		}
+
+		private protected static PipelineException NotOfType(
+			string propertyName, Type type) =>
+			new PipelineException(
+				$"Property '{propertyName}' can't be read as weighted " +
+				$"values of type '{type.Name}'");
 
 		/// <summary>
 		/// Dictionary of property value types, keyed on the string

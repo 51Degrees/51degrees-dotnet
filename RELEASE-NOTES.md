@@ -190,6 +190,12 @@ Both products:
   file whose path is a symbolic link is updated by copying too, which keeps the
   link. If the copy fails as well, the status is
   `AUTO_UPDATE_NEW_FILE_CANT_RENAME`.
+- `GetWeighted` is a new extension method that reads any IP Intelligence
+  property as weighted values, for example
+  `data.GetWeighted<string>("RegisteredName")`. A property with one value gives
+  a list of one. What the properties themselves give hasn't changed. If another
+  element sets one of the values, the on-premise engine's own value is still
+  what `GetWeighted` gives, and with the cloud engine it's the one that was set.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The test helpers find the data files in the `cxx` data folders.
