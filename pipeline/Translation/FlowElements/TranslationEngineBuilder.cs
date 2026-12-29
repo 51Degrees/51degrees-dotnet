@@ -114,7 +114,9 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
         /// this language.
         /// </summary>
         /// <param name="language">
-        /// Language to translate to.
+        /// Language to translate to. A locale such as "fr_FR" or "fr-FR", or
+        /// a language on its own. "fr" gives the first French source, in
+        /// alphabetical order of their locales.
         /// </param>
         /// <returns>
         /// This builder.
