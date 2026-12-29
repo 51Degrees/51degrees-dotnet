@@ -48,7 +48,7 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
     /// </summary>
     public class DerivedPropertyElement :
         FlowElementBase<IDerivedPropertyData, IElementPropertyMetaData>,
-        IDerivedPropertyElement
+        IDerivedPropertyElement, IChangesElementData
     {
         /// <summary>
         /// The element data key every derived property element in a
@@ -163,6 +163,19 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
 
         /// <inheritdoc/>
         public IReadOnlyList<DerivedScript> Scripts => _scripts;
+
+        /// <inheritdoc/>
+        bool IChangesElementData.Changes(string elementDataKey) =>
+            _scripts.Any(s => string.Equals(
+                s.Output.ElementDataKey,
+                elementDataKey,
+                StringComparison.OrdinalIgnoreCase));
+
+        /// <inheritdoc/>
+        IReadOnlyCollection<string> IChangesElementData.OtherEvidence =>
+            _writesHumanConfidence
+                ? new[] { SealedResultEvidence }
+                : new string[0];
 
         /// <summary>
         /// Checks the rest of the pipeline for the source properties every

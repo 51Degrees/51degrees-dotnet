@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.Core.FlowElements
 {
@@ -38,7 +39,18 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         /// <param name="pipeline">The Pipeline.</param>
         /// <returns>The Flow Elements.</returns>
         public static IEnumerable<IFlowElement> AllFlowElements(
-            this IPipeline pipeline)
+            this IPipeline pipeline) =>
+            pipeline.FlowElementSteps().SelectMany(step => step);
+
+        /// <summary>
+        /// The Flow Elements as <see cref="AllFlowElements"/> gives them, in
+        /// the steps the Pipeline takes. A step is one Flow Element, or all
+        /// those of a group of parallel Flow Elements.
+        /// </summary>
+        /// <param name="pipeline">The Pipeline.</param>
+        /// <returns>The steps.</returns>
+        internal static IReadOnlyList<IReadOnlyList<IFlowElement>>
+            FlowElementSteps(this IPipeline pipeline)
         {
             // FlowElements leaves out a member of a parallel group whose
             // type is not public, so a Pipeline built here is read from the
@@ -48,11 +60,16 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                 : pipeline?.FlowElements;
             if (elements == null)
             {
-                return new IFlowElement[0];
+                return new IReadOnlyList<IFlowElement>[0];
             }
-            var all = new List<IFlowElement>();
-            Add(elements, all);
-            return all;
+            var steps = new List<IReadOnlyList<IFlowElement>>();
+            foreach (var element in elements)
+            {
+                var step = new List<IFlowElement>();
+                Add(new[] { element }, step);
+                steps.Add(step);
+            }
+            return steps;
         }
 
         private static void Add(
