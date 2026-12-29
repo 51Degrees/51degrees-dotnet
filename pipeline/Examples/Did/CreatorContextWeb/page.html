@@ -208,6 +208,22 @@
       + urlSafe(owid);
   }
 
+  // Over plain HTTP a browser only gives a page a clipboard on
+  // localhost, so by a network address the text is copied from a box
+  // made for it.
+  function copyText(text) {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+      return;
+    }
+    var box = document.createElement("textarea");
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    document.execCommand("copy");
+    box.remove();
+  }
+
   function linkButton(owid) {
     var button = document.createElement("button");
     button.type = "button";
@@ -216,7 +232,7 @@
     button.className = "b-btn b-btn--secondary c-eg-table__action";
     button.textContent = "Copy link";
     button.onclick = function () {
-      navigator.clipboard.writeText(testLink(owid));
+      copyText(testLink(owid));
       button.textContent = "Copied";
     };
     return button;
@@ -550,7 +566,7 @@
               }
               reveal("share");
               document.getElementById("copy").onclick = function () {
-                navigator.clipboard.writeText(link);
+                copyText(link);
                 this.textContent = "Copied";
               };
             }
