@@ -223,6 +223,10 @@ namespace FiftyOne.Pipeline.Engines.Data
                 product,
                 StringComparison.Ordinal) == false;
         internal DateTime LastUpdateFileModifiedTime { get; set; }
+        // The write time of the file when its watcher started, or after the
+        // service last wrote it, so a watcher that has lost events can tell
+        // whether the file has changed since.
+        internal DateTime WatchedFileWriteTime { get; set; }
         // The write time and length of the last file a check without a
         // watcher found not to be newer, and the published date of the loaded data it was
         // compared with, so the same file is not read on every check. Read
