@@ -260,25 +260,11 @@ Both products:
   `ListMightInclude`.
 - A Flow Element's `EvidenceKeyFilter` is read several times for each request,
   so return the same filter each time.
-- `IsCrawler` is true for any request with a Web Bot Auth signature, even if the
-  signature doesn't verify. That makes HumanConfidence Low. On-premise,
-  HumanConfidence still has no value until the 51Degrees JavaScript has run.
-- The agent signature element must come after device detection, and can't share a
-  parallel group with another element. If it does, or it comes first, the
-  Pipeline still builds, but you get a warning and `IsCrawler` isn't set.
-  Device detection also has to have `IsCrawler` loaded and available, so check
-  your property names, Resource Key, or data file.
-- If you've written your own device detection engine and it has a results cache,
-  or overrides `Process`, the element leaves `IsCrawler` alone and you get one
-  warning. The next minor version throws `PipelineConfigurationException` there
-  instead. Use an `ICopyingFlowCache`, which gives each request a copy. There
-  isn't one in our packages, so you'd write it. If you override `Process` and
-  each request gets its own data, override `ProcessGivesEachRequestItsOwnData` to
-  return true. Our on-premise and cloud device detection engines aren't affected.
-  If yours isn't built on `AspectEngineBase`, the element can't tell whether each
-  request gets its own data, so you get a warning and `IsCrawler` isn't set.
-- `FetchTimeout` ends every fetch, whichever client you set with
-  `SetHttpClient`, unless you've set it to infinite.
+- The agent signature element doesn't change `IsCrawler`, so a signed agent
+  that looks like a browser can have an `IsCrawler` of false. If you want to
+  treat signed agents as crawlers, check `AgentSignature` as well.
+- The agent signature element's `FetchTimeout` ends every fetch, whichever
+  client you set with `SetHttpClient`, unless you've set it to infinite.
 - Key directories, agent cards, and registries are only fetched from globally
   reachable addresses, going by the IANA IPv4 and IPv6 Special-Purpose Address
   Registries, and never from multicast or site-local ones. If a name resolves to

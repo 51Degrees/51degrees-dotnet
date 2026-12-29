@@ -55,13 +55,7 @@ using CoreConstants = FiftyOne.Pipeline.Core.Constants;
 /// IsCrawler, CrawlerName and IsArtificialIntelligence, come from the
 /// device detection data file, so a customer who wants them alongside the
 /// signature properties adds the FiftyOne.DeviceDetection engine to the
-/// same pipeline. A request that carries a Web Bot Auth signature, verified
-/// or not, comes from an agent whatever its User-Agent says, so the element
-/// then sets IsCrawler to true in the device detection results, where
-/// Device Detection's Properties include it. That is
-/// why the engine goes before the element, and why the element goes
-/// outside any parallel group, after the engine or after the group the
-/// engine is in:
+/// same pipeline:
 ///
 /// ```
 /// var pipeline = new PipelineBuilder(loggerFactory)
