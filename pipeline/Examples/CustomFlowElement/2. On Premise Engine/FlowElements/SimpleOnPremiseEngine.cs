@@ -116,11 +116,9 @@ namespace Examples.OnPremiseEngine.FlowElements
             if (data.TryGetEvidence("date-of-birth", out DateTime dateOfBirth))
             {
                 // "date-of-birth" is there, so set the star sign.
-                var monthAndDay = new DateTime(1, dateOfBirth.Month, dateOfBirth.Day);
                 foreach (var starSign in _starSigns)
                 {
-                    if (monthAndDay > starSign.Start &&
-                        monthAndDay < starSign.End)
+                    if (starSign.Contains(dateOfBirth))
                     {
                         // The star sign has been found, so set it in the
                         // results.
