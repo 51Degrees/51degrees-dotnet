@@ -287,6 +287,29 @@ Both products:
   share of the time that's left, for the TCP connection only, and the last one
   gets all of it. If the host has more than 8, a Debug line says so. A host with
   one address gets the whole timeout, and so does your own client.
+- The agent signature element reads an agent card registry, and every card it
+  lists, again after an hour. It read them once for the life of the process
+  before. The hour counts from the end of the registry's last fetch, a failed
+  one included. The next signature that names a key directory or a `jwks_uri`
+  then starts the read. **This can need action** if your registry's server
+  limits or charges for requests.
+- An agent card is used for an hour from its own fetch. While a registry is read
+  again, the card from the read before is used until the new one is there. After
+  the read, a card that isn't listed any more, or couldn't be fetched, isn't
+  used. So an agent's card properties can change, or lose their value.
+- Each registry and each card has the whole of `FetchTimeout`. If you set your
+  own client with `SetHttpClient`, it should end a fetch when its token is
+  canceled. A read can end early, and a warning then says so.
+- A card is used as soon as it's read. If there's no card to use, a request can
+  wait for one, within its `WaitBudget`, in the first `FetchTimeout` of each
+  read. That can be once an hour now.
+- Registries are read at the same time, so a client set with `SetHttpClient` can
+  have one fetch running for each. A card that two registries list is fetched
+  for each of them. A registry that's added twice is read once, and a card
+  that's listed twice in a registry is fetched once.
+- If two cards name the same keys, the first one listed is used, and the first
+  registry added comes first. It was the last one before. **This can need
+  action** if you put a card or a registry last so that it's used.
 - Log lines about an agent card registry, or a card it lists, give the address
   without its query and fragment. If a fetch ends in an exception, the line has
   the socket error, like `ConnectionRefused` or `HostNotFound`, or else the

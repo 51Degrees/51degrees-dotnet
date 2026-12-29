@@ -97,19 +97,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 new[] { "application/json", CardJson(Card) };
             var parameters = type == "directory" ? "" : ";type=" + type;
             var lines = new Lines();
+            bool Failed(string line) =>
+                line.Contains("'" + late + "' could not be read because ");
 
             using (var client = new HttpClient(handler, false))
+            using (var element = new AgentSignatureElementBuilder(lines)
+                .SetHttpClient(client)
+                .SetClock(() => RuleRequest.Now)
+                .SetRegistry(ofRegistry ? Registry : null)
+                // Where the registry or its card is late, the directory is
+                // read under a limit of the same length.
+                .SetFetchTimeout(TimeSpan.FromSeconds(ofRegistry ? 5 : 1))
+                .SetWaitBudget(TimeSpan.FromSeconds(30))
+                .Build())
             using (var pipeline = new PipelineBuilder(
                 NullLoggerFactory.Instance)
-                .AddFlowElement(new AgentSignatureElementBuilder(lines)
-                    .SetHttpClient(client)
-                    .SetClock(() => RuleRequest.Now)
-                    .SetRegistry(ofRegistry ? Registry : null)
-                    // Where the registry or its card is late, the directory
-                    // has to be read within the same limit first.
-                    .SetFetchTimeout(TimeSpan.FromSeconds(ofRegistry ? 5 : 1))
-                    .SetWaitBudget(TimeSpan.FromSeconds(30))
-                    .Build())
+                .AddFlowElement(element)
                 .Build())
             using (var data = pipeline.CreateFlowData())
             {
@@ -137,19 +140,24 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         : Constants.REASON_DIRECTORY_UNAVAILABLE,
                     result);
                 Assert.IsFalse(result.AgentSignatureName.HasValue);
+                // The element is open until the late answer has been left and
+                // every line of the fetches is written, as a line made after
+                // that is no warning.
+                Assert.IsTrue(
+                    handler.LateDisposed.Wait(TimeSpan.FromSeconds(30)),
+                    "The late answer was not disposed.");
+                var work = element.Lines.LastWork;
+                if (ofRegistry)
+                {
+                    var reads = element.Registries.Reads;
+                    Assert.IsTrue(reads.Wait(TimeSpan.FromSeconds(30)));
+                    work = Task.WhenAll(reads.Result);
+                }
+                Assert.IsTrue(work.Wait(TimeSpan.FromSeconds(30)));
             }
 
-            bool Failed(string line) =>
-                line.Contains("'" + late + "' could not be read because ");
-            SpinWait.SpinUntil(
-                () => lines.Warnings.Any(Failed), TimeSpan.FromSeconds(30));
-            Thread.Sleep(100);
             Assert.AreEqual(
                 1, lines.Warnings.Count(Failed), "The failed line.");
-            Assert.IsTrue(
-                SpinWait.SpinUntil(
-                    () => handler.LateDisposed, TimeSpan.FromSeconds(30)),
-                "The late answer was not disposed.");
         }
 
         /// <summary>
@@ -197,7 +205,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             private readonly string _late;
             private readonly bool _inRead;
-            private bool _lateDisposed;
 
             public LateHandler(string late, bool inRead)
             {
@@ -209,7 +216,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             public IDictionary<string, string[]> Served { get; } =
                 new Dictionary<string, string[]>(StringComparer.Ordinal);
 
-            public bool LateDisposed => Volatile.Read(ref _lateDisposed);
+            /// <summary>Set once the late answer is disposed.</summary>
+            public ManualResetEventSlim LateDisposed { get; } =
+                new ManualResetEventSlim();
 
             protected override async Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request,
@@ -228,8 +237,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         Served[url][0],
                         Served[url][1],
                         isLate && _inRead,
-                        () => Volatile.Write(
-                            ref _lateDisposed, _lateDisposed || isLate)),
+                        () =>
+                        {
+                            if (isLate)
+                            {
+                                LateDisposed.Set();
+                            }
+                        }),
                 };
             }
 

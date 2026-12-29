@@ -28,6 +28,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 {
@@ -71,9 +72,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Constants.DEFAULT_WAIT_BUDGET;
 
         /// <summary>
-        /// The time limit on a single key directory fetch.
-        /// Timeout.InfiniteTimeSpan sets no limit. Within it the element's
-        /// own client tries at most 8 of a host's addresses.
+        /// The time limit on a single fetch. Each key directory has the
+        /// whole of it, as does each registry and each agent card a registry
+        /// lists. An agent card that a request names shares it with the key
+        /// set the card names. Within it the element's own client tries at
+        /// most 8 of a host's addresses. Requests wait for a card from a
+        /// registry only within this time from the start of its read.
+        /// Timeout.InfiniteTimeSpan sets no limit, and then a request can use
+        /// its whole WaitBudget as long as the read goes on. A registry whose
+        /// fetch never ends is then not read again.
         /// </summary>
         public TimeSpan FetchTimeout { get; set; } =
             Constants.DEFAULT_FETCH_TIMEOUT;
@@ -187,7 +194,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// The registries of agent cards to read, each being a text
-        /// document listing agent card URLs.
+        /// document listing agent card URLs. Each is kept for an hour and is
+        /// then read again, as
+        /// <see cref="AgentSignatureElementBuilder.SetRegistry"/> says.
         /// </summary>
         public IList<string> Registries { get; } = new List<string>();
 
@@ -212,6 +221,31 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// on its own, so that they can move it without the current time.
         /// </summary>
         internal Func<long> Timestamp { get; set; }
+
+        /// <summary>
+        /// Makes the connections of a client the element makes for itself.
+        /// The tests replace it, to answer the name lookups.
+        /// </summary>
+        internal CheckedConnector Connector { get; set; } =
+            CheckedConnector.Default;
+
+        /// <summary>
+        /// Makes what ends a fetch of a registry or of a card it lists. The
+        /// tests replace it, to have a limit run out when they say so.
+        /// </summary>
+        internal Func<TimeSpan, CancellationTokenSource> MakeLimit
+        {
+            get;
+            set;
+        } = time => new CancellationTokenSource(time);
+
+        /// <summary>
+        /// Starts the time that a fetch of a registry, or of a card it
+        /// lists, has to end after its limit before the read ends there. The
+        /// tests replace it, to have the time run out when they say so.
+        /// </summary>
+        internal Func<Task> FetchGrace { get; set; } =
+            () => Task.Delay(TimeSpan.FromSeconds(1));
 
         /// <summary>
         /// Refuses a period the element cannot work with, being a negative
@@ -270,7 +304,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// is HTTPS, carries no user information and is not written as a
         /// private address, as every address the element fetches must be.
         /// Any other is ignored with one warning, so that an element given
-        /// one is still built and works as it does with no registry.
+        /// one is still built and works as it does with no registry. An
+        /// address that is there twice is read once.
         /// </summary>
         /// <param name="logger">The logger to warn through.</param>
         /// <returns>The addresses to read, in the order given.</returns>
@@ -281,7 +316,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 if (DirectoryFetcher.IsSafeUrl(registry))
                 {
-                    result.Add(registry);
+                    if (result.Contains(registry) == false)
+                    {
+                        result.Add(registry);
+                    }
                 }
                 else
                 {

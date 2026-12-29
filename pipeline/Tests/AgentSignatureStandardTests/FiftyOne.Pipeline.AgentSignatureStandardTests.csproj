@@ -132,6 +132,24 @@
         Include="..\AgentSignatureTests\Helpers\WarningLoggerFactory.cs"
         Link="Helpers\WarningLoggerFactory.cs" />
     <Compile
+        Include="..\AgentSignatureTests\LookupPlacesTests.cs"
+        Link="LookupPlacesTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\RegistryHourTests.cs"
+        Link="RegistryHourTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\RegistryLookupTests.cs"
+        Link="RegistryLookupTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\RegistryReadTests.cs"
+        Link="RegistryReadTests.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\Helpers\ReadHandler.cs"
+        Link="Helpers\ReadHandler.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\Helpers\ReadRun.cs"
+        Link="Helpers\ReadRun.cs" />
+    <Compile
         Include="..\AgentSignatureTests\AddressShareTests.cs"
         Link="AddressShareTests.cs" />
   </ItemGroup>

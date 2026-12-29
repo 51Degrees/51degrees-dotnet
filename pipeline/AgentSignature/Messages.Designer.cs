@@ -187,6 +187,24 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The agent card at &apos;{0}&apos; is ignored, because the agent card at &apos;{1}&apos; names the same keys and comes first in the registry.
+        /// </summary>
+        internal static string LogRegistryCardIgnored {
+            get {
+                return ResourceManager.GetString("LogRegistryCardIgnored", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The read of the agent card registry at &apos;{0}&apos; ended early because {1}.
+        /// </summary>
+        internal static string LogRegistryReadEnded {
+            get {
+                return ResourceManager.GetString("LogRegistryReadEnded", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The agent card registry at &apos;{0}&apos; could not be read because {1}.
         /// </summary>
         internal static string LogRegistryFetchFailed {

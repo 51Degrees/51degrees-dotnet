@@ -46,7 +46,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// </summary>
     internal sealed class DirectoryFetcher
     {
-        private readonly HttpClient _httpClient;
+        private HttpClient _httpClient;
         private readonly string _userAgent;
         private readonly int _maxResponseBytes;
 
@@ -79,6 +79,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         {
             var fetcher = (DirectoryFetcher)MemberwiseClone();
             fetcher.Lines = lines;
+            return fetcher;
+        }
+
+        /// <summary>
+        /// This fetcher, with its limits on warnings, making its requests
+        /// with another client.
+        /// </summary>
+        /// <param name="client">The client.</param>
+        /// <returns>The fetcher.</returns>
+        internal DirectoryFetcher With(HttpClient client)
+        {
+            var fetcher = (DirectoryFetcher)MemberwiseClone();
+            fetcher._httpClient = client;
             return fetcher;
         }
 
@@ -335,6 +348,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
             try
             {
+                AgentCard card;
                 using (var response = await SendAsync(
                     url, Constants.JSON_MEDIA_TYPE, limit, shown)
                     .ConfigureAwait(false))
@@ -357,7 +371,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     }
                     var bytes = await EndAtLimitAsync(
                         () => ReadBodyAsync(response, limit.Token),
-                        limit.Token)
+                        limit)
                         .ConfigureAwait(false);
                     if (bytes == null)
                     {
@@ -365,14 +379,15 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         return null;
                     }
                     var body = Encoding.UTF8.GetString(bytes);
-                    if (AgentCard.TryParse(body, url, out var card) == false)
+                    if (AgentCard.TryParse(body, url, out card) == false)
                     {
                         Fail("the card could not be read");
                         return null;
                     }
-                    EndIfAtLimit(limit.Token);
-                    return card;
                 }
+                // Closing the response is part of the fetch.
+                EndIfAtLimit(limit.Token);
+                return card;
             }
 #pragma warning disable CA1031 // Do not catch general exception types
             catch (Exception exception)
@@ -404,6 +419,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     LogRegistryFailure(url, "the address may not be fetched");
                     return new List<string>();
                 }
+                IList<string> cards;
                 using (var response = await SendAsync(
                     url, "text/plain", limit, WithoutQuery(url))
                     .ConfigureAwait(false))
@@ -420,7 +436,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     }
                     var bytes = await EndAtLimitAsync(
                         () => ReadBodyAsync(response, limit.Token),
-                        limit.Token)
+                        limit)
                         .ConfigureAwait(false);
                     if (bytes == null)
                     {
@@ -428,10 +444,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                             url, "the registry was too long to read");
                         return new List<string>();
                     }
-                    var cards = ParseRegistry(Encoding.UTF8.GetString(bytes));
-                    EndIfAtLimit(limit.Token);
-                    return cards;
+                    cards = ParseRegistry(Encoding.UTF8.GetString(bytes));
                 }
+                // Closing the response is part of the fetch.
+                EndIfAtLimit(limit.Token);
+                return cards;
             }
 #pragma warning disable CA1031 // Do not catch general exception types
             catch (Exception exception)
@@ -615,7 +632,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
                 var body = await EndAtLimitAsync(
                         () => ReadBodyAsync(response, limit.Token),
-                        limit.Token)
+                        limit)
                     .ConfigureAwait(false);
                 if (body == null)
                 {
@@ -690,7 +707,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         request,
                         HttpCompletionOption.ResponseHeadersRead,
                         limit.Token),
-                    limit.Token).ConfigureAwait(false);
+                    limit).ConfigureAwait(false);
             }
             finally
             {
@@ -705,8 +722,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="start">
         /// Starts the part, on another thread.
         /// </param>
-        /// <param name="token">
-        /// A token that cancels when the fetch reaches its time limit.
+        /// <param name="fetchLimit">
+        /// The time limit of the fetch, which is told of a part that is left
+        /// running.
         /// </param>
         /// <returns>What the part gave.</returns>
         /// <exception cref="TaskCanceledException">
@@ -714,8 +732,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </exception>
         private static async Task<T> EndAtLimitAsync<T>(
             Func<Task<T>> start,
-            CancellationToken token)
+            FetchLimit fetchLimit)
         {
+            var token = fetchLimit.Token;
             var part = Task.Run(start);
             var limit = new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
@@ -727,6 +746,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 // limit did, or after it, is not used.
                 if (first != part || token.IsCancellationRequested)
                 {
+                    fetchLimit.LeftRunning = part;
                     _ = part.ContinueWith(
                         late => LeaveLate(late),
                         CancellationToken.None,
