@@ -93,6 +93,12 @@ public class DataUpdateServicePublishedDateTests
     private int _warnings;
     private readonly ManualResetEventSlim _reported =
         new ManualResetEventSlim(false);
+    /// <summary>
+    /// Set once a test has written the first part of a file that is written
+    /// in two parts.
+    /// </summary>
+    private readonly ManualResetEventSlim _firstPartWritten =
+        new ManualResetEventSlim(false);
 
     [TestInitialize]
     public void Init()
@@ -118,6 +124,7 @@ public class DataUpdateServicePublishedDateTests
         }
         _httpClient.Dispose();
         _reported.Dispose();
+        _firstPartWritten.Dispose();
         try
         {
             Directory.Delete(_folder, true);
@@ -362,6 +369,7 @@ public class DataUpdateServicePublishedDateTests
 
         service.RegisterDataFile(file);
         File.WriteAllText(file.DataFilePath, "part ");
+        _firstPartWritten.Set();
         WaitForReports(AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
 
         engine.Verify(e => e.RefreshData(file.Identifier), Times.Once());
@@ -400,6 +408,7 @@ public class DataUpdateServicePublishedDateTests
 
         service.RegisterDataFile(file);
         File.WriteAllText(file.DataFilePath, "part ");
+        _firstPartWritten.Set();
         WaitForReports(AutoUpdateStatus.AUTO_UPDATE_SUCCESS);
 
         engine.Verify(e => e.RefreshData(file.Identifier), Times.Once());
@@ -521,7 +530,9 @@ public class DataUpdateServicePublishedDateTests
     /// <summary>
     /// A watched data file whose header can be read once the file holds
     /// both its parts. The second part is written by the try given, which
-    /// still fails, so the test and not a clock decides when.
+    /// still fails, so the test and not a clock decides when. Writing the
+    /// first part empties the file before it fills it, and the watcher can
+    /// report that at once, so no try counts until the part is written.
     /// </summary>
     private AspectEngineDataFile CreateWatchedInParts(
         int completedByTry,
@@ -538,6 +549,7 @@ public class DataUpdateServicePublishedDateTests
                 It.IsAny<string>()))
             .Returns((string identifier, string path) =>
             {
+                _firstPartWritten.Wait(CheckTimeoutMilliseconds);
                 if (File.ReadAllText(path) == "part whole")
                 {
                     return LoadedPublished.AddDays(1);
