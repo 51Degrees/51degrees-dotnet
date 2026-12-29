@@ -143,6 +143,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
         /// </returns>
         public string GetStringParameter(string name) =>
             StructuredFieldParser.GetStringParameter(Parameters, name);
+
+        /// <summary>
+        /// Get the value of the named parameter only where it was written
+        /// as a String, in quotes.
+        /// </summary>
+        /// <param name="name">The parameter name.</param>
+        /// <returns>
+        /// The parameter value, or null when the parameter was absent or
+        /// held anything but a String, a Token included.
+        /// </returns>
+        public string GetQuotedStringParameter(string name) =>
+            StructuredFieldParser.GetQuotedStringParameter(Parameters, name);
     }
 
     /// <summary>
@@ -240,6 +252,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             StructuredFieldParser.GetStringParameter(Parameters, name);
 
         /// <summary>
+        /// Get the value of the named parameter only where it was written
+        /// as a String, in quotes.
+        /// </summary>
+        /// <param name="name">The parameter name.</param>
+        /// <returns>
+        /// The parameter value, or null when the parameter was absent or
+        /// held anything but a String, a Token included.
+        /// </returns>
+        public string GetQuotedStringParameter(string name) =>
+            StructuredFieldParser.GetQuotedStringParameter(Parameters, name);
+
+        /// <summary>
         /// Get the value of the named parameter as a whole number.
         /// </summary>
         /// <param name="name">The parameter name.</param>
@@ -268,6 +292,25 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
         private readonly List<KeyValuePair<string, SfMember>> _members =
             new List<KeyValuePair<string, SfMember>>();
 
+        private static readonly Func<KeyValuePair<string, SfMember>, string>
+            KeyOf = member => member.Key;
+
+        private readonly IEqualityComparer<string> _comparer;
+
+        // Not read only, because it changes as members are added.
+        private KeyIndex<KeyValuePair<string, SfMember>> _index;
+
+        /// <summary>
+        /// Construct a dictionary with no members.
+        /// </summary>
+        /// <param name="comparer">
+        /// What compares the keys, which is ordinal.
+        /// </param>
+        public SfDictionary(IEqualityComparer<string> comparer)
+        {
+            _comparer = comparer;
+        }
+
         /// <summary>
         /// The members in the order they were written.
         /// </summary>
@@ -287,17 +330,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
         /// <param name="member">The member value.</param>
         public void Add(string key, SfMember member)
         {
-            for (var i = 0; i < _members.Count; i++)
-            {
-                if (string.Equals(
-                    _members[i].Key, key, StringComparison.Ordinal))
-                {
-                    _members[i] =
-                        new KeyValuePair<string, SfMember>(key, member);
-                    return;
-                }
-            }
-            _members.Add(new KeyValuePair<string, SfMember>(key, member));
+            _index.Add(
+                _members,
+                KeyOf,
+                new KeyValuePair<string, SfMember>(key, member),
+                _comparer);
         }
 
         /// <summary>
@@ -308,16 +345,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
         /// <returns>True if a member with that key was present.</returns>
         public bool TryGetValue(string key, out SfMember member)
         {
-            foreach (var entry in _members)
-            {
-                if (string.Equals(entry.Key, key, StringComparison.Ordinal))
-                {
-                    member = entry.Value;
-                    return true;
-                }
-            }
-            member = null;
-            return false;
+            var place = _index.Find(_members, KeyOf, key, _comparer);
+            member = place < 0 ? null : _members[place].Value;
+            return place >= 0;
         }
     }
 }
