@@ -636,18 +636,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
         /// </summary>
         [TestMethod]
-        [DataRow("{'errors':['The license key ABCDEFGH12345678 is not valid']}", HttpStatusCode.BadRequest)]
-        [DataRow("{'detail':'License ABCDEFGH12345678 refused'}", HttpStatusCode.InternalServerError)]
-        [DataRow("{'warnings':['Key ABCDEFGH12345678 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
-        [DataRow("{'errors':['The license key ABCDEFGH12345678 is not valid']}", HttpStatusCode.BadRequest, "ABCDEFGH12345678,OTHER-KEY-99")]
-        [DataRow("{'detail':'License ABCDEFGH12345678 refused'}", HttpStatusCode.InternalServerError, "ABCDEFGH12345678,OTHER-KEY-99")]
-        [DataRow("{'warnings':['Key ABCDEFGH12345678 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK, "ABCDEFGH12345678,OTHER-KEY-99")]
+        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest)]
+        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError)]
+        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
+        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK, "ABCDEFGH12345w78,OTHER-KEY-99")]
         public void Process_LicenseKeyInAnswer_NoPartAppears(
             string answer,
             HttpStatusCode status,
-            string setting = "ABCDEFGH12345678")
+            string setting = "ABCDEFGH12345w78")
         {
-            const string licenseKey = "ABCDEFGH12345678";
+            const string licenseKey = "ABCDEFGH12345w78";
             const string hidden = "(hidden)";
             _jsonResponse = answer;
             _jsonResponseStatus = status;
@@ -689,7 +689,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 "The key appears in full in:" + Environment.NewLine + all);
             Assert.IsFalse(all.Contains("ABCDEFGH"),
                 "The start of the key appears in:" + Environment.NewLine + all);
-            Assert.DoesNotContain("5678", all,
+            Assert.DoesNotContain("5w78", all,
                 "The end of the key appears in:" + Environment.NewLine + all);
             Assert.Contains(hidden, all,
                 "The hidden key is missing from:" + Environment.NewLine + all);
@@ -700,7 +700,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// <see cref="CloudRequestData.JsonResponse"/> gives.
         /// </summary>
         [TestMethod]
-        [DataRow("{'device':{'value':'ABCDEFGH12345678'}}", "(hidden)")]
+        [DataRow("{'device':{'value':'ABCDEFGH12345w78'}}", "(hidden)")]
         [DataRow("{'device':{'value':'1'}}", "1")]
         public void Process_ParsedResponse_AgreesWithJsonResponse(
             string answer, string expected)
@@ -709,7 +709,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             ConfigureMockedClient(r => true);
             var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
                 .SetResourceKey("resource_key")
-                .SetLicenseKey("ABCDEFGH12345678")
+                .SetLicenseKey("ABCDEFGH12345w78")
                 .Build();
 
             using var pipeline = new PipelineBuilder(_loggerFactory)

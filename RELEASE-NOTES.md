@@ -342,6 +342,35 @@ Both products:
 
   The other rules for signatures are in the
   [specification](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md).
+- The agent signature element now takes the scheme from the connection, over TLS
+  or not, and not from the protocol evidence. The scheme decides `@scheme`, the
+  default port in `@authority`, and the start of `@target-uri`. The web
+  integrations supply it as new evidence, `server.request-scheme`.
+- This can need action. If a proxy takes HTTPS and calls your site over HTTP, a
+  signature made for the `https` address is Invalid now, with
+  `SignatureMismatch`, if it covers `@scheme`, `@target-uri`, or an `@authority`
+  with port 80 or 443. Set the element's new `SetFixedScheme` option, or
+  `FixedScheme` in a configuration file, to `https`. `UseForwardedHeaders`
+  doesn't change the scheme here. An ASP.NET Core site that IIS runs out of
+  process is always called over HTTP, so it needs the option too.
+- `SetTrustForwardedEvidence(true)` also makes the element take the scheme a
+  gateway gives in `Forwarded`, `X-Origin-Proto`, or `X-Forwarded-Proto`. Don't
+  turn it on in a site that a browser can reach. It's for a service that only
+  your own servers call. The three headers are in `Vary` if it's on and there's
+  no fixed scheme.
+- The scheme isn't known if two of those headers differ, or if one can't be read
+  as `http` or `https`. It also isn't known if there's no
+  `server.request-scheme`, as with an older web integration, and the request has
+  one of the headers, or if evidence you add yourself has no scheme. A signature
+  that needs it is then Unverified, with `ComponentUnavailable`.
+- A request with no signature headers and a Web Bot Auth signature in its query
+  parameters is Unverified now, with the new reason `ForwardedNotTrusted`. It
+  was Absent. With `SetTrustForwardedEvidence(true)` the signature is checked,
+  as before.
+- The Cloud Request Engine sends `server.request-scheme`, `Forwarded`,
+  `X-Origin-Proto`, and `X-Forwarded-Proto` only if the cloud service lists
+  them. Usage sharing shares them like any other. The callback address in the
+  JavaScript is made as before.
 - The `Vary` header of the client-side JavaScript and JSON now names the headers
   of an element whose class isn't public, or is nested in another class, if the
   pipeline runs other elements in parallel. They were left out before. In such a

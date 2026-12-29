@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
@@ -106,6 +107,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// <exception cref="ArgumentNullException">
         /// Thrown when the configuration is null.
         /// </exception>
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown when the fixed scheme is neither 'http' nor 'https'.
+        /// </exception>
         /// <remarks>
         /// A period the element cannot work with is replaced, for the
         /// element only, with one warning. A WaitBudget or FetchTimeout
@@ -132,6 +136,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 throw new ArgumentNullException(nameof(configuration));
             }
+            AgentSignatureConfiguration.CheckFixedScheme(
+                configuration.FixedScheme);
             Lines = GuardedLogger.For(Logger);
             configuration.WarnOfPeriodsReplaced(Logger);
             _configuration = configuration;
@@ -142,7 +148,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 new WarnedItems(configuration.Timestamp);
 
             _evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
-                configuration.TrustForwardedEvidence);
+                configuration);
 
             _properties = new List<IElementPropertyMetaData>()
             {
@@ -322,7 +328,14 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
             if (hasSignature == false)
             {
-                ApplyAbsent(elementData);
+                if (WasPassedOn(data))
+                {
+                    ApplyPassedOn(elementData);
+                }
+                else
+                {
+                    ApplyAbsent(elementData);
+                }
                 return;
             }
 
@@ -412,6 +425,24 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 HasValue(data, fromQuery
                     ? QuerySignatureInputKey
                     : HeaderSignatureInputKey);
+        }
+
+        /// <summary>
+        /// Whether a request with no signature headers has a Web Bot Auth
+        /// signature under the query prefix that is not checked. The values
+        /// are only searched for the tag, and never parsed.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</see>
+        /// </summary>
+        /// <param name="data">The flow data.</param>
+        /// <returns>True where there is one.</returns>
+        private bool WasPassedOn(IFlowData data)
+        {
+            return _configuration.TrustForwardedEvidence == false &&
+                data.TryGetEvidence(QuerySignatureInputKey, out object raw) &&
+                raw?.ToString().IndexOf(
+                    Constants.TAG_WEB_BOT_AUTH,
+                    StringComparison.Ordinal) >= 0 &&
+                HasValue(data, QuerySignatureKey);
         }
 
         private static bool HasValue(IFlowData data, string key)
@@ -794,7 +825,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             var resolver = new FlowDataComponentResolver(
-                data, source, headers);
+                data, source, headers, _configuration);
             if (SignatureBase.TryBuild(
                 candidate.CoveredComponents,
                 candidate.SignatureParams,
@@ -1314,6 +1345,28 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             elementData.AgentSignatureCardUrl = SharedValues.NoCard;
         }
 
+        /// <summary>
+        /// Fills the Element Data for a signature that was passed on and is
+        /// not checked, from values that never change.
+        /// </summary>
+        /// <param name="elementData">The data to fill.</param>
+        private static void ApplyPassedOn(AgentSignatureData elementData)
+        {
+            elementData.AgentSignature = SharedValues.StatusUnverified;
+            elementData.AgentSignatureReason =
+                SharedValues.ReasonForwardedNotTrusted;
+            elementData.AgentSignatureAgent = SharedValues.PassedOnText;
+            elementData.AgentSignatureKeyId = SharedValues.PassedOnText;
+            elementData.AgentSignatureAlgorithm = SharedValues.PassedOnText;
+            elementData.AgentSignatureCreated = SharedValues.PassedOnTime;
+            elementData.AgentSignatureExpires = SharedValues.PassedOnTime;
+            elementData.AgentSignatureNonce = SharedValues.PassedOnText;
+            elementData.AgentSignaturePurpose = SharedValues.PurposeNotRead;
+            elementData.AgentSignatureName = SharedValues.NoCard;
+            elementData.AgentSignatureProductToken = SharedValues.NoCard;
+            elementData.AgentSignatureCardUrl = SharedValues.NoCard;
+        }
+
         private static void Apply(
             AgentSignatureOutcome outcome,
             AgentSignatureData elementData)
@@ -1435,13 +1488,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// signature covering '\@target-uri', '\@method', '\@path' or
         /// '\@query' cannot be rebuilt and reads Unverified with the
         /// ComponentUnavailable reason.
-        /// See the <see href="https://github.com/51Degrees/specifications/blob/4612778babd00c032a69ad41608e5c6fed38dc33/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</see>
+        /// One scheme decides '\@scheme', the default port in '\@authority'
+        /// and the start of '\@target-uri', see <see cref="ReadScheme"/>.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</see>
         /// </remarks>
         private sealed class FlowDataComponentResolver : IComponentResolver
         {
             /// <summary>
             /// The headers the element accepts as evidence, being the
-            /// header names among the eight accepted keys.
+            /// header names among the eight published keys.
             /// </summary>
             private static readonly string[] AcceptedHeaderNames =
             {
@@ -1489,14 +1544,22 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             /// </summary>
             public bool EndTargetUriWithQuestionMark { get; set; }
 
+            private readonly AgentSignatureConfiguration _configuration;
+
+            private string _scheme;
+
+            private bool _schemeRead;
+
             public FlowDataComponentResolver(
                 IFlowData data,
                 string source,
-                in SignatureHeaders headers)
+                in SignatureHeaders headers,
+                AgentSignatureConfiguration configuration)
             {
                 _data = data;
                 _source = source;
                 _headers = headers;
+                _configuration = configuration;
             }
 
             public bool TryResolve(
@@ -1579,25 +1642,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 switch (name)
                 {
                     case "@authority":
-                        if (GetHeader("host", out var host) == false)
-                        {
-                            return false;
-                        }
-                        GetHeader(
-                            "protocol",
-                            out var scheme);
-                        value = SignatureBase.BuildAuthority(
-                            host, SignatureBase.BuildScheme(scheme));
-                        return value != null;
+                        return GetHeader("host", out var host) &&
+                            TryBuildAuthority(host, out value);
                     case "@scheme":
-                        if (GetHeader(
-                            "protocol",
-                            out var protocol) == false)
-                        {
-                            return false;
-                        }
-                        value = SignatureBase.BuildScheme(protocol);
-                        return true;
+                        return TryGetScheme(out value);
                     case "@method":
                         // RFC 9421 section 2.2.1 takes the method as the
                         // request carried it. The published text is
@@ -1649,6 +1697,147 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             /// <summary>
+            /// Read the scheme of the request, once for each signature.
+            /// </summary>
+            /// <param name="scheme">
+            /// 'http' or 'https', or null where the scheme is not known.
+            /// </param>
+            /// <returns>True if the scheme is known.</returns>
+            private bool TryGetScheme(out string scheme)
+            {
+                if (_schemeRead == false)
+                {
+                    _scheme = ReadScheme();
+                    _schemeRead = true;
+                }
+                scheme = _scheme;
+                return scheme != null;
+            }
+
+            /// <summary>
+            /// Read the scheme of the request.
+            /// </summary>
+            /// <remarks>
+            /// A forwarded request has the protocol its caller sent with it.
+            /// Any other has the first of these that there is.
+            /// <list type="number">
+            /// <item><description>
+            /// The fixed scheme the element is built with.
+            /// </description></item>
+            /// <item><description>
+            /// Where forwarded evidence is trusted, the scheme a gateway
+            /// gives in its headers. Where they do not agree, or one cannot
+            /// be read, the scheme is not known.
+            /// </description></item>
+            /// <item><description>
+            /// The scheme of the connection the request arrived on, which
+            /// the web server gives.
+            /// </description></item>
+            /// <item><description>
+            /// The protocol evidence, unless the evidence has a header of a
+            /// gateway. A web integration can take the protocol from one, so
+            /// the scheme is then not known.
+            /// </description></item>
+            /// </list>
+            /// </remarks>
+            /// <returns>
+            /// 'http' or 'https', or null where the scheme is not known.
+            /// </returns>
+            private string ReadScheme()
+            {
+                if (string.Equals(
+                    _source,
+                    Core.Constants.EVIDENCE_HTTPHEADER_PREFIX,
+                    StringComparison.Ordinal))
+                {
+                    if (_configuration.FixedScheme != null)
+                    {
+                        return _configuration.FixedScheme;
+                    }
+                    if (_configuration.TrustForwardedEvidence)
+                    {
+                        if (TryReadGateway(out var given) == false)
+                        {
+                            return null;
+                        }
+                        if (given != null)
+                        {
+                            return given;
+                        }
+                    }
+                    if (GetEvidence(
+                        Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                        out var connection))
+                    {
+                        return GatewayScheme.Read(connection);
+                    }
+                    if (GetEvidence(ForwardedKey, out _) ||
+                        GetEvidence(OriginProtoKey, out _) ||
+                        GetEvidence(ForwardedProtoKey, out _))
+                    {
+                        return null;
+                    }
+                }
+                return GetHeader("protocol", out var protocol)
+                    ? GatewayScheme.Read(protocol)
+                    : null;
+            }
+
+            /// <summary>
+            /// Read the scheme from the three headers a gateway can give it
+            /// in.
+            /// </summary>
+            /// <param name="scheme">
+            /// The scheme they give, or null where none of them gives one.
+            /// </param>
+            /// <returns>
+            /// False where one of them is there but cannot be read as a
+            /// scheme, or two give different ones.
+            /// </returns>
+            private bool TryReadGateway(out string scheme)
+            {
+                scheme = null;
+                if (GetEvidence(ForwardedKey, out var forwarded) &&
+                    GatewayScheme.TryReadForwarded(
+                        forwarded, out scheme) == false)
+                {
+                    return false;
+                }
+                return (GetEvidence(OriginProtoKey, out var origin) == false ||
+                        Agrees(GatewayScheme.Read(origin), ref scheme)) &&
+                    (GetEvidence(ForwardedProtoKey, out var list) == false ||
+                        Agrees(GatewayScheme.ReadLast(list), ref scheme));
+            }
+
+            private static bool Agrees(string given, ref string scheme)
+            {
+                scheme = scheme ?? given;
+                return given != null && string.Equals(
+                    given, scheme, StringComparison.Ordinal);
+            }
+
+            /// <summary>
+            /// Build the '\@authority' component. Its default port is that
+            /// of the scheme. Where the scheme is not known, only an
+            /// authority that is the same for both schemes is built, being
+            /// one with no port, an empty one, or any but 80 and 443.
+            /// </summary>
+            private bool TryBuildAuthority(string host, out string value)
+            {
+                if (TryGetScheme(out var scheme))
+                {
+                    value = SignatureBase.BuildAuthority(host, scheme);
+                    return value != null;
+                }
+                value = SignatureBase.BuildAuthority(host, "http");
+                if (value != SignatureBase.BuildAuthority(host, "https"))
+                {
+                    value = null;
+                }
+                return value != null;
+            }
+
+            /// <summary>
             /// Build the '\@target-uri' component from the parts that make
             /// it up. Every part has to be there, because a target address
             /// missing its path or its query is a different address and
@@ -1657,22 +1846,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             private bool TryResolveTargetUri(out string value)
             {
                 value = null;
-                if (GetHeader(
-                        "protocol",
-                        out var scheme) == false ||
+                if (TryGetScheme(out var scheme) == false ||
                     GetHeader("host", out var host) == false ||
                     GetRequestLineValue(
                         Core.Constants.EVIDENCE_REQUEST_PATH_KEY,
                         out var path) == false ||
                     GetRequestLineValue(
                         Core.Constants.EVIDENCE_REQUEST_QUERY_KEY,
-                        out var query) == false)
-                {
-                    return false;
-                }
-                var authority = SignatureBase.BuildAuthority(
-                    host, SignatureBase.BuildScheme(scheme));
-                if (authority == null)
+                        out var query) == false ||
+                    TryBuildAuthority(host, out var authority) == false)
                 {
                     return false;
                 }
@@ -1683,8 +1865,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 // that is what is built first. '\@query' is '?' for both,
                 // as RFC 9421 section 2.2.7 has it.
                 QueryOfTargetUriIsEmpty = query.Length == 0;
-                value = SignatureBase.BuildScheme(scheme) + "://" +
-                    authority +
+                value = scheme + "://" + authority +
                     (path.Length == 0 ? "/" : path) +
                     (query.Length > 0 || EndTargetUriWithQuestionMark
                         ? "?" + query
@@ -1798,18 +1979,44 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
+        /// The Forwarded header of RFC 7239, which a gateway can say the
+        /// scheme it was called with in, as in the two below.
+        /// </summary>
+        private const string ForwardedKey =
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR + "forwarded";
+
+        private const string OriginProtoKey =
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR + "x-origin-proto";
+
+        private const string ForwardedProtoKey =
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR + "x-forwarded-proto";
+
+        /// <summary>
         /// The evidence this element accepts.
         /// </summary>
         /// <remarks>
         /// The element accepts the three signature headers, the host and
-        /// the protocol, which '\@authority' and '\@scheme' are built
-        /// from, and the three request line values, which '\@method',
+        /// the protocol, which '\@authority', '\@scheme' and '\@target-uri'
+        /// are built from, and the three request line values, which '\@method',
         /// '\@path', '\@query' and '\@target-uri' are built from. A
-        /// pipeline's accepted evidence decides its cache keys, the ETag and
-        /// the Vary header, so only evidence that can change the result is
-        /// accepted. Any other header a signature covers is read without
-        /// being accepted, see <see cref="FlowDataComponentResolver"/>.
+        /// pipeline's accepted evidence decides its cache keys and the ETag,
+        /// and the headers its elements name decide the Vary header, so only
+        /// evidence that can change the result is accepted. Any other header
+        /// a signature covers is not read, see
+        /// <see cref="FlowDataComponentResolver"/>.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#accepted-evidence">Specification</see>
+        /// <para>
+        /// Where the element is built with no fixed scheme, the scheme of
+        /// the connection and the three headers a gateway can give the
+        /// scheme in are accepted as well, whether or not forwarded evidence
+        /// is trusted, because the scheme is worked out from them. They are
+        /// not published. An integration that does not supply the scheme of
+        /// the connection still supplies the headers, which say that its
+        /// protocol evidence could have come from one of them.
+        /// </para>
         /// <para>
         /// Where forwarded evidence is trusted, the same eight names under
         /// the 'query' prefix are accepted as well and no other 'query'
@@ -1818,7 +2025,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// started as 'header.signature' reaches the cloud as
         /// 'query.signature'. Accepting both is what lets one element
         /// serve a request that arrived directly and one that was
-        /// forwarded.
+        /// forwarded. Where it is not trusted, only 'query.signature' and
+        /// 'query.signature-input' are accepted, to see whether a signature
+        /// was passed on.
         /// </para>
         /// <para>
         /// The class derives from the whitelist filter, holding the keys
@@ -1830,7 +2039,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </para>
         /// </remarks>
         private sealed class AgentSignatureEvidenceKeyFilter
-            : EvidenceKeyFilterWhitelist
+            : EvidenceKeyFilterWhitelist, IVaryHeaders
         {
             private static readonly string _headerPrefix =
                 Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
@@ -1852,18 +2061,39 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             };
 
             /// <summary>
-            /// Every key that is accepted, being the named keys and, where
-            /// forwarded evidence is trusted, the same names under the query
-            /// prefix, which are never published. It answers for whole keys
-            /// and for their parts, so the two answers always agree.
+            /// Every key that is accepted, being the named keys, the keys of
+            /// the scheme where no fixed scheme is set, and the named keys
+            /// under the query prefix where forwarded evidence is trusted.
+            /// Where it isn't, the two signature keys are, to see whether a
+            /// signature was passed on. Only the named keys are published. It
+            /// answers for whole keys and for their parts, so the two answers
+            /// always agree.
             /// </summary>
             private readonly EvidenceKeyFilterWhitelist _accepted;
 
-            public AgentSignatureEvidenceKeyFilter(bool trustForwarded)
+            /// <summary>
+            /// The keys the scheme is worked out from beside the protocol,
+            /// which are accepted where no fixed scheme is set but never
+            /// published.
+            /// </summary>
+            private static readonly string[] _schemeKeys = new[]
+                {
+                    Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                    ForwardedKey,
+                    OriginProtoKey,
+                    ForwardedProtoKey,
+                };
+
+            public AgentSignatureEvidenceKeyFilter(
+                AgentSignatureConfiguration configuration)
                 : base(NamedKeys())
             {
                 var accepted = NamedKeys();
-                if (trustForwarded)
+                if (configuration.FixedScheme == null)
+                {
+                    accepted.AddRange(_schemeKeys);
+                }
+                if (configuration.TrustForwardedEvidence)
                 {
                     foreach (var key in Whitelist.Keys)
                     {
@@ -1874,8 +2104,30 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                                     StringComparison.Ordinal) + 1));
                     }
                 }
+                else
+                {
+                    // Only to see whether a signature was passed on.
+                    accepted.Add(QuerySignatureKey);
+                    accepted.Add(QuerySignatureInputKey);
+                }
                 _accepted = new EvidenceKeyFilterWhitelist(accepted);
+                VaryHeaders = configuration.FixedScheme == null &&
+                    configuration.TrustForwardedEvidence
+                    ? new[]
+                    {
+                        ForwardedKey.Substring(_headerPrefix.Length),
+                        OriginProtoKey.Substring(_headerPrefix.Length),
+                        ForwardedProtoKey.Substring(_headerPrefix.Length),
+                    }
+                    : new string[0];
             }
+
+            /// <summary>
+            /// The headers a gateway gives the scheme in, where they are
+            /// read for it. They are not in the list, which says what
+            /// callers send.
+            /// </summary>
+            public IEnumerable<string> VaryHeaders { get; }
 
             /// <summary>
             /// The keys this element cannot do without, named under the
@@ -1951,7 +2203,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             /// <inheritdoc/>
             /// <remarks>
             /// The named keys are accepted, and where forwarded evidence is
-            /// trusted, the same names under the query prefix as well.
+            /// trusted, the same names under the query prefix as well. Where
+            /// it isn't, only the two signature keys are under that prefix.
+            /// Where no fixed scheme is set, so are the keys the scheme is
+            /// worked out from.
             /// </remarks>
             public override bool Include(string key)
             {

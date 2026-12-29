@@ -111,6 +111,17 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         }
 
         /// <summary>
+        /// The scheme of the connection is shared as the method is, and for
+        /// the same reasons.
+        /// </summary>
+        [TestMethod]
+        public void ShareAll_IncludesTheSchemeOfTheConnection()
+        {
+            Assert.IsTrue(new EvidenceKeyFilterShareUsage().Include(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY));
+        }
+
+        /// <summary>
         /// The path is never shared, in either mode.
         /// </summary>
         /// <remarks>

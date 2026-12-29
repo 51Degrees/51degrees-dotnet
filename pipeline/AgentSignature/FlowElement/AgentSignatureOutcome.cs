@@ -135,6 +135,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         public static readonly IAspectPropertyValue<string> StatusAbsent =
             new AspectPropertyValue<string>(Constants.STATUS_ABSENT);
 
+        /// <summary>The 'Unverified' status.</summary>
+        public static readonly IAspectPropertyValue<string>
+            StatusUnverified =
+                new AspectPropertyValue<string>(Constants.STATUS_UNVERIFIED);
+
+        /// <summary>The 'ForwardedNotTrusted' reason.</summary>
+        public static readonly IAspectPropertyValue<string>
+            ReasonForwardedNotTrusted = new AspectPropertyValue<string>(
+                Constants.REASON_FORWARDED_NOT_TRUSTED);
+
         /// <summary>The 'NoSignature' reason.</summary>
         public static readonly IAspectPropertyValue<string> ReasonNoSignature =
             new AspectPropertyValue<string>(Constants.REASON_NO_SIGNATURE);
@@ -152,6 +162,19 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </summary>
         public static readonly IAspectPropertyValue<DateTimeOffset>
             AbsentTime = NoTime(Messages.NoValueDetailAbsent);
+
+        /// <summary>
+        /// A text property with no value, because the signature was passed on
+        /// and forwarded evidence is not trusted.
+        /// </summary>
+        public static readonly IAspectPropertyValue<string> PassedOnText =
+            NoText(Messages.NoValueDetailPassedOn);
+
+        /// <summary>
+        /// A time property with no value, for the same reason.
+        /// </summary>
+        public static readonly IAspectPropertyValue<DateTimeOffset>
+            PassedOnTime = NoTime(Messages.NoValueDetailPassedOn);
 
         /// <summary>
         /// The purpose with no value, because the key directory was never

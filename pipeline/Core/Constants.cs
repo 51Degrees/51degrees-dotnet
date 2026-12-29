@@ -149,6 +149,20 @@ namespace FiftyOne.Pipeline.Core
         public const string EVIDENCE_REQUEST_QUERY_KEY = EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-query";
 
         /// <summary>
+        /// The complete key to be used when the scheme of the connection
+        /// the request arrived on is passed as evidence, being 'http' or
+        /// 'https'.
+        /// </summary>
+        /// <remarks>
+        /// The value is what the web server gives for the connection and
+        /// never a value from a header, where
+        /// <see cref="EVIDENCE_PROTOCOL"/> can hold what X-Origin-Proto or
+        /// X-Forwarded-Proto says. An integration that supplies the request
+        /// line supplies this key too.
+        /// </remarks>
+        public const string EVIDENCE_REQUEST_SCHEME_KEY = EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-scheme";
+
+        /// <summary>
         /// The complete key under which a web integration adds the web
         /// request itself as evidence, as a read only dictionary of string
         /// to object keyed as the request's values would be as evidence,

@@ -511,11 +511,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         ? result.AgentSignatureAgent.Value
                         : string.Empty) + "' was.");
                 Assert.AreEqual(
-                    Constants.STATUS_ABSENT,
+                    Constants.STATUS_UNVERIFIED,
                     result.AgentSignature.Value,
-                    "A request whose only signature is in the query " +
-                    "string carries no signature at all as far as this " +
-                    "element is concerned.");
+                    "A signature in the query string alone isn't checked.");
+                Assert.AreEqual(
+                    Constants.REASON_FORWARDED_NOT_TRUSTED,
+                    result.AgentSignatureReason.Value);
             }
         }
 

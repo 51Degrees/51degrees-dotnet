@@ -272,21 +272,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Verification
         }
 
         /// <summary>
-        /// Build the '\@scheme' derived component, as RFC 9421 section 2.2.4
-        /// describes, from the protocol of the request.
-        /// </summary>
-        /// <param name="protocol">The protocol. May be null.</param>
-        /// <returns>The scheme.</returns>
-        public static string BuildScheme(string protocol)
-        {
-            return LowerIfAscii(TrimHeader(protocol));
-        }
-
-        /// <summary>
         /// Lower the case of a value that is all ASCII, and give any other
         /// back as it is.
         /// </summary>
-        private static string LowerIfAscii(string value)
+        internal static string LowerIfAscii(string value)
         {
             if (value == null)
             {

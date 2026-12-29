@@ -52,9 +52,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         // Only ends a test that hangs.
         private const int HangGuardMs = 60000;
 
-        private const string LicenseKey = "LICENSEkeyZXCV98765";
+        // No four characters in a row are all digits, because the tests look
+        // for parts of these in a log that also holds numbers.
+        private const string LicenseKey = "LICENSEkeyZXCV9k7w5";
         private const string ResourceKey = "resource_key";
-        private const string SealedResult = "SEALEDresultQWERTY123456";
+        private const string SealedResult = "SEALEDresultQWERTY12w456";
         private const string Page = "1b4e28ba-2fa1-11d2-883f-0016d3cca427";
         private const string OtherPage = "6fa459ea-ee8a-3ca4-894e-db77e160355e";
         private const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64)";

@@ -308,6 +308,14 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const string REASON_SIGNATURE_MISMATCH = "SignatureMismatch";
 
         /// <summary>
+        /// The request had no signature headers, and its query parameters
+        /// had a signature that another server passed on. The element only
+        /// checks one of those where forwarded evidence is trusted.
+        /// </summary>
+        public const string REASON_FORWARDED_NOT_TRUSTED =
+            "ForwardedNotTrusted";
+
+        /// <summary>
         /// The signature base would be longer than
         /// <see cref="MAX_SIGNATURE_BASE_BYTES"/>.
         /// </summary>

@@ -20,8 +20,10 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.CloudRequestEngine.Data;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Collections.Concurrent;
@@ -36,10 +38,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests;
 /// <summary>
 /// The request to the cloud carries no Evidence that usage sharing never
 /// shares, as the Processing section of the Cloud Request Engine
-/// specification sets out. Every header but Cookie, Authorization, and
-/// Proxy-Authorization, and every 51D_ value, still goes when the cloud
-/// does not list it. <see cref="CloudRequestEngineHeaderRulesTests"/>
-/// covers the headers with rules of their own.
+/// specification sets out. Every header but Cookie, Authorization,
+/// Proxy-Authorization, Forwarded, X-Origin-Proto, and X-Forwarded-Proto,
+/// and every 51D_ value, still goes when the cloud does not list it.
+/// <see cref="CloudRequestEngineHeaderRulesTests"/> covers the headers with
+/// rules of their own.
 /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
 /// </summary>
 [TestClass]
@@ -60,6 +63,23 @@ public class CloudRequestEngineUsageSharingRulesTests
         public ConcurrentQueue<string> JsonBodies { get; } =
             new ConcurrentQueue<string>();
 
+        /// <summary>
+        /// One more key to list, or null for none.
+        /// </summary>
+        public string AlsoListed { get; init; }
+
+        /// <summary>
+        /// True where a request for the list is answered with status 503.
+        /// </summary>
+        public bool ListFails { get; init; }
+
+        /// <summary>
+        /// How many times the list has been asked for.
+        /// </summary>
+        public int ListRequests => _listRequests;
+
+        private int _listRequests;
+
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
@@ -68,8 +88,19 @@ public class CloudRequestEngineUsageSharingRulesTests
             string body;
             if (path.EndsWith("evidencekeys"))
             {
+                Interlocked.Increment(ref _listRequests);
+                if (ListFails)
+                {
+                    return new HttpResponseMessage(
+                        HttpStatusCode.ServiceUnavailable)
+                    {
+                        Content = new StringContent(string.Empty),
+                    };
+                }
                 body = "['query.user-agent', 'header.user-agent', " +
-                    "'query.id.email']";
+                    "'query.id.email'" + (AlsoListed == null
+                        ? "]"
+                        : ", '" + AlsoListed + "']");
             }
             else if (path.EndsWith("accessibleproperties"))
             {
@@ -102,23 +133,41 @@ public class CloudRequestEngineUsageSharingRulesTests
     private static System.Collections.Specialized.NameValueCollection Send(
         string key,
         params string[] accepted) =>
-        SendAll([(key, "value")], accepted);
+        SendWhereListed(null, key, accepted);
 
     /// <summary>
-    /// As <see cref="Send"/>, with more than one Evidence value, added in
-    /// the order given.
+    /// Does the same where the cloud lists one more key.
     /// </summary>
+    /// <param name="listed">The key, or null for none.</param>
+    /// <param name="key">The Evidence key.</param>
+    /// <param name="accepted">
+    /// More keys the other Flow Element in the Pipeline accepts.
+    /// </param>
+    /// <returns>The fields the request carried.</returns>
+    private static System.Collections.Specialized.NameValueCollection
+        SendWhereListed(
+            string listed,
+            string key,
+            params string[] accepted) =>
+        SendAll(listed, [(key, "value")], accepted);
+
+    /// <summary>
+    /// As <see cref="SendWhereListed"/>, with more than one Evidence value,
+    /// added in the order given.
+    /// </summary>
+    /// <param name="listed">The key, or null for none.</param>
     /// <param name="evidence">The keys and values.</param>
     /// <param name="accepted">
     /// More keys the other Flow Element in the Pipeline accepts.
     /// </param>
     /// <returns>The fields the request carried.</returns>
     private static System.Collections.Specialized.NameValueCollection SendAll(
+        string listed,
         (string Key, string Value)[] evidence,
         params string[] accepted)
     {
         var loggerFactory = new LoggerFactory();
-        var cloud = new Cloud();
+        var cloud = new Cloud { AlsoListed = listed };
         using var http = new HttpClient(cloud);
         var engine = new CloudRequestEngineBuilder(loggerFactory, http)
             .SetResourceKey("resource_key")
@@ -199,7 +248,7 @@ public class CloudRequestEngineUsageSharingRulesTests
             [(real, "real"), (key, "value")],
         })
         {
-            Assert.AreEqual("real", SendAll(order, key)[field]);
+            Assert.AreEqual("real", SendAll(null, order, key)[field]);
         }
     }
 
@@ -241,6 +290,137 @@ public class CloudRequestEngineUsageSharingRulesTests
     {
         var sent = Send(key);
         Assert.AreEqual("value", sent[field],
+            $"'{key}' must be in the request to the cloud.");
+    }
+
+    /// <summary>
+    /// The scheme of the connection, Forwarded, X-Origin-Proto, and
+    /// X-Forwarded-Proto are in the request only where the cloud lists the
+    /// key, and not where another Flow Element in the Pipeline is all that
+    /// accepts it, as the agent signature element does. Letter case is
+    /// ignored.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    [TestMethod]
+    [DataRow(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY)]
+    [DataRow("header.forwarded")]
+    [DataRow("header.x-origin-proto")]
+    [DataRow("header.x-forwarded-proto")]
+    [DataRow("Header.X-Forwarded-Proto")]
+    public void CloudRequestEngine_Request_HasTheSchemeOnlyWhereListed(
+        string key)
+    {
+        var field = key.Substring(key.IndexOf('.') + 1);
+        foreach (var listed in new[] { key, key.ToUpperInvariant() })
+        {
+            Assert.AreEqual("value", SendWhereListed(listed, key)[field],
+                $"'{key}' must be in the request to the cloud.");
+        }
+        foreach (var sent in new[] { Send(key), Send(key, key) })
+        {
+            Assert.IsNull(sent[field],
+                $"'{key}' must not be in the request to the cloud.");
+            Assert.AreEqual("iPhone", sent["user-agent"]);
+        }
+    }
+
+    /// <summary>
+    /// Where the list of keys could not be fetched, a request with the
+    /// scheme of the connection, Forwarded, X-Origin-Proto, or
+    /// X-Forwarded-Proto is answered. The key is left out, and the list is
+    /// not asked for again.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    /// <param name="fetchedAtStart">
+    /// True where the engine asks for the list when it is built, and false
+    /// where it is made to ask on first use.
+    /// </param>
+    /// <param name="accepted">
+    /// True where another Flow Element in the Pipeline accepts the key.
+    /// </param>
+    [TestMethod]
+    [DataRow(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY, false, false)]
+    [DataRow(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY, false, true)]
+    [DataRow(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY, true, false)]
+    [DataRow(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY, true, true)]
+    [DataRow("header.forwarded", false, false)]
+    [DataRow("header.forwarded", false, true)]
+    [DataRow("header.forwarded", true, false)]
+    [DataRow("header.forwarded", true, true)]
+    [DataRow("header.x-origin-proto", false, false)]
+    [DataRow("header.x-origin-proto", false, true)]
+    [DataRow("header.x-origin-proto", true, false)]
+    [DataRow("header.x-origin-proto", true, true)]
+    [DataRow("header.x-forwarded-proto", false, false)]
+    [DataRow("header.x-forwarded-proto", false, true)]
+    [DataRow("header.x-forwarded-proto", true, false)]
+    [DataRow("header.x-forwarded-proto", true, true)]
+    public void CloudRequestEngine_Request_IsAnsweredWithoutTheList(
+        string key,
+        bool fetchedAtStart,
+        bool accepted)
+    {
+        var loggerFactory = new LoggerFactory();
+        var cloud = new Cloud { ListFails = true };
+        using var http = new HttpClient(cloud);
+        const string url = "https://cloud.example/";
+        var engine = fetchedAtStart
+            ? new CloudRequestEngineBuilder(loggerFactory, http)
+                .SetResourceKey("resource_key")
+                .Build()
+            : new FlowElements.CloudRequestEngine(
+                loggerFactory.CreateLogger<FlowElements.CloudRequestEngine>(),
+                (pipeline, element) => new CloudRequestData(
+                    loggerFactory.CreateLogger<CloudRequestData>(),
+                    pipeline,
+                    (IAspectEngine)element),
+                http,
+                url + "json",
+                "resource_key",
+                null,
+                url + "accessibleproperties",
+                url + "evidencekeys",
+                0,
+                null);
+        var accepting = new AcceptingElement(
+            loggerFactory, accepted ? [AcceptedKey, key] : [AcceptedKey]);
+
+        using (var pipeline = new PipelineBuilder(loggerFactory)
+            .AddFlowElement(accepting)
+            .AddFlowElement(engine)
+            .Build())
+        {
+            var asked = cloud.ListRequests;
+            Assert.AreEqual(fetchedAtStart, asked > 0);
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("header.user-agent", "iPhone");
+            data.AddEvidence(key, "value");
+            data.Process();
+            Assert.AreEqual(asked, cloud.ListRequests,
+                "The request must not ask for the list.");
+        }
+
+        Assert.IsTrue(cloud.JsonBodies.TryPeek(out var body));
+        var sent = HttpUtility.ParseQueryString(body);
+        Assert.IsNull(sent[key.Substring(key.IndexOf('.') + 1)],
+            $"'{key}' must not be in the request to the cloud.");
+        Assert.AreEqual("iPhone", sent["user-agent"]);
+    }
+
+    /// <summary>
+    /// The method and the protocol are in the request, though the cloud
+    /// does not list them.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    /// <param name="field">The field it is sent as.</param>
+    [TestMethod]
+    [DataRow(Core.Constants.EVIDENCE_REQUEST_METHOD_KEY, "request-method")]
+    [DataRow(Core.Constants.EVIDENCE_PROTOCOL, "protocol")]
+    public void CloudRequestEngine_Request_HasTheMethodAndTheProtocol(
+        string key,
+        string field)
+    {
+        Assert.AreEqual("value", Send(key)[field],
             $"'{key}' must be in the request to the cloud.");
     }
 

@@ -33,9 +33,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 {
     /// <summary>
     /// Checks the evidence the element accepts and where it reads a covered
-    /// header from. The element accepts only the eight keys the
-    /// specification names, because a pipeline's accepted evidence decides
-    /// its cache keys, the ETag and the Vary header. A signature covering
+    /// header from. The element accepts only the eight keys it publishes
+    /// and the four the scheme is worked out from, because a pipeline's
+    /// accepted evidence decides its cache keys and the ETag, and the
+    /// published keys decide the Vary header. A signature covering
     /// any other header reports Unverified with the ComponentUnavailable
     /// reason, and that header is not read from other evidence or from the
     /// web request a web integration adds as 'server.http-request'.
@@ -63,8 +64,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private const string HttpRequestKey = "server.http-request";
 
         /// <summary>
-        /// The eight keys the specification names, and the only ones the
-        /// element accepts.
+        /// The eight keys the specification names, which the element
+        /// accepts and publishes.
         /// </summary>
         private static readonly string[] AcceptedKeys = new[]
         {
@@ -104,7 +105,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         /// <summary>
         /// The element accepts the eight keys the specification names, in
-        /// any case, and nothing else.
+        /// any case, and no key a signature, a cookie or a query string
+        /// brings besides. <see cref="TheSchemeKeysAreAskedForWhereTheyAreRead"/>
+        /// has the keys the scheme is worked out from.
         /// </summary>
         /// <param name="key">The evidence key.</param>
         /// <param name="expected">Whether the element accepts it.</param>
@@ -165,6 +168,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             "the web request is read without being accepted")]
         [DataRow(
             "query.signature",
+            true,
+            "it says whether a signature was passed on")]
+        [DataRow(
+            "Query.Signature-Input",
+            true,
+            "it says whether a signature was passed on")]
+        [DataRow(
+            "query.signature-agent",
             false,
             "a query string value is written by whoever sent the " +
             "request, so it is only read where a service has said it " +
@@ -207,6 +218,81 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     (expected ? "be given an order, because the element " +
                         "accepts it" : "be given no order, because the " +
                         "element does not accept it") + ".");
+            }
+        }
+
+        /// <summary>
+        /// Where no fixed scheme is set, the element also asks for the
+        /// scheme of the connection and the three headers a gateway can give
+        /// the scheme in, because each can change the scheme. With a fixed
+        /// scheme none of them can, so none is asked for. None is published
+        /// either way, so what callers send doesn't change. The headers are
+        /// named for Vary where the scheme can come from one of them.
+        /// </summary>
+        /// <param name="trusted">
+        /// Whether forwarded evidence is trusted.
+        /// </param>
+        /// <param name="fixedScheme">The fixed scheme, or null.</param>
+        [TestMethod]
+        [DataRow(false, null)]
+        [DataRow(true, null)]
+        [DataRow(false, "https")]
+        [DataRow(true, "https")]
+        [DataRow(false, "http")]
+        public void TheSchemeKeysAreAskedForWhereTheyAreRead(
+            bool trusted,
+            string fixedScheme)
+        {
+            var asked = fixedScheme == null;
+            using (var harness = ElementHarness.Create(
+                builder => builder
+                    .SetTrustForwardedEvidence(trusted)
+                    .SetFixedScheme(fixedScheme)))
+            {
+                var filter = harness.Element.EvidenceKeyFilter;
+                foreach (var key in new[]
+                {
+                    Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                    Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY
+                        .ToUpperInvariant(),
+                    "header.forwarded",
+                    "Header.Forwarded",
+                    "header.x-origin-proto",
+                    "header.x-forwarded-proto",
+                    "header.X-Forwarded-Proto",
+                })
+                {
+                    Assert.AreEqual(asked, filter.Include(key), key);
+                    Assert.AreEqual(
+                        asked, filter.Order(key).HasValue, key);
+                    Assert.AreEqual(
+                        asked,
+                        harness.Pipeline.EvidenceKeyFilter.Include(key),
+                        key);
+                    Assert.IsFalse(
+                        ((EvidenceKeyFilterWhitelist)filter).Whitelist
+                            .ContainsKey(key),
+                        key);
+                    Assert.IsFalse(
+                        filter.Include("query." + key.Substring(
+                            key.IndexOf('.') + 1)),
+                        key);
+                }
+                foreach (var key in AcceptedKeys)
+                {
+                    Assert.IsTrue(filter.Include(key), key);
+                    Assert.AreEqual(
+                        trusted || key.EndsWith("signature") ||
+                            key.EndsWith("signature-input"),
+                        filter.Include("query." + key.Substring(
+                            key.IndexOf('.') + 1)),
+                        key);
+                }
+                Assert.AreEqual(
+                    trusted && asked
+                        ? "forwarded,x-origin-proto,x-forwarded-proto"
+                        : string.Empty,
+                    string.Join(",", ((IVaryHeaders)filter).VaryHeaders));
             }
         }
 
@@ -288,9 +374,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                             "The pipeline should not accept '" + key +
                             "' with forwarded evidence " +
                             (trusted ? "trusted" : "not trusted") +
-                            ", because the agent signature element only " +
-                            "accepts the eight keys the specification " +
-                            "names.");
+                            ", because the agent signature element does " +
+                            "not read it.");
                     }
                     foreach (var key in AcceptedKeys)
                     {
@@ -412,7 +497,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// With forwarded evidence trusted, the element accepts the eight
         /// names under the query prefix, in any case, and no other query
         /// key. With it not trusted, which is the default, the element
-        /// accepts no query key at all.
+        /// accepts only the signature and its input, to say that a signature
+        /// was passed on and not checked.
         /// </summary>
         [TestMethod]
         public void ForwardedKeysAreAcceptedOnlyWhenTrustedAndOnlyTheEight()
@@ -425,19 +511,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     var filter = harness.Element.EvidenceKeyFilter;
                     foreach (var key in AcceptedKeys.Select(ForwardedForm))
                     {
+                        var accepted = trusted ||
+                            key == "query.signature" ||
+                            key == "query.signature-input";
                         Assert.AreEqual(
-                            trusted,
+                            accepted,
                             filter.Include(key),
                             "The element should " +
-                            (trusted ? "accept" : "not accept") +
+                            (accepted ? "accept" : "not accept") +
                             " the forwarded key '" + key +
                             "' with forwarded evidence " +
                             (trusted ? "trusted" : "not trusted") + ".");
                         Assert.AreEqual(
-                            trusted,
+                            accepted,
                             filter.Order(key).HasValue,
                             "The forwarded key '" + key + "' should " +
-                            (trusted ? "be given an order" :
+                            (accepted ? "be given an order" :
                                 "be given no order") + ".");
                     }
                     Assert.AreEqual(
@@ -474,8 +563,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// <summary>
         /// A web integration asks about the parts of a key before it builds
         /// the key. The element says yes for every key it
-        /// accepts, and yes for a form only where forwarded evidence is
-        /// trusted.
+        /// accepts, and no for any other. It accepts some query keys whether
+        /// or not forwarded evidence is trusted.
         /// </summary>
         [TestMethod]
         public void NoAcceptedKeyIsRefusedByItsParts()
@@ -500,8 +589,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     }
                     Assert.IsTrue(filter.MightIncludeAny("header."));
                     Assert.IsTrue(filter.MightIncludeAny("server."));
-                    Assert.AreEqual(
-                        trusted, filter.MightIncludeAny("query."));
+                    Assert.IsTrue(filter.MightIncludeAny("query."));
                     Assert.IsFalse(filter.MightIncludeAny("cookie."));
                     Assert.IsFalse(
                         filter.MightInclude("header.", "user-agent"));

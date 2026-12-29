@@ -46,6 +46,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private const string Absent = "Absent, NoSignature";
         private const string Malformed = "Invalid, Malformed";
         private const string Verified = "Verified, Verified";
+        private const string PassedOn = "Unverified, ForwardedNotTrusted";
 
         /// <summary>
         /// Each pair of values the two signature headers can have, under
@@ -134,6 +135,89 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             Set(evidence, "query.signature", signature);
             Set(evidence, "query.signature-input", input);
             AssertRun(expected, evidence, true);
+        }
+
+        /// <summary>
+        /// Where forwarded evidence isn't trusted, a signature under the
+        /// query prefix is only searched for the tag. The rows are those of
+        /// the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</see>.
+        /// Nothing is fetched, and no other property has a value.
+        /// </summary>
+        /// <param name="header">
+        /// Both signature headers, or null for none.
+        /// </param>
+        /// <param name="signature">The query prefix's Signature.</param>
+        /// <param name="input">Its Signature-Input.</param>
+        /// <param name="expected">The status and reason.</param>
+        [TestMethod]
+        [DataRow(null, Good, null, Absent)]
+        [DataRow(null, null, Good, Absent)]
+        [DataRow(null, Good, "sig=();tag=\"other\"", Absent)]
+        [DataRow(null, "", Good, Absent)]
+        [DataRow(null, " \t", Good, Absent)]
+        [DataRow(null, Good, "  ", Absent)]
+        [DataRow(null, Good, Good, PassedOn)]
+        [DataRow("", Good, Good, PassedOn)]
+        [DataRow(" ", Good, Good, PassedOn)]
+        [DataRow(null, "x", "not readable web-bot-auth", PassedOn)]
+        [DataRow(null, Good, "sig=();tag=\"Web-Bot-Auth\"", Absent)]
+        [DataRow(null, Good, "a=(), b=();tag=\"web-bot-auth\"", PassedOn)]
+        [DataRow(Good, Good, Good, Verified)]
+        [DataRow(",", Good, Good, Malformed)]
+        public void ASignatureThatWasPassedOnIsNotChecked(
+            string header,
+            string signature,
+            string input,
+            string expected)
+        {
+            foreach (var upper in new[] { false, true })
+            {
+                var evidence = Request("query.");
+                Set(evidence, "query.signature", signature);
+                Set(evidence, "query.signature-input", input);
+                if (upper)
+                {
+                    evidence = evidence.ToDictionary(
+                        e => e.Key.ToUpperInvariant(), e => e.Value);
+                }
+                if (header != null)
+                {
+                    foreach (var entry in Request("header."))
+                    {
+                        evidence[entry.Key] = entry.Value;
+                    }
+                    Set(evidence, "header.signature", header);
+                    Set(evidence, "header.signature-input", header);
+                }
+                AssertRun(expected, evidence, false);
+                if (expected == PassedOn)
+                {
+                    Assert.AreEqual(
+                        PassedOn + Properties(new Dictionary<string, string>())
+                            .Substring(Absent.Length)
+                            .Replace(
+                                "No signature headers were present in the " +
+                                "request",
+                                "The signature was not in the request " +
+                                "headers, so this element did not check it."),
+                        Properties(evidence));
+                }
+            }
+        }
+
+        /// <summary>
+        /// One signature header on its own is still wrong, whatever the
+        /// query prefix holds.
+        /// </summary>
+        [TestMethod]
+        [DataRow("header.signature")]
+        [DataRow("header.signature-input")]
+        public void OneHeaderBesideASignatureThatWasPassedOnIsMalformed(
+            string key)
+        {
+            var evidence = Request("query.");
+            evidence[key] = Request("header.")[key];
+            AssertRun(Malformed, evidence, false);
         }
 
         /// <summary>

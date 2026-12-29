@@ -27,6 +27,7 @@ using System.Threading;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Web.Shared;
+using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
@@ -464,8 +465,25 @@ namespace FiftyOne.Pipeline.Web.Services
         }
 
         /// <summary>
+        /// True if the request came over TLS to this server.
+        /// </summary>
+        /// <remarks>
+        /// Kestrel, HTTP.sys, and IIS in the same process give
+        /// <see cref="ITlsHandshakeFeature"/> for a TLS connection and no
+        /// other, except that Kestrel gives none for HTTP/3, which is always
+        /// over TLS. <see cref="Microsoft.AspNetCore.Http.Features.ITlsConnectionFeature"/>
+        /// does not do, as it is there on any connection once something has
+        /// read the client certificate.
+        /// </remarks>
+        private static bool IsTlsConnection(HttpRequest httpRequest) =>
+            HttpProtocol.IsHttp3(httpRequest.Protocol ?? string.Empty) ||
+            httpRequest.HttpContext?.Features?
+                .Get<ITlsHandshakeFeature>() != null;
+
+        /// <summary>
         /// Add the method, the path and the whole query string of the
-        /// request to the evidence, exactly as the request carried them.
+        /// request to the evidence, exactly as the request carried them,
+        /// and the scheme of the connection it arrived on.
         /// </summary>
         /// <remarks>
         /// These are only added where an element in the pipeline has asked
@@ -489,9 +507,14 @@ namespace FiftyOne.Pipeline.Web.Services
         /// carried it.
         /// </para>
         /// <para>
-        /// All three are added together, with an empty query string where
-        /// the request carried none, so that a missing key always means
-        /// this integration did not supply the request line.
+        /// All are added together, with an empty query string where the
+        /// request carried none, so that a missing key always means this
+        /// integration did not supply the request line.
+        /// </para>
+        /// <para>
+        /// The scheme is that of the connection. The request's own scheme is
+        /// not read, because an application or its middleware can set that
+        /// from a header, such as 'X-Forwarded-Proto'.
         /// </para>
         /// </remarks>
         private static void AddRequestLineToEvidence(
@@ -501,6 +524,14 @@ namespace FiftyOne.Pipeline.Web.Services
             target.CheckAndAdd(
                 Core.Constants.EVIDENCE_REQUEST_METHOD_KEY,
                 httpRequest.Method ?? string.Empty);
+            // A request object made by hand has no method and came over no
+            // connection, so it has no scheme either.
+            if (string.IsNullOrEmpty(httpRequest.Method) == false)
+            {
+                target.CheckAndAdd(
+                    Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                    IsTlsConnection(httpRequest) ? "https" : "http");
+            }
 
             // The path and the query are split out of the request target
             // together, so the one reading serves both and is only done

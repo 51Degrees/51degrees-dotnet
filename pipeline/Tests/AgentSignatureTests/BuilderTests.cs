@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.AgentSignature.FlowElement;
 using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.Core.Configuration;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -112,7 +113,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetRegistry(FirstRegistry)
                     .SetRegistry(SecondRegistry)
                     .SetAllowLegacySignatureAgent(false)
-                    .SetAllowInlineDirectory(true);
+                    .SetAllowInlineDirectory(true)
+                    .SetTrustForwardedEvidence(true)
+                    .SetFixedScheme("http");
 
                 var settings = builder.Settings;
                 Assert.AreSame(
@@ -160,6 +163,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     settings.AllowInlineDirectory,
                     "Expected a key set carried in the header to be " +
                     "accepted, because the builder was told to accept one.");
+                Assert.IsTrue(
+                    settings.TrustForwardedEvidence,
+                    "Expected forwarded evidence to be trusted, because " +
+                    "the builder was told to trust it.");
+                Assert.AreEqual(
+                    "http",
+                    settings.FixedScheme,
+                    "Expected the fixed scheme given to the builder.");
                 Assert.AreEqual(
                     2,
                     settings.Registries.Count,
@@ -178,6 +189,83 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         #region Settings the builder refuses
+
+        /// <summary>
+        /// A fixed scheme is exactly 'http' or 'https'. The builder refuses
+        /// any other, in code and from a configuration file, and so does the
+        /// element where its settings are filled in without the builder.
+        /// </summary>
+        /// <param name="scheme">The scheme.</param>
+        [TestMethod]
+        [DataRow("")]
+        [DataRow(" ")]
+        [DataRow("HTTPS")]
+        [DataRow("Http")]
+        [DataRow(" https")]
+        [DataRow("https ")]
+        [DataRow("https:")]
+        [DataRow("https://")]
+        [DataRow("ftp")]
+        [DataRow("http\u017f")]
+        public void AnyOtherFixedSchemeIsRefused(string scheme)
+        {
+            var inCode = Assert.ThrowsException<
+                PipelineConfigurationException>(
+                () => new TestBuilder().SetFixedScheme(scheme));
+            StringAssert.Contains(inCode.Message, "'" + scheme + "'");
+
+            var fromFile = Assert.ThrowsException<
+                PipelineConfigurationException>(() => new PipelineBuilder(
+                    NullLoggerFactory.Instance).BuildFromConfiguration(
+                        FixedSchemeOptions(scheme)));
+            StringAssert.Contains(fromFile.Message, inCode.Message);
+
+            Assert.ThrowsException<PipelineConfigurationException>(
+                () => ElementHarness.CreateFromConfiguration(
+                    new AgentSignatureConfiguration
+                    {
+                        FixedScheme = scheme,
+                    }));
+        }
+
+        /// <summary>
+        /// There is no fixed scheme unless one is set, and one is set in a
+        /// configuration file by its name.
+        /// </summary>
+        /// <param name="scheme">The scheme, or null for none.</param>
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("http")]
+        [DataRow("https")]
+        public void TheFixedSchemeIsSetInAConfigurationFile(string scheme)
+        {
+            Assert.IsNull(new AgentSignatureConfiguration().FixedScheme);
+            using (var pipeline = new PipelineBuilder(
+                NullLoggerFactory.Instance).BuildFromConfiguration(
+                    FixedSchemeOptions(scheme)))
+            {
+                Assert.AreEqual(
+                    scheme,
+                    Settings(pipeline.FlowElements
+                        .OfType<AgentSignatureElement>().Single())
+                        .FixedScheme);
+            }
+        }
+
+        private static PipelineOptions FixedSchemeOptions(string scheme)
+        {
+            var element = new ElementOptions
+            {
+                BuilderName = "AgentSignatureElement",
+            };
+            if (scheme != null)
+            {
+                element.BuildParameters.Add("FixedScheme", scheme);
+            }
+            var options = new PipelineOptions();
+            options.Elements.Add(element);
+            return options;
+        }
 
         /// <summary>
         /// The six settings that are given a period, each with a way to set
