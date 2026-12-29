@@ -128,19 +128,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <param name="data">The Flow Data being processed.</param>
         /// <param name="aspectData">The Element Data to populate.</param>
-        /// <param name="json">The cloud response.</param>
+        /// <param name="response">The cloud response.</param>
         protected override void ProcessCloudEngine(
             IFlowData data,
             ICloudPassThroughData aspectData,
-            string json)
+            IReadOnlyDictionary<string, JToken> response)
         {
             if (aspectData == null)
             {
                 throw new ArgumentNullException(nameof(aspectData));
             }
-            var element = JObject.Parse(json).GetValue(
-                _elementDataKey,
-                StringComparison.OrdinalIgnoreCase) as JObject;
+            var element = ObjectIn(response, _elementDataKey);
             // PropertiesForResponse, as every other cloud engine uses, gives
             // an empty list where the accessible Properties are not loaded
             // yet, so no type is known, the values pass through untyped and

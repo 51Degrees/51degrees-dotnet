@@ -692,6 +692,39 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
+        /// The parsed response a cloud engine reads holds what
+        /// <see cref="CloudRequestData.JsonResponse"/> gives.
+        /// </summary>
+        [TestMethod]
+        [DataRow("{'device':{'value':'ABCDEFGH12345678'}}", "(hidden)")]
+        [DataRow("{'device':{'value':'1'}}", "1")]
+        public void Process_ParsedResponse_AgreesWithJsonResponse(
+            string answer, string expected)
+        {
+            _jsonResponse = answer;
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetLicenseKey("ABCDEFGH12345678")
+                .Build();
+
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            var result = data.GetFromElement(engine);
+            Assert.AreEqual(
+                expected, (string)result.ParsedResponse["device"]["value"]);
+            Assert.IsTrue(
+                JToken.DeepEquals(
+                    JObject.Parse(result.JsonResponse)["device"],
+                    result.ParsedResponse["device"]),
+                "The parsed response differs from the text.");
+        }
+
+        /// <summary>
         /// Test cloud request engine adds correct information to post request
         /// and returns the response in the ElementData
         /// </summary>

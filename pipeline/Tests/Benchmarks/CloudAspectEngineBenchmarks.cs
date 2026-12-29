@@ -29,6 +29,7 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging.Abstractions;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -177,11 +178,8 @@ public class CloudAspectEngineBenchmarks
     /// </summary>
     public class CannedEngine : CloudAspectEngineBase<CannedData>
     {
-        private static readonly JsonSerializerSettings Settings =
-            new JsonSerializerSettings()
-            {
-                Converters = new JsonConverter[] { new CloudJsonConverter() },
-            };
+        private static readonly JsonConverter[] Converters =
+            new JsonConverter[] { new CloudJsonConverter() };
 
         private readonly IEvidenceKeyFilter _filter =
             new EvidenceKeyFilterWhitelist(new List<string>());
@@ -202,13 +200,9 @@ public class CloudAspectEngineBenchmarks
         protected override void ProcessCloudEngine(
             IFlowData data,
             CannedData aspectData,
-            string json)
+            IReadOnlyDictionary<string, JToken> response)
         {
-            var answer = JsonConvert
-                .DeserializeObject<Dictionary<string, object>>(json);
-            var values = JsonConvert
-                .DeserializeObject<Dictionary<string, object>>(
-                    answer[ElementKey].ToString(), Settings);
+            var values = ReadSection(response, ElementKey, Converters);
             aspectData.PopulateFrom(
                 CreateAPVDictionary(values, Properties.ToList()));
         }

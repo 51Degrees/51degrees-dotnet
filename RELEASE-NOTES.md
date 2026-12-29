@@ -330,6 +330,31 @@ Both products:
 - `EvidenceKeyFilterAggregator` implements `IVaryHeaders`. If you add a filter
   with case-sensitive keys to it, `Vary` now has that filter's headers too.
 
+### The cloud response is parsed once
+
+The Cloud Request Engine parses the cloud service's response, and every cloud
+engine in the Pipeline now reads that result. Each one used to parse the whole
+text again. The values they give are the same, except for these:
+
+- Text that looks like a date, such as `2026-11-30T09:00:00Z`, is now given as it
+  was sent. Until now it was read as a date, so a `String` Property gave an error
+  and the text in a list was changed. If your own engine gives a Property the type
+  `DateTime`, it still gets a date, but one with the type `Object` gets the text.
+- The date, number, and depth settings in your application's
+  `JsonConvert.DefaultSettings` don't change how the response is read any more.
+
+This can need action if you've written your own cloud engine:
+
+- `CloudAspectEngineBase` has a new `ProcessCloudEngine` that takes the parsed
+  response, and the one that takes the JSON text is marked obsolete. An engine
+  that overrides the old one works as before, but it gets a compiler warning,
+  which stops a build that treats warnings as errors.
+- To move over, override the new one and read your engine's part of the response
+  with `ReadSection`. Every engine gets the same parsed response, so don't change
+  it.
+- Code that finds `ProcessCloudEngine` by its name alone, with reflection, has to
+  give the parameter types too.
+
 ### Names of environment variables and build options
 
 Every environment variable that the packages, examples and tests read, and

@@ -872,6 +872,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     data,
                     _endpointsAndKeys.LicenseKey,
                     _transactions);
+            JObject parsed = null;
             ThrowIfStillRecovering();
 
             var call = HumanConfidenceCall.For(
@@ -901,6 +902,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 jsonResult = AmendSendAndProcess(
                     requestMessage,
                     checkForErrorMessages: true,
+                    out parsed,
                     call);
             }
 
@@ -909,7 +911,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 ReportPropertiesNotCovered(jsonResult);
             }
 
-            aspectData.JsonResponse = jsonResult;
+            // The parse made to check the response for errors is kept, so
+            // the cloud engines that read the response do not parse it
+            // again.
+            aspectData.SetResponse(jsonResult, parsed);
         }
 
         /// <summary>
@@ -992,6 +997,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private string AmendSendAndProcess(
             HttpRequestMessage request,
             bool checkForErrorMessages,
+            out JObject parsed,
             HumanConfidenceCall call = null)
         {
             try
@@ -1004,6 +1010,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                             AddCommonHeadersAndSend(
                                 request, call),
                             checkForErrorMessages,
+                            out parsed,
                             call);
                     }
                     catch (Exception ex)
@@ -1078,6 +1085,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Set to false if the response will never contain error message
         /// text.
         /// </param>
+        /// <param name="parsed">
+        /// The response parsed to check it for errors, or null where it was
+        /// not checked, or where the text returned is not the text parsed.
+        /// </param>
         /// <param name="call">
         /// What the request carried for Human Confidence, or null.
         /// </param>
@@ -1087,9 +1098,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </exception>
         private string ProcessResponse(
             HttpResponseMessage response, 
-            bool checkForErrorMessages = true,
+            bool checkForErrorMessages,
+            out JObject parsed,
             HumanConfidenceCall call = null)
         {
+            parsed = null;
             // HttpClient reads the whole body into memory before SendAsync's
             // task completes, so this task has already completed.
             string jsonResult;
@@ -1122,7 +1135,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 JObject jObj;
                 try
                 {
-                    jObj = JObject.Parse(jsonResult);
+                    jObj = CloudRequestData.Parse(jsonResult);
                 }
                 catch (JsonReaderException)
                 {
@@ -1131,6 +1144,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         (int)response.StatusCode, GetHeaders(),
                         ParseFailure(Mask(jsonResult, call)));
                 }
+                parsed = jObj;
                 var hasErrors = jObj.ContainsKey("errors");
                 hasData = hasErrors ?
                     jObj.Values().Count() > 1 :
@@ -1199,7 +1213,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     (int)response.StatusCode, GetHeaders());
             }
 
-            return HideKey(jsonResult, call);
+            var shown = HideKey(jsonResult, call);
+            // The cloud engines read what JsonResponse gives, so an answer
+            // that had something hidden is parsed again from that text.
+            if (string.Equals(shown, jsonResult, StringComparison.Ordinal) ==
+                false)
+            {
+                parsed = null;
+            }
+            return shown;
         }
 
         /// <summary>
@@ -2340,7 +2362,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 {
                     jsonResult = AmendSendAndProcess(
                         requestMessage,
-                        checkForErrorMessages: true);
+                        checkForErrorMessages: true,
+                        out _);
                 }
                 catch (Exception)
                 {
@@ -2385,7 +2408,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     // as it is a flat JSON array.
                     jsonResult = AmendSendAndProcess(
                         requestMessage,
-                        checkForErrorMessages: false);
+                        checkForErrorMessages: false,
+                        out _);
                 }
                 catch (Exception)
                 {
