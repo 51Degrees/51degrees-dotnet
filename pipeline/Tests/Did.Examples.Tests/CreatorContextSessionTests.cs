@@ -149,12 +149,12 @@ public class CreatorContextSessionTests
             CreateNoWindow = true,
         };
         start.ArgumentList.Add(dll);
+        start.ArgumentList.Add("--Logging:LogLevel:Default=None");
         start.Environment["_51DEGREES_RESOURCE_KEY"] = "test";
         start.Environment.Remove("_51DEGREES_LICENSE_KEY");
         start.Environment["_51DEGREES_CLOUD_ENDPOINT"] =
             $"http://localhost:{FreePort()}/api/v4/";
         start.Environment["_51DEGREES_EXAMPLE_HTTP_PORTS"] = port.ToString();
-        start.Environment["Logging__LogLevel__Default"] = "None";
         return Process.Start(start)!;
     }
 
