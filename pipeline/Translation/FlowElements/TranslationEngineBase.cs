@@ -78,7 +78,8 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
         private readonly Translator _emptyTranslator;
 
         /// <summary>
-        /// Locale code of the fixed translation language, if provided.
+        /// Locale code of the fixed translation language, if provided, or
+        /// the language as given where there is no source for it.
         /// </summary>
         private readonly string _fixedLanguage;
 
@@ -160,7 +161,9 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
         /// <param name="fixedLanguage">
         /// Fixed language to translate to. If this is set, the engine will always
         /// translate to this language. Otherwise (null or empty) the engine will
-        /// get the language from the evidence.
+        /// get the language from the evidence. A locale such as "fr_FR" or
+        /// "fr-FR", or a language on its own. "fr" gives the first French
+        /// source, in alphabetical order of their locales.
         /// </param>
         /// <param name="behavior">
         /// The behavior of the translation engine when a translation is missing
@@ -207,8 +210,11 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
             _sourceElementDataKey = sourceElementDataKey.Trim();
             _behavior = behavior;
             _emptyTranslator = new Translator(behavior);
-            _fixedLanguage = fixedLanguage != null ? ValidateLocale(fixedLanguage) : null;
             Languages = ParseSources(sources, _behavior);
+            _fixedLanguage = string.IsNullOrWhiteSpace(fixedLanguage) ?
+                null :
+                Languages.GetFixedLocale(
+                    ValidateLocale(fixedLanguage) ?? fixedLanguage);
 
             // An element accepts only the evidence that can change its
             // results, which none can with a fixed language.
@@ -266,9 +272,11 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
             }
 
             // Get the translator from the languages configured for this engine.
-            if (Languages.TryGetTranslator(
-                language,
-                out var translations) == false)
+            Translator translations;
+            var found = _fixedLanguage != null ?
+                Languages.TryGetFixedTranslator(language, out translations) :
+                Languages.TryGetTranslator(language, out translations);
+            if (found == false)
             {
                 if (_behavior == MissingTranslationBehavior.FlowError)
                 {

@@ -1377,6 +1377,52 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// The request that starts a fetch is answered from that fetch,
+        /// however soon it finishes and however short a time its result may
+        /// be reused for. One request makes one fetch.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow(false, DisplayName = "A failure that isn't remembered")]
+        [DataRow(true, DisplayName = "A directory with a max-age of zero")]
+        public void TheRequestThatStartsAFetchIsAnsweredFromIt(bool success)
+        {
+            var fetches = 0;
+            Task<DirectoryEntry> Load()
+            {
+                fetches++;
+                return Task.FromResult(success ?
+                    DirectoryEntry.Succeeded(null, null, 0, TimeSpan.Zero) :
+                    DirectoryEntry.Failed(0, "fetch " + fetches));
+            }
+            var slot = new DirectoryCache.DirectorySlot();
+            DirectoryEntry Request() => slot.Resolve(
+                Load,
+                () => 0,
+                TimeSpan.FromHours(1),
+                TimeSpan.Zero,
+                TimeSpan.FromSeconds(HangGuardSeconds),
+                CancellationToken.None);
+
+            var first = Request();
+
+            Assert.AreEqual(1, fetches, "One request makes one fetch.");
+            Assert.AreEqual(success, first.Success);
+            if (success == false)
+            {
+                Assert.AreEqual("fetch 1", first.FailureReason);
+            }
+
+            var second = Request();
+
+            Assert.AreEqual(2, fetches, "The next request makes another.");
+            Assert.AreEqual(success, second.Success);
+            if (success == false)
+            {
+                Assert.AreEqual("fetch 2", second.FailureReason);
+            }
+        }
+
+        /// <summary>
         /// Describe a reading for a failure message.
         /// </summary>
         /// <param name="result">The reading, which may be null.</param>

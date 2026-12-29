@@ -87,12 +87,15 @@ public class TranslationEngineTests
 
     /// <summary>
     /// An element accepts only the evidence that can change its results. No
-    /// evidence can where the language is fixed. 'fr' isn't a locale the
-    /// engine takes as fixed, so there the evidence still gives the language.
+    /// evidence can where the language is fixed, with a source or without.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md">Specification</see>
     /// </summary>
     [DataRow(null, true)]
-    [DataRow("fr", true)]
+    [DataRow("", true)]
+    [DataRow(" ", true)]
+    [DataRow("fr", false)]
+    [DataRow("fr-FR", false)]
+    [DataRow("de", false)]
     [DataRow("fr_FR", false)]
     [TestMethod]
     public void FixedLanguage_AcceptsNoEvidence(
@@ -600,6 +603,52 @@ public class TranslationEngineTests
         Assert.IsInstanceOfType(translation, typeof(string));
         var value = translation as string;
         Assert.AreEqual("chat", value);
+    }
+
+    /// <summary>
+    /// The language is the fixed one whatever the evidence asks for, given as
+    /// a locale or on its own. A language on its own takes the first of its
+    /// locales, and one with no source leaves the value as it is.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/translation-engine.md">Specification</see>
+    /// </summary>
+    [TestMethod]
+    [DataRow("fr", "minou")]
+    [DataRow("FR", "minou")]
+    [DataRow("fr-FR", "chat")]
+    [DataRow("fr_fr", "chat")]
+    [DataRow(" fr_FR ", "chat")]
+    [DataRow("fr_CA", "minou")]
+    [DataRow("en", "kitty")]
+    [DataRow("fr_BE", "cat")]
+    [DataRow("de", "cat")]
+    [DataRow("french", "cat")]
+    [DataRow("not a language!", "cat")]
+    [DataRow("", "gato")]
+    [DataRow(null, "gato")]
+    public void FixedLanguage_IsUsedWhateverTheEvidence(
+        string? fixedLanguage,
+        string expected)
+    {
+        var builder = new TranslationEngineBuilder(_loggerFactory)
+            .SetSourceElementDataKey("evidencecopy")
+            .AddSource("animals.fr_FR.yml", "cat: chat")
+            .AddSource("animals.es_ES.yml", "cat: gato")
+            .AddSource("animals.fr_CH.yml", "cat: chat")
+            .AddSource("animals.fr_CA.yml", "cat: minou")
+            .AddSource("animals.en_GB.yml", "cat: kitty")
+            .AddTranslation("Animal", "AnimalTranslated")
+            .SetFixedLanguage(fixedLanguage);
+        using var pipeline = new PipelineBuilder(_loggerFactory)
+            .AddFlowElement(new EvidenceCopyElement(
+                _loggerFactory.CreateLogger<EvidenceCopyElement>()))
+            .AddFlowElement(builder.Build())
+            .Build();
+        using var flowData = pipeline.CreateFlowData();
+        flowData.AddEvidence("Animal", "cat");
+        flowData.AddEvidence("query.translation", "es_ES");
+        flowData.Process();
+        Assert.AreEqual(expected,
+            flowData.Get<ITranslationData>()["AnimalTranslated"]);
     }
 
     /// <summary>

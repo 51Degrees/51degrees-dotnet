@@ -94,6 +94,7 @@ const string SessionCookie = "creator-context-session";
 // Random bytes in a session id and in a transaction value.
 const int SessionIdBytes = 16;
 const int TransactionBytes = 16;
+const int MaxSessions = 10000; // the oldest goes first
 
 var resource = Environment.GetEnvironmentVariable("_51DEGREES_RESOURCE_KEY");
 if (string.IsNullOrEmpty(resource))
@@ -167,13 +168,14 @@ var app = builder.Build();
 // The transaction value each session was last given. It lives in this
 // process only, which is enough for a demo on one server.
 var transactions = new ConcurrentDictionary<string, string>();
+var loads = new ConcurrentQueue<KeyValuePair<string, string>>(); // the oldest first
 
 // The session id from the visitor's cookie, or a new one set on the
 // response. HttpOnly keeps it from the page's script.
 string Session(HttpContext context)
 {
     if (context.Request.Cookies.TryGetValue(SessionCookie, out var id)
-        && !string.IsNullOrEmpty(id))
+        && id.Length == SessionIdBytes * 2)
     {
         return id;
     }
@@ -192,7 +194,14 @@ app.MapGet("/", (HttpContext context) =>
     // stops a cache giving one visitor's value to another.
     var transaction = Convert.ToHexString(
         RandomNumberGenerator.GetBytes(TransactionBytes));
-    transactions[Session(context)] = transaction;
+    var session = Session(context);
+    transactions[session] = transaction;
+    loads.Enqueue(new(session, transaction));
+    if (loads.Count > MaxSessions && loads.TryDequeue(out var oldest))
+    {
+        // Only if the session has not loaded the page since.
+        transactions.TryRemove(oldest);
+    }
     context.Response.Headers.CacheControl = "no-store";
     return Results.Content(
         ReadPage().Replace("__RESOURCE__", resource)

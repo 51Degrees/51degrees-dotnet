@@ -60,6 +60,7 @@ var port = int.Parse((Environment.GetEnvironmentVariable(
     : "5151").Split(',')[0]);
 const string Values = "derived.humanconfidence,derived.humanconfidencesource";
 const int KeepMinutes = 30; // ask the cloud again after 30 minutes
+const int MaxSessions = 10000; // the oldest goes first
 const int TimeoutSeconds = 2; // a slow cloud can't hold up the website longer
 // Larger than any browser sends, never forwarded.
 const int MaxBodyBytes = 16384;
@@ -68,7 +69,11 @@ const int MaxBodyBytes = 16384;
 // knows. Send the signature headers only if your server verifies Web Bot
 // Auth.
 string[] dropped = ["protocol", "id.usage", "id.email", "id.salt",
-    "signature", "signature-input", "signature-agent"];
+    "signature", "signature-input", "signature-agent",
+    // Never sent, listed or not. The Cloud Request Engine doesn't send them
+    // either.
+    "cookie", "authorization", "proxy-authorization", "request-method",
+    "request-path", "request-query"];
 
 var cloud = new HttpClient { Timeout = TimeSpan.FromSeconds(TimeoutSeconds) };
 
@@ -158,7 +163,10 @@ async Task<Human> HumanCheck(HttpContext context)
                     // the visitor sends, and the address is added below.
                     && lower != "ja4" && lower != "h2" && lower != "client-ip")
                 {
-                    evidence.Add(new(lower, value.ToString()));
+                    var text = value.ToString();
+                    // The page the visitor came from, without its query.
+                    evidence.Add(new(lower,
+                        lower == "referer" ? text.Split('?')[0] : text));
                 }
             }
             if (ja4 != null) evidence.Add(new("ja4", ja4));
@@ -201,6 +209,7 @@ async Task<Human> HumanCheck(HttpContext context)
 
 // Each session is kept on the server, under a random id in its cookie.
 var sessions = new ConcurrentDictionary<string, Session>();
+var sessionIds = new ConcurrentQueue<string>(); // the oldest first
 
 // The request's session, or a new one with a cookie set on the response.
 Session SessionOf(HttpContext context)
@@ -214,6 +223,11 @@ Session SessionOf(HttpContext context)
         .ToLowerInvariant();
     var session = new Session();
     sessions[fresh] = session;
+    sessionIds.Enqueue(fresh);
+    if (sessionIds.Count > MaxSessions && sessionIds.TryDequeue(out var oldest))
+    {
+        sessions.TryRemove(oldest, out _);
+    }
     context.Response.Cookies.Append("sid", fresh, new CookieOptions
     {
         Path = "/",

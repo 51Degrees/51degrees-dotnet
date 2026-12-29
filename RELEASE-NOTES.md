@@ -164,7 +164,15 @@ Both products:
   logs the error and returns the status instead if the file system watcher is
   on, the engine has no temporary copy, or the file wasn't written after that
   copy.
-- A Translation Engine with a full locale such as `fr_FR` as its fixed language
+- `SetFixedLanguage` on the Translation Engine takes a language on its own.
+  With `fr` you get your French source, or the first by name if there are
+  several, so `fr_CA` before `fr_FR`. `fr-FR` works as well as `fr_FR`. Before,
+  only `fr_FR` did, and with the others the language came from the evidence.
+  This can need action. If you've set one of those, every visitor now gets the
+  fixed language, and if there's no source for it then
+  `MissingTranslationBehavior` applies. To go by the evidence again, take the
+  call out.
+- A Translation Engine with a fixed language
   accepts no evidence, because none can change what it returns. It used to accept `query.translation`,
   `query.accept-language`, and `header.accept-language`. If nothing else in the
   Pipeline accepts them, they're no longer in the ETag or the `Vary` header. In
@@ -260,25 +268,11 @@ Both products:
   `ListMightInclude`.
 - A Flow Element's `EvidenceKeyFilter` is read several times for each request,
   so return the same filter each time.
-- `IsCrawler` is true for any request with a Web Bot Auth signature, even if the
-  signature doesn't verify. That makes HumanConfidence Low. On-premise,
-  HumanConfidence still has no value until the 51Degrees JavaScript has run.
-- The agent signature element must come after device detection, and can't share a
-  parallel group with another element. If it does, or it comes first, the
-  Pipeline still builds, but you get a warning and `IsCrawler` isn't set.
-  Device detection also has to have `IsCrawler` loaded and available, so check
-  your property names, Resource Key, or data file.
-- If you've written your own device detection engine and it has a results cache,
-  or overrides `Process`, the element leaves `IsCrawler` alone and you get one
-  warning. The next minor version throws `PipelineConfigurationException` there
-  instead. Use an `ICopyingFlowCache`, which gives each request a copy. There
-  isn't one in our packages, so you'd write it. If you override `Process` and
-  each request gets its own data, override `ProcessGivesEachRequestItsOwnData` to
-  return true. Our on-premise and cloud device detection engines aren't affected.
-  If yours isn't built on `AspectEngineBase`, the element can't tell whether each
-  request gets its own data, so you get a warning and `IsCrawler` isn't set.
-- `FetchTimeout` ends every fetch, whichever client you set with
-  `SetHttpClient`, unless you've set it to infinite.
+- The agent signature element doesn't change `IsCrawler`, so a signed agent
+  that looks like a browser can have an `IsCrawler` of false. If you want to
+  treat signed agents as crawlers, check `AgentSignature` as well.
+- The agent signature element's `FetchTimeout` ends every fetch, whichever
+  client you set with `SetHttpClient`, unless you've set it to infinite.
 - Key directories, agent cards, and registries are only fetched from globally
   reachable addresses, going by the IANA IPv4 and IPv6 Special-Purpose Address
   Registries, and never from multicast or site-local ones. If a name resolves to
@@ -294,6 +288,9 @@ Both products:
   for a message, look for those. If a registry's address isn't a valid HTTP or
   HTTPS one and has an `@` in it, you only see its scheme and `...`, or just
   `...`.
+- A request that starts a fetch of an agent's keys is now answered from that
+  fetch, even if it's finished at once and can't be kept, such as with a
+  `max-age` of 0. Before, the request could make a second fetch.
 - The signature base is limited to 64 KB (`Constants.MAX_SIGNATURE_BASE_BYTES`).
   A longer one is Unverified, with the new reason `BaseTooLarge`.
 - RSA keys must be 2048 to 8192 bits, with an odd exponent from 3 to 2^31 - 1

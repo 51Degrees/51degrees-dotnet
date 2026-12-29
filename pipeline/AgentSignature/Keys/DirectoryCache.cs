@@ -295,7 +295,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// One agent's key directory, together with whatever fetch of it is
         /// running or has finished.
         /// </summary>
-        private sealed class DirectorySlot
+        internal sealed class DirectorySlot
         {
             private Lazy<Task<DirectoryEntry>> _current;
             private DirectoryEntry _lastSuccess;
@@ -334,8 +334,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         ref _current, first, null) ?? first;
                 }
 
+                // A fetch that starts here is made for this request, so its
+                // result answers the request however soon it finishes, and
+                // however short a time it may be reused for.
+                var started = current.IsValueCreated == false;
                 var task = current.Value;
-                if (task.IsCompleted == false)
+                if (started || task.IsCompleted == false)
                 {
                     return Wait(
                         current, clock, lifetime, waitBudget, stopToken);

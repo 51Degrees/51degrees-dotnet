@@ -34,11 +34,7 @@ using System.Net.Http;
 namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 {
     /// <summary>
-    /// Builder for the <see cref="AgentSignatureElement"/>. Add the element
-    /// after Device Detection and outside any parallel group, because it
-    /// sets IsCrawler in Device Detection's results for a request that
-    /// carries a Web Bot Auth signature, where Device Detection's Properties
-    /// include it.
+    /// Builder for the <see cref="AgentSignatureElement"/>.
     /// </summary>
     /// <remarks>
     /// Most options can also be set from a pipeline configuration file, by

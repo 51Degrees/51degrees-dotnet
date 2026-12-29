@@ -58,27 +58,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="MessageIsCrawlerBeside" xml:space="preserve">
-    <value>The agent signature element sets IsCrawler in Device Detection's data, so it has to come after Device Detection and outside any parallel group. In this Pipeline the two are in one parallel group, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.</value>
-  </data>
-  <data name="MessageIsCrawlerInGroup" xml:space="preserve">
-    <value>The agent signature element sets IsCrawler in Device Detection's data, so it has to come after Device Detection and outside any parallel group. In this Pipeline it is in a parallel group that comes after Device Detection, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.</value>
-  </data>
-  <data name="MessageIsCrawlerOrderUnknown" xml:space="preserve">
-    <value>The agent signature element sets IsCrawler in Device Detection's data, so it has to come after Device Detection and outside any parallel group. In this Pipeline the order of the Flow Elements is not known, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.</value>
-  </data>
-  <data name="MessageIsCrawlerPosition" xml:space="preserve">
-    <value>The agent signature element sets IsCrawler in Device Detection's data, so it has to come after Device Detection and outside any parallel group. In this Pipeline Device Detection comes after it, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it.</value>
-  </data>
-  <data name="MessageIsCrawlerNotEngine" xml:space="preserve">
-    <value>The agent signature element sets IsCrawler in Device Detection's data, so each request needs data of its own there. In this Pipeline a Flow Element with Device Detection's key, 'device', is not built on AspectEngineBase, so it cannot say whether it gives each request its own data. The element does not set IsCrawler, and a signed request keeps the IsCrawler value that Flow Element gives it. To have it set, build that Flow Element on AspectEngineBase.</value>
-  </data>
-  <data name="MessageIsCrawlerNotSet" xml:space="preserve">
-    <value>Setting IsCrawler in Device Detection's data threw {0}, so IsCrawler may not be true for a signed request. The request goes on. This is logged once for each Pipeline.</value>
-  </data>
-  <data name="MessageIsCrawlerShared" xml:space="preserve">
-    <value>The agent signature element sets IsCrawler in Device Detection's data, so each request needs data of its own there. In this Pipeline Device Detection has a results cache, or its own override of Process, that could give the same data to more than one request, so the element does not set IsCrawler, and a signed request keeps the IsCrawler value Device Detection gives it. The next minor version refuses this with an exception. Remove the cache or use one that gives each request a copy of its own, or, where the Process override gives each request its own data, say so with ProcessGivesEachRequestItsOwnData.</value>
-  </data>
   <data name="NoValueDetailAbsent" xml:space="preserve">
     <value>No signature headers were present in the request</value>
   </data>

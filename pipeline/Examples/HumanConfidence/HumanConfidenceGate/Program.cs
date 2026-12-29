@@ -56,6 +56,7 @@ var port = int.Parse((Environment.GetEnvironmentVariable(
     "_51DEGREES_EXAMPLE_HTTP_PORTS") is { Length: > 0 } ports ? ports
     : "5151").Split(',')[0]);
 const int KeepMinutes = 30; // check again after 30 minutes
+const int MaxSessions = 10000; // the oldest goes first
 const int TimeoutSeconds = 2; // a slow cloud can't hold up the website longer
 const int MaxSealedBytes = 16384; // larger than any sealed value, never sent
 const int MaxFormBytes = 65536; // the most of a form body that is read
@@ -262,6 +263,7 @@ if (typeof fod !== 'undefined') {
 
 // Each session is kept on the server, under a random id in its cookie.
 var sessions = new ConcurrentDictionary<string, Session>();
+var sessionIds = new ConcurrentQueue<string>(); // the oldest first
 
 // The request's session, or a new one with a cookie set on the response.
 Session SessionOf(HttpContext context)
@@ -274,6 +276,11 @@ Session SessionOf(HttpContext context)
     var fresh = RandomHex();
     var session = new Session();
     sessions[fresh] = session;
+    sessionIds.Enqueue(fresh);
+    if (sessionIds.Count > MaxSessions && sessionIds.TryDequeue(out var oldest))
+    {
+        sessions.TryRemove(oldest, out _);
+    }
     context.Response.Cookies.Append("sid", fresh, new CookieOptions
     {
         Path = "/",
