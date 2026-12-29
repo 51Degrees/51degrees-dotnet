@@ -42,6 +42,12 @@ namespace FiftyOne.DeviceDetection.Examples
         private const string CLOUD_END_POINT_SETTING_NAME = "EndPoint";
 
         /// <summary>
+        /// The name of the setting that is used to specify how many seconds to wait for a cloud
+        /// request in configuration files.
+        /// </summary>
+        private const string CLOUD_TIMEOUT_SETTING_NAME = "TimeOutSeconds";
+
+        /// <summary>
         /// The name of the setting that is used to specify the data file in configuration files.
         /// </summary>
         private const string DATA_FILE_SETTING_NAME = "DataFile";
@@ -81,6 +87,21 @@ namespace FiftyOne.DeviceDetection.Examples
         {
             var cloudConfig = options.GetElementConfig(nameof(CloudRequestEngine));
             cloudConfig.BuildParameters[CLOUD_END_POINT_SETTING_NAME] = cloudEndPoint;
+        }
+
+        /// <summary>
+        /// Set how many seconds to wait for a cloud request in the supplied
+        /// <see cref="PipelineOptions"/> instance, or leave it as it is when the value is null.
+        /// </summary>
+        /// <param name="options"></param>
+        /// <param name="seconds"></param>
+        public static void SetCloudTimeout(this PipelineOptions options, int? seconds)
+        {
+            if (seconds.HasValue)
+            {
+                var cloudConfig = options.GetElementConfig(nameof(CloudRequestEngine));
+                cloudConfig.BuildParameters[CLOUD_TIMEOUT_SETTING_NAME] = seconds.Value;
+            }
         }
 
         /// <summary>

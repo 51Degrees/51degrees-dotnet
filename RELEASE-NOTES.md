@@ -210,6 +210,13 @@ Both products:
   what `GetWeighted` gives, and with the cloud engine it's the one that was set.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
+- The time a cloud request engine waits after repeated failures, and the time
+  the failures are counted over, are measured as time elapsed. A change to the
+  computer's clock, such as for daylight saving, does not lengthen or shorten
+  them.
+- Usage sharing measures the interval in which it does not share the same
+  evidence again as time elapsed. A change to the computer's clock does not
+  lengthen or shorten it, and does not move the times the tracker stores.
 - If you build the on-premise IP Intelligence engine without a property that
   your data file has, reading that property now gives the reason
   `PropertyExcludedFromEngineConfiguration`. It used to give

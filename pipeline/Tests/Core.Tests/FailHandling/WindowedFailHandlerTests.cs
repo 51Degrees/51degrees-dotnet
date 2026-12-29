@@ -25,7 +25,6 @@ using FiftyOne.Pipeline.Core.FailHandling.Recovery;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
-using System.Threading;
 
 namespace FiftyOne.Pipeline.Core.Tests
 {
@@ -38,15 +37,27 @@ namespace FiftyOne.Pipeline.Core.Tests
     [TestClass]
     public class WindowedFailHandlerTests
     {
+        /// <summary>
+        /// The time on the clock the handler is given, which moves only
+        /// when a test moves it.
+        /// </summary>
+        private TimeSpan _now = TimeSpan.FromHours(1);
+
         // Long enough that a recorded failure keeps the strategy suppressing
         // for the whole test once the threshold trips it.
         private static SimpleRecoveryStrategy AlwaysSuppressAfterFailure
             => new SimpleRecoveryStrategy(recoverySeconds: 100);
 
-        private static WindowedFailHandler MakeHandler(
-            int threshold, TimeSpan window, IRecoveryStrategy strategy)
-            => new WindowedFailHandler(
-                strategy, threshold, window, NullLogger.Instance, "test");
+        private WindowedFailHandler MakeHandler(
+            int threshold, TimeSpan window, SimpleRecoveryStrategy strategy)
+        {
+            strategy.Clock = () => _now;
+            return new WindowedFailHandler(
+                strategy, threshold, window, NullLogger.Instance, "test")
+            {
+                Clock = () => _now
+            };
+        }
 
         private static void RecordFailure(WindowedFailHandler handler)
         {
@@ -110,7 +121,7 @@ namespace FiftyOne.Pipeline.Core.Tests
             Assert.IsFalse(IsSuppressing(handler));
 
             // Let those age out of the window.
-            Thread.Sleep(TimeSpan.FromSeconds(1.3));
+            _now += window + TimeSpan.FromTicks(1);
 
             // Two fresh failures: the aged-out ones must not count, so the
             // in-window total is two, still below the threshold.
@@ -127,6 +138,25 @@ namespace FiftyOne.Pipeline.Core.Tests
                 IsSuppressing(handler),
                 "Breaker did not trip once the threshold was reached within " +
                 "the window.");
+        }
+
+        /// <summary>
+        /// Failures as far apart as the window still count together.
+        /// </summary>
+        [TestMethod]
+        public void FailuresAWindowApartAccumulate()
+        {
+            var window = TimeSpan.FromSeconds(1);
+            var handler = MakeHandler(2, window, AlwaysSuppressAfterFailure);
+
+            RecordFailure(handler);
+            _now += window;
+            RecordFailure(handler);
+
+            Assert.IsTrue(
+                IsSuppressing(handler),
+                "Two failures exactly the window apart did not trip a " +
+                "breaker that enters recovery after two.");
         }
     }
 }

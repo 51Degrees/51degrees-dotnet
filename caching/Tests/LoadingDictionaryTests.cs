@@ -582,7 +582,7 @@ namespace FiftyOne.Caching.Tests
             var getter = Task.Run(() => dict[value, _token.Token]);
             try
             {
-                getter.Wait(millis * 2);
+                getter.Wait(CANCELLED_GET_TIMEOUT_MS);
                 Assert.Fail(
                     "The prior cancel of the token should prevent getting here");
             }
@@ -670,7 +670,7 @@ namespace FiftyOne.Caching.Tests
             var getter = Task.Run(() => dict.TryGet(value, _token.Token, out _));
             try
             {
-                getter.Wait(millis * 2);
+                getter.Wait(CANCELLED_GET_TIMEOUT_MS);
                 Assert.Fail(
                     "The prior cancel of the token should prevent getting here");
             }
@@ -911,7 +911,6 @@ namespace FiftyOne.Caching.Tests
             Assert.IsNotNull(exception);
 
             _token = new CancellationTokenSource();
-            Thread.Sleep(100);
             Assert.IsNotNull(dict[value, _token.Token]);
             // Assert
 

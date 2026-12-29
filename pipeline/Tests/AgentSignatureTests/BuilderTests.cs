@@ -563,6 +563,43 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// An element whose builder is given no wait budget and no fetch
+        /// timeout uses the defaults, and a request that waits for the
+        /// default budget reads Timeout while its fetch is held.
+        /// </summary>
+        [TestMethod]
+        public void DefaultWaitBudgetIsUsedAndEndsTheWait()
+        {
+            var settings = new TestBuilder().Settings;
+            Assert.AreEqual(
+                TimeSpan.FromMilliseconds(350), settings.WaitBudgetUsed);
+            Assert.AreEqual(
+                TimeSpan.FromSeconds(5), settings.FetchTimeoutUsed);
+
+            using (var harness = ElementHarness.CreateWithTestKey(
+                builder => builder.SetWaitBudget(settings.WaitBudget)))
+            {
+                harness.Handler.Hold();
+                try
+                {
+                    var result = harness.ProcessSigned(
+                        RequestSigner.Sign(new SigningOptions()));
+
+                    Assert.AreEqual(
+                        Constants.STATUS_TIMEOUT,
+                        result.AgentSignature.Value,
+                        "Expected Timeout, because the fetch was held for " +
+                        "longer than the default budget. " +
+                        Describe(result));
+                }
+                finally
+                {
+                    harness.Handler.Release();
+                }
+            }
+        }
+
+        /// <summary>
         /// A fetch that takes longer than the fetch timeout is given up on,
         /// so the request reads Unverified rather than waiting out its whole
         /// wait budget.
@@ -572,8 +609,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             using (var harness = ElementHarness.CreateWithTestKey(
                 builder => builder
-                    .SetFetchTimeout(TimeSpan.FromMilliseconds(100))
-                    .SetWaitBudget(TimeSpan.FromSeconds(10))))
+                    .SetFetchTimeout(TimeSpan.FromMilliseconds(100))))
             {
                 harness.Handler.Hold();
                 try

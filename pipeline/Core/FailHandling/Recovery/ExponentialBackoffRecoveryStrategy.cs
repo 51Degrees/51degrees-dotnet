@@ -50,9 +50,14 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
         public readonly double Multiplier;
 
         private CachedException _exception = null;
-        private DateTime _recoveryDateTime = DateTime.MinValue;
+        private TimeSpan _recoveryMoment = TimeSpan.MinValue;
         private int _consecutiveFailures = 0;
         private readonly object _lock = new object();
+
+        /// <summary>
+        /// The clock the period is measured with, which a test can replace.
+        /// </summary>
+        internal Func<TimeSpan> Clock { get; set; } = MonotonicClock.Now;
 
         /// <summary>
         /// Constructor with default exponential backoff parameters.
@@ -99,7 +104,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
                 // 1. This is the first failure (_exception is null), or
                 // 2. The new failure occurred after the current recovery time would have ended
                 bool isNewFailure = _exception is null || 
-                                   cachedException.DateTime >= _recoveryDateTime;
+                                   cachedException.Moment >= _recoveryMoment;
 
                 if (!isNewFailure)
                 {
@@ -116,27 +121,28 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
                     InitialDelaySeconds * Math.Pow(Multiplier, _consecutiveFailures - 1),
                     MaxDelaySeconds);
 
-                var newRecoveryTime = cachedException.DateTime.AddSeconds(currentDelaySeconds);
+                var newRecoveryMoment = MonotonicClock.After(
+                    cachedException.Moment, currentDelaySeconds);
                 
                 _exception = cachedException;
-                _recoveryDateTime = newRecoveryTime;
+                _recoveryMoment = newRecoveryMoment;
             }
         }
 
         /// <inheritdoc cref="IRecoveryStrategy.MayTryNow(out CachedException, out Func{string})"/>
         public bool MayTryNow(out CachedException cachedException, out Func<string> suspensionStatus)
         {
-            DateTime recoveryDateTime;
+            TimeSpan recoveryMoment;
             CachedException lastCachedException;
             
             lock (_lock)
             {
-                recoveryDateTime = _recoveryDateTime;
+                recoveryMoment = _recoveryMoment;
                 lastCachedException = _exception;
             }
 
-            var now = DateTime.Now;
-            if (recoveryDateTime < now)
+            var now = Clock();
+            if (recoveryMoment < now)
             {
                 cachedException = null;
                 suspensionStatus = null;
@@ -145,7 +151,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
             else
             {
                 cachedException = lastCachedException;
-                suspensionStatus = () => $"paused for {(now - recoveryDateTime).TotalSeconds} seconds";
+                suspensionStatus = () => $"paused for {(now - recoveryMoment).TotalSeconds} seconds";
                 return false;
             }
         }
@@ -160,7 +166,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
             {
                 _consecutiveFailures = 0;
                 _exception = null;
-                _recoveryDateTime = DateTime.MinValue;
+                _recoveryMoment = TimeSpan.MinValue;
             }
         }
     }

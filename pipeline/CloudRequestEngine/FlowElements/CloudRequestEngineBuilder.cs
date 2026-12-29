@@ -624,6 +624,28 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
+        /// Create the handler that suspends requests after failures. A test
+        /// can replace it to set the clocks of the handler and strategy.
+        /// </summary>
+        /// <param name="strategy">
+        /// The strategy that decides how long requests are suspended.
+        /// </param>
+        /// <param name="logger">
+        /// The logger of the engine.
+        /// </param>
+        /// <returns>The handler</returns>
+        internal virtual WindowedFailHandler CreateFailHandler(
+            IRecoveryStrategy strategy, ILogger logger)
+        {
+            return new WindowedFailHandler(
+                strategy,
+                _failuresToEnterRecovery,
+                TimeSpan.FromSeconds(_failuresWindowSeconds),
+                logger,
+                nameof(CloudRequestEngine));
+        }
+
+        /// <summary>
         /// Create a new engine using the current configuration.
         /// </summary>
         /// <param name="properties">
@@ -656,12 +678,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         NormalizeProperties(_requestedProperties),
                 },
                 _timeout,
-                new WindowedFailHandler(
-                    failThrottlingStrategy,
-                    _failuresToEnterRecovery,
-                    TimeSpan.FromSeconds(_failuresWindowSeconds),
-                    logger,
-                    nameof(CloudRequestEngine)));
+                CreateFailHandler(failThrottlingStrategy, logger));
             engine.SetHumanConfidencePages(
                 _humanConfidencePageCapacity,
                 TimeSpan.FromSeconds(_humanConfidencePageLifetimeSeconds));

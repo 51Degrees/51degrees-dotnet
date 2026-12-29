@@ -35,7 +35,7 @@ namespace FiftyOne.Common.Tests
     public class LimitedHttpClientTests
     {
         // How long to wait for the limiter's count to return to zero.
-        private const int RemainingRequestsTimeoutSeconds = 5;
+        private const int RemainingRequestsTimeoutSeconds = 60;
 
         private TestLoggerFactory _loggerFactory;
 

@@ -63,6 +63,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
         }
 
         /// <summary>
+        /// The clock the interval is measured with, which a test can
+        /// replace.
+        /// </summary>
+        internal SteadyUtcClock Clock { get; set; } = SteadyUtcClock.Default;
+
+        /// <summary>
         /// The time each entry was last shared.
         /// </summary>
         private readonly IPutCache<DataKey, SharedTime> _sharedTimes;
@@ -179,7 +185,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
         /// The <see cref="IFlowData"/> to use as a key.
         /// </param>
         /// <param name="value">
-        /// The time to store.
+        /// The time to store. The tracker's own times are the UTC time when
+        /// its clock was made plus the time that has passed since, which
+        /// differs from <see cref="DateTime.UtcNow"/> by any later change to
+        /// the computer's clock.
         /// </param>
         public override void Put(IFlowData data, DateTime? value)
         {
@@ -263,7 +272,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
         /// </returns>
         protected override bool Match(IFlowData data, DateTime? value)
         {
-			var now = DateTime.UtcNow;
+			var now = Clock.UtcNow;
 			if (value <= (now - _interval))
 			{
 				Put(data, now);
@@ -285,7 +294,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
         /// </returns>
         protected override DateTime? NewValue(IFlowData data)
         {
-            return DateTime.UtcNow;
+            return Clock.UtcNow;
         }
 
         /// <summary>

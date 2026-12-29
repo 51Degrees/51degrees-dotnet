@@ -66,9 +66,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard.Helpers
                 NullLoggerFactory.Instance)
                 .SetHttpClient(_httpClient)
                 // The fake handler answers at once, but the fetch still
-                // crosses threads, so the wait is made long enough that a
-                // slow build agent cannot turn a fetch into a Timeout.
-                .SetWaitBudget(TimeSpan.FromSeconds(5));
+                // crosses threads, so a request waits for it however long
+                // the machine takes. The limits only end a hang.
+                .SetWaitBudget(TimeSpan.FromMinutes(1))
+                .SetFetchTimeout(TimeSpan.FromMinutes(1));
             configure?.Invoke(builder);
             Pipeline = new PipelineBuilder(NullLoggerFactory.Instance)
                 .AddFlowElement(builder.Build())

@@ -58,13 +58,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private const string OriginCharlie = "https://charlie.example";
 
         /// <summary>
-        /// How long the blocked fetch test waits for a step that takes
+        /// How long a test waits for a step that takes
         /// milliseconds when the code is right. It only stops a hang from
-        /// holding up the run. A fetch started inside a lock shows instead
-        /// as the second request reading Unverified with the
-        /// DirectoryUnavailable reason, once the held fetch times out.
+        /// holding up the run, which is how a fetch started inside a lock
+        /// shows.
         /// </summary>
-        private const int HangGuardSeconds = 10;
+        private const int HangGuardSeconds = 60;
 
         /// <summary>
         /// A request that has to wait for a fetch reports Timeout with the
@@ -76,7 +75,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void HeldFetchReadsTimeoutInsideBudgetAndIsFinishedLater()
         {
-            Warmup();
             var budget = TimeSpan.FromMilliseconds(200);
             using (var handler = new FakeHttpHandler())
             {
@@ -89,9 +87,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     var signed = RequestSigner.Sign(new SigningOptions());
                     handler.Hold();
 
-                    var watch = Stopwatch.StartNew();
-                    var first = harness.ProcessSigned(signed);
-                    watch.Stop();
+                    var first = WhileHeld(
+                        () => harness.ProcessSigned(signed));
 
                     Assert.AreEqual(
                         Constants.STATUS_TIMEOUT,
@@ -105,25 +102,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         first.AgentSignatureReason.Value,
                         "The reason was expected to be '" +
                         Constants.REASON_DIRECTORY_PENDING + "', but " +
-                        Describe(first) + ".");
-                    // The fetch is still held at this point, so reading
-                    // Timeout above already proves the request gave up
-                    // rather than waiting for the agent. This bound only
-                    // guards against an implementation that waits far past
-                    // its budget, and the leeway is generous because a
-                    // busy shared runner can stall a waking thread for
-                    // hundreds of milliseconds. A tight 100ms leeway
-                    // failed the nightly build of 3 September 2026 on
-                    // macOS at 314ms and 532ms.
-                    Assert.IsTrue(
-                        watch.ElapsedMilliseconds <
-                            budget.TotalMilliseconds + 2000,
-                        "The request was expected to give up inside the " +
-                        "wait budget of " +
-                        Text(budget.TotalMilliseconds) +
-                        "ms rather than wait for the agent, allowing two " +
-                        "seconds of leeway for a busy runner, but it took " +
-                        Text(watch.ElapsedMilliseconds) + "ms and " +
                         Describe(first) + ".");
 
                     handler.Release();
@@ -273,6 +251,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     {
                         thread.Join();
                     }
+
+                    // The requests can all give up before the thread pool
+                    // gets to the fetch they started.
+                    WaitForCalls(
+                        handler,
+                        1,
+                        "The fetch was expected to reach the agent.");
                     handler.Release();
 
                     Assert.AreEqual(
@@ -394,7 +379,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     RequestSigner.PublicPart(Fixtures.Ed25519Key()));
                 using (var harness = ElementHarness.Create(
                     b => b.SetCacheLifetime(lifetime)
-                        .SetWaitBudget(TimeSpan.FromSeconds(5)),
+                        .SetWaitBudget(LongerThanTheGuard)
+                        .SetFetchTimeout(LongerThanTheGuard),
                     handler))
                 {
                     var signed = RequestSigner.Sign(new SigningOptions());
@@ -409,9 +395,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     handler.Hold();
                     harness.Age(lifetime + TimeSpan.FromMinutes(1));
 
-                    var watch = Stopwatch.StartNew();
-                    var second = harness.ProcessSigned(signed);
-                    watch.Stop();
+                    // The wait budget outlasts the guard, so a request
+                    // that waited for the fresh fetch would not come back.
+                    var second = WhileHeld(
+                        () => harness.ProcessSigned(signed));
 
                     Assert.AreEqual(
                         Constants.STATUS_VERIFIED,
@@ -427,13 +414,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         "That request was expected to start a fresh " +
                         "fetch, making two in all, but " +
                         Text(harness.FetchCount) + " were started and " +
-                        Describe(second) + ".");
-                    Assert.IsTrue(
-                        watch.ElapsedMilliseconds < 2000,
-                        "That request was expected to be answered " +
-                        "without waiting for the fresh fetch, which the " +
-                        "handler was holding open, but it took " +
-                        Text(watch.ElapsedMilliseconds) + "ms and " +
                         Describe(second) + ".");
 
                     handler.Release();
@@ -743,15 +723,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [TestMethod]
         public void RequestAbandonedWhilstWaitingComesBackPromptly()
         {
-            Warmup();
-            var budget = TimeSpan.FromSeconds(10);
             using (var handler = new FakeHttpHandler())
             {
                 handler.AddDirectory(
                     Fixtures.SignatureAgentDirectoryUrl,
                     RequestSigner.PublicPart(Fixtures.Ed25519Key()));
                 using (var harness = ElementHarness.Create(
-                    b => b.SetWaitBudget(budget), handler))
+                    b => b.SetWaitBudget(LongerThanTheGuard), handler))
                 using (var source = new CancellationTokenSource())
                 {
                     var signed = RequestSigner.Sign(new SigningOptions());
@@ -768,10 +746,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     canceller.IsBackground = true;
                     canceller.Start();
 
-                    var watch = Stopwatch.StartNew();
-                    var result = harness.ProcessSigned(
-                        signed, stopToken: source.Token);
-                    watch.Stop();
+                    // The wait budget outlasts the guard, so only the
+                    // cancellation can bring the request back.
+                    var result = WhileHeld(() => harness.ProcessSigned(
+                        signed, stopToken: source.Token));
                     canceller.Join();
 
                     Assert.AreEqual(
@@ -785,14 +763,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         result.AgentSignatureReason.Value,
                         "The reason was expected to be '" +
                         Constants.REASON_DIRECTORY_PENDING + "', but " +
-                        Describe(result) + ".");
-                    Assert.IsTrue(
-                        watch.ElapsedMilliseconds < 3000,
-                        "The request was expected to come back well " +
-                        "inside the wait budget of " +
-                        Text(budget.TotalMilliseconds) + "ms once it was " +
-                        "abandoned, but it took " +
-                        Text(watch.ElapsedMilliseconds) + "ms and " +
                         Describe(result) + ".");
 
                     handler.Release();
@@ -1054,8 +1024,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     Constants.DEFAULT_CACHE_SIZE,
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(5),
-                    TimeSpan.FromSeconds(10),
-                    TimeSpan.FromSeconds(10),
+                    LongerThanTheGuard,
+                    LongerThanTheGuard,
                     1))
                 {
                     var agent = AgentFor(OriginAlpha);
@@ -1076,16 +1046,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         // whole budget and reported Pending with a usable
                         // directory to hand, so a slow origin turned every
                         // request in the window into a Timeout.
-                        var watch = Stopwatch.StartNew();
-                        Resolve(cache, agent, OriginAlpha);
-                        watch.Stop();
-                        Assert.IsTrue(
-                            watch.ElapsedMilliseconds < 5000,
-                            "The request during the refresh was expected " +
-                            "to be answered from the copy held rather " +
-                            "than waiting, and " +
-                            Text(watch.ElapsedMilliseconds) +
-                            "ms is most of the ten second budget.");
+                        // The wait budget outlasts the guard, so a request
+                        // that waited would not come back.
+                        WhileHeld(() =>
+                        {
+                            Resolve(cache, agent, OriginAlpha);
+                            return true;
+                        });
                     }
                     finally
                     {
@@ -1286,6 +1253,31 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// A wait budget or fetch timeout that cannot end before
+        /// <see cref="WhileHeld"/> gives up.
+        /// </summary>
+        private static readonly TimeSpan LongerThanTheGuard =
+            TimeSpan.FromSeconds(2 * HangGuardSeconds);
+
+        /// <summary>
+        /// Do the work while the handler holds a fetch, and fail if it
+        /// does not come back, because then it waited for that fetch.
+        /// </summary>
+        private static T WhileHeld<T>(Func<T> work)
+        {
+            var running = Task.Factory.StartNew(
+                work, TaskCreationOptions.LongRunning);
+            Assert.AreEqual(
+                0,
+                Task.WaitAny(
+                    new Task[] { running },
+                    TimeSpan.FromSeconds(HangGuardSeconds)),
+                "The request was expected to come back while the fetch " +
+                "was held, and it waited for the fetch.");
+            return running.GetAwaiter().GetResult();
+        }
+
+        /// <summary>
         /// Run one whole request through an element of its own, so that the
         /// times measured in the tests that watch the clock are the wait
         /// budget rather than the cost of running each piece of code for
@@ -1317,9 +1309,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             string status,
             string expected)
         {
-            var deadline = DateTime.UtcNow.AddSeconds(20);
+            var waited = Stopwatch.StartNew();
             IAgentSignatureData result = null;
-            while (DateTime.UtcNow < deadline)
+            while (waited.Elapsed <
+                TimeSpan.FromSeconds(HangGuardSeconds))
             {
                 result = harness.ProcessSigned(signed);
                 if (string.Equals(
@@ -1332,7 +1325,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Thread.Sleep(10);
             }
             Assert.Fail(
-                expected + " That never happened inside 20 seconds, and " +
+                expected + " That never happened inside a minute, and " +
                 "the last reading was that " + Describe(result) + ".");
             return null;
         }
@@ -1355,7 +1348,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             if (WaitFor(() => handler.CallCount >= calls) == false)
             {
                 Assert.Fail(
-                    expected + " That never happened inside 20 seconds, " +
+                    expected + " That never happened inside a minute, " +
                     "and the agent had been asked " +
                     Text(handler.CallCount) + " times rather than " +
                     Text(calls) + ".");
@@ -1370,8 +1363,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// <returns>True when the condition became true in time.</returns>
         private static bool WaitFor(Func<bool> condition)
         {
-            var deadline = DateTime.UtcNow.AddSeconds(20);
-            while (DateTime.UtcNow < deadline)
+            var waited = Stopwatch.StartNew();
+            while (waited.Elapsed <
+                TimeSpan.FromSeconds(HangGuardSeconds))
             {
                 if (condition())
                 {

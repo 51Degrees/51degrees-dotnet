@@ -196,6 +196,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
+        /// The check made in the background, or null where no address to
+        /// check has been configured. This is here so that the tests can
+        /// wait for it to end.
+        /// </summary>
+        internal Task ReachabilityCheck { get; private set; }
+
+        /// <summary>
         /// Where an address to check has been configured, fetch it once in
         /// the background and say plainly in the log whether this
         /// deployment can reach an agent's keys at all.
@@ -226,7 +233,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 _httpClient,
                 null,
                 _configuration.MaxResponseBytes);
-            _ = Task.Run(async () =>
+            ReachabilityCheck = Task.Run(async () =>
             {
                 try
                 {

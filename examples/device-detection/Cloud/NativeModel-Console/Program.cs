@@ -223,7 +223,11 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.NativeModelLookup
                 try
                 {
                     new Example().Run(
-                        resourceKey, loggerFactory, Console.Out);
+                        resourceKey,
+                        loggerFactory,
+                        Console.Out,
+                        cloudRequestTimeoutSeconds:
+                            ExampleUtils.GetCloudTimeoutFromEnv());
                 }
                 catch (Exception exception)
                     when (ExampleUtils.IsCloudFailure(exception))

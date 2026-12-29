@@ -43,9 +43,9 @@ internal static class ExampleWithoutKey
     /// <summary>
     /// How long an example may take to end. It loads no data file and calls
     /// either no service or a stand-in on this machine, so it ends in
-    /// seconds.
+    /// seconds, and this only ends a hang.
     /// </summary>
-    private const int TimeoutMilliseconds = 60000;
+    private const int TimeoutMilliseconds = 300000;
 
     /// <summary>
     /// The variable every cloud example reads its resource key from.

@@ -29,6 +29,7 @@ and is in neither of the last two tables.
 | Name | What it holds | Default when it is not set |
 | --- | --- | --- |
 | `_51DEGREES_CLOUD_ENDPOINT` | The address of the cloud service to call, ending `/api/v4/` | The public cloud service |
+| `_51DEGREES_CLOUD_TIMEOUT_SECONDS` | How many seconds a Device Detection cloud console example waits for each request, as a whole number above 0. The packages do not read it. | Two seconds |
 | `_51DEGREES_DD_PATH` | The path of a Device Detection data file | The free file in `cxx/data/device-detection` |
 | `_51DEGREES_IPI_PATH` | The path of an IP Intelligence data file | The free file in `cxx/data/ip-intelligence` |
 | `_51DEGREES_EVIDENCE_YAML` | The path of a YAML evidence file for the on-premise example tests | `20000 Evidence Records.yml` for Device Detection and `evidence.yml` for IP Intelligence, found by name under `cxx/data` |

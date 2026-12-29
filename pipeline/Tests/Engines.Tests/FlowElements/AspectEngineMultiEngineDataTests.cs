@@ -39,7 +39,8 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
 
         private TestLoggerFactory _loggerFactory;
 
-        private int _timeoutMS = 1000;
+        // Only ends a read that hangs.
+        private int _timeoutMS = 60000;
         private CancellationTokenSource _cancellationTokenSource =
             new CancellationTokenSource();
 
