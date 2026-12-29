@@ -2173,28 +2173,30 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Core.Constants.EVIDENCE_REQUEST_QUERY_KEY,
             };
 
-            private readonly bool _trustForwarded;
-
             /// <summary>
-            /// The named keys under the query prefix, which are accepted
-            /// where forwarded evidence is trusted but never published.
+            /// Every key that is accepted, being the named keys and, where
+            /// forwarded evidence is trusted, the same names under the query
+            /// prefix, which are never published. It answers for whole keys
+            /// and for their parts, so the two answers always agree.
             /// </summary>
-            private readonly HashSet<string> _forwardedKeys;
+            private readonly EvidenceKeyFilterWhitelist _accepted;
 
             public AgentSignatureEvidenceKeyFilter(bool trustForwarded)
                 : base(NamedKeys())
             {
-                _trustForwarded = trustForwarded;
-                _forwardedKeys = new HashSet<string>(
-                    StringComparer.OrdinalIgnoreCase);
-                foreach (var key in Whitelist.Keys)
+                var accepted = NamedKeys();
+                if (trustForwarded)
                 {
-                    _forwardedKeys.Add(
-                        _queryPrefix + key.Substring(
-                            key.IndexOf(
-                                Core.Constants.EVIDENCE_SEPERATOR,
-                                StringComparison.Ordinal) + 1));
+                    foreach (var key in Whitelist.Keys)
+                    {
+                        accepted.Add(
+                            _queryPrefix + key.Substring(
+                                key.IndexOf(
+                                    Core.Constants.EVIDENCE_SEPERATOR,
+                                    StringComparison.Ordinal) + 1));
+                    }
                 }
+                _accepted = new EvidenceKeyFilterWhitelist(accepted);
             }
 
             /// <summary>
@@ -2275,13 +2277,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             /// </remarks>
             public override bool Include(string key)
             {
-                if (key == null)
-                {
-                    return false;
-                }
-                return base.Include(key) ||
-                    (_trustForwarded && _forwardedKeys.Contains(key));
+                return key != null && _accepted.Include(key);
             }
+
+            /// <inheritdoc/>
+            public override bool MightIncludeAny(string prefix) =>
+                _accepted.MightIncludeAny(prefix);
+
+            /// <inheritdoc/>
+            public override bool MightInclude(string prefix, string name) =>
+                _accepted.MightInclude(prefix, name);
 
             /// <inheritdoc/>
             public override int? Order(string key)

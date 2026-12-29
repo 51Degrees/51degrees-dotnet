@@ -64,7 +64,7 @@ namespace FiftyOne.Pipeline.Examples.Shared
         /// A list of all the evidence keys that this Flow Element can
         /// make use of.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter => new EvidenceKeyFilterWhitelist(
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } = new EvidenceKeyFilterWhitelist(
             new List<string>()
         {
             Constants.PRIMECHECKER_EVIDENCE_KEY

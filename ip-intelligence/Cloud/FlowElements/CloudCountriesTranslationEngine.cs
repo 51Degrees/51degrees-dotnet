@@ -88,7 +88,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// The filter that defines the evidence that is used by
         /// this engine.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>());
 
         /// <summary>

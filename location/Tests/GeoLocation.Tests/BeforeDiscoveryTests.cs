@@ -68,6 +68,19 @@ public class BeforeDiscoveryTests
     }
 
     /// <summary>
+    /// The filter is asked for several times on each request, so the engine
+    /// keeps one.
+    /// </summary>
+    [TestMethod]
+    public void GeoLocationEngine_KeepsItsEvidenceKeyFilter()
+    {
+        var engine = new GeoLocationCloudEngineBuilder(
+            Loggers).Build(GeoLocationProvider.FiftyOneDegrees);
+
+        Assert.AreSame(engine.EvidenceKeyFilter, engine.EvidenceKeyFilter);
+    }
+
+    /// <summary>
     /// A pipeline of a stub cloud request engine that cannot give its
     /// property list, followed by the engine.
     /// </summary>

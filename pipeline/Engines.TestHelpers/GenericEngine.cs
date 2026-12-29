@@ -35,7 +35,7 @@ namespace FiftyOne.Pipeline.Engines.TestHelpers
 
         public override string ElementDataKey { get; }
 
-        public override IEvidenceKeyFilter EvidenceKeyFilter => new EvidenceKeyFilterWhitelist(new List<string>());
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } = new EvidenceKeyFilterWhitelist(new List<string>());
 
         public override IList<IAspectPropertyMetaData> Properties { get; }
 

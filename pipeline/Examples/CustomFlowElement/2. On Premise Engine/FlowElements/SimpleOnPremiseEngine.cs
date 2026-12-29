@@ -84,7 +84,7 @@ namespace Examples.OnPremiseEngine.FlowElements
         public override string ElementDataKey => "starsign";
 
         // The only item of evidence needed is "date-of-birth".
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>() { "date-of-birth" });
 
         public override IList<IAspectPropertyMetaData> Properties => new List<IAspectPropertyMetaData>() {

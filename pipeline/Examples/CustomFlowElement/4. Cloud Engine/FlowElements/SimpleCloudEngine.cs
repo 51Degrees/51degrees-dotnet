@@ -57,7 +57,7 @@ namespace Examples.CloudEngine.FlowElements
         
         public override string ElementDataKey => "starsign";
 
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             // This engine needs no evidence. 
             // It works from the cloud request data.
             new EvidenceKeyFilterWhitelist(new List<string>());

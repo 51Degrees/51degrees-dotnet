@@ -115,6 +115,42 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         public override bool Include(string key)
             => base.Include(key) || IsStoredValue(key);
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// True for the prefixes of the listed keys and of the page
+        /// script's stored values.
+        /// </remarks>
+        public override bool MightIncludeAny(string prefix)
+            => ListMightIncludeAny(prefix) || IsStoredValueSource(prefix);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// True for a listed key, and for any query or cookie name that
+        /// starts <c>51D_</c>. That takes in the bare name <c>51D_</c>, which
+        /// <see cref="Include(string)"/> then leaves out. A null name throws
+        /// an <see cref="ArgumentNullException"/>.
+        /// </remarks>
+        public override bool MightInclude(string prefix, string name)
+            => ListMightInclude(prefix, name) ||
+                (IsStoredValueSource(prefix) &&
+                name.StartsWith(
+                    StoredValuePrefix, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// True for a prefix that a page script's values arrive under.
+        /// </summary>
+        private static bool IsStoredValueSource(string prefix)
+        {
+            foreach (var source in StoredValueSources)
+            {
+                if (source.Equals(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>
         /// The listed key's order, or for a stored value that is not listed,
         /// one after the last listed key.
