@@ -210,6 +210,15 @@ Both products:
   what `GetWeighted` gives, and with the cloud engine it's the one that was set.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
+- If you build the on-premise IP Intelligence engine without a property that
+  your data file has, reading that property now gives the reason
+  `PropertyExcludedFromEngineConfiguration`. It used to give
+  `DataFileUpgradeRequired`, whichever data file you had. So did a property the
+  engine was built with, where there was no result to read it from, and that
+  gives `Unknown` now. The case of a tier's name no longer matters. This can
+  need action if your code checks the reason or the message. An engine of your
+  own whose `DataSourceTier` isn't one of the names its properties give in
+  `DataTiersWherePresent` can implement the new `IDataTierEngine`.
 - The test helpers find the data files in the `cxx` data folders.
 - The built in HumanConfidence derived property script is version 0.10.0.
   HumanConfidence is High, Medium or Low, and never Unknown. With on-premise

@@ -62,6 +62,35 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
             Assert.AreEqual(MissingPropertyReason.DataFileUpgradeRequired, result.Reason);
         }
 
+        /// <summary>
+        /// Where the engine gives the tier by the name its properties use,
+        /// that is compared and not its data source tier.
+        /// </summary>
+        [TestMethod]
+        [DataRow("premium", "lite",
+            MissingPropertyReason.PropertyExcludedFromEngineConfiguration)]
+        [DataRow("Premium", "lite",
+            MissingPropertyReason.PropertyExcludedFromEngineConfiguration)]
+        [DataRow("lite", "premium",
+            MissingPropertyReason.DataFileUpgradeRequired)]
+        public void MissingPropertyService_GetReason_NamedTier(
+            string dataTier,
+            string dataSourceTier,
+            MissingPropertyReason expected)
+        {
+            Mock<IAspectEngine> engine = new Mock<IAspectEngine>();
+            engine.Setup(e => e.DataSourceTier).Returns(dataSourceTier);
+            engine.As<IDataTierEngine>()
+                .Setup(e => e.DataTier).Returns(dataTier);
+            engine.Setup(e => e.HasLoadedProperties).Returns(true);
+            ConfigureProperty(engine, false);
+
+            var result = _service.GetMissingPropertyReason(
+                "testProperty", engine.Object);
+
+            Assert.AreEqual(expected, result.Reason);
+        }
+
         public interface ITestData : IAspectData
         {
             public string TestProperty { get; }
