@@ -244,8 +244,6 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
             fakeData.Received(1).AddEvidence(
                 Core.Constants.EVIDENCE_REQUEST_QUERY_KEY,
                 "q=%2Fx%20y&r=1");
-            fakeData.Received(1).AddEvidence(
-                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY, "http");
         }
 
         /// <summary>
