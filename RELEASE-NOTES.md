@@ -294,6 +294,9 @@ Both products:
   for a message, look for those. If a registry's address isn't a valid HTTP or
   HTTPS one and has an `@` in it, you only see its scheme and `...`, or just
   `...`.
+- A request that starts a fetch of an agent's keys is now answered from that
+  fetch, even if it's finished at once and can't be kept, such as with a
+  `max-age` of 0. Before, the request could make a second fetch.
 - The signature base is limited to 64 KB (`Constants.MAX_SIGNATURE_BASE_BYTES`).
   A longer one is Unverified, with the new reason `BaseTooLarge`.
 - RSA keys must be 2048 to 8192 bits, with an odd exponent from 3 to 2^31 - 1
