@@ -167,8 +167,11 @@ $endAtLimit = {
         # would not be ended.
         $install = Start-Process dotnet -PassThru -NoNewWindow `
             -ArgumentList 'tool', 'install', 'dotnet-stack', '--tool-path', "`"$tools`"" `
-            -RedirectStandardOutput "$LimitLog.stacks" -RedirectStandardError "$LimitLog.errors"
-        if (-not $install.WaitForExit(120000)) { $install.Kill($true) }
+            -RedirectStandardOutput "$LimitLog.install" -RedirectStandardError "$LimitLog.errors"
+        if (-not $install.WaitForExit(120000)) {
+            $install.Kill($true)
+            throw "dotnet-stack took longer than two minutes to install."
+        }
         if (-not (Test-Path $tools)) { throw "dotnet-stack was not installed." }
         $tool = Get-ChildItem $tools -Recurse -Force -Filter 'dotnet-stack.dll' |
             Select-Object -First 1
@@ -185,7 +188,7 @@ $endAtLimit = {
     } catch {
         Add-Content $LimitLog "The stacks could not be read: $($_.Exception.Message)"
     }
-    Remove-Item "$LimitLog.stacks", "$LimitLog.errors" -ErrorAction SilentlyContinue
+    Remove-Item "$LimitLog.install", "$LimitLog.stacks", "$LimitLog.errors" -ErrorAction SilentlyContinue
     $hosts | Stop-Process -Force -ErrorAction SilentlyContinue
     if ($hosts.Count -gt 0) { Start-Sleep -Seconds 60 }
     Get-Running | Stop-Process -Force -ErrorAction SilentlyContinue
