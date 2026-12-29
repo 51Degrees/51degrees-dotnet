@@ -164,7 +164,8 @@ namespace FiftyOne.Pipeline.Engines.Services
         /// <list type="number">
         /// <item>
         /// If the engine's meta-data lists the property, an on-premise
-        /// engine whose <see cref="IAspectEngine.DataSourceTier"/> is not in
+        /// engine whose <see cref="IAspectEngine.DataSourceTier"/>, or
+        /// <see cref="IDataTierEngine.DataTier"/> where it has one, is not in
         /// the property's
         /// <see cref="IAspectPropertyMetaData.DataTiersWherePresent"/> gives
         /// <see cref="MissingPropertyReason.DataFileUpgradeRequired"/>.
@@ -218,7 +219,9 @@ namespace FiftyOne.Pipeline.Engines.Services
                 if (property != null)
                 {
                     if (isCloudEngine == false &&
-                        property.DataTiersWherePresent.Any(t => t == engine.DataSourceTier) == false)
+                        property.DataTiersWherePresent.Contains(
+                            DataTier(engine),
+                            StringComparer.OrdinalIgnoreCase) == false)
                     {
                         return MissingPropertyReason.DataFileUpgradeRequired;
                     }
@@ -251,6 +254,13 @@ namespace FiftyOne.Pipeline.Engines.Services
 
             return MissingPropertyReason.Unknown;
         }
+
+        /// <summary>
+        /// The tier of the engine's data, by the name its properties use.
+        /// </summary>
+        private static string DataTier(IAspectEngine engine) =>
+            engine is IDataTierEngine named ?
+                named.DataTier : engine.DataSourceTier;
 
         /// <summary>
         /// Build the developer-facing description string for the supplied
