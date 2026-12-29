@@ -89,6 +89,8 @@ public class WebDemoUnreachableCloudTests
         start.Environment["_51DEGREES_EXAMPLE_HTTP_PORTS"] = port.ToString();
 
         var output = new StringBuilder();
+        // The demo can still be writing while a message is made.
+        string Log() { lock (output) { return output.ToString(); } }
         using var process = new Process { StartInfo = start };
         process.OutputDataReceived += (_, e) => { lock (output) { output.AppendLine(e.Data); } };
         process.ErrorDataReceived += (_, e) => { lock (output) { output.AppendLine(e.Data); } };
@@ -116,11 +118,11 @@ public class WebDemoUnreachableCloudTests
                 catch (HttpRequestException)
                 {
                     Assert.IsFalse(process.HasExited,
-                        "The demo ended before it served: " + output);
+                        "The demo ended before it served: " + Log());
                     Thread.Sleep(200);
                 }
             }
-            Assert.IsNotNull(holding, "The demo never served: " + output);
+            Assert.IsNotNull(holding, "The demo never served: " + Log());
             Assert.AreEqual(HttpStatusCode.OK, holding.StatusCode);
 
             var check = await client.PostAsync("/human-check",
@@ -133,7 +135,7 @@ public class WebDemoUnreachableCloudTests
             // Medium goes to the challenge, never through to the page.
             var page = await client.GetAsync("/");
             Assert.AreEqual(HttpStatusCode.Redirect, page.StatusCode,
-                "The demo should not let the page through: " + output);
+                "The demo should not let the page through: " + Log());
             Assert.AreEqual("/challenge", page.Headers.Location.ToString());
         }
         finally
