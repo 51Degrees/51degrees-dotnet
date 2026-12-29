@@ -22,6 +22,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.Core.Data
 {
@@ -32,8 +33,12 @@ namespace FiftyOne.Pipeline.Core.Data
     /// of an evidence key then this aggregator will allow it as well, even
     /// if none of the other child filters do.
     /// </summary>
-    public class EvidenceKeyFilterAggregator : EvidenceKeyFilterWhitelist, IEvidenceKeyFilter
+    public class EvidenceKeyFilterAggregator : EvidenceKeyFilterWhitelist, IEvidenceKeyFilter, IVaryHeaders
     {
+        private const string HeaderPrefix =
+            Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Constants.EVIDENCE_SEPERATOR;
+
         private List<IEvidenceKeyFilter> _filters;
 
         /// <summary>
@@ -93,6 +98,36 @@ namespace FiftyOne.Pipeline.Core.Data
             }
         }
         
+        /// <summary>
+        /// The headers for Vary from the child filters whose keys aren't in
+        /// this instance's own list.
+        /// </summary>
+        public IEnumerable<string> VaryHeaders
+        {
+            get
+            {
+                var names = new List<string>();
+                foreach (var filter in _filters)
+                {
+                    if (filter is EvidenceKeyFilterWhitelist list)
+                    {
+                        names.AddRange(list.Whitelist.Keys
+                            .Where(key => key.StartsWith(
+                                HeaderPrefix,
+                                StringComparison.OrdinalIgnoreCase))
+                            .Select(key =>
+                                key.Substring(HeaderPrefix.Length)));
+                    }
+                    if ((filter as IVaryHeaders)?.VaryHeaders is
+                        IEnumerable<string> named)
+                    {
+                        names.AddRange(named);
+                    }
+                }
+                return names;
+            }
+        }
+
         /// <summary>
         /// Check if the specified evidence key is included by this filter.
         /// </summary>

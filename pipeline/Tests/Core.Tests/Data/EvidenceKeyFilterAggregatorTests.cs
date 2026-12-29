@@ -52,6 +52,30 @@ namespace FiftyOne.Pipeline.Core.Tests.Data
             Assert.IsFalse(_filter.Include("key5"));
         }
 
+        /// <summary>
+        /// The headers of a child filter whose list isn't merged, because
+        /// its keys are case sensitive, are given for Vary, and so are those
+        /// a child filter names itself.
+        /// </summary>
+        [TestMethod]
+        public void EvidenceKeyFilterAggregator_VaryHeaders()
+        {
+            var naming = new Moq.Mock<IEvidenceKeyFilter>();
+            naming.As<IVaryHeaders>()
+                .SetupGet(f => f.VaryHeaders).Returns(new[] { "Two" });
+            _filter = new EvidenceKeyFilterAggregator();
+            _filter.AddFilter(
+                new EvidenceKeyFilterWhitelist(new List<string>() { "header.Merged" }));
+            _filter.AddFilter(new EvidenceKeyFilterWhitelist(
+                new List<string>() { "Header.One", "query.none" },
+                StringComparer.Ordinal));
+            _filter.AddFilter(naming.Object);
+
+            CollectionAssert.AreEqual(
+                new[] { "One", "Two" }, new List<string>(_filter.VaryHeaders));
+            Assert.IsTrue(_filter.Whitelist.ContainsKey("header.merged"));
+        }
+
         [TestMethod]
         /// <summary>
         /// Check that the Include method works as expected for an

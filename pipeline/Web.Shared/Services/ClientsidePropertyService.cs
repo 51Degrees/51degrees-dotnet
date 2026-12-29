@@ -159,12 +159,22 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             var headersAffectingJavaScript = new List<string>();
             gotExceptions = false;
 
-            foreach (var flowElement in _pipeline.FlowElements)
+            // FlowElements leaves out an element whose type isn't public, or is
+            // nested in another, if the Pipeline has elements that run in
+            // parallel.
+            foreach (var flowElement in _pipeline.AllFlowElements())
             {
                 IEvidenceKeyFilter filter;
+                var names = new List<string>();
                 try
                 {
                     filter = flowElement.EvidenceKeyFilter;
+                    // A filter can name headers that aren't in a list.
+                    if ((filter as IVaryHeaders)?.VaryHeaders is
+                        IEnumerable<string> named)
+                    {
+                        names.AddRange(named);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -183,22 +193,27 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                 var inclusionList = filter as EvidenceKeyFilterWhitelist;
                 if (inclusionList != null)
                 {
-                    headersAffectingJavaScript.AddRange(inclusionList.Whitelist
+                    names.InsertRange(0, inclusionList.Whitelist
                         .Where(entry => entry.Key.StartsWith(
                             Core.Constants.EVIDENCE_HTTPHEADER_PREFIX + 
                             Core.Constants.EVIDENCE_SEPERATOR, 
-                            StringComparison.OrdinalIgnoreCase) &&
-                            // Exclude any header names that contain
-                            // control characters.
-                            entry.Key.Any(c => char.IsControl(c)) == false)
+                            StringComparison.OrdinalIgnoreCase))
                         .Select(entry => entry.Key.Substring(entry.Key.IndexOf(
                             Core.Constants.EVIDENCE_SEPERATOR, 
-                            StringComparison.OrdinalIgnoreCase) + 1))
-                        // Only include headers that are not already in
-                        // the list.
-                        .Where(entry => headersAffectingJavaScript.Contains(
-                            entry, StringComparer.OrdinalIgnoreCase) == false)
-                        .Distinct(StringComparer.OrdinalIgnoreCase));
+                            StringComparison.OrdinalIgnoreCase) + 1)));
+                }
+
+                // Exclude any header names that contain control characters,
+                // and only include headers that are not already in the list.
+                foreach (var name in names)
+                {
+                    if (string.IsNullOrEmpty(name) == false &&
+                        name.Any(c => char.IsControl(c)) == false &&
+                        headersAffectingJavaScript.Contains(
+                            name, StringComparer.OrdinalIgnoreCase) == false)
+                    {
+                        headersAffectingJavaScript.Add(name);
+                    }
                 }
             }
             headers = new StringValues(headersAffectingJavaScript.ToArray());

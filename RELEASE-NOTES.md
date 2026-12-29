@@ -319,6 +319,16 @@ Both products:
 
   The other rules for signatures are in the
   [specification](https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md).
+- The `Vary` header of the client-side JavaScript and JSON now names the headers
+  of an element whose class isn't public, or is nested in another class, if the
+  pipeline runs other elements in parallel. They were left out before. In such a
+  pipeline the names can also be in a different order. An evidence key that's
+  only `header.`, with no name, no longer adds an empty name.
+- An evidence key filter of your own can implement `IVaryHeaders` to name
+  headers for `Vary`. Use it if the filter has no list of keys, or if a header
+  can change the result and isn't in the list.
+- `EvidenceKeyFilterAggregator` implements `IVaryHeaders`. If you add a filter
+  with case-sensitive keys to it, `Vary` now has that filter's headers too.
 
 ### Names of environment variables and build options
 

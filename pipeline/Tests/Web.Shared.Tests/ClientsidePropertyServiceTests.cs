@@ -29,10 +29,12 @@ using FiftyOne.Pipeline.JsonBuilder.Data;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
 using FiftyOne.Pipeline.Web.Shared.Adapters;
 using FiftyOne.Pipeline.Web.Shared.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Newtonsoft.Json;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.Web.Shared.Tests
 {
@@ -203,6 +205,126 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
                 DEFAULT_ETAG,
                 expectedVary, 
                 null);
+        }
+
+        /// <summary>
+        /// Every element of a Pipeline names its headers in Vary, in the
+        /// order they were added. That includes one whose type isn't public,
+        /// also if other elements run in parallel.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void VaryHeader_EveryElementOfAPipeline(bool parallel)
+        {
+            var open = ConfigureElements(
+                new List<string>() { "header.host", "query.one" },
+                new List<string>() { "header.Host", "header.last" });
+            var notPublic = new NotPublicElement("header.user-agent");
+            Assert.IsTrue(open[0].GetType().IsPublic);
+            Assert.IsFalse(notPublic.GetType().IsPublic);
+            var builder = new PipelineBuilder(NullLoggerFactory.Instance);
+            if (parallel)
+            {
+                builder.AddFlowElementsParallel(open[0], notPublic);
+            }
+            else
+            {
+                builder.AddFlowElement(open[0]).AddFlowElement(notPublic);
+            }
+            using var pipeline = builder.AddFlowElement(open[1]).Build();
+            Configure();
+            _service = new ClientsidePropertyService(pipeline, _logger);
+
+            _service.ServeJson(_context.Object, _flowData.Object);
+
+            _response.Verify(r => r.SetHeader("Vary", "host,user-agent,last"));
+        }
+
+        /// <summary>
+        /// A filter can name headers for Vary itself. They come after those
+        /// in its list, if it has one.
+        /// </summary>
+        [TestMethod]
+        public void VaryHeader_NamedByTheFilter()
+        {
+            Configure(new IEvidenceKeyFilter[]
+            {
+                new NamingFilter("header.host", "Forwarded", "HOST", "a\nb"),
+                new Mock<IEvidenceKeyFilter>().Object,
+                WithoutAList("X-One", "forwarded", null, ""),
+                WithoutAList(null),
+            }.Select(filter =>
+            {
+                var element = new Mock<IFlowElement>();
+                element.Setup(e => e.EvidenceKeyFilter).Returns(filter);
+                return element.Object;
+            }).ToList());
+
+            _service.ServeJavascript(_context.Object, _flowData.Object);
+
+            _response.Verify(r => r.SetHeader("Vary", "host,Forwarded,X-One"));
+        }
+
+        /// <summary>
+        /// An element whose type isn't public, with one key in its list.
+        /// </summary>
+        private sealed class NotPublicElement : IFlowElement
+        {
+            public NotPublicElement(string key)
+            {
+                EvidenceKeyFilter = new EvidenceKeyFilterWhitelist(
+                    new List<string>() { key });
+            }
+
+            public IEvidenceKeyFilter EvidenceKeyFilter { get; }
+
+            public string ElementDataKey => "not-public";
+
+            public bool IsConcurrent => false;
+
+            public bool IsDisposed => false;
+
+            public IList<IElementPropertyMetaData> Properties =>
+                new List<IElementPropertyMetaData>();
+
+            public void AddPipeline(IPipeline pipeline)
+            {
+            }
+
+            public void Process(IFlowData data)
+            {
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        /// <summary>
+        /// A filter with no list that names headers for Vary.
+        /// </summary>
+        private static IEvidenceKeyFilter WithoutAList(params string[] names)
+        {
+            var filter = new Mock<IEvidenceKeyFilter>();
+            filter.As<IVaryHeaders>()
+                .SetupGet(f => f.VaryHeaders).Returns(names);
+            return filter.Object;
+        }
+
+        /// <summary>
+        /// A filter with a list of one key that names more headers for Vary.
+        /// </summary>
+        private sealed class NamingFilter
+            : EvidenceKeyFilterWhitelist, IVaryHeaders
+        {
+            public NamingFilter(string key, params string[] names)
+                : base(new List<string>() { key })
+            {
+                VaryHeaders = names;
+            }
+
+            public IEnumerable<string> VaryHeaders { get; }
         }
 
         /// <summary>
@@ -385,6 +507,11 @@ namespace FiftyOne.Pipeline.Web.Shared.Tests
                     Mock<IFlowElement> mockElement = new Mock<IFlowElement>();
                     IEvidenceKeyFilter filter = new EvidenceKeyFilterWhitelist(entry);
                     mockElement.Setup(e => e.EvidenceKeyFilter).Returns(filter);
+                    // A Pipeline needs these to be built.
+                    mockElement.Setup(e => e.ElementDataKey)
+                        .Returns("element-" + flowElements.Count);
+                    mockElement.Setup(e => e.Properties)
+                        .Returns(new List<IElementPropertyMetaData>());
 
                     flowElements.Add(mockElement.Object);
                 }
