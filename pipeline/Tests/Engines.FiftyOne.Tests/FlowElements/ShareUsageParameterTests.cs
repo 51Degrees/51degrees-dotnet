@@ -157,10 +157,10 @@ public class ShareUsageParameterTests
     private static void AssertOnlyAllowedParameters(string xml)
     {
         Assert.Contains(
-            "<query Name=\"51D_ScreenPixelsWidth\"><![CDATA[1080]]></query>",
+            "<query Name=\"51D_ScreenPixelsWidth\">1080</query>",
             xml);
         Assert.Contains(
-            "<query Name=\"used-parameter\"><![CDATA[used-value]]></query>",
+            "<query Name=\"used-parameter\">used-value</query>",
             xml);
         Assert.DoesNotContain("password-value", xml,
             "A parameter no Flow Element accepts must not be shared.");

@@ -145,12 +145,12 @@ public class ShareUsageAcceptsNoEvidenceTests
 
         var xml = string.Concat(_capture.Xml);
         Assert.Contains(
-            "<header Name=\"x-test\"><![CDATA[test-value]]></header>", xml);
+            "<header Name=\"x-test\">test-value</header>", xml);
         Assert.Contains(
-            "<header Name=\"user-agent\"><![CDATA[from-evidence]]></header>",
+            "<header Name=\"user-agent\">from-evidence</header>",
             xml);
         Assert.Contains(
-            "<cookie Name=\"51D_ScreenPixelsWidth\"><![CDATA[1080]]></cookie>",
+            "<cookie Name=\"51D_ScreenPixelsWidth\">1080</cookie>",
             xml);
         Assert.Contains("<ClientIP>1.2.3.4</ClientIP>", xml);
         Assert.DoesNotContain("from-request", xml);
@@ -194,8 +194,8 @@ public class ShareUsageAcceptsNoEvidenceTests
         var xml = string.Concat(_capture.Xml);
         Assert.AreEqual(2, xml.Split("<Device>").Length - 1,
             "Two different requests should be shared, once each.");
-        Assert.Contains("[first]", xml);
-        Assert.Contains("[second]", xml);
+        Assert.Contains(">first<", xml);
+        Assert.Contains(">second<", xml);
     }
 
     /// <summary>
@@ -234,15 +234,15 @@ public class ShareUsageAcceptsNoEvidenceTests
 
         var xml = string.Concat(_capture.Xml);
         Assert.Contains(
-            $"<server Name=\"ja4\"><![CDATA[{ja4}]]></server>", xml);
+            $"<server Name=\"ja4\">{ja4}</server>", xml);
         Assert.Contains(
-            $"<server Name=\"h2\"><![CDATA[{h2}]]></server>", xml);
+            $"<server Name=\"h2\">{h2}</server>", xml);
         Assert.Contains(
-            $"<fiftyone Name=\"{billingName}\"><![CDATA[{billingValue}]]>" +
+            $"<fiftyone Name=\"{billingName}\">{billingValue}" +
             "</fiftyone>",
             xml);
         Assert.Contains(
-            "<header Name=\"user-agent\"><![CDATA[from-request]]></header>",
+            "<header Name=\"user-agent\">from-request</header>",
             xml);
     }
 }

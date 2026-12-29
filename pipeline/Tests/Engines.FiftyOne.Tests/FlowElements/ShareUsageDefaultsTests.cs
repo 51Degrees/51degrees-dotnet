@@ -58,7 +58,8 @@ public class ShareUsageDefaultsTests
             ("query.51D_ScreenPixelsWidth", "1024"));
 
         Assert.DoesNotContain("spring", xml);
-        Assert.Contains("<![CDATA[1024]]>", xml);
+        Assert.Contains(
+            "<query Name=\"51D_ScreenPixelsWidth\">1024</query>", xml);
     }
 
     /// <summary>
@@ -80,7 +81,8 @@ public class ShareUsageDefaultsTests
 
         Assert.DoesNotContain("newsletter", xml);
         Assert.DoesNotContain("spring", xml);
-        Assert.Contains("<![CDATA[1024]]>", xml);
+        Assert.Contains(
+            "<query Name=\"51D_ScreenPixelsWidth\">1024</query>", xml);
     }
 
     /// <summary>
@@ -96,7 +98,8 @@ public class ShareUsageDefaultsTests
             ("cookie.site_theme", "dark-mode"),
             (SessionCookieKey, "session-a"));
 
-        Assert.Contains("<![CDATA[1024]]>", xml);
+        Assert.Contains(
+            "<cookie Name=\"51D_ScreenPixelsWidth\">1024</cookie>", xml);
         Assert.DoesNotContain("site_theme", xml);
         Assert.DoesNotContain("dark-mode", xml);
         Assert.DoesNotContain("session-a", xml);
