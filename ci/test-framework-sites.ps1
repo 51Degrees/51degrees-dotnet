@@ -50,23 +50,24 @@ $Sites = @(
     }
 )
 
-# IIS Express takes a moment to start listening, so the page is asked for
-# once the port accepts a connection, rather than retried.
+# Windows accepts connections on the port as soon as IIS Express registers its
+# address, and answers 503 itself until IIS Express is ready. So the page is
+# asked for once IIS Express says that it is running.
 $StartTimeoutSeconds = 60
-function Wait-ForPort([int]$Port) {
+$RunningMessage = "IIS Express is running"
+function Wait-ForSite([Diagnostics.Process]$Server, [string]$Output) {
     $deadline = (Get-Date).AddSeconds($StartTimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
-        $client = [Net.Sockets.TcpClient]::new()
-        try {
-            $client.Connect("localhost", $Port)
+        if (Select-String -Path $Output -SimpleMatch $RunningMessage `
+            -Quiet -ErrorAction SilentlyContinue) {
             return
-        } catch {
-            Start-Sleep -Milliseconds 250
-        } finally {
-            $client.Dispose()
         }
+        if ($Server.HasExited) {
+            throw "IIS Express stopped before it was running"
+        }
+        Start-Sleep -Milliseconds 250
     }
-    throw "IIS Express did not listen on port $Port within $StartTimeoutSeconds seconds"
+    throw "IIS Express was not running within $StartTimeoutSeconds seconds"
 }
 
 if (-not (Test-Path $IisExpress)) {
@@ -117,7 +118,7 @@ try {
         $problems = @()
         $watch = [Diagnostics.Stopwatch]::StartNew()
         try {
-            Wait-ForPort $port
+            Wait-ForSite $server $output
             $response = Invoke-WebRequest "http://localhost:$port/" `
                 -SkipHttpErrorCheck `
                 -TimeoutSec $RequestTimeoutSeconds `
