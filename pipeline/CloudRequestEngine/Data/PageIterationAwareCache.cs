@@ -45,8 +45,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// <para>
     /// Every <c>51D_</c> value has to be part of the cache key, so that two
     /// requests differing only in such a value never share an answer. The
-    /// key holds the name and value of every key the engine's filter
-    /// accepts, which takes in every <c>51D_</c> query and cookie value. A
+    /// key holds the name of every key the engine's filter accepts, which
+    /// takes in every <c>51D_</c> query and cookie value, and the value as
+    /// the engine sends it, so Referer without its query string. A
     /// snippet such as the browser tests picks a new name after the prefix
     /// each time it is served, so an answer stored for an unlisted name is
     /// seldom asked for again, and the cache leaves a request carrying one

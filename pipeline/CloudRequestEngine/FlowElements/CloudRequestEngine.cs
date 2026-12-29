@@ -81,9 +81,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             Core.Constants.EVIDENCE_SEPERATOR.ToCharArray();
 
         /// <summary>
-        /// The Evidence keys that usage sharing never shares, matched as
-        /// the whole key or after a separator, so the request never
-        /// carries them either.
+        /// The Evidence keys that usage sharing never shares, besides the
+        /// headers <see cref="SentEvidence"/> names, matched as the whole
+        /// key or after a separator, so the request never carries them
+        /// either.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
         /// </summary>
         private static readonly string[] NEVER_SHARED_EVIDENCE =
@@ -1916,13 +1917,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// Generate the Content to send in the POST request. Each Evidence
         /// value but those <see cref="IsNeverShared"/> leaves out is sent
-        /// under its key with the prefix removed. Keys ignore
-        /// letter case, so one name under two prefixes is one field, sent
-        /// with the name and value of the key that wins by the precedence
-        /// in evidence.md, being query, header, cookie, server, fiftyone
-        /// and location, then any other prefix alphabetically. The groups
-        /// are added lowest precedence first, so a later key replaces an
-        /// earlier one, and a replacement by a key other than a query key
+        /// under its key with the prefix removed, and Referer is sent
+        /// without its query string (<see cref="SentEvidence"/>). Keys
+        /// ignore letter case, so one name under two prefixes is one field,
+        /// sent with the name and value of the key that wins by the
+        /// precedence in evidence.md, being query, header, cookie, server,
+        /// fiftyone and location, then any other prefix alphabetically. The
+        /// groups are added lowest precedence first, so a later key replaces
+        /// an earlier one, and a replacement by a key other than a query key
         /// is logged as a warning.
         /// </summary>
         /// <param name="data"></param>
@@ -1973,11 +1975,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
 
             // The request carries no Evidence that usage sharing never
-            // shares.
+            // shares, and each value as usage sharing shares it.
             // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing
             var evidence = data.GetEvidence().AsDictionary()
                 .Where(e => IsNeverShared(e.Key, data.Pipeline) == false)
-                .ToDictionary(e => e.Key, e => e.Value);
+                .ToDictionary(
+                    e => e.Key,
+                    e => SentEvidence.Value(e.Key, e.Value));
 
             // A transaction or challenge from the request is left out only
             // where the request carries a sealed result, or a value named
@@ -2039,13 +2043,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// True for Evidence that usage sharing never shares, whatever its
         /// configuration, which the request never carries either. That is
-        /// a key in <see cref="NEVER_SHARED_EVIDENCE"/>, a key in
+        /// a header that <see cref="SentEvidence.IsNeverSent"/> names, a key
+        /// in <see cref="NEVER_SHARED_EVIDENCE"/>, a key in
         /// <see cref="ACCEPTED_ONLY_EVIDENCE"/> that no Flow Element in the
         /// Pipeline accepts, a cookie whose name does not start 51D_, and a
-        /// query key whose name does not
-        /// start 51D_ and that no Flow Element in the Pipeline accepts. Every header but Cookie is sent, whether or
-        /// not the cloud service lists it. Letter case is ignored.
-        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#shared-evidence">Specification</see>
+        /// query key whose name does not start 51D_ and that no Flow
+        /// Element in the Pipeline accepts. Every header but Cookie,
+        /// Authorization, and Proxy-Authorization is sent, whether or not
+        /// the cloud service lists it. Letter case is ignored.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#what-is-never-shared">Specification</see>
         /// </summary>
         /// <param name="key">The Evidence key.</param>
         /// <param name="pipeline">
@@ -2055,6 +2061,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <returns>True if the request must not carry the key.</returns>
         private static bool IsNeverShared(string key, IPipeline pipeline)
         {
+            if (SentEvidence.IsNeverSent(key))
+            {
+                return true;
+            }
             for (int i = 0; i < NEVER_SHARED_EVIDENCE.Length; i++)
             {
                 if (key.Equals(NEVER_SHARED_EVIDENCE[i],

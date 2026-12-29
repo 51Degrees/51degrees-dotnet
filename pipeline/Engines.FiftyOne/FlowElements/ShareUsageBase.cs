@@ -894,9 +894,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// <see cref="IFlowData"/> instance should be shared or not.
         /// </param>
         /// <param name="shareAllEvidence">
-        /// If true, all evidence will be shared and
-        /// the blockedHttpHeaders and includedQueryStringParameters
-        /// parameters will be ignored.
+        /// If true, all evidence but what is never shared will be shared
+        /// and the blockedHttpHeaders and includedQueryStringParameters
+        /// parameters will be ignored. The Authorization and
+        /// Proxy-Authorization headers are never shared, and Referer is
+        /// shared without its query string.
         /// </param>
         /// <param name="failHandler">
         /// Obsolete. This parameter is no longer used.
@@ -1006,9 +1008,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// <see cref="IFlowData"/> instance should be shared or not.
         /// </param>
         /// <param name="shareAllEvidence">
-        /// If true, all evidence will be shared and
-        /// the blockedHttpHeaders and includedQueryStringParameters
-        /// parameters will be ignored.
+        /// If true, all evidence but what is never shared will be shared
+        /// and the blockedHttpHeaders and includedQueryStringParameters
+        /// parameters will be ignored. The Authorization and
+        /// Proxy-Authorization headers are never shared, and Referer is
+        /// shared without its query string.
         /// </param>
         /// <param name="failuresToEnterRecovery">
         /// The number of failed sends within the failures window that
@@ -1117,10 +1121,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             }
             else
             {
-                // Create evidence filters what will allow all evidence to
-                // be shared. No cookie but the 51D_ ones is shared, so the
-                // tracker is told the session cookie, as it is when only
-                // some evidence is shared.
+                // Create evidence filters that will allow all evidence but
+                // what is never shared. No cookie but the 51D_ ones is
+                // shared, so the tracker is told the session cookie, as it
+                // is when only some evidence is shared.
                 _sharedEvidenceFilter = new EvidenceKeyFilterShareUsage();
                 _trackerEvidenceFilter = new EvidenceKeyFilterShareUsageTracker(
                     trackSession,
@@ -1424,7 +1428,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                         }
 
                         // Get the evidence value.
-                        string evidenceValue = entry.Value.ToString();
+                        string evidenceValue = SentEvidence.Value(
+                            entry.Key, entry.Value).ToString();
                         // If the value is longer than the permitted length 
                         // then truncate it.
                         var end = EndOfSharedValue(evidenceValue);

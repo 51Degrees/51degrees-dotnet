@@ -251,11 +251,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         }
 
         /// <summary>
-        /// By default every header but Cookie is shared, so a header named
-        /// Cookies is shared like any other header.
+        /// By default every header but Cookie, Authorization, and
+        /// Proxy-Authorization is shared, so a header named Cookies is
+        /// shared like any other header.
         /// </summary>
         [TestMethod]
-        public void Filtered_OnlyTheCookieHeaderIsBlockedByDefault()
+        public void Filtered_CookieAndAuthorizationHeadersAreBlockedByDefault()
         {
             var filter = new EvidenceKeyFilterShareUsage(
                 new List<string>(),
@@ -264,6 +265,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
                 "asp.net_sessionid");
 
             Assert.IsFalse(filter.Include("header.cookie"));
+            Assert.IsFalse(filter.Include("header.authorization"));
+            Assert.IsFalse(filter.Include("header.proxy-authorization"));
             Assert.IsTrue(filter.Include("header.cookies"));
             Assert.IsTrue(filter.Include("header.Cookies"));
         }
