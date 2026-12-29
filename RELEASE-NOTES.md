@@ -164,7 +164,15 @@ Both products:
   logs the error and returns the status instead if the file system watcher is
   on, the engine has no temporary copy, or the file wasn't written after that
   copy.
-- A Translation Engine with a full locale such as `fr_FR` as its fixed language
+- `SetFixedLanguage` on the Translation Engine takes a language on its own.
+  With `fr` you get your French source, or the first by name if there are
+  several, so `fr_CA` before `fr_FR`. `fr-FR` works as well as `fr_FR`. Before,
+  only `fr_FR` did, and with the others the language came from the evidence.
+  This can need action. If you've set one of those, every visitor now gets the
+  fixed language, and if there's no source for it then
+  `MissingTranslationBehavior` applies. To go by the evidence again, take the
+  call out.
+- A Translation Engine with a fixed language
   accepts no evidence, because none can change what it returns. It used to accept `query.translation`,
   `query.accept-language`, and `header.accept-language`. If nothing else in the
   Pipeline accepts them, they're no longer in the ETag or the `Vary` header. In
