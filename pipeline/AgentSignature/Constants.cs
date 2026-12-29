@@ -453,7 +453,7 @@ namespace FiftyOne.Pipeline.AgentSignature
             TimeSpan.FromMilliseconds(350);
 
         /// <summary>
-        /// The default time limit on a single key directory fetch.
+        /// The default time limit on a single fetch.
         /// </summary>
         public static readonly TimeSpan DEFAULT_FETCH_TIMEOUT =
             TimeSpan.FromSeconds(5);

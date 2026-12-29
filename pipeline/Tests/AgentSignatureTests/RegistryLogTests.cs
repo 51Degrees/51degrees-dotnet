@@ -50,7 +50,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private const string Missing = "https://card.example/missing";
         private const string Refused = "https://refused.example/card";
         private const string Slow = "https://card.example/slow";
-        private const string Skipped = "https://card.example/skipped";
         private const string Closing = "agent cards in the registry";
         private const string First = "https://registry.example/first";
         private const string Second = "https://registry.example/second";
@@ -66,11 +65,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// A read ends with one warning that counts the cards that could
         /// not be read. The registry has a line of each kind there can be:
         /// a comment, a blank line, and an address that may not be fetched
-        /// by its text, which are no cards, then a card that is read, one
-        /// at a name that resolves to a refused address, one whose fetch
-        /// fails as the registry's time runs out, and one there is no time
-        /// left for. The cards are read
-        /// one after another.
+        /// by its text, which are no cards, then one at a name that resolves
+        /// to a refused address, one whose fetch fails as its time runs out,
+        /// and one that is read.
         /// </summary>
         [TestMethod]
         public void AReadEndsWithTheCountOfCardsNotRead()
@@ -78,12 +75,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             var loggers = new WarningLoggerFactory();
             Run(
                 loggers,
-                "# agents\n\nhttps://10.0.0.1/card\n" + Good + "\n" +
-                    Refused + "\n" + Slow + "\n" + Skipped + "\n",
+                "# agents\n\nhttps://10.0.0.1/card\n" + Refused + "\n" +
+                    Slow + "\n" + Good + "\n",
                 TimeSpan.FromSeconds(5));
-            WaitForClosing(loggers);
             Assert.AreEqual(
-                "3 of the 4 agent cards in the registry at " +
+                "2 of the 3 agent cards in the registry at " +
                 @"'https://registry.example/agents\x27.txt' " +
                 "could not be read.",
                 loggers.Warnings.Single(line => line.Contains(Closing)));
@@ -156,7 +152,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 Missing + "\n" + Good + "\n",
                 TimeSpan.FromSeconds(30));
             Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
-            WaitForClosing(loggers);
             StringAssert.StartsWith(
                 loggers.Warnings.Single(line => line.Contains(Closing)),
                 "1 of the 2 ");
@@ -174,17 +169,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             var loggers = new WarningLoggerFactory();
             Run(loggers, lines, TimeSpan.FromSeconds(30));
-            // Time for a line that ought not to be there.
-            Thread.Sleep(100);
             Assert.AreEqual(0, loggers.Warnings.Count);
         }
 
         /// <summary>
         /// One registry that fails, in a way no check of the network's own
         /// exceptions expects, costs only itself, and one such card costs
-        /// only that card. The next is still read. The lines are in the
-        /// order of the registries, each registry's count after the lines
-        /// of its cards.
+        /// only that card. The next is still read. The count of a registry
+        /// comes after the lines of its cards.
         /// </summary>
         [TestMethod]
         public void OneRegistryThatFailsCostsOnlyItself()
@@ -219,6 +211,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 RegistryLine(Second, NotSupported),
                 CardLine(Broken, NotSupported),
                 CountLine(1, 2, Third));
+            AssertInOrder(
+                loggers,
+                CardLine(Missing, "the response status was 404"),
+                CountLine(1, 2, First));
+            AssertInOrder(
+                loggers,
+                CardLine(Broken, NotSupported),
+                CountLine(1, 2, Third));
         }
 
         /// <summary>
@@ -247,47 +247,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// Where one registry uses up the time, each that was not reached
-        /// has a warning of its own and is not asked for.
-        /// </summary>
-        [TestMethod]
-        public void ARegistryNotReachedHasAWarning()
-        {
-            var loggers = new WarningLoggerFactory();
-            var handler = new AnswerHandler();
-            handler.Served.Add(
-                First, Slow + "\n" + Skipped + "\n", "text/plain");
-            handler.Served.Add(Second, Good, "text/plain");
-            handler.Served.Add(Third, Good, "text/plain");
-
-            var data = Run(
-                loggers,
-                handler,
-                TimeSpan.FromSeconds(5),
-                First,
-                Second,
-                Third);
-
-            Assert.IsFalse(data.AgentSignatureName.HasValue);
-            const string notReached =
-                "the time limit ran out before it was reached";
-            AssertWarnings(
-                loggers,
-                CardLine(Slow, Canceled),
-                CountLine(2, 2, First),
-                RegistryLine(Second, notReached),
-                RegistryLine(Third, notReached));
-            CollectionAssert.DoesNotContain(
-                handler.Served.RequestedUrls.ToList(), Second);
-            CollectionAssert.DoesNotContain(
-                handler.Served.RequestedUrls.ToList(), Third);
-        }
-
-        /// <summary>
-        /// A card that settles after the limit is left out, although it can
-        /// be read, and counts as one that could not be. One that was read
-        /// as the limit passed has no line of its own. The other is not
-        /// waited for, so it has the line of a fetch that did not finish.
+        /// A card that settles after its limit is left out, although it can
+        /// be read, and counts as one that could not be. It has the line of
+        /// a fetch that did not finish.
         /// </summary>
         /// <param name="read">
         /// True where the whole card has been read before the limit, and the
@@ -320,18 +282,28 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             };
             handler.Served.Add(First, Good, "text/plain");
 
-            var data = Run(loggers, handler, TimeSpan.FromSeconds(5), First);
+            // The late answer comes, and is left, while the element is open.
+            var data = Run(
+                loggers,
+                handler,
+                TimeSpan.FromSeconds(5),
+                new[] { First },
+                () => Assert.IsTrue(
+                    content.Closed.Wait(TimeSpan.FromSeconds(30))));
 
             Assert.IsFalse(data.AgentSignatureName.HasValue);
             var count = CountLine(1, 1, First);
-            Assert.IsTrue(content.Closed.Wait(TimeSpan.FromSeconds(30)));
-            // Time for a line that ought not to be there.
-            Thread.Sleep(100);
-            AssertWarnings(
-                loggers,
-                read
-                    ? new[] { count }
-                    : new[] { CardLine(Good, Canceled), count });
+            AssertWarnings(loggers, read
+                ? new[] { CardLine(Good, Canceled), count }
+                : new[]
+                {
+                    CardLine(Good, Canceled),
+                    "The read of the agent card registry at '" + First +
+                        "' ended early because an earlier fetch was still " +
+                        "running.",
+                    count,
+                });
+            AssertInOrder(loggers, CardLine(Good, Canceled), count);
         }
 
         /// <summary>
@@ -438,6 +410,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             }
         }
 
+        private static void AssertInOrder(
+            WarningLoggerFactory loggers,
+            string first,
+            string second)
+        {
+            lock (loggers.Warnings)
+            {
+                var warnings = loggers.Warnings.ToList();
+                Assert.IsTrue(
+                    warnings.IndexOf(first) < warnings.IndexOf(second));
+            }
+        }
+
+        // The registries are read at the same time, so the order of the
+        // lines of two is not known.
         private static void AssertWarnings(
             WarningLoggerFactory loggers,
             params string[] expected)
@@ -450,48 +437,56 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 }
             }
 
-            SpinWait.SpinUntil(
-                () => Written().Length >= expected.Length,
-                TimeSpan.FromSeconds(30));
             Assert.AreEqual(
-                string.Join("\n", expected), string.Join("\n", Written()));
+                string.Join("\n", expected.OrderBy(
+                    line => line, StringComparer.Ordinal)),
+                string.Join("\n", Written().OrderBy(
+                    line => line, StringComparer.Ordinal)));
         }
 
-        // The lines of a read are written by a thread that no request waits
-        // for, and this one is the last.
-        private static void WaitForClosing(
-            WarningLoggerFactory loggers)
-        {
-            Assert.IsTrue(SpinWait.SpinUntil(
-                () =>
-                {
-                    lock (loggers.Warnings)
-                    {
-                        return loggers.Warnings.Any(
-                            line => line.Contains(Closing));
-                    }
-                },
-                TimeSpan.FromSeconds(30)));
-        }
-
+        /// <summary>
+        /// Send a request to an element with one registry.
+        /// </summary>
+        /// <param name="loggers">What makes the loggers.</param>
+        /// <param name="registry">The text of the registry.</param>
+        /// <param name="fetchTimeout">The fetch timeout.</param>
+        /// <param name="waitForLines">
+        /// False where the logger holds the lines of the read.
+        /// </param>
+        /// <returns>What the request was given.</returns>
         internal static IAgentSignatureData Run(
             ILoggerFactory loggers,
             string registry,
-            TimeSpan fetchTimeout)
+            TimeSpan fetchTimeout,
+            bool waitForLines = true)
         {
             var handler = new AnswerHandler();
             handler.Answers[Refused] =
                 () => throw new RefusedAddressException("refused.example");
             handler.Served.Add(
                 new Uri(Registry).AbsoluteUri, registry, "text/plain");
-            return Run(loggers, handler, fetchTimeout, Registry);
+            return Run(
+                loggers,
+                handler,
+                fetchTimeout,
+                new[] { Registry },
+                waitForLines: waitForLines);
         }
 
         private static IAgentSignatureData Run(
             ILoggerFactory loggers,
             AnswerHandler handler,
             TimeSpan fetchTimeout,
-            params string[] registries)
+            params string[] registries) =>
+            Run(loggers, handler, fetchTimeout, registries, null);
+
+        private static IAgentSignatureData Run(
+            ILoggerFactory loggers,
+            AnswerHandler handler,
+            TimeSpan fetchTimeout,
+            string[] registries,
+            Action whileOpen = null,
+            bool waitForLines = true)
         {
             handler.Served.AddDirectory(
                 RuleRequest.DirectoryUrl,
@@ -515,11 +510,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 {
                     builder.SetRegistry(registry);
                 }
-                return Send(builder.Build());
+                return Send(builder.Build(), whileOpen, waitForLines);
             }
         }
 
-        private static IAgentSignatureData Send(AgentSignatureElement element)
+        private static IAgentSignatureData Send(
+            AgentSignatureElement element,
+            Action whileOpen,
+            bool waitForLines)
         {
             using (var pipeline = new PipelineBuilder(
                 NullLoggerFactory.Instance)
@@ -543,6 +541,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     Constants.STATUS_VERIFIED,
                     Constants.REASON_VERIFIED,
                     result);
+                // The request does not wait for the end of the reads, and a
+                // line made after the element is disposed is no warning.
+                whileOpen?.Invoke();
+                var reads = element.Registries.Reads;
+                Assert.IsTrue(reads.Wait(TimeSpan.FromSeconds(60)));
+                Assert.IsTrue(waitForLines == false || Task.WaitAll(
+                    reads.Result, TimeSpan.FromSeconds(60)));
                 return result;
             }
         }

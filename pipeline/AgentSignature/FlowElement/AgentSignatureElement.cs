@@ -32,7 +32,6 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -60,15 +59,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         private readonly IEvidenceKeyFilter _evidenceKeyFilter;
         private readonly IList<IElementPropertyMetaData> _properties;
         private readonly AgentSignatureConfiguration _configuration;
-        // The registries the element reads, leaving out any address it does
-        // not fetch.
-        private readonly IReadOnlyList<string> _registries;
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHttpClient;
         private readonly DirectoryCache _cache;
         private readonly DirectoryFetcher _fetcher;
-        private readonly Lazy<Task<IDictionary<string, AgentCard>>>
-            _cardsByKeyUrl;
         private readonly WarnedItems _sharedSecretKeysWarned;
         private readonly WarnedItems _pendingDirectoriesWarned;
 
@@ -76,6 +70,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// What writes the lines about requests, fetches and registries.
         /// </summary>
         internal GuardedLogger Lines { get; }
+
+        /// <summary>
+        /// The registries the element reads, leaving out any address it does
+        /// not fetch.
+        /// </summary>
+        internal RegistrySet Registries { get; }
 
         /// <summary>
         /// The number of signatures carrying the Web Bot Auth tag that one
@@ -141,7 +141,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Lines = GuardedLogger.For(Logger);
             configuration.WarnOfPeriodsReplaced(Logger);
             _configuration = configuration;
-            _registries = configuration.RegistriesToRead(Logger);
+            var registries = configuration.RegistriesToRead(Logger);
             _sharedSecretKeysWarned =
                 new WarnedItems(configuration.Timestamp);
             _pendingDirectoriesWarned =
@@ -172,7 +172,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // client supplied through the builder is used as it was given,
             // so whoever supplies one decides that for themselves.
             _httpClient = configuration.HttpClient ??
-                CheckedConnector.Default.CreateClient();
+                configuration.Connector.CreateClient();
             _fetcher = new DirectoryFetcher(
                 _httpClient,
                 Lines,
@@ -186,13 +186,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 configuration.WaitBudgetUsed,
                 configuration.FetchTimeoutUsed,
                 configuration.Concurrency);
-            // The read is queued on the thread pool. Lazy runs this inside
-            // its lock, and starting a network request can block, so the
-            // read starts on another thread and no request waits on the
-            // lock for it.
-            _cardsByKeyUrl =
-                new Lazy<Task<IDictionary<string, AgentCard>>>(
-                    () => Lines.StartAndWriteAfter(LoadCards));
+            Registries = new RegistrySet(registries, _fetcher, configuration);
             _createData = CreateElementData;
             StartReachabilityCheck();
         }
@@ -535,6 +529,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // write a warning.
             Lines.Close();
             _cache.Dispose();
+            Registries.Dispose();
             if (_ownsHttpClient)
             {
                 _httpClient.Dispose();
@@ -797,6 +792,18 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Messages.NoValueDetailNoAgent);
             }
             outcome.Agent = agent.Value;
+            // Only a card that a registry lists can match the address, and
+            // the card of a member of type 'cimd' is kept with its keys. The
+            // reads run in the background, and the request waits for them
+            // only once every signature has had its key directory.
+            if (agent.KeyUrl != null &&
+                string.Equals(
+                    agent.Type,
+                    Constants.AGENT_TYPE_CIMD,
+                    StringComparison.Ordinal) == false)
+            {
+                Registries.StartDue();
+            }
 
             // A key set carried in the header is chosen by whoever sent
             // the request, so a signature that checks out against it shows
@@ -881,13 +888,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 ApplyCard(outcome, entry.Card);
             }
-            else if (_registries.Count > 0 && agent.KeyUrl != null)
+            else
             {
-                // The registries start to load now, in the background, and
-                // the request waits for them only once every signature has
-                // had its key directory.
                 outcome.RegistryKeyUrl = agent.KeyUrl;
-                _ = _cardsByKeyUrl.Value;
             }
 
             var key = entry.Directory.FindKey(candidate.KeyId);
@@ -1116,22 +1119,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         {
             try
             {
-                var task = _cardsByKeyUrl.Value;
-                // The registries are read once, in the background. A
-                // request that arrives before that finishes simply gets no
-                // agent card, because a card never changes whether a
-                // signature is valid. The stop token is honoured here as
-                // it is on the directory wait, so a request whose caller
-                // has already gone does not sit out the budget.
-                if (task.Wait(
-                    (int)wait.Remaining().TotalMilliseconds,
-                    stopToken) == false)
-                {
-                    return null;
-                }
-                return task.Result.TryGetValue(keyUrl, out var card)
-                    ? card
-                    : null;
+                // The stop token is honoured here as it is on the directory
+                // wait, so a request whose caller has already gone does not
+                // sit out the budget.
+                return Registries.Find(keyUrl, stopToken, wait);
             }
 #pragma warning disable CA1031 // Do not catch general exception types
             catch (Exception)
@@ -1139,104 +1130,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 // An agent card only adds description to a result that is
                 // already decided, so nothing here is worth failing a
-                // request for, whether the wait was cancelled or the load
+                // request for, whether the wait was canceled or something
                 // threw where it was not expected to.
                 return null;
             }
-        }
-
-        private async Task<IDictionary<string, AgentCard>> LoadCards(
-            LaterLines lines)
-        {
-            var fetcher = _fetcher.With(lines);
-            var result = new Dictionary<string, AgentCard>(
-                StringComparer.Ordinal);
-            try
-            {
-                using (var source = new CancellationTokenSource(
-                    _configuration.FetchTimeoutUsed))
-                {
-                    var limit = new FetchLimit(
-                        source.Token,
-                        _configuration.FetchTimeoutUsed,
-                        fetcher.Timestamp);
-                    // The whole load shares one time limit, and the cards
-                    // are fetched one after another, so both loops stop
-                    // once it runs out. Without the checks every card left
-                    // in a long registry would still be asked for with a
-                    // token that has already fired, throwing and being
-                    // logged once each for no result.
-                    foreach (var registry in _registries)
-                    {
-                        if (source.Token.IsCancellationRequested)
-                        {
-                            fetcher.LogRegistryFailure(
-                                registry,
-                                "the time limit ran out before it was " +
-                                    "reached");
-                            continue;
-                        }
-                        var cardUrls = await fetcher
-                            .FetchRegistryAsync(registry, limit)
-                            .ConfigureAwait(false);
-                        var read = 0;
-                        foreach (var cardUrl in cardUrls)
-                        {
-                            if (source.Token.IsCancellationRequested)
-                            {
-                                break;
-                            }
-                            var card = await fetcher
-                                .FetchCardAsync(cardUrl, limit)
-                                .ConfigureAwait(false);
-                            // One that came after the limit is left out,
-                            // however well it was read.
-                            if (card == null ||
-                                source.Token.IsCancellationRequested)
-                            {
-                                continue;
-                            }
-                            read++;
-                            if (string.IsNullOrEmpty(card.JwksUri) == false)
-                            {
-                                result[card.JwksUri] = card;
-                            }
-                        }
-                        // A card there was no time left for counts as one
-                        // that could not be read, and has no other line.
-                        if (read < cardUrls.Count)
-                        {
-                            lines.Write(LogLevel.Warning, string.Format(
-                                CultureInfo.InvariantCulture,
-                                Messages.LogRegistryCardsNotRead,
-                                cardUrls.Count - read,
-                                cardUrls.Count,
-                                Shown(registry)));
-                        }
-                        // The next registry can take all the time there is
-                        // left, and its lines have nothing to do with these.
-                        lines.WriteAll();
-                    }
-                }
-            }
-#pragma warning disable CA1031 // Do not catch general exception types
-            catch (Exception exception)
-#pragma warning restore CA1031
-            {
-                // The catch is deliberately broad, for the same reason as the
-                // one in the directory cache. A request reads this task with
-                // Result, and an agent card never changes whether a signature
-                // is valid, so a registry that cannot be read must cost the
-                // request nothing more than the card properties. The fetcher
-                // returns every failure as a result. This is for a failure
-                // outside the fetches, which ends the read.
-                lines.Write(LogLevel.Warning, string.Format(
-                    CultureInfo.InvariantCulture,
-                    Messages.LogRegistryFetchFailed,
-                    string.Join(", ", _registries.Select(Shown)),
-                    DirectoryFetcher.KindOf(exception)));
-            }
-            return result;
         }
 
         private static AgentSignatureOutcome Fail(
@@ -1308,13 +1205,6 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </summary>
         private string Shown(string text, IFlowData data) =>
             LogText.CleanQuoted(ErrorLog.TextOf(this, text, data));
-
-        /// <summary>
-        /// What a line shows for the address of a registry, which leaves out
-        /// its query and fragment.
-        /// </summary>
-        private static string Shown(string registry) =>
-            LogText.CleanQuoted(DirectoryFetcher.WithoutQuery(registry));
 
         private void LogDirectoryPending(
             string keyUrl, TimeSpan? waited, IFlowData data)

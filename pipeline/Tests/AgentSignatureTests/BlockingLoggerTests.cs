@@ -119,7 +119,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     loggers,
                     "https://card.example/missing\n" +
                         "https://card.example/good\n",
-                    TimeSpan.FromSeconds(20)).AgentSignatureName.Value);
+                    TimeSpan.FromSeconds(20),
+                    waitForLines: false).AgentSignatureName.Value);
                 Assert.IsTrue(request.Wait(Guard));
                 Assert.AreEqual("Example Bot", request.Result);
 

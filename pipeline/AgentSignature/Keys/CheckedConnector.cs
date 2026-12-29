@@ -56,6 +56,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             _connect;
         private readonly Action<CancellationTokenSource, TimeSpan>
             _cancelAfter;
+        // Resolves a name, and ends only when the lookup has.
+        private readonly Func<string, CancellationToken, Task<IPAddress[]>>
+            _lookUp;
 
         /// <summary>
         /// The connector the element's own client uses, with the system's
@@ -63,7 +66,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </summary>
         public static CheckedConnector Default { get; } = new CheckedConnector(
             ResolveAsync,
-            ConnectTcpAsync);
+            ConnectTcpAsync,
+            lookUp: LookUpAsync);
 
         /// <summary>
         /// Make a connector.
@@ -74,16 +78,33 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// Cancels a source once a time is over, which the tests replace,
         /// or null for the source's own timer.
         /// </param>
+        /// <param name="lookUp">
+        /// Resolves a name as the first does, but ends only when the lookup
+        /// has, or null where the first does so.
+        /// </param>
         public CheckedConnector(
             Func<string, CancellationToken, Task<IPAddress[]>> resolve,
             Func<IPEndPoint, CancellationToken, Task<Stream>> connect,
-            Action<CancellationTokenSource, TimeSpan> cancelAfter = null)
+            Action<CancellationTokenSource, TimeSpan> cancelAfter = null,
+            Func<string, CancellationToken, Task<IPAddress[]>> lookUp = null)
         {
             _resolve = resolve;
             _connect = connect;
             _cancelAfter = cancelAfter ??
                 ((source, time) => source.CancelAfter(time));
+            _lookUp = lookUp ?? resolve;
         }
+
+        /// <summary>
+        /// This connector, with each name lookup in one of the places given.
+        /// </summary>
+        /// <param name="places">The places.</param>
+        /// <returns>The connector.</returns>
+        public CheckedConnector With(LookupPlaces places) =>
+            new CheckedConnector(
+                (host, token) => places.ResolveAsync(_lookUp, host, token),
+                _connect,
+                _cancelAfter);
 
         /// <summary>
         /// A client that connects through this connector, follows no
@@ -297,6 +318,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
             }
         }
+
+        /// <summary>
+        /// Resolve a name, ending only when the lookup has. On net10.0 the
+        /// token is given to the resolver, which can end some lookups with
+        /// it.
+        /// </summary>
+        private static Task<IPAddress[]> LookUpAsync(
+            string host,
+            CancellationToken token) =>
+#if NETSTANDARD2_0
+            Dns.GetHostAddressesAsync(host);
+#else
+            Dns.GetHostAddressesAsync(host, token);
+#endif
 
         private static async Task<IPAddress[]> ResolveAsync(
             string host,

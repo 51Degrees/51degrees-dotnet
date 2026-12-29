@@ -149,13 +149,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "2 of the 2 agent cards in the registry at '" + First,
                     StringComparison.Ordinal)));
             }
-            if (ending == Ending.AtTheLimit &&
-                (kind == "registry" || kind == "card"))
-            {
-                Assert.IsTrue(loggers.Debugs.Any(line =>
-                    line.Contains(Second + "'") &&
-                    line.Contains("before it was reached")));
-            }
             Assert.IsFalse(unobserved.Any(e => e.Contains(url)));
         }
 

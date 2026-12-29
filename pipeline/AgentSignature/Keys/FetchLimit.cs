@@ -23,6 +23,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.AgentSignature.Keys
 {
@@ -40,6 +41,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The token that ends the fetch.
         /// </summary>
         public CancellationToken Token { get; }
+
+        /// <summary>
+        /// The part of the fetch that was still running as the token fired,
+        /// or null where none was. It can have ended since.
+        /// </summary>
+        public Task LeftRunning { get; set; }
 
         /// <summary>
         /// A limit that starts now.

@@ -127,6 +127,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
+        /// Ends once the work that was started last has, and its lines are
+        /// written. This is here so that the tests can wait for it.
+        /// </summary>
+        internal Task LastWork { get; private set; } = Task.CompletedTask;
+
+        /// <summary>
         /// Start work whose result others wait for, such as a fetch, and
         /// write its lines on another thread. The lines are written once they
         /// have the result, or sooner where the work asks for that.
@@ -141,7 +147,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             var lines = new LaterLines(this);
             var result = new TaskCompletionSource<T>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = Task.Run(async () =>
+            LastWork = Task.Run(async () =>
             {
                 try
                 {
@@ -154,7 +160,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     // For whoever waits for the result.
                     result.SetException(exception);
                 }
-                lines.WriteAll();
+                await lines.WriteAll().ConfigureAwait(false);
             });
             return result.Task;
         }
@@ -252,8 +258,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// Have another thread write the lines kept, in order and after any
         /// it was given before. This does not wait for the logger.
         /// </summary>
-        public void WriteAll()
+        /// <returns>A task that ends once they are written.</returns>
+        public Task WriteAll()
         {
+            if (_lines.Count == 0)
+            {
+                return _written;
+            }
             var lines = _lines;
             _lines = new List<Action>();
             _written = _written.ContinueWith(
@@ -267,6 +278,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 CancellationToken.None,
                 TaskContinuationOptions.None,
                 TaskScheduler.Default);
+            return _written;
         }
 
         /// <inheritdoc/>

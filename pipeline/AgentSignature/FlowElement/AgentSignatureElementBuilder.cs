@@ -179,8 +179,12 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// Set the time limit on a single key directory fetch. Within it the
-        /// element's own client tries at most 8 of a host's addresses.
+        /// Set the time limit on a single fetch. Each key directory has the
+        /// whole of it, as does each registry and each agent card a registry
+        /// lists. An agent card that a request names shares it with the key
+        /// set the card names. Within it the element's own client tries at
+        /// most 8 of a host's addresses. Requests wait for a card from a
+        /// registry only within this time from the start of its read.
         /// </summary>
         /// <param name="fetchTimeout">The period.</param>
         /// <returns>This builder.</returns>
@@ -233,13 +237,20 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// than one registry. No registry is read by default.
         /// </summary>
         /// <remarks>
-        /// The registries are read once for the life of the process, so a
-        /// registry or card that cannot be fetched at that read, for any
-        /// reason including a network fault, is not tried again until the
-        /// process restarts. This is unlike a key directory fetch, which is
-        /// retried and recovers on its own. A missing card never changes a
-        /// signature status, only the card properties reported alongside
-        /// one.
+        /// A registry and each card it lists are kept for one hour from the
+        /// end of their own fetch. The registry and its cards are then read
+        /// again, once a signature arrives that names a key directory or a
+        /// 'jwks_uri'. One that could not be fetched is not tried again
+        /// before that. A missing card never changes a signature status, only
+        /// the card properties reported alongside one.
+        /// <para>
+        /// The read runs in the background, and a card is used as soon as it
+        /// has been read. Until then the one from the read before is used. A
+        /// request with neither waits within its wait budget, but only in the
+        /// first fetch timeout of the read. Where two cards name the same
+        /// keys, the first one listed is used, and the first registry added
+        /// comes first. A read can end early, and a warning then says so.
+        /// </para>
         /// <para>
         /// A URL that is not HTTPS, carries user information or is written
         /// as a private address is not read. The element is built without
