@@ -325,7 +325,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
 
             // The headers that are never sent, whatever the settings.
             // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#what-is-never-shared
-            if (SentEvidence.IsNeverSent(key))
+            // The query keys that name a part of a request are the same.
+            if (SentEvidence.IsNeverSent(key) ||
+                SentEvidence.IsRequestKey(key))
             {
                 return false;
             }

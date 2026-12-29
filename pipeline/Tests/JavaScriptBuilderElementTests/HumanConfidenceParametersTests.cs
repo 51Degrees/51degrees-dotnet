@@ -85,6 +85,35 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         }
 
         /// <summary>
+        /// A parameter that names a part of a request, such as 'host', isn't
+        /// sent back. The host of the callback is still the Host header's.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#passing-evidence-on">Specification</see>
+        /// </summary>
+        [TestMethod]
+        [DataRow("query.signature")]
+        [DataRow("query.signature-input")]
+        [DataRow("query.signature-agent")]
+        [DataRow("query.host")]
+        [DataRow("Query.HOST")]
+        [DataRow("query.protocol")]
+        [DataRow("query.request-method")]
+        [DataRow("query.request-path")]
+        [DataRow("query.request-query")]
+        public void ParameterThatNamesARequest_IsNeverWrittenIntoTheScript(
+            string key)
+        {
+            var script = Render(new Dictionary<string, object>
+            {
+                ["query.mark"] = "keptMark42",
+                [key] = "leftOut42",
+            });
+
+            StringAssert.Contains(script, "keptMark42");
+            StringAssert.Contains(script, "localhost/json");
+            Assert.DoesNotContain("leftOut42", script);
+        }
+
+        /// <summary>
         /// Processes a mocked request with the query Evidence given and
         /// returns the rendered script, not minified.
         /// </summary>
