@@ -28,6 +28,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Threading;
 
@@ -57,10 +58,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
 
         /// <summary>
         /// The time the element believes it is. A test moves this to check
-        /// signatures whose times are fixed, and to age the cache.
+        /// signatures whose times are fixed.
         /// </summary>
         public DateTimeOffset Now { get; set; } =
             DateTimeOffset.FromUnixTimeSeconds(1735689700);
+
+        /// <summary>
+        /// Age what the cache holds, by moving the clock the element
+        /// measures that on.
+        /// </summary>
+        /// <param name="by">How far to move it.</param>
+        public void Age(TimeSpan by) => Interlocked.Add(
+            ref _aged,
+            (long)(by.TotalSeconds * Stopwatch.Frequency));
 
         /// <summary>
         /// The number of key directory fetches the element has started.
@@ -76,6 +86,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
 
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHandler;
+        private long _aged;
 
         private ElementHarness(
             FakeHttpHandler handler,
@@ -93,7 +104,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 .SetWaitBudget(HangGuard)
                 .SetFetchTimeout(HangGuard)
                 .SetHttpClient(_httpClient)
-                .SetClock(() => Now);
+                .SetClock(() => Now)
+                .SetTimestamp(Timestamp);
             configure?.Invoke(builder);
             Element = builder.Build();
             Pipeline = new PipelineBuilder(NullLoggerFactory.Instance)
@@ -148,7 +160,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// replaced, so that a request waits for its fetch.
         /// </summary>
         /// <param name="configuration">
-        /// The configuration. Its client and clock are set to the
+        /// The configuration. Its client and clocks are set to the
         /// harness's own.
         /// </param>
         /// <param name="logger">The element's logger, or null for none.</param>
@@ -182,6 +194,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             }
             configuration.HttpClient = _httpClient;
             configuration.Clock = () => Now;
+            configuration.Timestamp = Timestamp;
             Element = new AgentSignatureElement(
                 logger ?? NullLogger<AgentSignatureElement>.Instance,
                 (pipeline, element) => new AgentSignatureData(
@@ -191,6 +204,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 .AddFlowElement(Element)
                 .Build();
         }
+
+        private long Timestamp() =>
+            Stopwatch.GetTimestamp() + Interlocked.Read(ref _aged);
 
         /// <summary>
         /// Run a request that carries no signature at all.

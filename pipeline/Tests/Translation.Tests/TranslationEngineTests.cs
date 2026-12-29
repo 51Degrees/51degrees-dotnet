@@ -86,6 +86,43 @@ public class TranslationEngineTests
     }
 
     /// <summary>
+    /// An element accepts only the evidence that can change its results. No
+    /// evidence can where the language is fixed. 'fr' isn't a locale the
+    /// engine takes as fixed, so there the evidence still gives the language.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md">Specification</see>
+    /// </summary>
+    [DataRow(null, true)]
+    [DataRow("fr", true)]
+    [DataRow("fr_FR", false)]
+    [TestMethod]
+    public void FixedLanguage_AcceptsNoEvidence(
+        string? fixedLanguage,
+        bool accepted)
+    {
+        using var file = CreateFile(
+            "animals.fr_FR.yml",
+            new Dictionary<string, string>() { { "dog", "chien" } });
+        var builder = new TranslationEngineBuilder(_loggerFactory)
+            .AddSource(file.File.FullName)
+            .AddTranslation("Animal", "AnimalTranslated")
+            .SetSourceElementDataKey("copy");
+        if (fixedLanguage != null)
+        {
+            builder.SetFixedLanguage(fixedLanguage);
+        }
+        using var engine = builder.Build();
+
+        foreach (var key in new[] {
+            "query.translation",
+            "query.accept-language",
+            "header.accept-language" })
+        {
+            Assert.AreEqual(
+                accepted, engine.EvidenceKeyFilter.Include(key), key);
+        }
+    }
+
+    /// <summary>
     /// Test that a string value is treated case insensitively when translating.
     /// </summary>
     [TestMethod]

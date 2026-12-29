@@ -211,12 +211,20 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// The published whitelist holds the eight keys and no others.
+        /// The published whitelist holds the eight keys and no others,
+        /// whether or not forwarded evidence is trusted, so it never names
+        /// a key under the query prefix.
         /// </summary>
+        /// <param name="trusted">
+        /// Whether forwarded evidence is trusted.
+        /// </param>
         [TestMethod]
-        public void WhitelistHoldsExactlyTheEightKeys()
+        [DataRow(false)]
+        [DataRow(true)]
+        public void WhitelistHoldsExactlyTheEightKeys(bool trusted)
         {
-            using (var harness = ElementHarness.Create())
+            using (var harness = ElementHarness.Create(
+                builder => builder.SetTrustForwardedEvidence(trusted)))
             {
                 var whitelist = ((EvidenceKeyFilterWhitelist)harness.Element
                     .EvidenceKeyFilter).Whitelist;

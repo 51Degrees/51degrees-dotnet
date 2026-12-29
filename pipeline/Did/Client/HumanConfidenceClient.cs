@@ -44,9 +44,9 @@ namespace FiftyOne.Did.Client
     /// Every input travels in a POST form body, and none in the URL. The
     /// client shares <see cref="DidClient"/>'s transport, error handling
     /// and <see cref="RedemptionOutcome"/>, so the License Key, the sealed
-    /// result and the transaction are hidden in every error message as
-    /// <see cref="DidClient"/> hides its own values. No call follows a
-    /// redirect.
+    /// result, and the transaction are hidden in the message of every error
+    /// the client makes, as <see cref="DidClient"/> hides its own values. No
+    /// call follows a redirect.
     /// </para>
     /// <para>
     /// The client is safe to share across threads, so create one for the
@@ -86,6 +86,9 @@ namespace FiftyOne.Did.Client
         /// redirect. A transport given here should not follow redirects
         /// either: one that does has followed a redirect before this client
         /// sees the answer.
+        /// An exception it throws is given back as the same object, with the
+        /// License Key, the sealed result, and the transaction hidden in its
+        /// message where that can be set. Nothing else on it is changed.
         /// </param>
         /// <exception cref="ArgumentException">
         /// Thrown when <paramref name="licenseKey"/> is empty or the
@@ -168,17 +171,21 @@ namespace FiftyOne.Did.Client
             var request = CloudCall.NewRequest(
                 Endpoint, HttpMethod.Post, RedeemPath);
             request.Content = new FormUrlEncodedContent(form);
+            var keys = CloudCall.LicenseKeys(_licenseKey);
+            var others = new[] { sealedResult, transaction };
             var (status, body) = await CloudCall.SendAsync(
-                _http, request, RedeemPath, Endpoint, cancellationToken)
-                .ConfigureAwait(false);
+                _http, request, RedeemPath, Endpoint, keys, others,
+                cancellationToken).ConfigureAwait(false);
             CloudCall.CheckRedeemAnswer(
                 status,
                 body,
                 RedeemPath,
                 $"The service at {Endpoint} does not offer {RedeemPath}.",
                 nameof(sealedResult),
-                new[] { _licenseKey, sealedResult, transaction });
-            return HumanConfidenceRedeemResult.FromResponse((int)status, body);
+                keys,
+                others);
+            return HumanConfidenceRedeemResult.FromResponse(
+                (int)status, CloudCall.HideInJson(body, keys, others));
         }
 
         /// <summary>

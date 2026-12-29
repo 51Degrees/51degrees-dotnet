@@ -33,8 +33,10 @@ namespace FiftyOne.Pipeline.Core.Data
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/conceptual-overview.md#element-data">Specification</see>
     /// </summary>
     /// <remarks>
-    /// An instance is written only by the Flow Element that creates it,
-    /// while that Flow Element processes. It is not intended to be written
+    /// An instance is written only by the Flow Element that creates it, or
+    /// by a Flow Element that shares it, such as the agent signature
+    /// element, which sets IsCrawler in Device Detection's, each while it
+    /// processes. It is not intended to be written
     /// from several threads at once, nor read while it is being written,
     /// and its dictionary is not safe for either. Once the Flow Element has
     /// finished, the instance is safe to read from several threads at once.

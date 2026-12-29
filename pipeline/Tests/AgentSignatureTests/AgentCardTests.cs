@@ -47,6 +47,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
     public class AgentCardTests
     {
         /// <summary>
+        /// A wait budget that no test waits out.
+        /// </summary>
+        private static readonly TimeSpan LongBudget = TimeSpan.FromMinutes(2);
+
+        /// <summary>
+        /// A fetch time limit that no test reaches, so that a held fetch
+        /// does not end before a wait for it does.
+        /// </summary>
+        private static readonly TimeSpan LongFetch = TimeSpan.FromMinutes(10);
+
+        /// <summary>
         /// The URL the fixture cards are served from.
         /// </summary>
         private const string CardUrl = "https://example.com/bot";
@@ -383,6 +394,142 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "tdm", result.AgentSignaturePurpose, "purpose", result);
                 AssertValue(
                     CardUrl, result.AgentSignatureCardUrl, "card URL", result);
+            }
+        }
+
+        /// <summary>
+        /// The wait for a registry's card comes out of the same one wait
+        /// budget as every other wait the request makes.
+        /// </summary>
+        [TestMethod]
+        public void TheCardWaitIsPartOfTheOneBudget()
+        {
+            using (var harness = ElementHarness.Create(
+                builder => builder
+                    .SetRegistry(RegistryUrl)
+                    .SetFetchTimeout(LongFetch)
+                    .SetWaitBudget(LongBudget)))
+            {
+                harness.Handler.Add(
+                    RegistryUrl, CardUrl + "\n", "text/plain");
+                harness.Handler.AddDirectory(
+                    CardKeyUrl,
+                    RequestSigner.PublicPart(Fixtures.Ed25519Key()));
+                harness.Handler.HoldOnCallingThread(RegistryUrl);
+                SpendTheBudgetAt(harness, CardKeyUrl);
+
+                SignedRequest Sign(string label) =>
+                    MultipleSignatureTests.Corrupt(RequestSigner.Sign(
+                        new SigningOptions
+                        {
+                            Label = label,
+                            SignatureAgent = CardOrigin,
+                            SignatureAgentLabel = AgentLabel,
+                        }));
+                var result = ProcessWithinTheBudget(
+                    harness,
+                    MultipleSignatureTests.Merge(
+                        Sign("sig1"), Sign("sig2"), Sign("sig3")));
+
+                Assert.AreEqual(
+                    Constants.STATUS_INVALID,
+                    result.AgentSignature.Value,
+                    "Expected Invalid, because each signature was " +
+                    "changed after it was made.");
+            }
+        }
+
+        /// <summary>
+        /// The wait for a registry's card comes after every signature's key
+        /// directory. The first agent's directory lacks
+        /// its key, the second agent's directory has a good key and answers
+        /// as the budget runs out, and the registry is held. The request is
+        /// Verified, with no name from a card.
+        /// </summary>
+        [TestMethod]
+        public void TheCardWaitComesAfterEveryKeyDirectory()
+        {
+            const string secondOrigin = "https://second.example.com";
+            const string secondUrl = secondOrigin + Constants.DIRECTORY_PATH;
+            using (var harness = ElementHarness.Create(
+                builder => builder
+                    .SetRegistry(RegistryUrl)
+                    .SetFetchTimeout(LongFetch)
+                    .SetWaitBudget(LongBudget)))
+            {
+                harness.Handler.Add(
+                    RegistryUrl, CardUrl + "\n", "text/plain");
+                harness.Handler.AddDirectory(
+                    CardKeyUrl,
+                    RequestSigner.PublicPart(Fixtures.RsaKey()));
+                harness.Handler.AddDirectory(
+                    secondUrl,
+                    RequestSigner.PublicPart(Fixtures.Ed25519Key()));
+                harness.Handler.HoldOnCallingThread(RegistryUrl);
+                SpendTheBudgetAt(harness, secondUrl);
+
+                var first = RequestSigner.Sign(new SigningOptions
+                {
+                    SignatureAgent = CardOrigin,
+                    SignatureAgentLabel = AgentLabel,
+                });
+                var second = RequestSigner.Sign(new SigningOptions
+                {
+                    Label = "sig2",
+                    SignatureAgent = secondOrigin,
+                    SignatureAgentLabel = "agent2",
+                });
+                var both = MultipleSignatureTests.Merge(first, second);
+                both.SignatureAgent =
+                    first.SignatureAgent + ", " + second.SignatureAgent;
+                var result = ProcessWithinTheBudget(harness, both);
+
+                AssertVerified(result);
+                Assert.IsFalse(
+                    result.AgentSignatureName.HasValue,
+                    "Expected no name, because the registry was not " +
+                    "read within the wait budget.");
+            }
+        }
+
+        /// <summary>
+        /// Move the element's clock by the whole wait budget as the handler
+        /// is asked for the address, so nothing is left for the waits that
+        /// follow, however fast or slow the computer is.
+        /// </summary>
+        private static void SpendTheBudgetAt(
+            ElementHarness harness,
+            string address)
+        {
+            harness.Handler.Asked = url =>
+            {
+                if (url == address)
+                {
+                    harness.Age(LongBudget);
+                }
+            };
+        }
+
+        /// <summary>
+        /// Run a request whose budget is spent before its last wait, and
+        /// give its result.
+        /// </summary>
+        private static IAgentSignatureData ProcessWithinTheBudget(
+            ElementHarness harness,
+            SignedRequest signed)
+        {
+            var request = Task.Run(() => harness.ProcessSigned(signed));
+            try
+            {
+                Assert.IsTrue(
+                    request.Wait(TimeSpan.FromTicks(LongBudget.Ticks / 4)),
+                    "Expected the request to wait one budget in all.");
+                return request.Result;
+            }
+            finally
+            {
+                harness.Handler.Release();
+                request.Wait();
             }
         }
 

@@ -67,7 +67,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     {
         private readonly IPutCache<string, DirectorySlot> _cache;
         private readonly DirectoryFetcher _fetcher;
-        private readonly Func<DateTimeOffset> _clock;
         private readonly TimeSpan _lifetime;
         private readonly TimeSpan _negativeLifetime;
         private readonly TimeSpan _waitBudget;
@@ -85,9 +84,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <summary>
         /// Construct a cache.
         /// </summary>
-        /// <param name="fetcher">The fetcher to obtain keys with.</param>
-        /// <param name="clock">
-        /// The source of the current time, which the tests replace.
+        /// <param name="fetcher">
+        /// The fetcher to obtain keys with. The age of an entry is measured
+        /// on its clock.
         /// </param>
         /// <param name="size">The number of directories to hold.</param>
         /// <param name="lifetime">
@@ -107,7 +106,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </param>
         public DirectoryCache(
             DirectoryFetcher fetcher,
-            Func<DateTimeOffset> clock,
             int size,
             TimeSpan lifetime,
             TimeSpan negativeLifetime,
@@ -116,7 +114,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             int concurrency)
         {
             _fetcher = fetcher;
-            _clock = clock;
             _lifetime = lifetime;
             _negativeLifetime = negativeLifetime;
             _waitBudget = waitBudget;
@@ -152,23 +149,48 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public DirectoryLookupOutcome Lookup(
             SignatureAgentEntry agent,
             CancellationToken stopToken,
-            out DirectoryEntry entry)
+            out DirectoryEntry entry) =>
+            Lookup(agent, stopToken, _waitBudget, out entry);
+
+        /// <summary>
+        /// Find the directory for an agent, waiting for a fetch no longer
+        /// than the time given, which is what is left of the request's own
+        /// wait budget.
+        /// </summary>
+        /// <param name="agent">The agent the signature names.</param>
+        /// <param name="stopToken">Cancelled when the request is given up.</param>
+        /// <param name="waitBudget">The longest this lookup may wait.</param>
+        /// <param name="entry">The directory, when one was available.</param>
+        /// <param name="shown">
+        /// Gives what a log entry shows in place of the address, or null to
+        /// show it as it is. It is asked on the thread of the request, before
+        /// the fetch it starts is queued.
+        /// </param>
+        /// <returns>Whether an entry was available.</returns>
+        public DirectoryLookupOutcome Lookup(
+            SignatureAgentEntry agent,
+            CancellationToken stopToken,
+            TimeSpan waitBudget,
+            out DirectoryEntry entry,
+            Func<string, string> shown = null)
         {
             if (agent.InlineDirectory != null)
             {
                 // The agent carried the directory in the header itself, so
                 // there is nothing to fetch and nothing to cache.
                 entry = _fetcher.ReadInline(
-                    agent.Value, agent.InlineDirectory);
+                    agent.Value, agent.InlineDirectory, shown);
                 return DirectoryLookupOutcome.Resolved;
             }
 
             var slot = GetSlot(agent.KeyUrl, agent.Type);
             entry = slot.Resolve(
-                _clock,
+                () => Start(
+                    agent.KeyUrl, agent.Type, shown?.Invoke(agent.KeyUrl)),
+                _fetcher.Timestamp,
                 _lifetime,
                 _negativeLifetime,
-                _waitBudget,
+                waitBudget,
                 stopToken);
             return entry == null
                 ? DirectoryLookupOutcome.Pending
@@ -199,7 +221,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     return slot;
                 }
-                _cache.Put(key, new DirectorySlot(() => Start(url, type)));
+                _cache.Put(key, new DirectorySlot());
                 slot = _cache[key];
                 if (slot != null)
                 {
@@ -210,29 +232,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             // cache at all, so this request gets a slot of its own. The
             // fetch it starts serves only this request, which is the cost
             // of answering rather than a fault.
-            return new DirectorySlot(() => Start(url, type));
+            return new DirectorySlot();
         }
 
         /// <summary>
         /// Counts the fetch and queues it on the thread pool. A slot calls
         /// this inside Lazy's lock, and starting a network request can
         /// block, so the request starts on another thread and no other
-        /// request for the agent waits on the lock for it.
+        /// request for the agent waits on the lock for it. The lines the
+        /// fetch writes follow its result.
         /// </summary>
-        private Task<DirectoryEntry> Start(string url, string type)
+        private Task<DirectoryEntry> Start(
+            string url, string type, string shown)
         {
             Interlocked.Increment(ref _fetchCount);
-            return Task.Run(() => Load(url, type));
+            return _fetcher.Lines.StartAndWriteAfter(
+                lines => Load(_fetcher.With(lines), url, type, shown));
         }
 
-        private async Task<DirectoryEntry> Load(string url, string type)
+        private async Task<DirectoryEntry> Load(
+            DirectoryFetcher fetcher,
+            string url,
+            string type,
+            string shown)
         {
             try
             {
                 using (var source = new CancellationTokenSource(_fetchTimeout))
                 {
-                    return await _fetcher
-                        .FetchAsync(url, type, source.Token)
+                    return await fetcher
+                        .FetchAsync(url, type, source.Token, shown)
                         .ConfigureAwait(false);
                 }
             }
@@ -247,7 +276,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 // an entry saying the directory could not be obtained, which
                 // reads as Unverified rather than as evidence against the
                 // agent.
-                return DirectoryEntry.Failed(_clock(), exception.Message);
+                return DirectoryEntry.Failed(
+                    _fetcher.Timestamp(), LogText.CleanMessage(exception));
             }
         }
 
@@ -267,26 +297,21 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </summary>
         private sealed class DirectorySlot
         {
-            private readonly Func<Task<DirectoryEntry>> _loader;
             private Lazy<Task<DirectoryEntry>> _current;
             private DirectoryEntry _lastSuccess;
 
-            public DirectorySlot(Func<Task<DirectoryEntry>> loader)
-            {
-                _loader = loader;
-                _current = new Lazy<Task<DirectoryEntry>>(loader);
-            }
-
             /// <summary>
             /// Produce the entry to answer a request with, starting or
-            /// refreshing the fetch when one is needed.
+            /// refreshing the fetch when one is needed. The loader starts a
+            /// fetch for this request, and is not kept once it has.
             /// </summary>
             /// <returns>
             /// The entry, or null when the fetch had not finished within the
             /// wait budget.
             /// </returns>
             public DirectoryEntry Resolve(
-                Func<DateTimeOffset> clock,
+                Func<Task<DirectoryEntry>> loader,
+                Func<long> clock,
                 TimeSpan lifetime,
                 TimeSpan negativeLifetime,
                 TimeSpan waitBudget,
@@ -294,12 +319,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 var current = Volatile.Read(ref _current);
 
-                if (current.IsValueCreated == false &&
+                if ((current == null || current.IsValueCreated == false) &&
                     stopToken.IsCancellationRequested)
                 {
                     // The request has already been abandoned, so starting a
                     // fetch for it would be work nobody is waiting for.
                     return null;
+                }
+
+                if (current == null)
+                {
+                    var first = new Lazy<Task<DirectoryEntry>>(loader);
+                    current = Interlocked.CompareExchange(
+                        ref _current, first, null) ?? first;
                 }
 
                 var task = current.Value;
@@ -314,12 +346,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 var limit = entry.Success
                     ? Shorter(lifetime, entry.MaxAge)
                     : negativeLifetime;
-                if (clock() - entry.FetchedAt < limit)
+                if (Age(entry, clock) < limit)
                 {
                     return Answer(entry, clock, lifetime);
                 }
 
-                StartRefresh(current);
+                StartRefresh(current, loader);
                 if (entry.Success)
                 {
                     // Answer from what is already known whilst the fresh
@@ -343,7 +375,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
             private DirectoryEntry Wait(
                 Lazy<Task<DirectoryEntry>> lazy,
-                Func<DateTimeOffset> clock,
+                Func<long> clock,
                 TimeSpan lifetime,
                 TimeSpan waitBudget,
                 CancellationToken stopToken)
@@ -421,14 +453,29 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 catch (Exception)
 #pragma warning restore CA1031
                 {
-                    // The time is deliberately the earliest one there is,
-                    // so the entry counts as old at once and the next
-                    // request for this agent starts a fresh fetch rather
-                    // than being held to the negative cache lifetime.
+                    // The entry deliberately has no time, so it counts as
+                    // old at once and the next request for this agent
+                    // starts a fresh fetch rather than being held to the
+                    // negative cache lifetime.
                     return DirectoryEntry.Failed(
-                        DateTimeOffset.MinValue,
+                        null,
                         "the fetch did not complete");
                 }
+            }
+
+            /// <summary>
+            /// How long ago the entry was fetched. The longest time there
+            /// is for one whose fetch did not finish.
+            /// </summary>
+            private static TimeSpan Age(
+                DirectoryEntry entry,
+                Func<long> clock)
+            {
+                if (entry.FetchedAt.HasValue == false)
+                {
+                    return TimeSpan.MaxValue;
+                }
+                return ElapsedTime.Of(clock() - entry.FetchedAt.Value);
             }
 
             /// <summary>
@@ -441,11 +488,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             /// </summary>
             private static bool StillUsable(
                 DirectoryEntry known,
-                Func<DateTimeOffset> clock,
+                Func<long> clock,
                 TimeSpan lifetime)
             {
                 return known != null &&
-                    clock() - known.FetchedAt < lifetime + lifetime;
+                    Age(known, clock) < lifetime + lifetime;
             }
 
             /// <summary>
@@ -467,7 +514,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             /// </summary>
             private DirectoryEntry Answer(
                 DirectoryEntry entry,
-                Func<DateTimeOffset> clock,
+                Func<long> clock,
                 TimeSpan lifetime)
             {
                 if (entry.Success)
@@ -478,9 +525,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return StillUsable(known, clock, lifetime) ? known : entry;
             }
 
-            private void StartRefresh(Lazy<Task<DirectoryEntry>> observed)
+            private void StartRefresh(
+                Lazy<Task<DirectoryEntry>> observed,
+                Func<Task<DirectoryEntry>> loader)
             {
-                var replacement = new Lazy<Task<DirectoryEntry>>(_loader);
+                var replacement = new Lazy<Task<DirectoryEntry>>(loader);
                 Interlocked.CompareExchange(
                     ref _current, replacement, observed);
                 // Reading the value starts the fetch. Whichever thread won

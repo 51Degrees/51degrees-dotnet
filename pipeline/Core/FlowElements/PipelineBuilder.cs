@@ -259,8 +259,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                 }
                 catch (Exception ex)
                 {
-                    Logger.LogWarning(
-                        ex,
+                    ErrorLog.Write(
+                        Logger, LogLevel.Warning, ex, element, null,
                         "Could not dispose '{ElementType}' after the " +
                         "pipeline failed to build.",
                         element.GetType().Name);

@@ -188,6 +188,8 @@ namespace FiftyOne.Did.Client
         /// nor a reason, as from a cloud release that predates the Value,
         /// it says that the cloud returned no Value. Null where there is a
         /// Value, and on any other outcome where the cloud sent no reason.
+        /// <c>[hidden]</c> takes the place of the License Key, the sealed
+        /// result, and the transaction of the call.
         /// </summary>
         public string? HumanConfidenceNullReason { get; }
 
@@ -247,7 +249,11 @@ namespace FiftyOne.Did.Client
         /// </summary>
         public int StatusCode { get; }
 
-        /// <summary>The response body as received.</summary>
+        /// <summary>
+        /// The response body as received, except that a client hides its
+        /// License Key in it, and the sealed result and the transaction of
+        /// the call in <see cref="HumanConfidenceNullReason"/>.
+        /// </summary>
         public string Raw { get; }
 
         /// <summary>

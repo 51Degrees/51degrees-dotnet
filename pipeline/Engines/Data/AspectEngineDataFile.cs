@@ -154,6 +154,23 @@ namespace FiftyOne.Pipeline.Engines.Data
         public DateTime DataPublishedDateTime { get; set; }
 
         /// <summary>
+        /// Reads the published date from the header of the data file at the
+        /// path given, without loading the file. The engine builder sets it,
+        /// so that the update on start-up can compare a downloaded file with
+        /// the one on disk before there is an engine to ask. It gives dates
+        /// and throws as
+        /// <see cref="IDataFilePublishedDateEngine.GetDataFilePublishedDate"/>
+        /// does. Null when there is no way to read the date.
+        /// </summary>
+        /// <remarks>
+        /// The data update service can call this while it holds the lock on
+        /// the data file that its refreshes of the engine and the data file's
+        /// dispose wait for. So read only the header, and do not start an
+        /// update through the service or wait for another thread.
+        /// </remarks>
+        public Func<string, DateTime> PublishedDateFromFile { get; set; }
+
+        /// <summary>
         /// The configuration parameters used when creating this 
         /// data file instance.
         /// </summary>
@@ -181,10 +198,11 @@ namespace FiftyOne.Pipeline.Engines.Data
             get { lock (TimerLock) { return _timerClosed; } }
         }
         internal FileSystemWatcher FileWatcher { get; set; }
-        // Held for every refresh of the engine the service makes, which
-        // checks TimerClosed under it first. Dispose takes it after closing
-        // the file, so the engine is not freed while it refreshes and is
-        // not refreshed after.
+        // Held for every refresh of the engine the service makes, while the
+        // service asks the engine for the published date of a new file, and
+        // while a download is saved. The first two check TimerClosed under it
+        // first. Dispose takes it after closing the file, so the engine is not
+        // freed while either runs and neither runs after.
         internal object UpdateSyncLock { get; } = new object();
         private int _dataKept;
         // The number of times the service kept new data for an engine to
@@ -205,6 +223,17 @@ namespace FiftyOne.Pipeline.Engines.Data
                 product,
                 StringComparison.Ordinal) == false;
         internal DateTime LastUpdateFileModifiedTime { get; set; }
+        // The write time of the file when its watcher started, or after the
+        // service last wrote it, so a watcher that has lost events can tell
+        // whether the file has changed since.
+        internal DateTime WatchedFileWriteTime { get; set; }
+        // The write time and length of the last file a check without a
+        // watcher found not to be newer, and the published date of the loaded data it was
+        // compared with, so the same file is not read on every check. Read
+        // and written under UpdateSyncLock.
+        internal DateTime? NotNewerWriteTime { get; set; }
+        internal long? NotNewerLength { get; set; }
+        internal DateTime NotNewerThan { get; set; }
 
         /// <summary>
         /// Get the data update URL complete with any query string 

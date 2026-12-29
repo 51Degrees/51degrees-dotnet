@@ -499,7 +499,8 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
             if (data.Errors != null && data.Errors.Count > 0)
             {
                 var errors = data.Errors
-                    .Select(e => e.ExceptionData.Message)
+                    .Select(e => ErrorLog.MessageOf(
+                        e.FlowElement, e.ExceptionData, data))
                     .ToArray();
 
                 allProperties.Add("errors", errors);

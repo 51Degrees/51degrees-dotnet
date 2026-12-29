@@ -639,9 +639,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         [DataRow("{'errors':['The license key ABCDEFGH12345678 is not valid']}", HttpStatusCode.BadRequest)]
         [DataRow("{'detail':'License ABCDEFGH12345678 refused'}", HttpStatusCode.InternalServerError)]
         [DataRow("{'warnings':['Key ABCDEFGH12345678 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
+        [DataRow("{'errors':['The license key ABCDEFGH12345678 is not valid']}", HttpStatusCode.BadRequest, "ABCDEFGH12345678,OTHER-KEY-99")]
+        [DataRow("{'detail':'License ABCDEFGH12345678 refused'}", HttpStatusCode.InternalServerError, "ABCDEFGH12345678,OTHER-KEY-99")]
+        [DataRow("{'warnings':['Key ABCDEFGH12345678 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK, "ABCDEFGH12345678,OTHER-KEY-99")]
         public void Process_LicenseKeyInAnswer_NoPartAppears(
             string answer,
-            HttpStatusCode status)
+            HttpStatusCode status,
+            string setting = "ABCDEFGH12345678")
         {
             const string licenseKey = "ABCDEFGH12345678";
             const string hidden = "(hidden)";
@@ -653,7 +657,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 loggerFactory,
                 _httpClient)
                 .SetResourceKey("resource_key")
-                .SetLicenseKey(licenseKey)
+                .SetLicenseKey(setting)
                 .Build();
 
             var text = new System.Text.StringBuilder();

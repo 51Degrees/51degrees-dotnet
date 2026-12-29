@@ -2990,12 +2990,12 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
         }
 
         /// <summary>
-        /// Check that the If-Modified-Since header falls back to the last
-        /// write time of the data file, and not its creation time, when
-        /// the data has no publish date.
+        /// Check that the request has no If-Modified-Since header when the
+        /// loaded data has no publish date, whatever the times of the data
+        /// file are.
         /// </summary>
         [TestMethod]
-        public void DataUpdateService_CheckForUpdate_IfModifiedSince_NoPublishDate_UsesLastWriteTime()
+        public void DataUpdateService_CheckForUpdate_IfModifiedSince_NoPublishDate_NoHeader()
         {
             // Arrange
             const string dataFilePath = "data.dat";
@@ -3012,11 +3012,11 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
             _fileWrapper.Setup(w => w.GetLastWriteTimeUtc(
                 It.Is<string>(s => s != dataFilePath)))
                 .Returns(tempLastWritten);
-            DateTimeOffset? headerValue = null;
+            bool? headerPresent = null;
             _httpHandler.Setup(h => h.Send(It.IsAny<HttpRequestMessage>()))
                 .Callback((HttpRequestMessage request) =>
                 {
-                    headerValue = request.Headers.IfModifiedSince;
+                    headerPresent = request.Headers.Contains("If-Modified-Since");
                 })
                 .Returns(new HttpResponseMessage(System.Net.HttpStatusCode.NotModified)
                 {
@@ -3043,8 +3043,7 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
 
             // Assert
             _httpHandler.Verify(h => h.Send(It.IsAny<HttpRequestMessage>()), Times.Once());
-            Assert.IsNotNull(headerValue);
-            Assert.AreEqual(new DateTimeOffset(lastWritten), headerValue.Value);
+            Assert.IsFalse(headerPresent);
         }
 
         /// <summary>

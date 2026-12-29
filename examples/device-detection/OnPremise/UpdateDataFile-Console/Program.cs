@@ -94,7 +94,8 @@ using System.Net.Http;
 /// detection data file, and to replace the file currently in use with the new one. This is
 /// useful, for example, if you wish to download and update the device detection file "manually" -
 /// i.e. you would download it then drop it into place with the same path as the currently loaded
-/// file.
+/// file. The new file is loaded only when it was published later than the one in use, by the date
+/// in its header.
 ///
 /// ## Pre-Requisites
 /// - a license key
@@ -347,14 +348,17 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.UpdateDataFile
                         if (startup == AutoUpdateStatus.AUTO_UPDATE_SUCCESS ||
                             startup == AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED)
                         {
-                            Logger.LogInformation("Modifying downloaded file to trigger reload ... " +
+                            Logger.LogInformation("Changing the data file's write time to trigger a check ... " +
                                                   "please wait for that to complete");
                             // wait for the dataUpdateService to notify us that it has updated
                             CompletionListener.Reset();
 
-                            // it's the same file but changing the file metadata will trigger reload,
-                            // demonstrating that if you download a new file and replace the
-                            // existing one, then it will be loaded
+                            // The new write time makes the file system watcher check the
+                            // file, as it does when you put a new file in its place. A file
+                            // is loaded only when the published date in its header is later
+                            // than that of the data in use. This is the same file, so it is
+                            // not loaded and the status is AUTO_UPDATE_NOT_NEEDED. A file
+                            // published later is loaded, with AUTO_UPDATE_SUCCESS.
                             try
                             {
                                 new FileInfo(dataFile).LastWriteTimeUtc = DateTime.UtcNow;
@@ -368,12 +372,12 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.UpdateDataFile
                             try
                             {
                                 CompletionListener.WaitForComplete(_updateTimeout);
-                                Logger.LogInformation($"Update on file modification complete, " +
+                                Logger.LogInformation($"Check on file modification complete, " +
                                                       $"status: {CompletionListener.Result.Status}");
                             }
                             catch (TimeoutException)
                             {
-                                Logger.LogError("Timeout waiting for engine to refresh data.");
+                                Logger.LogError("Timeout waiting for the data file to be checked.");
                             }
                         }
                         else if (startup ==
@@ -553,7 +557,7 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.UpdateDataFile
             }
             output.WriteLine();
             output.WriteLine("Updating the data file downloads the Enterprise data " +
-                "file, which needs a licence key. Give the key as the second command " +
+                "file, which needs a License Key. Give the key as the second command " +
                 "line argument, or in the environment variable " +
                 $"'{Constants.DATA_UPDATE_LICENSE_KEY_ENV_VAR}'. Contact us for a key and a copy " +
                 $"at {ContactUs}");
@@ -562,7 +566,9 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.UpdateDataFile
         /// <summary>
         /// A programmatic update, which the application asks for itself. With
         /// no licence key there is nothing to download, so the update uses a
-        /// new data file put where the engine reads its data. The engine
+        /// data file put where the engine reads its data. A check loads it
+        /// only when it was published later than the data in use, and a
+        /// refresh of the engine loads it whatever its date. The engine
         /// reads a copy of the data file, so the file it was given is not
         /// changed.
         /// </summary>
@@ -607,7 +613,7 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.UpdateDataFile
                     {
                         output.WriteLine();
                         output.WriteLine("A programmatic update needs no " +
-                            "licence key when the application has a new data " +
+                            "License Key when the application has a new data " +
                             "file itself. The engine reads its data from " +
                             $"'{location}'.");
 
@@ -616,24 +622,33 @@ namespace FiftyOne.DeviceDetection.Examples.OnPremise.UpdateDataFile
                         File.Copy(dataFile, location, true);
                         File.SetLastWriteTimeUtc(location, DateTime.UtcNow);
 
-                        // The application asks for the update. With no
-                        // download configured, the data update service
-                        // refreshes the engine from the file at the location.
+                        // The application asks for the update. It has no
+                        // License Key and sets no update URL, so nothing is
+                        // downloaded. The data update service compares the
+                        // published date in the header of the file at the
+                        // location with that of the data in use, and refreshes
+                        // the engine only when it is later.
                         var status = dataUpdateService.CheckForUpdate(engine);
                         if (status == AutoUpdateStatus.AUTO_UPDATE_SUCCESS)
                         {
-                            output.WriteLine("A new file was put there, and " +
-                                "CheckForUpdate refreshed the engine from it, " +
-                                $"with the status {status}.");
+                            output.WriteLine("A file published later was put " +
+                                "there, and CheckForUpdate refreshed the " +
+                                $"engine from it, with the status {status}.");
                         }
                         else
                         {
-                            output.WriteLine("A new file was put there, but " +
-                                $"CheckForUpdate gave the status {status} and " +
-                                "did not refresh the engine. A refresh from a " +
-                                "file needs the engine to read a temporary copy " +
-                                "of the data, the file system watcher to be off " +
-                                "and the new file to be newer than that copy.");
+                            output.WriteLine("The same file was put there " +
+                                "again, and CheckForUpdate gave the status " +
+                                $"{status}. It loads a file only when the file " +
+                                "was published later than the data in use.");
+
+                            // To load the file whatever its date, for example
+                            // to go back to an older one, the application
+                            // refreshes the engine itself.
+                            engine.RefreshData(
+                                engine.DataFiles[0].Identifier);
+                            output.WriteLine("RefreshData refreshed the " +
+                                "engine from it, whatever its date.");
                         }
                     }
                 }

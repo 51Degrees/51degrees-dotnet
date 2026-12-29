@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.Core.Services;
 using Microsoft.Extensions.Logging;
 
 namespace FiftyOne.Pipeline.Core.Data
@@ -41,5 +42,9 @@ namespace FiftyOne.Pipeline.Core.Data
             : base(logger)
         {
         }
+
+        /// <inheritdoc/>
+        internal override object LogValue(string key, object value) =>
+            EvidenceLogValue.Of(key, value);
     }
 }

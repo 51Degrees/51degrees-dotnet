@@ -23,12 +23,16 @@
 using FiftyOne.IpIntelligence.Cloud.FlowElements;
 using FiftyOne.IpIntelligence.Examples;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
+using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
+using System.Reflection;
 using System.Text.RegularExpressions;
 
 namespace FiftyOne.IpIntelligence.Example.Tests.Cloud;
@@ -128,6 +132,9 @@ public class PaidKeyMessageTests
             .SetEndPoint(key == "unreachable" ?
                 UnreachableEndPoint : standIn.EndPoint)
             .SetResourceKey("stand-in-key")
+            // The stand-in is on this machine, so a slow answer means a busy
+            // machine, and no limit is wanted.
+            .SetTimeOutSeconds(0)
             .SetLazyLoading(new LazyLoadingConfiguration(
                 LazyLoadingTimeoutMilliseconds))
             .Build();
@@ -141,6 +148,42 @@ public class PaidKeyMessageTests
             string.Join(",", ExampleUtils.MissingPaidProperties(pipeline)));
         Assert.AreEqual(expected.Length > 0,
             ExampleUtils.LacksPaidProperties(pipeline));
+    }
+
+    /// <summary>
+    /// Every name gets its answer from the same read of the pipeline's
+    /// properties, also where a later read would give another.
+    /// </summary>
+    [TestMethod]
+    public void MissingPaidProperties_FromOneRead()
+    {
+        var pipeline = DispatchProxy.Create<IPipeline, KnownFromTheSecondRead>();
+
+        Assert.IsEmpty(ExampleUtils.MissingPaidProperties(pipeline));
+        CollectionAssert.AreEqual(
+            new[] { "Town", "RegisteredName" },
+            ExampleUtils.MissingPaidProperties(pipeline).ToArray());
+    }
+
+    /// <summary>
+    /// A pipeline whose properties are not known at the first read. From the
+    /// second on, it has the element "ip" without any property.
+    /// </summary>
+    public class KnownFromTheSecondRead : DispatchProxy
+    {
+        private int _reads;
+
+        protected override object Invoke(MethodInfo method, object[] args)
+        {
+            var result = new Dictionary<string,
+                IReadOnlyDictionary<string, IElementPropertyMetaData>>();
+            if (_reads++ > 0)
+            {
+                result.Add("ip",
+                    new Dictionary<string, IElementPropertyMetaData>());
+            }
+            return result;
+        }
     }
 
     /// <summary>

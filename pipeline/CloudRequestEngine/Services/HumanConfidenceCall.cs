@@ -85,11 +85,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// </summary>
         internal const string PAGE_FIELD = "humanconfidencepage";
 
-        private static readonly HumanConfidenceCall None =
-            new HumanConfidenceCall(null, null, null, Array.Empty<string>());
-
-        private readonly IReadOnlyList<string> _hidden;
-
         private HumanConfidenceCall(
             string sealedResult,
             string transaction,
@@ -99,7 +94,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
             SealedResult = sealedResult;
             Transaction = transaction;
             NotSentReason = notSentReason;
-            _hidden = hidden
+            Hidden = hidden
                 .Where(h => string.IsNullOrEmpty(h) == false)
                 .Distinct()
                 .ToList();
@@ -171,6 +166,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
             var sealedResult = SealedResultFlowCache.SealedResult(data);
             var hasLicenseKey = string.IsNullOrWhiteSpace(licenseKey) == false;
             var pageId = Text(data, EVIDENCE_PAGE);
+            var sent = ValuesSent(data);
             if (sealedResult != null)
             {
                 // Taken whether or not the call succeeds, so a transaction
@@ -182,7 +178,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                         null,
                         null,
                         FlowElements.DerivedCloudEngine.NOT_REDEEMED_NO_LICENSE_KEY,
-                        new[] { sealedResult, licenseKey, pageId });
+                        sent.Concat(new[] { licenseKey }));
                 }
                 if (transactions.TryTake(pageId, out var transaction))
                 {
@@ -190,15 +186,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
                         sealedResult,
                         transaction,
                         null,
-                        new[] { sealedResult, transaction, licenseKey, pageId });
+                        sent.Concat(new[] { transaction, licenseKey }));
                 }
                 return new HumanConfidenceCall(
                     null,
                     null,
                     FlowElements.DerivedCloudEngine.NOT_REDEEMED_NO_TRANSACTION,
-                    new[] { sealedResult, licenseKey, pageId });
+                    sent.Concat(new[] { licenseKey }));
             }
-            return None;
+            return new HumanConfidenceCall(null, null, null, sent);
         }
 
         /// <summary>
@@ -233,7 +229,53 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// The values of the call that no log entry or error message may
         /// hold.
         /// </summary>
-        public IReadOnlyList<string> Hidden => _hidden;
+        public IReadOnlyList<string> Hidden { get; private set; }
+
+        /// <summary>
+        /// Adds values that log entries and error messages about the call
+        /// leave out.
+        /// </summary>
+        /// <param name="values">The values.</param>
+        public void AlsoHide(IEnumerable<string> values) =>
+            Hidden = Hidden.Union(values).ToList();
+
+        /// <summary>
+        /// The names, after any prefix, of the Evidence that
+        /// <see cref="ValuesSent"/> gives.
+        /// </summary>
+        private static readonly string[] NAMES =
+        {
+            SEALED_RESULT_FIELD,
+            TRANSACTION_FIELD,
+            CHALLENGE_FIELD,
+            PAGE_FIELD,
+        };
+
+        /// <summary>
+        /// Every sealed result, transaction, challenge, and page id a request
+        /// arrived with, under any prefix or none and in any letter case,
+        /// which log entries and error messages leave out.
+        /// </summary>
+        /// <param name="data">The Flow Data of the request.</param>
+        /// <returns>The values the request has.</returns>
+        public static IReadOnlyList<string> ValuesSent(IFlowData data) =>
+            data.GetEvidence().AsDictionary()
+                .Where(e => NAMES.Contains(
+                    NameOf(e.Key), StringComparer.OrdinalIgnoreCase))
+                .Select(e => e.Value?.ToString())
+                .Where(v => string.IsNullOrWhiteSpace(v) == false)
+                .ToList();
+
+        /// <summary>
+        /// The transaction kept for the page a request names, which stays
+        /// kept, or null.
+        /// </summary>
+        /// <param name="data">The Flow Data of the request.</param>
+        /// <param name="transactions">The pages the engine keeps.</param>
+        /// <returns>The transaction, or null.</returns>
+        public static string TransactionKept(
+            IFlowData data, HumanConfidenceTransactions transactions) =>
+            transactions.Read(Text(data, EVIDENCE_PAGE));
 
         private static string Text(IFlowData data, string key)
         {

@@ -512,6 +512,21 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         {
             return EngineHashSwig.getProductFromFile(fileName);
         }
+
+        /// <summary>
+        /// Reads the published date from the header of a Hash data file
+        /// without loading it.
+        /// </summary>
+        /// <param name="fileName">
+        /// The path of the data file.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC.
+        /// </returns>
+        protected override DateTime GetPublishedDateFromFile(string fileName)
+        {
+            return DeviceDetectionHashEngine.ReadPublishedDate(fileName);
+        }
         #endregion
 
         #region Abstract Methods

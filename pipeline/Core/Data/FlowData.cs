@@ -397,7 +397,8 @@ namespace FiftyOne.Pipeline.Core.Data
                 {
                     logMessage = logMessage + $" of {flowElement.GetType().Name}";
                 }
-                _logger.LogError(ex, logMessage);
+                ErrorLog.Write(
+                    _logger, LogLevel.Error, ex, flowElement, this, logMessage);
             }
         }
 

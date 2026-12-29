@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Diagnostics;
 using OpenQA.Selenium.Chrome;
 using OpenQA.Selenium;
 using FiftyOne.Pipeline.Core.Data;
@@ -40,6 +41,12 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         public string ClientServerUrl { get; protected set; }
 
         public static ChromeDriver Driver { get; private set; }
+
+        /// <summary>
+        /// A start of Chrome that takes longer than this is written to the
+        /// build log. It fails no test.
+        /// </summary>
+        private static readonly TimeSpan SlowStart = TimeSpan.FromSeconds(10);
 
         public ILoggerFactory LoggerFactory { get; private set; }
 
@@ -76,7 +83,16 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             // pipe exists before Chrome starts, so there is no connect.
             chromeOptions.AddArgument("--remote-debugging-pipe");
 
+            var starting = Stopwatch.StartNew();
             var driver = new ChromeDriver(chromeOptions);
+            // The tests start Chrome many times, so only a slow start is
+            // written.
+            if (starting.Elapsed > SlowStart)
+            {
+                Console.WriteLine(
+                    "Build log: JavaScript builder tests, Chrome started in " +
+                    $"{starting.ElapsedMilliseconds} ms.");
+            }
             // Bound a stuck navigation so GoToUrl throws quickly instead of
             // blocking until the runner's hang-dump aborts the thread and
             // crashes the tab.

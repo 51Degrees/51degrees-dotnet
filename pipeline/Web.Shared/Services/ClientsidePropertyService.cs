@@ -168,7 +168,10 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, $"Failed to get {nameof(flowElement.EvidenceKeyFilter)} from {{flowElementType}}", flowElement.GetType().Name);
+                    ErrorLog.Write(
+                        _logger, LogLevel.Error, ex, flowElement, null,
+                        $"Failed to get {nameof(flowElement.EvidenceKeyFilter)} from {{flowElementType}}",
+                        flowElement.GetType().Name);
                     gotExceptions = true;
                     continue;
                 }
@@ -260,7 +263,12 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, $"Failed to get {nameof(_pipeline.EvidenceKeyFilter)} from {nameof(_pipeline)}");
+                if (_logger != null)
+                {
+                    ErrorLog.Write(
+                        _logger, LogLevel.Error, ex, null, flowData,
+                        $"Failed to get {nameof(_pipeline.EvidenceKeyFilter)} from {nameof(_pipeline)}");
+                }
                 hadFailures = true;
             }
 

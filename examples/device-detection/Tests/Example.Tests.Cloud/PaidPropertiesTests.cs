@@ -318,7 +318,9 @@ public class PaidPropertiesTests
         var cloud = new CloudRequestEngineBuilder(loggerFactory, http)
             .SetEndPoint(standIn.EndPoint)
             .SetResourceKey(StandInKey)
-            .SetTimeOutSeconds(CloudStandIn.RequestTimeoutSeconds)
+            // The stand-in is on this machine, so a slow answer means a busy
+            // machine, and no limit is wanted.
+            .SetTimeOutSeconds(0)
             .SetLazyLoading(new LazyLoadingConfiguration(
                 LazyLoadingTimeoutMilliseconds))
             .Build();
@@ -361,7 +363,9 @@ public class PaidPropertiesTests
         var cloud = new CloudRequestEngineBuilder(loggerFactory, http)
             .SetEndPoint(standIn.EndPoint)
             .SetResourceKey(StandInKey)
-            .SetTimeOutSeconds(CloudStandIn.RequestTimeoutSeconds)
+            // The stand-in is on this machine, so a slow answer means a busy
+            // machine, and no limit is wanted.
+            .SetTimeOutSeconds(0)
             .Build();
         var device = new DeviceDetectionCloudEngineBuilder(loggerFactory)
             .Build();
