@@ -46,21 +46,14 @@ namespace FiftyOne.Pipeline.Engines.Tests.TestHelpers
         [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
         public void Start_PortHeldBySocket_StartsOnAnother()
         {
-            var heldPort = LoopbackPorts.Find();
-            var held = new List<TcpListener>
+            var heldPort = 0;
+            var held = LoopbackPorts.Start(port =>
             {
-                new TcpListener(IPAddress.Loopback, heldPort),
-            };
-            if (Socket.OSSupportsIPv6)
-            {
-                held.Add(new TcpListener(IPAddress.IPv6Loopback, heldPort));
-            }
+                heldPort = port;
+                return HoldWithSockets(port);
+            });
             try
             {
-                foreach (var socket in held)
-                {
-                    socket.Start();
-                }
                 var tried = new List<int>();
                 var listener = LoopbackPorts.Start(port =>
                 {
@@ -82,19 +75,16 @@ namespace FiftyOne.Pipeline.Engines.Tests.TestHelpers
                 try
                 {
                     Assert.IsTrue(listener.IsListening);
-                    Assert.AreEqual(2, tried.Count);
+                    // Another process can take the next port as well, so
+                    // there can be more than two.
+                    Assert.IsGreaterThan(1, tried.Count);
                     Assert.AreEqual(heldPort, tried[0]);
+                    Assert.AreNotEqual(heldPort, tried[tried.Count - 1]);
                 }
                 finally
                 {
                     listener.Close();
                 }
-            }
-            catch (SocketException exception) when (
-                exception.SocketErrorCode == SocketError.AddressAlreadyInUse)
-            {
-                Assert.Inconclusive(
-                    "Another process took the port before it could be held.");
             }
             finally
             {
@@ -106,16 +96,41 @@ namespace FiftyOne.Pipeline.Engines.Tests.TestHelpers
         }
 
         /// <summary>
+        /// Holds the port with a socket on each loopback address. If one
+        /// can't be held, none is.
+        /// </summary>
+        private static List<TcpListener> HoldWithSockets(int port)
+        {
+            var held = new List<TcpListener>();
+            try
+            {
+                held.Add(new TcpListener(IPAddress.Loopback, port));
+                held[0].Start();
+                if (Socket.OSSupportsIPv6)
+                {
+                    held.Add(new TcpListener(IPAddress.IPv6Loopback, port));
+                    held[1].Start();
+                }
+                return held;
+            }
+            catch
+            {
+                foreach (var socket in held)
+                {
+                    socket.Stop();
+                }
+                throw;
+            }
+        }
+
+        /// <summary>
         /// A listener asked to start on a port another listener already
         /// holds is started again on the next port given.
         /// </summary>
         [TestMethod]
         public void Start_PortHeld_StartsOnAnother()
         {
-            var heldPort = LoopbackPorts.Find();
-            var held = new HttpListener();
-            held.Prefixes.Add($"http://localhost:{heldPort}/");
-            held.Start();
+            var held = LoopbackPorts.StartHttpListener(out var heldPort);
             try
             {
                 var tried = new List<int>();
@@ -139,8 +154,11 @@ namespace FiftyOne.Pipeline.Engines.Tests.TestHelpers
                 try
                 {
                     Assert.IsTrue(listener.IsListening);
-                    Assert.AreEqual(2, tried.Count);
+                    // Another process can take the next port as well, so
+                    // there can be more than two.
+                    Assert.IsGreaterThan(1, tried.Count);
                     Assert.AreEqual(heldPort, tried[0]);
+                    Assert.AreNotEqual(heldPort, tried[tried.Count - 1]);
                 }
                 finally
                 {
