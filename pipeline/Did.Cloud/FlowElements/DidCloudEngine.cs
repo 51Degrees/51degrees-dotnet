@@ -31,6 +31,7 @@ using FiftyOne.Pipeline.Engines.FiftyOne.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -104,29 +105,26 @@ namespace FiftyOne.Did.Cloud.FlowElements
 
 
         /// <inheritdoc/>
-        protected override void ProcessCloudEngine(IFlowData data, I51DidData aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            I51DidData aspectData,
+            IReadOnlyDictionary<string, JToken> response)
         {
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
+            if (response == null) throw new ArgumentNullException(nameof(response));
 
-            // Extract data from JSON to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
-            var fodidEntry = dictionary
+            var fodidEntry = response
                 .FirstOrDefault(kvp => 0 == string.Compare(
                     ElementDataKey, kvp.Key,
                     StringComparison.OrdinalIgnoreCase));
-            if (fodidEntry.Value is null)
+            // Upstream cloud service omitted the fodid block (e.g.
+            // id.usage evidence was not provided), so there is nothing to
+            // populate.
+            var propertyValues = ReadValues(fodidEntry.Value, JsonConverters);
+            if (propertyValues == null)
             {
-                // Upstream cloud service omitted the fodid block
-                // (e.g. id.usage evidence was not provided), so
-                // there is nothing to populate.
                 return;
             }
-            var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(
-                fodidEntry.Value.ToString(),
-                new JsonSerializerSettings()
-                {
-                    Converters = JsonConverters,
-                });
 
             var device = CreateAPVDictionary(propertyValues, _propertyTypes);
             aspectData.PopulateFrom(device);

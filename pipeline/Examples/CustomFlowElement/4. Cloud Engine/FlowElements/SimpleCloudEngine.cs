@@ -29,7 +29,7 @@ using System;
 using System.Collections.Generic;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Exceptions;
-using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Examples.CloudEngine.FlowElements
 {
@@ -62,23 +62,24 @@ namespace Examples.CloudEngine.FlowElements
             // It works from the cloud request data.
             new EvidenceKeyFilterWhitelist(new List<string>());
 
-        protected override void ProcessCloudEngine(IFlowData data, IStarSignData aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            IStarSignData aspectData,
+            IReadOnlyDictionary<string, JToken> response)
         {
             // Cast aspectData to StarSignData so the 'setter' is available.
             StarSignData starSignData = (StarSignData)aspectData;
-            
-            // Extract data from json to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
-            // A response with no section for this engine leaves its data
-            // without values.
-            if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
-                section == null)
+
+            // The response has already been parsed, once for every cloud
+            // engine. Read this engine's section of it. A response with no
+            // section for this engine leaves its data without values.
+            var section = ReadSection(response, ElementDataKey);
+            if (section == null)
             {
                 return;
             }
-            // Get the results for the star sign component.
-            var starSign = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-            JsonConvert.PopulateObject(section.ToString(), starSign);
+            var starSign = new Dictionary<string, object>(
+                section, StringComparer.OrdinalIgnoreCase);
             // Now get the values from the star sign results.
             starSignData.StarSign = starSign["starsign"].ToString();
         }

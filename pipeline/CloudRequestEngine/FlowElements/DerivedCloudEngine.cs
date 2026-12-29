@@ -320,13 +320,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             IDerivedCloudData aspectData,
-            string json)
+            IReadOnlyDictionary<string, JToken> response)
         {
             if (aspectData == null)
             {
                 throw new ArgumentNullException(nameof(aspectData));
             }
-            var derived = Derived(JObject.Parse(json));
+            var derived = ObjectIn(
+                response, Constants.DERIVED_ELEMENT_DATA_KEY);
             if (derived == null)
             {
                 return;
@@ -415,7 +416,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             JObject response;
             try
             {
-                response = JObject.Parse(json);
+                response = CloudRequestData.Parse(json);
             }
             catch (JsonReaderException)
             {

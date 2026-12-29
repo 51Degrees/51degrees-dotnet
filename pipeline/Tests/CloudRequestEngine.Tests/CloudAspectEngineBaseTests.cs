@@ -105,7 +105,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             public override IEvidenceKeyFilter EvidenceKeyFilter =>
                 new EvidenceKeyFilterWhitelist(new List<string>());
 
+            // Overrides only the overload kept for one release, so the
+            // tests that use this engine show it is still called.
+#pragma warning disable CS0672 // Member overrides obsolete member
             protected override void ProcessCloudEngine(IFlowData data, TestData aspectData, string json)
+#pragma warning restore CS0672
             {
                 if (string.IsNullOrEmpty(json)) 
                 {
