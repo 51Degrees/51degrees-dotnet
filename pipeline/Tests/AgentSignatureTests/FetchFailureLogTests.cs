@@ -30,6 +30,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -554,8 +555,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
         /// <summary>
         /// Text in the reason that came from an exception is escaped as the
-        /// address is, in the lines for a key directory, an agent card, and
-        /// a registry.
+        /// address is, in the line for a key directory. The lines for an
+        /// agent card and a registry give the kind of the exception.
         /// </summary>
         [TestMethod]
         public void AnExceptionsMessageIsCleaned()
@@ -573,9 +574,38 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     url, CancellationToken.None).Result.Count);
             }
             Assert.AreEqual(3, loggers.Warnings.Count);
+            StringAssert.Contains(loggers.Warnings[0], logged);
+            foreach (var line in loggers.Warnings.Skip(1))
+            {
+                StringAssert.Contains(
+                    line,
+                    " because the request failed with HttpRequestException. ");
+            }
+        }
+
+        /// <summary>
+        /// The line for an agent card or a registry names the error of a
+        /// socket, also where another exception holds it.
+        /// </summary>
+        [TestMethod]
+        public void TheErrorOfASocketIsNamed()
+        {
+            const string url = "https://down.example/keys";
+            var loggers = new WarningLoggerFactory();
+            using (var client = new HttpClient(new ThrowingHandler(
+                "a", new SocketException(
+                    (int)SocketError.ConnectionRefused)), true))
+            {
+                var fetcher = Fetcher(client, loggers);
+                Fetch(fetcher, true, url);
+                Assert.AreEqual(0, fetcher.FetchRegistryAsync(
+                    url, CancellationToken.None).Result.Count);
+            }
+            Assert.AreEqual(2, loggers.Warnings.Count);
             foreach (var line in loggers.Warnings)
             {
-                Assert.IsTrue(line.Contains(logged), line);
+                StringAssert.Contains(
+                    line, " because the request failed with ConnectionRefused. ");
             }
         }
 
@@ -622,17 +652,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private sealed class ThrowingHandler : HttpMessageHandler
         {
             private readonly string _message;
+            private readonly Exception _cause;
 
-            public ThrowingHandler(string message)
+            public ThrowingHandler(string message, Exception cause = null)
             {
                 _message = message;
+                _cause = cause;
             }
 
             protected override Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request,
                 CancellationToken cancellationToken)
             {
-                throw new HttpRequestException(_message);
+                throw new HttpRequestException(_message, _cause);
             }
         }
 

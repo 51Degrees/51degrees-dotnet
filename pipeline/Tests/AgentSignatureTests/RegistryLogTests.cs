@@ -57,6 +57,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         private const string Third = "https://registry.example/third";
         private const string Other = "https://card.example/other";
         private const string Broken = "https://card.example/broken";
+        private const string NotSupported =
+            "the request failed with NotSupportedException";
+        private const string Canceled =
+            "the request failed with TaskCanceledException";
 
         /// <summary>
         /// A read ends with one warning that counts the cards that could
@@ -110,8 +114,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// Where an exception's message cannot be read, the warning says so,
-        /// and the next registry or card is read.
+        /// Where an exception's message cannot be read, the warning gives
+        /// its type, and the next registry or card is read.
         /// </summary>
         [TestMethod]
         public void AnExceptionWithoutAReadableMessageIsWarnedOf()
@@ -212,8 +216,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 loggers,
                 CardLine(Missing, "the response status was 404"),
                 CountLine(1, 2, First),
-                RegistryLine(Second, "no route to " + Second),
-                CardLine(Broken, "no route to " + Broken),
+                RegistryLine(Second, NotSupported),
+                CardLine(Broken, NotSupported),
                 CountLine(1, 2, Third));
         }
 
@@ -269,7 +273,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 "the time limit ran out before it was reached";
             AssertWarnings(
                 loggers,
-                CardLine(Slow, "A task was canceled."),
+                CardLine(Slow, Canceled),
                 CountLine(2, 2, First),
                 RegistryLine(Second, notReached),
                 RegistryLine(Third, notReached));
@@ -327,7 +331,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 loggers,
                 read
                     ? new[] { count }
-                    : new[] { CardLine(Good, "A task was canceled."), count });
+                    : new[] { CardLine(Good, Canceled), count });
         }
 
         /// <summary>
@@ -359,6 +363,53 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 
             Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
             Assert.IsTrue(written);
+        }
+
+        /// <summary>
+        /// Every line about a registry, or a card it lists, gives the address
+        /// without its query and fragment, the text of an exception that
+        /// names the address included. The whole address is asked for, and
+        /// each of two cards that differ only there has its own warning.
+        /// </summary>
+        [TestMethod]
+        public void ALineGivesAnAddressWithoutItsQueryAndFragment()
+        {
+            const string first = First + "?list=1#top";
+            const string second = Second + "?list=2";
+            const string third = Third + "?list=3";
+            var loggers = new WarningLoggerFactory();
+            var handler = new AnswerHandler();
+            handler.Served.Add(
+                first,
+                Missing + "?part=1\n" + Missing + "?part=2\n" +
+                    Broken + "?part=3\n" + Good + "\n",
+                "text/plain");
+            handler.Served.AddStatus(
+                Missing + "?part=1", HttpStatusCode.NotFound);
+            handler.Served.AddStatus(
+                Missing + "?part=2", HttpStatusCode.NotFound);
+            handler.Fail(Broken + "?part=3", HandlerFailure.Throws);
+            handler.Fail(second, HandlerFailure.Throws);
+            handler.Served.AddStatus(third, HttpStatusCode.NotFound);
+
+            var data = Run(
+                loggers,
+                handler,
+                TimeSpan.FromSeconds(60),
+                first,
+                second,
+                third);
+
+            Assert.AreEqual("Example Bot", data.AgentSignatureName.Value);
+            const string notFound = "the response status was 404";
+            AssertWarnings(
+                loggers,
+                CardLine(Missing, notFound),
+                CardLine(Missing, notFound),
+                CardLine(Broken, NotSupported),
+                CountLine(3, 4, First),
+                RegistryLine(Second, NotSupported),
+                RegistryLine(Third, notFound));
         }
 
         private static string CountLine(int missing, int all, string url) =>

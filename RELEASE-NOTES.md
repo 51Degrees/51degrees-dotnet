@@ -287,6 +287,13 @@ Both products:
   It uses TLS 1.2 or 1.3, or TLS 1.2 only on .NET Framework, so a key directory
   that requires 1.3 can't be fetched there. If you call `SetHttpClient`, your
   client must apply the address rule, or use a proxy that does.
+- Log lines about an agent card registry, or a card it lists, give the address
+  without its query and fragment. If a fetch ends in an exception, the line has
+  the socket error, like `ConnectionRefused` or `HostNotFound`, or else the
+  type of the innermost exception, and not the message. If you search your logs
+  for a message, look for those. If a registry's address isn't a valid HTTP or
+  HTTPS one and has an `@` in it, you only see its scheme and `...`, or just
+  `...`.
 - The signature base is limited to 64 KB (`Constants.MAX_SIGNATURE_BASE_BYTES`).
   A longer one is Unverified, with the new reason `BaseTooLarge`.
 - RSA keys must be 2048 to 8192 bits, with an odd exponent from 3 to 2^31 - 1

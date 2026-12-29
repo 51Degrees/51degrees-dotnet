@@ -254,26 +254,24 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 return string.Empty;
             }
-            if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp ||
+                    uri.Scheme == Uri.UriSchemeHttps))
             {
                 return uri.GetComponents(
                     UriComponents.SchemeAndServer | UriComponents.Path,
                     UriFormat.UriEscaped);
             }
-            // Text that is not an address is cut the same way, at the last
-            // '@' of the authority and at the first '?' or '#'.
-            var end = url.IndexOfAny(new[] { '?', '#' });
-            var shown = end < 0 ? url : url.Substring(0, end);
-            var authority = shown.IndexOf("://", StringComparison.Ordinal);
-            var start = authority < 0 ? 0 : authority + 3;
-            var path = shown.IndexOf('/', start);
-            var at = shown.LastIndexOf(
-                '@', path < 0 ? shown.Length - 1 : path);
-            if (at >= start)
+            // Any other text is cut at the first '?' or '#'.
+            // With an '@' in it, only the scheme is shown.
+            if (url.IndexOf('@') >= 0)
             {
-                shown = shown.Substring(0, start) + shown.Substring(at + 1);
+                var end = url.IndexOf("://", StringComparison.Ordinal);
+                return end > 0 && Uri.CheckSchemeName(url.Substring(0, end))
+                    ? url.Substring(0, end) + "://..."
+                    : "...";
             }
-            return shown;
+            return DirectoryFetcher.WithoutQuery(url);
         }
 
         /// <summary>
