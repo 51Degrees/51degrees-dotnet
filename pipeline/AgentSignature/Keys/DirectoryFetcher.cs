@@ -127,9 +127,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The 'Signature-Agent' member type, which decides what the URL
         /// leads to.
         /// </param>
-        /// <param name="token">
-        /// A token that cancels when the fetch reaches its time limit.
-        /// </param>
+        /// <param name="limit">The time limit of the fetch.</param>
         /// <param name="shown">
         /// What a log entry shows in place of the address, where a request
         /// named it, or null to show the address as it is. An entry about
@@ -146,7 +144,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public async Task<DirectoryEntry> FetchAsync(
             string url,
             string type,
-            CancellationToken token,
+            FetchLimit limit,
             string shown = null)
         {
             if (IsSafeUrl(url) == false)
@@ -157,10 +155,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 type, Constants.AGENT_TYPE_CIMD,
                 StringComparison.Ordinal))
             {
-                return await FetchCardAndKeysAsync(url, token, shown)
+                return await FetchCardAndKeysAsync(url, limit, shown)
                     .ConfigureAwait(false);
             }
-            return await FetchDirectoryAsync(url, type, null, token, shown)
+            return await FetchDirectoryAsync(url, type, null, limit, shown)
                 .ConfigureAwait(false);
         }
 
@@ -297,19 +295,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// Fetch one agent card that a registry names.
         /// </summary>
         /// <param name="url">The card URL.</param>
-        /// <param name="token">
-        /// A token that cancels when the fetch reaches its time limit.
-        /// </param>
+        /// <param name="limit">The time limit of the fetch.</param>
         /// <returns>The card, or null when it could not be read.</returns>
         public async Task<AgentCard> FetchCardAsync(
             string url,
-            CancellationToken token)
+            FetchLimit limit)
         {
             return await FetchCardAsync(
                 url,
                 Messages.LogCardFetchFailed,
                 _registryCardsWarned,
-                token,
+                limit,
                 WithoutQuery(url))
                 .ConfigureAwait(false);
         }
@@ -324,7 +320,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             string message,
             WarnedItems warned,
-            CancellationToken token,
+            FetchLimit limit,
             string shown)
         {
             void Fail(string reason, bool refused = false) =>
@@ -340,7 +336,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             try
             {
                 using (var response = await SendAsync(
-                    url, Constants.JSON_MEDIA_TYPE, token)
+                    url, Constants.JSON_MEDIA_TYPE, limit, shown)
                     .ConfigureAwait(false))
                 {
                     if (response.StatusCode != HttpStatusCode.OK)
@@ -360,7 +356,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         return null;
                     }
                     var bytes = await EndAtLimitAsync(
-                        () => ReadBodyAsync(response, token), token)
+                        () => ReadBodyAsync(response, limit.Token),
+                        limit.Token)
                         .ConfigureAwait(false);
                     if (bytes == null)
                     {
@@ -373,7 +370,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         Fail("the card could not be read");
                         return null;
                     }
-                    EndIfAtLimit(token);
+                    EndIfAtLimit(limit.Token);
                     return card;
                 }
             }
@@ -391,16 +388,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// with one URL per line.
         /// </summary>
         /// <param name="url">The registry URL.</param>
-        /// <param name="token">
-        /// A token that cancels when the fetch reaches its time limit.
-        /// </param>
+        /// <param name="limit">The time limit of the fetch.</param>
         /// <returns>
         /// The card URLs the registry lists, which is empty when the
         /// registry could not be read.
         /// </returns>
         public async Task<IList<string>> FetchRegistryAsync(
             string url,
-            CancellationToken token)
+            FetchLimit limit)
         {
             try
             {
@@ -409,7 +404,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     LogRegistryFailure(url, "the address may not be fetched");
                     return new List<string>();
                 }
-                using (var response = await SendAsync(url, "text/plain", token)
+                using (var response = await SendAsync(
+                    url, "text/plain", limit, WithoutQuery(url))
                     .ConfigureAwait(false))
                 {
                     if (response.StatusCode != HttpStatusCode.OK)
@@ -423,7 +419,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         return new List<string>();
                     }
                     var bytes = await EndAtLimitAsync(
-                        () => ReadBodyAsync(response, token), token)
+                        () => ReadBodyAsync(response, limit.Token),
+                        limit.Token)
                         .ConfigureAwait(false);
                     if (bytes == null)
                     {
@@ -432,7 +429,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                         return new List<string>();
                     }
                     var cards = ParseRegistry(Encoding.UTF8.GetString(bytes));
-                    EndIfAtLimit(token);
+                    EndIfAtLimit(limit.Token);
                     return cards;
                 }
             }
@@ -486,14 +483,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         private async Task<DirectoryEntry> FetchCardAndKeysAsync(
             string url,
-            CancellationToken token,
+            FetchLimit limit,
             string shown)
         {
             var card = await FetchCardAsync(
                 url,
                 Messages.LogDirectoryFetchFailed,
                 _cardsWarned,
-                token,
+                limit,
                 shown)
                 .ConfigureAwait(false);
             if (card == null)
@@ -534,7 +531,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 card.JwksUri,
                 Constants.AGENT_TYPE_JWKS_URI,
                 card,
-                token,
+                limit,
                 shown)
                 .ConfigureAwait(false);
         }
@@ -543,12 +540,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             string type,
             AgentCard card,
-            CancellationToken token,
+            FetchLimit limit,
             string shown)
         {
             try
             {
-                return await ReadDirectoryAsync(url, type, card, token, shown)
+                return await ReadDirectoryAsync(url, type, card, limit, shown)
                     .ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // Do not catch general exception types
@@ -570,11 +567,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             string url,
             string type,
             AgentCard card,
-            CancellationToken token,
+            FetchLimit limit,
             string shown)
         {
             using (var response = await SendAsync(
-                url, Constants.DIRECTORY_MEDIA_TYPE, token)
+                url, Constants.DIRECTORY_MEDIA_TYPE, limit, shown)
                 .ConfigureAwait(false))
             {
                 if (response.StatusCode != HttpStatusCode.OK)
@@ -617,7 +614,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
 
                 var body = await EndAtLimitAsync(
-                        () => ReadBodyAsync(response, token), token)
+                        () => ReadBodyAsync(response, limit.Token),
+                        limit.Token)
                     .ConfigureAwait(false);
                 if (body == null)
                 {
@@ -638,7 +636,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     return Failed(url, type, failure, shown);
                 }
 
-                EndIfAtLimit(token);
+                EndIfAtLimit(limit.Token);
                 return DirectoryEntry.Succeeded(
                     directory,
                     card,
@@ -670,12 +668,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     StringComparison.OrdinalIgnoreCase);
         }
 
-        private Task<HttpResponseMessage> SendAsync(
+        private async Task<HttpResponseMessage> SendAsync(
             string url,
             string accept,
-            CancellationToken token)
+            FetchLimit limit,
+            string shown)
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            var request = new FetchRequest(url, limit);
             request.Headers.TryAddWithoutValidation("Accept", accept);
             request.Headers.TryAddWithoutValidation("User-Agent", _userAgent);
             // The response is returned once the headers arrive, rather than
@@ -684,10 +683,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             // response over. The limit on response bytes only limits what is
             // pulled from the network at all when the counting read in
             // ReadBodyAsync is the first read there is.
-            return EndAtLimitAsync(
-                () => _httpClient.SendAsync(
-                    request, HttpCompletionOption.ResponseHeadersRead, token),
-                token);
+            try
+            {
+                return await EndAtLimitAsync(
+                    () => _httpClient.SendAsync(
+                        request,
+                        HttpCompletionOption.ResponseHeadersRead,
+                        limit.Token),
+                    limit.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                ReportAddressesLeftOut(shown ?? url, request.AddressCount);
+            }
         }
 
         /// <summary>
@@ -1155,6 +1163,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 Messages.LogRegistryFetchFailed,
                 LogText.CleanQuoted(WithoutQuery(url)),
                 reason));
+        }
+
+        /// <summary>
+        /// Log that a host has more addresses than are tried.
+        /// </summary>
+        private void ReportAddressesLeftOut(string url, int count)
+        {
+            if (count > CheckedConnector.MAXIMUM_ADDRESSES)
+            {
+                Lines.Write(LogLevel.Debug, string.Format(
+                    CultureInfo.InvariantCulture,
+                    Messages.LogAddressesLeftOut,
+                    LogText.CleanQuoted(url),
+                    count,
+                    CheckedConnector.MAXIMUM_ADDRESSES));
+            }
         }
 
         private void ReportMillisecondTimes(

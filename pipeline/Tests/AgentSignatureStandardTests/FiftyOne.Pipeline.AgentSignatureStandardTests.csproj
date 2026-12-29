@@ -131,6 +131,9 @@
     <Compile
         Include="..\AgentSignatureTests\Helpers\WarningLoggerFactory.cs"
         Link="Helpers\WarningLoggerFactory.cs" />
+    <Compile
+        Include="..\AgentSignatureTests\AddressShareTests.cs"
+        Link="AddressShareTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

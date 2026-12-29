@@ -139,7 +139,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             try
             {
                 connection.Network = await _connector
-                    .ConnectAsync(host, uri.Port, cancellationToken)
+                    .ConnectAsync(
+                        host,
+                        uri.Port,
+                        cancellationToken,
+                        request as FetchRequest)
                     .ConfigureAwait(false);
                 // A cancel that came before the stream was held closed
                 // nothing, so it is checked again now.

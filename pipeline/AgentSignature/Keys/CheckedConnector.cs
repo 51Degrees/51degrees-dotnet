@@ -23,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -35,15 +36,26 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// Makes the connections of the element's own client. It resolves the
     /// name once, checks each address against <see cref="FetchAddresses"/>,
     /// and connects only to an address that passed, in the order the
-    /// resolver gave them. Where none passes, it throws <see cref="RefusedAddressException"/>.
+    /// resolver gave them, never resolving the name again. Each address
+    /// has an equal share of the time left of the fetch among those still
+    /// to try, so one that never answers leaves time for the next. Where
+    /// none passes, it throws <see cref="RefusedAddressException"/>.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
     /// </summary>
     internal sealed class CheckedConnector
     {
+        /// <summary>
+        /// The most addresses of a host that are tried, being the first
+        /// that pass the check, in the resolver's order.
+        /// </summary>
+        internal const int MAXIMUM_ADDRESSES = 8;
+
         private readonly Func<string, CancellationToken, Task<IPAddress[]>>
             _resolve;
         private readonly Func<IPEndPoint, CancellationToken, Task<Stream>>
             _connect;
+        private readonly Action<CancellationTokenSource, TimeSpan>
+            _cancelAfter;
 
         /// <summary>
         /// The connector the element's own client uses, with the system's
@@ -58,12 +70,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// </summary>
         /// <param name="resolve">Resolves a name to its addresses.</param>
         /// <param name="connect">Connects to one address.</param>
+        /// <param name="cancelAfter">
+        /// Cancels a source once a time is over, which the tests replace,
+        /// or null for the source's own timer.
+        /// </param>
         public CheckedConnector(
             Func<string, CancellationToken, Task<IPAddress[]>> resolve,
-            Func<IPEndPoint, CancellationToken, Task<Stream>> connect)
+            Func<IPEndPoint, CancellationToken, Task<Stream>> connect,
+            Action<CancellationTokenSource, TimeSpan> cancelAfter = null)
         {
             _resolve = resolve;
             _connect = connect;
+            _cancelAfter = cancelAfter ??
+                ((source, time) => source.CancelAfter(time));
         }
 
         /// <summary>
@@ -100,7 +119,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     new ValueTask<Stream>(ConnectAsync(
                         context.DnsEndPoint.Host,
                         context.DnsEndPoint.Port,
-                        token)),
+                        token,
+                        context.InitialRequestMessage as FetchRequest)),
             };
 #endif
 
@@ -140,11 +160,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// Connect to the first checked address of the name that answers.
+        /// Connect to the first checked address of the name that answers, of
+        /// at most <see cref="MAXIMUM_ADDRESSES"/>.
         /// </summary>
         /// <param name="host">The name, or an IP address.</param>
         /// <param name="port">The port.</param>
         /// <param name="token">Cancels the connection.</param>
+        /// <param name="request">
+        /// The request the connection is for, whose fetch has the time
+        /// several addresses share, or null where each has as long as the
+        /// token gives it.
+        /// </param>
         /// <returns>The connected stream.</returns>
         /// <exception cref="RefusedAddressException">
         /// Thrown where no address of the name may be fetched.
@@ -152,7 +178,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         public async Task<Stream> ConnectAsync(
             string host,
             int port,
-            CancellationToken token)
+            CancellationToken token,
+            FetchRequest request = null)
         {
             var addresses = await CheckedAddressesAsync(host, token)
                 .ConfigureAwait(false);
@@ -160,12 +187,61 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 throw new RefusedAddressException(host);
             }
-            Exception last = null;
-            foreach (var address in addresses)
+            if (request != null)
+            {
+                request.AddressCount = addresses.Count;
+            }
+            if (addresses.Count > MAXIMUM_ADDRESSES)
+            {
+                addresses = addresses.Take(MAXIMUM_ADDRESSES).ToList();
+            }
+            var limit = request?.Limit;
+            if (addresses.Count == 1 || limit == null)
+            {
+                return await ConnectInOrderAsync(addresses, port, null, token)
+                    .ConfigureAwait(false);
+            }
+            // The system's handler lets a connection go on for a while after
+            // the request it was for has ended, so the token of the fetch is
+            // watched here as well, and no further address is tried.
+            using (var either = CancellationTokenSource
+                .CreateLinkedTokenSource(token, limit.Token))
             {
                 try
                 {
-                    return await _connect(new IPEndPoint(address, port), token)
+                    return await ConnectInOrderAsync(
+                            addresses, port, limit, either.Token)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                    when (token.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(token);
+                }
+            }
+        }
+
+        private async Task<Stream> ConnectInOrderAsync(
+            IList<IPAddress> addresses,
+            int port,
+            FetchLimit limit,
+            CancellationToken token)
+        {
+            Exception last = null;
+            for (var i = 0; i < addresses.Count; i++)
+            {
+                if (i > 0)
+                {
+                    // A connect the token ended can fail as a socket does.
+                    token.ThrowIfCancellationRequested();
+                }
+                try
+                {
+                    return await ConnectInShareAsync(
+                            new IPEndPoint(addresses[i], port),
+                            addresses.Count - i,
+                            limit,
+                            token)
                         .ConfigureAwait(false);
                 }
                 catch (SocketException exception)
@@ -174,6 +250,52 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
             }
             throw last;
+        }
+
+        /// <summary>
+        /// Connect to one address within its share of the time left. The
+        /// share covers the TCP connection only, and the last address has
+        /// all the time there is.
+        /// </summary>
+        /// <param name="endPoint">The address and port.</param>
+        /// <param name="untried">
+        /// The number of addresses still to try, with this one.
+        /// </param>
+        /// <param name="limit">The limit of the fetch, or null.</param>
+        /// <param name="token">Cancels the connection.</param>
+        /// <returns>The connected stream.</returns>
+        /// <exception cref="SocketException">
+        /// Thrown where the address took no connection, or its share ran
+        /// out.
+        /// </exception>
+        private async Task<Stream> ConnectInShareAsync(
+            IPEndPoint endPoint,
+            int untried,
+            FetchLimit limit,
+            CancellationToken token)
+        {
+            var left = untried > 1 ? limit?.Left : null;
+            if (left == null)
+            {
+                return await _connect(endPoint, token).ConfigureAwait(false);
+            }
+            using (var share = CancellationTokenSource
+                .CreateLinkedTokenSource(token))
+            {
+                _cancelAfter(
+                    share, TimeSpan.FromTicks(left.Value.Ticks / untried));
+                try
+                {
+                    return await _connect(endPoint, share.Token)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (
+                    share.IsCancellationRequested &&
+                    token.IsCancellationRequested == false)
+                {
+                    throw new SocketException((int)SocketError.TimedOut);
+                }
+            }
         }
 
         private static async Task<IPAddress[]> ResolveAsync(

@@ -205,6 +205,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The host of &apos;{0}&apos; has {1} addresses that may be fetched from. Only the first {2} are tried.
+        /// </summary>
+        internal static string LogAddressesLeftOut {
+            get {
+                return ResourceManager.GetString("LogAddressesLeftOut", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The key directory at &apos;{0}&apos; had not been fetched after {1}ms, so this request reports the Timeout status.
         /// </summary>
         internal static string LogDirectoryPending {

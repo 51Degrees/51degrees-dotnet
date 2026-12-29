@@ -281,6 +281,12 @@ Both products:
   It uses TLS 1.2 or 1.3, or TLS 1.2 only on .NET Framework, so a key directory
   that requires 1.3 can't be fetched there. If you call `SetHttpClient`, your
   client must apply the address rule, or use a proxy that does.
+- If a host has several addresses, the agent signature element's own client tries
+  them in the order the resolver gives, all in the one `FetchTimeout`. It stops
+  at 8, and doesn't count those it may not fetch from. Each address gets an equal
+  share of the time that's left, for the TCP connection only, and the last one
+  gets all of it. If the host has more than 8, a Debug line says so. A host with
+  one address gets the whole timeout, and so does your own client.
 - Log lines about an agent card registry, or a card it lists, give the address
   without its query and fragment. If a fetch ends in an exception, the line has
   the socket error, like `ConnectionRefused` or `HostNotFound`, or else the
