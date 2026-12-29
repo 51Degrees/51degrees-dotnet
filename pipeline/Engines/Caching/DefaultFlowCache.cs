@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Configuration;
+using System.Runtime.CompilerServices;
 
 namespace FiftyOne.Pipeline.Engines.Caching
 {
@@ -39,6 +40,19 @@ namespace FiftyOne.Pipeline.Engines.Caching
         private IFlowElement _flowElement;
 
         /// <summary>
+        /// The filter for each Pipeline the element is in.
+        /// </summary>
+        private readonly ConditionalWeakTable<IPipeline, PipelineFilter>
+            _filters = new ConditionalWeakTable<IPipeline, PipelineFilter>();
+
+        /// <summary>
+        /// Makes an entry of <see cref="_filters"/>. Held so that it's not
+        /// made for every request.
+        /// </summary>
+        private readonly ConditionalWeakTable<IPipeline, PipelineFilter>
+            .CreateValueCallback _createFilter;
+
+        /// <summary>
         /// Constructor
         /// </summary>
         /// <param name="configuration">
@@ -47,6 +61,8 @@ namespace FiftyOne.Pipeline.Engines.Caching
         public DefaultFlowCache(CacheConfiguration configuration) :
             base(configuration)
         {
+            _createFilter = pipeline => new PipelineFilter(
+                ResultsKeyFilter.For(_flowElement, GetFilter, pipeline));
         }
 
         /// <summary>
@@ -75,6 +91,46 @@ namespace FiftyOne.Pipeline.Engines.Caching
         protected override IEvidenceKeyFilter GetFilter()
         {
             return _flowElement.EvidenceKeyFilter;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Where another element changes the results after the engine, as a
+        /// derived property script does, the key has the evidence of every
+        /// element up to that one, and is good for this Pipeline only.
+        /// </remarks>
+        protected override DataKey GenerateKey(IFlowData data)
+        {
+            var pipeline = data?.Pipeline;
+            var filter = pipeline == null || _flowElement == null
+                ? null
+                : _filters.GetValue(pipeline, _createFilter);
+            return filter?.Value == null
+                ? base.GenerateKey(data)
+                : new DataKey(new object[]
+                {
+                    filter.Mark, data.GenerateKey(filter.Value)
+                });
+        }
+
+        /// <summary>
+        /// Holds the filter for a Pipeline, or null where the element's own
+        /// is the one to use.
+        /// </summary>
+        private sealed class PipelineFilter
+        {
+            public PipelineFilter(ResultsKeyFilter value)
+            {
+                Value = value;
+            }
+
+            public ResultsKeyFilter Value { get; }
+
+            /// <summary>
+            /// Marks a key as this Pipeline's. The Pipeline itself would be
+            /// kept in memory by every key in the cache.
+            /// </summary>
+            public object Mark { get; } = new object();
         }
     }
 }

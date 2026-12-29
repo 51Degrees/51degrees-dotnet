@@ -374,6 +374,18 @@ Both products:
 - The Cloud Request Engine doesn't send a header called `Request-Method`. The
   `request-method` it sends is the method of the request line.
 
+### Results caches and derived property scripts
+
+A derived property script can replace a property of an engine. If the engine
+has a results cache, the cache now takes in the evidence of every element up
+to the script, so each request gets the value for its own evidence.
+
+You'll see fewer results come from the cache with such a script, and an engine
+that's in two Pipelines doesn't share its results between them. The same goes
+where two elements use the same element data key. If you use a cache of your
+own that makes its own keys, add that evidence to them yourself, and something
+that says which Pipeline it is. In every other Pipeline nothing changes.
+
 ### The cloud response is parsed once
 
 The Cloud Request Engine parses the cloud service's response, and every cloud
