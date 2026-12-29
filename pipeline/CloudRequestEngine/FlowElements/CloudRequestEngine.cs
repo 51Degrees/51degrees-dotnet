@@ -141,6 +141,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             Core.Constants.EVIDENCE_SEPERATOR;
 
         /// <summary>
+        /// The Evidence key of a header that would be sent under the name of
+        /// the request line's method.
+        /// </summary>
+        private const string REQUEST_METHOD_HEADER_KEY =
+            "header.request-method";
+
+        /// <summary>
         /// The fully qualified names of HumanConfidence and
         /// HumanConfidenceSource, as Requested Properties name them.
         /// </summary>
@@ -2043,14 +2050,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// True for Evidence that usage sharing never shares, whatever its
         /// configuration, which the request never carries either. That is
-        /// a header that <see cref="SentEvidence.IsNeverSent"/> names, a key
+        /// a header that <see cref="SentEvidence.IsNeverSent"/> names, a
+        /// query key that <see cref="SentEvidence.IsRequestKey"/> names, a key
         /// in <see cref="NEVER_SHARED_EVIDENCE"/>, a key in
         /// <see cref="ACCEPTED_ONLY_EVIDENCE"/> that no Flow Element in the
         /// Pipeline accepts, a cookie whose name does not start 51D_, and a
         /// query key whose name does not start 51D_ and that no Flow
-        /// Element in the Pipeline accepts. Every header but Cookie,
-        /// Authorization, and Proxy-Authorization is sent, whether or not
-        /// the cloud service lists it. Letter case is ignored.
+        /// Element in the Pipeline accepts. A header called Request-Method
+        /// is left out as well, because 'request-method' in the request is
+        /// always the method of the request line. Every other header but
+        /// Cookie, Authorization, and Proxy-Authorization is sent, whether
+        /// or not the cloud service lists it. Letter case is ignored.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#what-is-never-shared">Specification</see>
         /// </summary>
         /// <param name="key">The Evidence key.</param>
@@ -2061,7 +2071,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <returns>True if the request must not carry the key.</returns>
         private static bool IsNeverShared(string key, IPipeline pipeline)
         {
-            if (SentEvidence.IsNeverSent(key))
+            if (SentEvidence.IsNeverSent(key) ||
+                SentEvidence.IsRequestKey(key) ||
+                key.Equals(REQUEST_METHOD_HEADER_KEY,
+                    StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

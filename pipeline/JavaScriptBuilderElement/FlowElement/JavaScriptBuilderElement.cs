@@ -598,7 +598,9 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// <summary>
         /// Generate any required parameters for the JSON request.
         /// Any query parameters from this request that were ingested by 
-        /// the Pipeline are added to the request URL by the JavaScript.
+        /// the Pipeline are added to the request URL by the JavaScript,
+        /// apart from those in <see cref="ExcludedParameters"/> and the ones
+        /// that name a part of a request, such as 'host'.
         /// </summary>
         /// <param name="data"></param>
         /// <returns></returns>
@@ -614,7 +616,8 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 .AsDictionary()
                 .Where(e => e.Key.StartsWith(Core.Constants.EVIDENCE_QUERY_PREFIX,
                     StringComparison.OrdinalIgnoreCase))
-                .Where(e => ExcludedParameters.Contains(e.Key) == false)
+                .Where(e => ExcludedParameters.Contains(e.Key) == false &&
+                    SentEvidence.IsRequestKey(e.Key) == false)
                 .ToDictionary(k =>
                 {
                     var dotPos = k.Key.IndexOf(Core.Constants.EVIDENCE_SEPERATOR,

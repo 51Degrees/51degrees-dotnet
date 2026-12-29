@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using System;
+using System.Collections.Generic;
 
 namespace FiftyOne.Pipeline.Core.Data
 {
@@ -49,6 +50,25 @@ namespace FiftyOne.Pipeline.Core.Data
             "header.proxy-authorization",
         };
 
+        /// <summary>
+        /// The query keys that name a part of a request, which is what the
+        /// agent signature element reads. Only the header or the request
+        /// line is sent under one of these names.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#passing-evidence-on">Specification</see>
+        /// </summary>
+        private static readonly HashSet<string> RequestKeys =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "query.signature",
+                "query.signature-input",
+                "query.signature-agent",
+                "query.host",
+                "query.protocol",
+                "query.request-method",
+                "query.request-path",
+                "query.request-query",
+            };
+
         private const string RefererKey = "header.referer";
 
         /// <summary>
@@ -73,6 +93,17 @@ namespace FiftyOne.Pipeline.Core.Data
             }
             return false;
         }
+
+        /// <summary>
+        /// True if the whole key is one of the query keys that name a part
+        /// of a request. The Cloud Request Engine, usage sharing, and the
+        /// JavaScript Builder never pass these on, even where a Flow Element
+        /// accepts them.
+        /// </summary>
+        /// <param name="key">The evidence key.</param>
+        /// <returns>True if the evidence must not be passed on.</returns>
+        internal static bool IsRequestKey(string key) =>
+            RequestKeys.Contains(key);
 
         /// <summary>
         /// The value to send. Referer is cut from its first '?',

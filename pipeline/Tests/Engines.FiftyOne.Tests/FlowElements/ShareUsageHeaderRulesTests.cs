@@ -258,6 +258,47 @@ public class ShareUsageHeaderRulesTests
     }
 
     /// <summary>
+    /// The query keys that name a part of a request are not shared, though
+    /// a Flow Element accepts them. A header with one of the names is.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(Places))]
+    public void QueryKeysThatNameARequest_AreNeverShared(
+        string configuration,
+        bool inRequest)
+    {
+        foreach (var key in new[]
+        {
+            "query.signature",
+            "query.signature-input",
+            "query.signature-agent",
+            "query.host",
+            "Query.HOST",
+            "query.protocol",
+            "query.request-method",
+            "query.request-path",
+            "query.request-query",
+        })
+        {
+            _capture.Xml.Clear();
+            var device = Share(
+                NewBuilder(configuration).Build(),
+                key,
+                inRequest,
+                new (string, object)[]
+                {
+                    ("header.user-agent", "iPhone"),
+                    ("header.host", "from-the-header"),
+                    (key, "query-value"),
+                }).Single();
+
+            Assert.DoesNotContain("query-value", device.ToString(),
+                $"'{key}' must not be shared.");
+            Assert.AreEqual("from-the-header", Shared(device, "host"));
+        }
+    }
+
+    /// <summary>
     /// A query parameter or a server value with one of the names is shared
     /// whole.
     /// </summary>

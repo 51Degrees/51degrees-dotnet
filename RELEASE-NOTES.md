@@ -360,6 +360,15 @@ Both products:
 - The Cloud Request Engine's results cache and the check for repeated usage
   compare Referer as it is sent. The evidence holds the whole values, and other
   flow elements read them.
+- The Cloud Request Engine, usage sharing, and the JavaScript Builder no longer
+  pass on the query keys `signature`, `signature-input`, `signature-agent`,
+  `host`, `protocol`, `request-method`, `request-path`, and `request-query`,
+  even if a Flow Element accepts them. Headers with the same names are sent as
+  before, and your own Flow Elements still read the parameters. This can need
+  action if a service of yours reads one of them. Give the parameter another
+  name.
+- The Cloud Request Engine doesn't send a header called `Request-Method`. The
+  `request-method` it sends is the method of the request line.
 
 ### The cloud response is parsed once
 

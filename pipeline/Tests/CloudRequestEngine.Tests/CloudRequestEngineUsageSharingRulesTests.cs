@@ -101,6 +101,20 @@ public class CloudRequestEngineUsageSharingRulesTests
     /// <returns>The fields the request carried.</returns>
     private static System.Collections.Specialized.NameValueCollection Send(
         string key,
+        params string[] accepted) =>
+        SendAll([(key, "value")], accepted);
+
+    /// <summary>
+    /// As <see cref="Send"/>, with more than one Evidence value, added in
+    /// the order given.
+    /// </summary>
+    /// <param name="evidence">The keys and values.</param>
+    /// <param name="accepted">
+    /// More keys the other Flow Element in the Pipeline accepts.
+    /// </param>
+    /// <returns>The fields the request carried.</returns>
+    private static System.Collections.Specialized.NameValueCollection SendAll(
+        (string Key, string Value)[] evidence,
         params string[] accepted)
     {
         var loggerFactory = new LoggerFactory();
@@ -119,7 +133,10 @@ public class CloudRequestEngineUsageSharingRulesTests
         {
             using var data = pipeline.CreateFlowData();
             data.AddEvidence("header.user-agent", "iPhone");
-            data.AddEvidence(key, "value");
+            foreach (var (key, value) in evidence)
+            {
+                data.AddEvidence(key, value);
+            }
             data.Process();
         }
 
@@ -154,6 +171,52 @@ public class CloudRequestEngineUsageSharingRulesTests
     }
 
     /// <summary>
+    /// The query keys that name a part of a request are not sent, even where
+    /// a Flow Element accepts them. The value under the name is the one from
+    /// the header or the request line, whichever comes first in the Evidence.
+    /// </summary>
+    /// <param name="key">The Evidence key that is left out.</param>
+    /// <param name="real">The key of the value that is sent.</param>
+    [TestMethod]
+    [DataRow("query.signature", "header.signature")]
+    [DataRow("query.signature-input", "header.signature-input")]
+    [DataRow("query.signature-agent", "header.signature-agent")]
+    [DataRow("query.host", "header.host")]
+    [DataRow("Query.HOST", "header.host")]
+    [DataRow("query.protocol", "header.protocol")]
+    [DataRow("query.request-method", "server.request-method")]
+    [DataRow("header.request-method", "server.request-method")]
+    [DataRow("Header.Request-Method", "server.request-method")]
+    public void CloudRequestEngine_Request_NamesTheRequestItReceived(
+        string key,
+        string real)
+    {
+        var field = real.Substring(real.IndexOf('.') + 1);
+        Assert.IsNull(Send(key, key)[field], $"'{key}' alone.");
+        foreach (var order in new[]
+        {
+            new[] { (key, "value"), (real, "real") },
+            [(real, "real"), (key, "value")],
+        })
+        {
+            Assert.AreEqual("real", SendAll(order, key)[field]);
+        }
+    }
+
+    /// <summary>
+    /// The path and the query string are sent under no key.
+    /// </summary>
+    /// <param name="key">The Evidence key.</param>
+    [TestMethod]
+    [DataRow("query.request-path")]
+    [DataRow("query.request-query")]
+    public void CloudRequestEngine_Request_LeavesOutTheQueryKeysOfTheAddress(
+        string key)
+    {
+        Assert.IsNull(Send(key, key)[key.Substring(6)]);
+    }
+
+    /// <summary>
     /// A header other than Cookie and a 51D_ cookie or query value are in
     /// the request, though the cloud does not list them, and so is a
     /// query value that a Flow Element in the Pipeline accepts, which
@@ -163,6 +226,9 @@ public class CloudRequestEngineUsageSharingRulesTests
     /// <param name="field">The field it is sent as.</param>
     [TestMethod]
     [DataRow("header.x-field", "x-field")]
+    [DataRow("header.signature", "signature")]
+    [DataRow("header.host", "host")]
+    [DataRow("server.request-method", "request-method")]
     [DataRow("cookie.51D_field", "51D_field")]
     [DataRow("cookie.51d_field", "51d_field")]
     [DataRow("query.51D_field", "51D_field")]
