@@ -16,7 +16,8 @@ param (
 # built them. Every other test project is SDK-style and runs with dotnet
 # test, whose host also honours the redirects an SDK project generates for
 # its net462 build, which the x64 vstest host does not.
-$OldStyle = "^FiftyOne\.(Pipeline\.Web\.Framework\.Tests|DeviceDetection\.Tests\.Framework)\.dll$"
+# The shared step runs the first, and the second is run below.
+$OldStyle = "^FiftyOne\.Pipeline\.Web\.Framework\.Tests\.dll$"
 
 # The library test assemblies. The example tests are integration tests, and
 # the test helper packages are not tests. A native library is loaded by a
@@ -66,6 +67,22 @@ if ($BuildMethod -eq "msbuild" -and -not $TestFilter) {
         -BuildMethod "msbuild" `
         -BlameHangTimeout "20m" `
         -Filter $OldStyle
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+
+    # vstest runs an x64 assembly in its own process unless it is told not to,
+    # and MSTest 4, which this project uses, then doesn't honour the project's
+    # binding redirects. The shared step has put vstest on the path.
+    $framework = @(Get-ChildItem -Path $RepoName -Recurse -File `
+        -Filter 'FiftyOne.DeviceDetection.Tests.Framework.dll' |
+        Where-Object { $_.FullName -match "[\\/]bin[\\/]$Arch[\\/]$Configuration[\\/]" })
+    if ($framework.Count -ne 1) {
+        Write-Host "::error::$($framework.Count) builds of FiftyOne.DeviceDetection.Tests.Framework.dll were found, not 1."
+        exit 1
+    }
+    vstest.console.exe $framework[0].FullName /InIsolation /Logger:trx `
+        "/ResultsDirectory:$RepoName/test-results/unit/$Name"
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }
