@@ -70,7 +70,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <param name="cloudEndpoint">
         /// The cloud service's API base, such as
-        /// https://cloud.51degrees.com/api/v4/
+        /// <a href="https://cloud.51degrees.com/api-docs/index.html">https://cloud.51degrees.com/api/v4/</a>
         /// </param>
         /// <param name="resourceKey">The Resource Key of the page.</param>
         /// <returns>The address to load the client script from.</returns>

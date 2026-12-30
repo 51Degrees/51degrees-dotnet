@@ -53,7 +53,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Data
 
         /// <summary>
         /// The 'Signature-Agent' member value exactly as the agent sent it,
-        /// for example 'https://chatgpt.com'. Has a value whenever the
+        /// for example https://chatgpt.com. Has a value whenever the
         /// header was present and could be read.
         /// </summary>
         IAspectPropertyValue<string> AgentSignatureAgent { get; }
