@@ -2336,17 +2336,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         StringComparison.InvariantCultureIgnoreCase) == false)
                     {
                         // A conflict is another key whose whole name after
-                        // its prefix is the same, and a value that must not
-                        // be logged is shown as not logged.
+                        // its prefix is the same. The warning gives the keys.
                         var conflicts = allEvidence
                             .Where(e => e.Key != item.Key)
                             .Where(e => NameOf(e.Key).Equals(suffix,
                                 StringComparison.OrdinalIgnoreCase))
-                            .Select(e => $"{e.Key}={EvidenceLogValue.Of(e.Key, e.Value)}");
+                            .Select(e => e.Key);
 
                         Logger?.LogWarning(HiddenText.Hide(
-                            $"'{item.Key}={EvidenceLogValue.Of(item.Key, item.Value)}' " +
-                            "evidence conflicts " +
+                            $"'{item.Key}' evidence conflicts " +
                             $"with '{string.Join("', '", conflicts)}'",
                             LicenseKeysFor(data),
                             call.Hidden));

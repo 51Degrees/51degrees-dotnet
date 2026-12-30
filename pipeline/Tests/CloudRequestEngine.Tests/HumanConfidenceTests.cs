@@ -1263,7 +1263,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 warning = _loggers.Logger.Entries.Single(e =>
                     e.Contains("evidence conflicts"));
             }
-            StringAssert.Contains(warning, "server.page=fromserver");
+            StringAssert.Contains(warning, "'server.page'");
             Assert.DoesNotContain("humanconfidencepage", warning);
             Assert.DoesNotContain(pageId, warning);
         }

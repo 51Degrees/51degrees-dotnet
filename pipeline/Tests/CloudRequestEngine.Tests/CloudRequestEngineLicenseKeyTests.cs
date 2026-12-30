@@ -1211,8 +1211,32 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             }
             var warning = _loggers.Logger.Entries
                 .Single(e => e.Contains("evidence conflicts"));
-            StringAssert.Contains(warning, "x-name=(hidden)");
+            StringAssert.Contains(
+                warning,
+                "'header.x-name' evidence conflicts with 'server.x-name'");
             Assert.DoesNotContain("KEY9", warning);
+        }
+
+        /// <summary>
+        /// The License Key is left out of the warning's keys too.
+        /// </summary>
+        [TestMethod]
+        public void ConflictWarning_KeyHiddenInAName()
+        {
+            using (var engine = BuildWithKey(EscapedKey))
+            using (var pipeline = new PipelineBuilder(_loggers)
+                .AddFlowElement(engine).Build())
+            {
+                var data = pipeline.CreateFlowData();
+                data.AddEvidence("cookie.51D_" + EscapedKey, "1");
+                data.AddEvidence("header.51D_" + EscapedKey, "2");
+                data.Process();
+            }
+            StringAssert.Contains(
+                _loggers.Logger.Entries
+                    .Single(e => e.Contains("evidence conflicts")),
+                "'header.51D_(hidden)' evidence conflicts with " +
+                "'cookie.51D_(hidden)'");
         }
 
         private static Dictionary<string, string> Fields(string body)
