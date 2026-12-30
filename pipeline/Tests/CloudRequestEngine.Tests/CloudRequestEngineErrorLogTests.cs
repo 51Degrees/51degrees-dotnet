@@ -909,8 +909,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             StringAssert.Contains(
                 _loggers.Entries.Single(e => e.Contains("evidence conflicts")),
-                "'header.51D_x=(hidden)' evidence conflicts with " +
-                "'cookie.51D_x=(hidden)'");
+                "'header.51D_x' evidence conflicts with " +
+                "'cookie.51D_x'");
         }
 
         /// <summary>
@@ -942,8 +942,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             {
                 StringAssert.Contains(
                     warning,
-                    "'header.51D_x=(hidden)' evidence conflicts with " +
-                    "'cookie.51D_x=(hidden)'");
+                    "'header.51D_x' evidence conflicts with " +
+                    "'cookie.51D_x'");
             }
         }
 

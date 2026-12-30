@@ -519,7 +519,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 logger.AssertMaxErrors(0);
                 Assert.AreEqual(1, logger.WarningEntries.Count());
                 var warning = logger.WarningEntries.Single();
-                Assert.Contains($"'{evidence1}' evidence conflicts with '{evidence2}'", warning);
+                Assert.Contains($"'{evidence1Parts[0]}' evidence conflicts with '{evidence2Parts[0]}'", warning);
             } 
             else
             {

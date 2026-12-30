@@ -311,11 +311,11 @@ public class CloudRequestEngineHeaderRulesTests
     }
 
     /// <summary>
-    /// Where two prefixes give the same name, the warning shows the values
-    /// that are sent, and there is none for a header that is not sent.
+    /// Where two prefixes give the same name, the warning names both keys,
+    /// and there is none for a header that is not sent.
     /// </summary>
     [TestMethod]
-    public void ConflictWarning_ShowsOnlyWhatIsSent()
+    public void ConflictWarning_NamesOnlyWhatIsSent()
     {
         var loggers = new TestLoggerFactory();
         var engine = new CloudRequestEngineBuilder(
@@ -342,8 +342,7 @@ public class CloudRequestEngineHeaderRulesTests
             .SelectMany(l => l.WarningEntries)
             .Single();
         Assert.AreEqual(
-            "'header.referer=https://example.com/a' evidence conflicts " +
-            "with 'server.referer=https://example.com/d?e=f'",
+            "'header.referer' evidence conflicts with 'server.referer'",
             warning);
     }
 
