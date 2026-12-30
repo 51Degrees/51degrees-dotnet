@@ -71,7 +71,7 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 [`.github/workflows/examples-published.yml`](../.github/workflows/examples-published.yml)
 tests the examples against the packages a customer installs today. It runs
 nightly, by hand, from another workflow through `workflow_call`, and on a pull
-request that changes it or its two scripts.
+request that changes it, its scripts, or `unreleased-examples.json`.
 `build-examples-against-published.ps1` asks nuget.org for the newest listed
 version of every package in `packages.json`, changes the references of the
 pipeline and location examples and their tests from the package projects to
@@ -82,6 +82,10 @@ package project was built. `test-examples-against-published.ps1` fails when a
 key or free data file the tests read is missing, runs the example tests as
 `run-integration-tests.ps1` does on the free data files, and lists every test
 that did not pass in the job summary.
+An example or test that needs a change not yet released goes in
+`unreleased-examples.json`, with the last version that doesn't have the change.
+`get-left-out-examples.ps1` leaves it out until a later version is published, and
+the job summary names it.
 
 `select-options.ps1` chooses the entries a pull request runs. The standard set
 is `Ubuntu_x64_Release`, with the Selenium contract, and `Windows_x64_Release`,
