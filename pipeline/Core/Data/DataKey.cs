@@ -55,12 +55,14 @@ namespace FiftyOne.Pipeline.Core.Data
         internal DataKey(IList<object> keyValues)
         {
             KeyValues = keyValues;
-            _hashCode = 0;
-            foreach(var entry in KeyValues)
+            unchecked
             {
-                if (entry != null)
+                // Multiply before each value is added, so that the order of
+                // the values counts too.
+                _hashCode = 17;
+                foreach (var entry in KeyValues)
                 {
-                    _hashCode ^= entry.GetHashCode();
+                    _hashCode = _hashCode * 31 + (entry?.GetHashCode() ?? 0);
                 }
             }
         }

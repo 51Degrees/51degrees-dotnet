@@ -64,6 +64,28 @@ namespace FiftyOne.Pipeline.Core.Tests.Data
         }
 
         /// <summary>
+        /// Check that the hash code depends on every value of the key and on
+        /// the order of them.
+        /// </summary>
+        [TestMethod]
+        public void DataKey_HashCode_ValuesInOrder()
+        {
+            // The hash code of an integer is the integer.
+            int Hash(params int[] values)
+            {
+                var builder = new DataKeyBuilder();
+                for (var i = 0; i < values.Length; i++)
+                {
+                    builder.Add(i, "key" + i, values[i]);
+                }
+                return builder.Build().GetHashCode();
+            }
+
+            Assert.AreEqual(Hash(1, 2), Hash(1, 2));
+            Assert.AreNotEqual(Hash(1, 2), Hash(2, 1));
+        }
+
+        /// <summary>
         /// Check that hash codes match and the keys are considered
         /// equal if they have the same key and integer data values.
         /// </summary>
