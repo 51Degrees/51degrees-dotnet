@@ -28,6 +28,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.Engines.Tests.Services
 {
@@ -89,6 +90,29 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
                 "testProperty", engine.Object);
 
             Assert.AreEqual(expected, result.Reason);
+        }
+
+        /// <summary>
+        /// Check that the reasons are right where many threads ask for them,
+        /// for property names that haven't been looked up before.
+        /// </summary>
+        [TestMethod]
+        public void MissingPropertyService_GetReason_ManyThreads()
+        {
+            var engine = new GenericEngine<ITestData>(
+                new Mock<ILogger<GenericEngine<ITestData>>>().Object,
+                "lite", "test", new List<IAspectPropertyMetaData>());
+
+            Parallel.For(0, 2000, i =>
+            {
+                Assert.AreEqual(
+                    i % 2 == 0
+                        ? MissingPropertyReason.DataFileUpgradeRequired
+                        : MissingPropertyReason.Unknown,
+                    _service.GetMissingPropertyReason(
+                        i % 2 == 0 ? "TestProperty" : "other" + i,
+                        engine).Reason);
+            });
         }
 
         public interface ITestData : IAspectData
