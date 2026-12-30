@@ -144,7 +144,13 @@ The library's January release brings these
 - A data file that isn't consistent gives an error.
 - An empty string in a list of weighted IP Intelligence values is empty. It
   used to repeat the value before it.
-- A standard C++ exception from the library is an `ApplicationException`.
+- With drift or difference above 0, a search has a limit on its work. One that
+  reaches it gives no match for that component, which then uses exact matching.
+- High entropy client hints come from the first evidence that can be used
+  whole, or if there is none, from the first that gives any header.
+- JSON from the engines escapes a backslash and the control characters.
+- Any other standard C++ exception from the library is an
+  `ApplicationException`.
 
 ### Changes in the .NET code
 
