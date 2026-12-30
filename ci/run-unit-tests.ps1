@@ -71,9 +71,10 @@ if ($BuildMethod -eq "msbuild" -and -not $TestFilter) {
         exit $LASTEXITCODE
     }
 
-    # vstest runs an x64 assembly in its own process unless it is told not to,
-    # and MSTest 4, which this project uses, then doesn't honour the project's
-    # binding redirects. The shared step has put vstest on the path.
+    # vstest runs an x64 .NET Framework assembly in its own process unless it
+    # is told not to. These tests didn't find version 8.0.0.0 of
+    # Microsoft.Extensions.Logging.Abstractions there, and they do in a test
+    # host of their own. ci/setup-environment.ps1 has put vstest on the path.
     $framework = @(Get-ChildItem -Path $RepoName -Recurse -File `
         -Filter 'FiftyOne.DeviceDetection.Tests.Framework.dll' |
         Where-Object { $_.FullName -match "[\\/]bin[\\/]$Arch[\\/]$Configuration[\\/]" })
