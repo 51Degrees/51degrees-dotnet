@@ -282,11 +282,16 @@ The library's January release brings these
   .NET Framework application with a binding redirect for it, raises them to
   match. A derived property script nested more deeply than YamlDotNet reads is
   refused as not valid, as any other script that cannot be read is.
-- The ASP.NET Core integration collects Evidence with less work. It builds the
-  key of a value only where a Flow Element's filter might accept that key. It
-  leaves alone the value of a header, cookie, or parameter that no filter
-  accepts. The Evidence is the same. On .NET Framework, the request is read as
-  before.
+- The web integrations, for ASP.NET Core and .NET Framework, collect Evidence
+  with less work. They build the key of a value only where a Flow Element's
+  filter might accept that key, and the value of a header, cookie, or parameter
+  isn't read for a key that isn't built. Usage sharing, if the Pipeline has it,
+  still reads every value of each request it reads. The Evidence is the same,
+  except that on .NET Framework an error from reading a value comes only when
+  something reads that value.
+- If your .NET Framework code calls `CheckAndAddAll` on a
+  `WebPipeline.EvidenceFiller` made from an `IFlowData`, your function is now
+  called only for the keys the Pipeline's filter accepts.
 - A class of your own that implements `IEvidenceKeyFilter` works unchanged, and
   is still asked about every key. It can implement the new
   `IEvidenceKeyPrefixFilter` instead to save that work. A class derived from

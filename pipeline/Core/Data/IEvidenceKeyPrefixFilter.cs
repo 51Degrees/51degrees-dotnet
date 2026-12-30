@@ -25,8 +25,8 @@ namespace FiftyOne.Pipeline.Core.Data
     /// <summary>
     /// An <see cref="IEvidenceKeyFilter"/> that can also say that it does not
     /// include a key from the two parts of the key, before the key is built.
-    /// The ASP.NET Core integration asks this first, so a key that nothing
-    /// wants is not built.
+    /// The web integrations ask this first, so a key that nothing wants is not
+    /// built.
     /// </summary>
     /// <remarks>
     /// A filter does not have to implement this. One that does not is taken
