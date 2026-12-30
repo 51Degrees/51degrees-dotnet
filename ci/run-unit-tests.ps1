@@ -75,6 +75,11 @@ if ($BuildMethod -eq "msbuild" -and -not $TestFilter) {
     # when ci/build-project.ps1 compiles their pages.
     if ($Arch -eq "x64") {
         & "$PSScriptRoot/test-framework-sites.ps1" -RepoName $RepoName
+        if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+        }
     }
 }
+
+& "$PSScriptRoot/check-tests-ran.ps1" -Folder "$RepoName/test-results/unit/$Name"
 exit $LASTEXITCODE
