@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -54,8 +55,8 @@ namespace FiftyOne.Pipeline.Engines.Services
         /// <seealso cref="EngineDataContainsPropertyGetter"/>
         /// The key is the engine type. The inner dictionary is keyed on property name.
         /// </summary>
-        private static Dictionary<Type, Dictionary<string, bool>> _propertyAvailable = 
-            new Dictionary<Type, Dictionary<string, bool>>();
+        private static readonly ConcurrentDictionary<Type, ConcurrentDictionary<string, bool>> _propertyAvailable =
+            new ConcurrentDictionary<Type, ConcurrentDictionary<string, bool>>();
 
         /// <summary>
         /// Get the singleton instance of this service.
@@ -337,17 +338,9 @@ namespace FiftyOne.Pipeline.Engines.Services
         /// </summary>
         private static bool EngineDataContainsPropertyGetter(string propertyName, IAspectEngine engine)
         {
-            if (_propertyAvailable.TryGetValue(engine.GetType(), out var engineProperties) == false)
-            {
-                lock (_propertyAvailable)
-                {
-                    if (_propertyAvailable.TryGetValue(engine.GetType(), out engineProperties) == false)
-                    {
-                        engineProperties = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-                        _propertyAvailable.Add(engine.GetType(), engineProperties);
-                    }
-                }
-            }
+            var engineProperties = _propertyAvailable.GetOrAdd(
+                engine.GetType(),
+                _ => new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase));
 
             if (engineProperties.TryGetValue(propertyName, out var result))
             {
@@ -373,13 +366,7 @@ namespace FiftyOne.Pipeline.Engines.Services
                 }
             }
 
-            lock (engineProperties)
-            {
-                if (engineProperties.ContainsKey(propertyName) == false)
-                {
-                    engineProperties.Add(propertyName, result);
-                }
-            }
+            engineProperties.TryAdd(propertyName, result);
             return result;
         }
 
