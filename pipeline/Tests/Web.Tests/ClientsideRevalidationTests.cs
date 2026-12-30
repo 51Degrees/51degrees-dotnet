@@ -21,11 +21,13 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
+using FiftyOne.Pipeline.Web.Adapters;
 using FiftyOne.Pipeline.Web.Services;
 using FiftyOne.Pipeline.Web.Shared;
 using FiftyOne.Pipeline.Web.Shared.Services;
@@ -100,14 +102,17 @@ public class ClientsideRevalidationTests
 
         public bool NoCache { get; set; }
 
+        public bool Loaded { get; set; } = true;
+
         public override string ElementDataKey => "counting";
 
         public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(
                 new List<string>() { UserAgentKey });
 
-        public override IList<IElementPropertyMetaData> Properties { get; } =
-            new List<IElementPropertyMetaData>();
+        public override IList<IElementPropertyMetaData> Properties => Loaded
+            ? new List<IElementPropertyMetaData>()
+            : throw new PropertiesNotYetLoadedException("Not yet.");
 
         protected override void ProcessInternal(IFlowData data)
         {
@@ -283,6 +288,47 @@ public class ClientsideRevalidationTests
 
         AssertNotCached(context);
         Assert.AreEqual(1, _element.Processed);
+    }
+
+    /// <summary>
+    /// JSON made before every element has loaded its properties isn't cached,
+    /// even if they load before it is sent. JSON made after that is cached.
+    /// </summary>
+    [TestMethod]
+    public void PropertiesNotYetLoaded_JsonNotCached()
+    {
+        // A pipeline keeps the properties that are loaded when it is built.
+        _element.Loaded = false;
+        using var pipeline = new PipelineBuilder(NullLoggerFactory.Instance)
+            .AddFlowElement(_element)
+            .AddFlowElement(
+                new SequenceElementBuilder(NullLoggerFactory.Instance)
+                    .Build())
+            .AddFlowElement(
+                new JsonBuilderElementBuilder(NullLoggerFactory.Instance)
+                    .Build())
+            .Build();
+        var service = new ClientsidePropertyService(
+            pipeline, NullLogger<ClientsidePropertyService>.Instance);
+        HttpContext Serve(bool loadedWhenMade, bool loadedWhenSent)
+        {
+            using var flowData = pipeline.CreateFlowData();
+            flowData.AddEvidence(UserAgentKey, UserAgent);
+            _element.Loaded = loadedWhenMade;
+            flowData.Process();
+            _element.Loaded = loadedWhenSent;
+            var context = new DefaultHttpContext();
+            context.Request.Method = "GET";
+            context.Response.Body = new MemoryStream();
+            service.ServeJson(new ContextAdapter(context), flowData);
+            return context;
+        }
+
+        AssertNotCached(Serve(false, false));
+        AssertNotCached(Serve(false, true));
+        var loaded = Serve(true, true);
+        Assert.AreEqual(Cached, Header(loaded, "Cache-Control"));
+        Assert.AreNotEqual(string.Empty, Header(loaded, "ETag"));
     }
 
     private static void AssertNotCached(HttpContext context)

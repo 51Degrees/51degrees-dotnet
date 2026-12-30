@@ -607,7 +607,8 @@ namespace FiftyOne.Pipeline.Core.Data
         /// be included in the results
         /// </param>
         /// <returns>
-        /// All the element data AspectPropertyValues that match the predicate
+        /// All the element data AspectPropertyValues that match the predicate.
+        /// An element whose properties haven't loaded yet adds none.
         /// </returns>
         /// <exception cref="PipelineException">
         /// Thrown if this FlowData instance has not been processed yet.
@@ -623,10 +624,23 @@ namespace FiftyOne.Pipeline.Core.Data
                 var elementData = data[element.ElementDataKey] as IElementData;
                 if (elementData != null)
                 {
+                    IList<IElementPropertyMetaData> properties;
+                    try
+                    {
+                        properties = element.Properties;
+                    }
+                    catch (Exception e)
+                    when (e is PropertiesNotYetLoadedException || e is PipelineTemporarilyUnavailableException)
+                    {
+                        // The pipeline leaves such an element out of its
+                        // available properties in the same way.
+                        continue;
+                    }
+
                     var elementDataDictionary = elementData.AsDictionary();
 
                     foreach (var property in
-                        element.Properties.Where(predicate).Where(i =>
+                        properties.Where(predicate).Where(i =>
                             i.Available &&
                             // Check if the property is actually present in
                             // the element data before trying to access it.
