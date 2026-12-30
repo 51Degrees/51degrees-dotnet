@@ -135,6 +135,23 @@ Both products:
   profiles cache is in use.
   ([51degrees-cxx#257](https://github.com/51Degrees/51degrees-cxx/pull/257))
 
+The library's January release brings these
+([51degrees-cxx#334](https://github.com/51Degrees/51degrees-cxx/pull/334)):
+
+- Device Detection finds a match in about half the time in C++, and the matches
+  are the same. That pull request has the figures. A .NET request does other
+  work too, so the difference is smaller there.
+- A data file that isn't consistent gives an error.
+- An empty string in a list of weighted IP Intelligence values is empty. It
+  used to repeat the value before it.
+- With drift or difference above 0, a search has a limit on its work. One that
+  reaches it gives no match for that component, which then uses exact matching.
+- High entropy client hints come from the first evidence that can be used
+  whole, or if there is none, from the first that gives any header.
+- JSON from the engines escapes a backslash and the control characters.
+- Any other standard C++ exception from the library is an
+  `ApplicationException`.
+
 ### Changes in the .NET code
 
 - `Pipeline.Process` on a disposed pipeline throws `ObjectDisposedException`,

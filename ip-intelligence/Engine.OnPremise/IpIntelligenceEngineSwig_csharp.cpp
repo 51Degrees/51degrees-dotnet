@@ -1497,6 +1497,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1991,6 +1996,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2046,6 +2056,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2109,6 +2124,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -2170,6 +2190,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -2227,6 +2252,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -2288,6 +2318,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -2345,6 +2380,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2408,6 +2448,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2467,6 +2512,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2530,6 +2580,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -2589,6 +2644,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2644,6 +2704,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2707,6 +2772,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2766,6 +2836,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2829,6 +2904,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2888,6 +2968,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2943,6 +3028,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3006,6 +3096,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3065,6 +3160,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3128,6 +3228,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3187,6 +3292,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3242,6 +3352,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3305,6 +3420,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3364,6 +3484,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3427,6 +3552,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -3486,6 +3616,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3541,6 +3676,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3604,6 +3744,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3663,6 +3808,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3726,6 +3876,11 @@ SWIGEXPORT double SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3785,6 +3940,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3840,6 +4000,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3899,6 +4064,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3969,6 +4139,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -4028,6 +4203,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4091,6 +4271,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4161,6 +4346,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< std::string > >(result); 
   return jresult;
@@ -4222,6 +4412,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4292,6 +4487,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::string >(result); 
   return jresult;
@@ -4353,6 +4553,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4423,6 +4628,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< bool >(result); 
   return jresult;
@@ -4484,6 +4694,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4554,6 +4769,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< int >(result); 
   return jresult;
@@ -4615,6 +4835,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4685,6 +4910,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< double >(result); 
   return jresult;
@@ -4746,6 +4976,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4816,6 +5051,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< bool >(result); 
   return jresult;
@@ -4877,6 +5117,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4947,6 +5192,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< int >(result); 
   return jresult;
@@ -5008,6 +5258,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5078,6 +5333,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< double >(result); 
   return jresult;
@@ -5141,6 +5401,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< double >(result); 
   return jresult;
@@ -5200,6 +5465,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5263,6 +5533,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5324,6 +5599,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5383,6 +5663,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -5440,6 +5725,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5503,6 +5793,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -5562,6 +5857,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5625,6 +5925,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -5684,6 +5989,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5747,6 +6057,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5806,6 +6121,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5869,6 +6189,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5928,6 +6253,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5991,6 +6321,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -6050,6 +6385,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6113,6 +6453,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -6174,6 +6519,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -6233,6 +6583,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6290,6 +6645,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6353,6 +6713,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new byte(result); 
   return jresult;
@@ -6414,6 +6779,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -6471,6 +6841,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6532,6 +6907,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -6591,6 +6971,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6646,6 +7031,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6713,6 +7103,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -6770,6 +7165,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6833,6 +7233,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6890,6 +7295,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6953,6 +7363,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -7014,6 +7429,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -7073,6 +7493,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7137,6 +7562,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7207,6 +7637,11 @@ SWIGEXPORT unsigned char SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPre
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -7273,6 +7708,11 @@ SWIGEXPORT unsigned char SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPre
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7345,6 +7785,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7406,6 +7851,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7479,6 +7929,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -7547,6 +8002,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7619,6 +8079,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7681,6 +8146,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7752,6 +8222,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7820,6 +8295,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -7877,6 +8357,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7946,6 +8431,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8018,6 +8508,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8079,6 +8574,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8146,6 +8646,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -8209,6 +8714,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8276,6 +8786,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -8341,6 +8856,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -8398,6 +8918,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8469,6 +8994,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -8538,6 +9068,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -8597,6 +9132,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8660,6 +9200,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -8719,6 +9264,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8776,6 +9326,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8839,6 +9394,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -8898,6 +9458,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8961,6 +9526,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< uint8_t >(result); 
   return jresult;
@@ -9020,6 +9590,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -9075,6 +9650,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9144,6 +9724,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9207,6 +9792,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9268,6 +9858,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -9325,6 +9920,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9392,6 +9992,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9455,6 +10060,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9516,6 +10126,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -9573,6 +10188,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9634,6 +10254,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9699,6 +10324,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9760,6 +10390,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -9817,6 +10452,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9886,6 +10526,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9949,6 +10594,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10010,6 +10660,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -10069,6 +10724,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10126,6 +10786,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10189,6 +10854,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10250,6 +10920,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10309,6 +10984,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10374,6 +11054,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10435,6 +11120,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10500,6 +11190,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10561,6 +11256,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10626,6 +11326,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10687,6 +11392,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10752,6 +11462,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10815,6 +11530,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10872,6 +11592,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -10938,6 +11663,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11002,6 +11732,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11059,6 +11794,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11120,6 +11860,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11185,6 +11930,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -11244,6 +11994,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11301,6 +12056,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -11364,6 +12124,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11421,6 +12186,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11484,6 +12254,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Date(result); 
   return jresult;
@@ -11543,6 +12318,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11606,6 +12386,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -11665,6 +12450,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11728,6 +12518,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -11787,6 +12582,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11850,6 +12650,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -11909,6 +12714,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11972,6 +12782,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -12031,6 +12846,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12098,6 +12918,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12155,6 +12980,11 @@ SWIGEXPORT float SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInt
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12218,6 +13048,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -12279,6 +13114,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12334,6 +13174,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -12393,6 +13238,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12462,6 +13312,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12519,6 +13374,11 @@ SWIGEXPORT float SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInt
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12582,6 +13442,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -12643,6 +13508,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12698,6 +13568,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -12757,6 +13632,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12820,6 +13700,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12877,6 +13762,11 @@ SWIGEXPORT float SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInt
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12940,6 +13830,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -13001,6 +13896,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13056,6 +13956,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13115,6 +14020,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13178,6 +14088,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13235,6 +14150,11 @@ SWIGEXPORT float SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInt
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13298,6 +14218,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -13359,6 +14284,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13414,6 +14344,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13473,6 +14408,11 @@ SWIGEXPORT double SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13536,6 +14476,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13593,6 +14538,11 @@ SWIGEXPORT float SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInt
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13656,6 +14606,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -13717,6 +14672,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13772,6 +14732,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13835,6 +14800,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -13894,6 +14864,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13959,6 +14934,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14016,6 +14996,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14077,6 +15062,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14132,6 +15122,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14199,6 +15194,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -14256,6 +15256,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14321,6 +15326,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14378,6 +15388,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14441,6 +15456,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -14502,6 +15522,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -14561,6 +15586,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14625,6 +15655,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14695,6 +15730,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new WeightedValue< std::string >(result); 
   return jresult;
@@ -14761,6 +15801,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14835,6 +15880,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14896,6 +15946,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14967,6 +16022,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15041,6 +16101,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15111,6 +16176,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15173,6 +16243,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15242,6 +16317,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15314,6 +16394,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -15371,6 +16456,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15440,6 +16530,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15512,6 +16607,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15569,6 +16669,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15624,6 +16729,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15691,6 +16801,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -15748,6 +16863,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15813,6 +16933,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15870,6 +16995,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15933,6 +17063,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -15994,6 +17129,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -16053,6 +17193,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16117,6 +17262,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16187,6 +17337,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new WeightedValue< std::vector< uint8_t > >(result); 
   return jresult;
@@ -16253,6 +17408,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16327,6 +17487,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16388,6 +17553,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16459,6 +17629,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16533,6 +17708,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16603,6 +17783,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16665,6 +17850,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16734,6 +17924,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16806,6 +18001,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -16863,6 +18063,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16932,6 +18137,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17004,6 +18214,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17061,6 +18276,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17116,6 +18336,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17183,6 +18408,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -17240,6 +18470,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17305,6 +18540,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17362,6 +18602,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17425,6 +18670,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -17486,6 +18736,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -17545,6 +18800,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17609,6 +18869,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17679,6 +18944,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new WeightedValue< bool >(result); 
   return jresult;
@@ -17745,6 +19015,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17819,6 +19094,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17880,6 +19160,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17951,6 +19236,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18025,6 +19315,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18095,6 +19390,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18157,6 +19457,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18226,6 +19531,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18298,6 +19608,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -18355,6 +19670,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18424,6 +19744,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18496,6 +19821,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18553,6 +19883,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18608,6 +19943,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18675,6 +20015,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -18732,6 +20077,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18797,6 +20147,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18854,6 +20209,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18917,6 +20277,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -18978,6 +20343,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -19037,6 +20407,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19101,6 +20476,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19171,6 +20551,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new WeightedValue< int >(result); 
   return jresult;
@@ -19237,6 +20622,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19311,6 +20701,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19372,6 +20767,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19443,6 +20843,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19517,6 +20922,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19587,6 +20997,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19649,6 +21064,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19718,6 +21138,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19790,6 +21215,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -19847,6 +21277,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19916,6 +21351,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -19988,6 +21428,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -20045,6 +21490,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -20100,6 +21550,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20167,6 +21622,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -20224,6 +21684,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -20289,6 +21754,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -20346,6 +21816,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20409,6 +21884,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -20470,6 +21950,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -20529,6 +22014,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -20593,6 +22083,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20663,6 +22158,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new WeightedValue< double >(result); 
   return jresult;
@@ -20729,6 +22229,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -20803,6 +22308,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -20864,6 +22374,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -20935,6 +22450,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21009,6 +22529,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -21079,6 +22604,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -21141,6 +22671,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -21210,6 +22745,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -21282,6 +22822,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -21339,6 +22884,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -21408,6 +22958,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -21480,6 +23035,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -21537,6 +23097,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -21592,6 +23157,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21655,6 +23225,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -21714,6 +23289,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21777,6 +23357,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< WeightedValue< std::string > >(result); 
   return jresult;
@@ -21836,6 +23421,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -21891,6 +23481,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -21954,6 +23549,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -22013,6 +23613,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22076,6 +23681,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< WeightedValue< std::vector< uint8_t > > >(result); 
   return jresult;
@@ -22135,6 +23745,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22190,6 +23805,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22253,6 +23873,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -22312,6 +23937,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22375,6 +24005,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< WeightedValue< bool > >(result); 
   return jresult;
@@ -22434,6 +24069,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22489,6 +24129,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22552,6 +24197,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -22611,6 +24261,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22674,6 +24329,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< WeightedValue< int > >(result); 
   return jresult;
@@ -22733,6 +24393,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -22788,6 +24453,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22851,6 +24521,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -22910,6 +24585,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -22973,6 +24653,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< WeightedValue< double > >(result); 
   return jresult;
@@ -23032,6 +24717,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23087,6 +24777,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23150,6 +24845,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -23209,6 +24909,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23272,6 +24977,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new IpAddress(result); 
   return jresult;
@@ -23331,6 +25041,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23386,6 +25101,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23449,6 +25169,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -23508,6 +25233,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23571,6 +25301,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< uint8_t >(result); 
   return jresult;
@@ -23630,6 +25365,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -23685,6 +25425,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -23753,6 +25498,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< WeightedValue< std::string > > >(result); 
   return jresult;
@@ -23814,6 +25564,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -23884,6 +25639,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< WeightedValue< std::vector< uint8_t > > > >(result); 
   return jresult;
@@ -23945,6 +25705,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24015,6 +25780,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< uint8_t > >(result); 
   return jresult;
@@ -24076,6 +25846,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24148,6 +25923,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< WeightedValue< std::string > > >(result); 
   return jresult;
@@ -24211,6 +25991,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24281,6 +26066,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< WeightedValue< bool > > >(result); 
   return jresult;
@@ -24342,6 +26132,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24412,6 +26207,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< WeightedValue< int > > >(result); 
   return jresult;
@@ -24473,6 +26273,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24543,6 +26348,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< WeightedValue< double > > >(result); 
   return jresult;
@@ -24604,6 +26414,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24674,6 +26489,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< IpAddress >(result); 
   return jresult;
@@ -24737,6 +26557,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< IpAddress >(result); 
   return jresult;
@@ -24796,6 +26621,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -24865,6 +26695,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInter
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -24922,6 +26757,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -24983,6 +26823,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25042,6 +26887,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25099,6 +26949,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -25166,6 +27021,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25223,6 +27083,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25286,6 +27151,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -25345,6 +27215,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25408,6 +27283,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -25469,6 +27349,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -25526,6 +27411,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25589,6 +27479,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25646,6 +27541,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -25707,6 +27607,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -25764,6 +27669,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -25827,6 +27737,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -25888,6 +27803,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -25947,6 +27867,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -26002,6 +27927,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26063,6 +27993,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -26118,6 +28053,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -26177,6 +28117,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -26234,6 +28179,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -26289,6 +28239,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -26350,6 +28305,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -26407,6 +28367,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26470,6 +28435,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -26529,6 +28499,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26592,6 +28567,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -26651,6 +28631,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26714,6 +28699,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -26773,6 +28763,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26836,6 +28831,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -26895,6 +28895,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -26958,6 +28963,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -27017,6 +29027,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -27080,6 +29095,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPr
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -27139,6 +29159,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -27194,6 +29219,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -27255,6 +29285,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -27310,6 +29345,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -27369,6 +29409,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -27439,6 +29484,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -27506,6 +29556,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -27567,6 +29622,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Date(result); 
   return jresult;
@@ -27626,6 +29686,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -27694,6 +29759,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Date(result); 
   return jresult;
@@ -27760,6 +29830,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -27819,6 +29894,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -27882,6 +29962,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -27941,6 +30026,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -27998,6 +30088,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -28061,6 +30156,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -28120,6 +30220,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -28183,6 +30288,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -28252,6 +30362,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -28315,6 +30430,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefIn
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -28372,6 +30492,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefIpIntelligencefEnginefOnPremisefInte
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
