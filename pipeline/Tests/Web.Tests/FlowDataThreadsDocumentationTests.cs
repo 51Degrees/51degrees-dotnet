@@ -73,6 +73,25 @@ public class FlowDataThreadsDocumentationTests
         "pipeline/Core/Data/FlowData.cs",
     };
 
+    // What the documentation of data read from native results says.
+    private const string NotSafeResults =
+        "not safe to use from several threads at once";
+
+    private const string CallerResponsible =
+        "the caller is responsible for thread-safe access";
+
+    private static readonly string[] ResultsDocuments =
+    {
+        "device-detection/Hash.Engine.OnPremise/Data/IDeviceDataHash.cs",
+        "device-detection/Shared/Data/DeviceDataBaseOnPremise.cs",
+        "device-detection/Shared/Data/IDeviceData.cs",
+        "ip-intelligence/Engine.OnPremise/Data/IIpDataOnPremise.cs",
+        "ip-intelligence/Shared/Data/IIpIntelligenceData.cs",
+        "ip-intelligence/Shared/Data/IpDataBaseOnPremise.cs",
+        "pipeline/Core/Data/ElementDataBase.cs",
+        "pipeline/Core/Data/IElementData.cs",
+    };
+
     private static readonly string[] Documents =
     {
         "pipeline/README.md",
@@ -145,6 +164,27 @@ public class FlowDataThreadsDocumentationTests
             "several threads at once, that the caller is responsible for " +
             "any locking, and that a Flow Data cannot be used by two " +
             "threads at once: " + string.Join(", ", missing));
+    }
+
+    [TestMethod]
+    public void TheResultsDocumentationSaysTheCallerIsResponsible()
+    {
+        var root = Root();
+        var missing = ResultsDocuments
+            .Where(d =>
+            {
+                var text = Normalized(Path.Combine(root, d));
+                return text.Contains(NotSafeResults) == false ||
+                    text.Contains(CallerResponsible) == false;
+            })
+            .ToList();
+        Assert.AreEqual(
+            0,
+            missing.Count,
+            "These do not say that data read from an on-premise Engine's " +
+            "results is not safe to use from several threads at once, and " +
+            "that the caller is responsible for thread-safe access: " +
+            string.Join(", ", missing));
     }
 
     [TestMethod]

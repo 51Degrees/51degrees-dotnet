@@ -261,46 +261,41 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                 Results.HasResults())
             {
                 object obj = null;
-                // The metrics are read from the native results, so under
-                // the same lock as every other read of them.
-                lock (ResultsLock)
+                if (key.Equals("DeviceId", StringComparison.InvariantCultureIgnoreCase))
                 {
-                    if (key.Equals("DeviceId", StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        obj = GetDeviceId();
-                        result = true;
-                    }
-                    else if (key.Equals("Method", StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        obj = GetMethod();
-                        result = true;
-                    }
+                    obj = GetDeviceId();
+                    result = true;
+                }
+                else if (key.Equals("Method", StringComparison.InvariantCultureIgnoreCase))
+                {
+                    obj = GetMethod();
+                    result = true;
+                }
 
-                    else if (key.Equals("Difference", StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        obj = GetDifference();
-                        result = true;
-                    }
-                    else if (key.Equals("Drift", StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        obj = GetDrift();
-                        result = true;
-                    }
-                    else if (key.Equals("MatchedNodes", StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        obj = GetMatchedNodes();
-                        result = true;
-                    }
-                    else if (key.Equals("Iterations", StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        obj = GetIterations();
-                        result = true;
-                    }
-                    else if (key.Equals("UserAgents", StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        obj = GetUserAgents();
-                        result = true;
-                    }
+                else if (key.Equals("Difference", StringComparison.InvariantCultureIgnoreCase))
+                {
+                    obj = GetDifference();
+                    result = true;
+                }
+                else if (key.Equals("Drift", StringComparison.InvariantCultureIgnoreCase))
+                {
+                    obj = GetDrift();
+                    result = true;
+                }
+                else if (key.Equals("MatchedNodes", StringComparison.InvariantCultureIgnoreCase))
+                {
+                    obj = GetMatchedNodes();
+                    result = true;
+                }
+                else if (key.Equals("Iterations", StringComparison.InvariantCultureIgnoreCase))
+                {
+                    obj = GetIterations();
+                    result = true;
+                }
+                else if (key.Equals("UserAgents", StringComparison.InvariantCultureIgnoreCase))
+                {
+                    obj = GetUserAgents();
+                    result = true;
                 }
                 if (result == true)
                 {
@@ -346,11 +341,8 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         /// </summary>
         private bool ResultsContainProperty(string propertyName)
         {
-            lock (ResultsLock)
-            {
-                return Results.ResultsList
-                    .Any(r => r.containsProperty(propertyName));
-            }
+            return Results.ResultsList
+                .Any(r => r.containsProperty(propertyName));
         }
 
         protected override IAspectPropertyValue<bool> GetValueAsBool(string propertyName)
@@ -446,26 +438,23 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
         public override IAspectPropertyValue<IReadOnlyList<string>> GetValues(string propertyName)
         {
             var result = new AspectPropertyValue<IReadOnlyList<string>>();
-            lock (ResultsLock)
+            var results = GetSingleResults(propertyName, out var index);
+            if (results != null)
             {
-                var results = GetSingleResults(propertyName, out var index);
-                if (results != null)
+                using (var value = index >= 0 ?
+                    results.getValues(index) :
+                    results.getValues(propertyName))
                 {
-                    using (var value = index >= 0 ?
-                        results.getValues(index) :
-                        results.getValues(propertyName))
+                    if (value.hasValue())
                     {
-                        if (value.hasValue())
+                        using (var vector = value.getValue())
                         {
-                            using (var vector = value.getValue())
-                            {
-                                result.Value = vector.ToList();
-                            }
+                            result.Value = vector.ToList();
                         }
-                        else
-                        {
-                            result.NoValueMessage = value.getNoValueMessage();
-                        }
+                    }
+                    else
+                    {
+                        result.NoValueMessage = value.getNoValueMessage();
                     }
                 }
             }
@@ -479,11 +468,8 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
                 var results =  Results.ResultsList[0] as ResultsSwigWrapper;
                 if (results != null)
                 {
-                    lock (ResultsLock)
-                    {
-                        return resultsHashSerializer.Value.allValuesJson(
-                            results.Object);
-                    }
+                    return resultsHashSerializer.Value.allValuesJson(
+                        results.Object);
                 }
             }
             return null;

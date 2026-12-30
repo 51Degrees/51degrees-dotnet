@@ -65,6 +65,12 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
     /// configured using the <see cref="MissingTranslationBehavior"/> enum.
     /// See <see cref="TranslationEngineBuilder.SetMissingTranslationBehavior(MissingTranslationBehavior)"/>.
     /// </summary>
+    /// <remarks>
+    /// This element reads the Element Data of the elements before it. The
+    /// data of an on-premise Engine is not safe to use from several threads
+    /// at once, so do not put this element in a parallel group with another
+    /// that reads the same Engine's data.
+    /// </remarks>
     public class TranslationEngineBase<T> :
         FlowElementBase<T, IElementPropertyMetaData>
         where T : ITranslationData

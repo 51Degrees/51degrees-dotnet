@@ -33,6 +33,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 
 namespace FiftyOne.DeviceDetection.Shared.Data
 {
@@ -56,6 +57,15 @@ namespace FiftyOne.DeviceDetection.Shared.Data
     /// Base class used for all 51Degrees on-premise device data.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/device-detection-specification/data-model.md">Specification</see>
     /// </summary>
+    /// <remarks>
+    /// The values are read from native results when they are asked for, and
+    /// a read changes what those results hold. So an instance is not safe to
+    /// use from several threads at once, and it takes no lock. The caller is
+    /// responsible for thread-safe access. A caller that needs the values on
+    /// several threads reads them on one first, or holds a lock of its own
+    /// for each use.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#results-instances">thread safety specification</see>.
+    /// </remarks>
     public abstract class DeviceDataBaseOnPremise<TResult> : DeviceDataBase,
         IProvidesValuesAsString
         where TResult : IDisposable
@@ -64,9 +74,18 @@ namespace FiftyOne.DeviceDetection.Shared.Data
         /// This inner class manages the lifetime and access to the 
         /// swig result sets.
         /// </summary>
+        /// <remarks>
+        /// The results are not safe to use from several threads at once, and
+        /// a read of them takes no lock. The caller is responsible for
+        /// thread-safe access. The one thing done on another thread is the
+        /// engine's own adding of a result when it loads lazily.
+        /// </remarks>
         protected class ResultsManager : IDisposable
         {
             private object _resultsListLock = new object();
+            // A list here is never changed. Adding a result puts a new list
+            // in its place, so an engine that loads lazily can add one while
+            // the caller reads, and the caller gets a whole list, old or new.
             private List<TResult> _resultsList = new List<TResult>();
 
             private bool _disposed = false;
@@ -84,11 +103,8 @@ namespace FiftyOne.DeviceDetection.Shared.Data
             {
                 get
                 {
-                    lock (_resultsListLock)
-                    {
-                        ResultsAccessed = true;
-                        return GetResults();
-                    }
+                    ResultsAccessed = true;
+                    return GetResults();
                 }
             }
 
@@ -108,7 +124,7 @@ namespace FiftyOne.DeviceDetection.Shared.Data
 
             private List<TResult> GetResults()
             {
-                return _resultsList ?? throw new ObjectDisposedException(
+                return Volatile.Read(ref _resultsList) ?? throw new ObjectDisposedException(
                     GetType().Name,
                     Messages.ExceptionResultsDisposed);
             }
@@ -150,7 +166,9 @@ namespace FiftyOne.DeviceDetection.Shared.Data
                             Messages.ExceptionCannotUpdateResults);
                     }
 
-                    _resultsList.Add(result);
+                    Volatile.Write(
+                        ref _resultsList,
+                        new List<TResult>(_resultsList) { result });
                 }
             }
 
@@ -222,25 +240,22 @@ namespace FiftyOne.DeviceDetection.Shared.Data
 
         #region Private Properties
 
-        private object _dataLock = new object();
-        private object _getLock = new object();
-
         // The names of the properties set on this data from outside it, as
         // an element that replaces one of the engine's values sets one, or
-        // null until one is. Guarded by _dataLock.
+        // null until one is.
         private HashSet<string> _setFromOutside;
 
         // True whilst AsDictionary copies the results into the dictionary,
         // so those writes are not taken for values set from outside.
-        // Guarded by _dataLock.
         private bool _populating = false;
 
         /// <summary>
-        /// The lock held for each read of the native results, so that only
-        /// one thread at a time reads from them. A derived class holds it
-        /// for any read of the results it makes itself.
+        /// Nothing here takes this lock. The results are read with no lock,
+        /// and the caller keeps its use of them to one thread at a time.
         /// </summary>
-        protected object ResultsLock => _getLock;
+        [Obsolete("The results are read with no lock. A caller that uses " +
+            "them from several threads needs a lock of its own.")]
+        protected object ResultsLock => this;
 
         private bool _dictionaryPopulated = false;
 
@@ -402,22 +417,14 @@ namespace FiftyOne.DeviceDetection.Shared.Data
         IAspectPropertyValue<string> IProvidesValuesAsString.GetValueAsString(
             string propertyName)
         {
-            lock (_dataLock)
+            if (_setFromOutside != null &&
+                _setFromOutside.Contains(propertyName) &&
+                base.TryGetValue(propertyName, out object value))
             {
-                if (_setFromOutside != null &&
-                    _setFromOutside.Contains(propertyName) &&
-                    base.TryGetValue(propertyName, out object value))
-                {
-                    return AsStoredString(value);
-                }
+                return AsStoredString(value);
             }
 
-            // A read of the native results, so under the same lock as every
-            // other read of them.
-            lock (_getLock)
-            {
-                return GetValueAsString(propertyName);
-            }
+            return GetValueAsString(propertyName);
         }
 
         /// <summary>
@@ -484,18 +491,15 @@ namespace FiftyOne.DeviceDetection.Shared.Data
             }
             set
             {
-                lock (_dataLock)
+                base[key] = value;
+                if (_populating == false)
                 {
-                    base[key] = value;
-                    if (_populating == false)
+                    if (_setFromOutside == null)
                     {
-                        if (_setFromOutside == null)
-                        {
-                            _setFromOutside = new HashSet<string>(
-                                StringComparer.OrdinalIgnoreCase);
-                        }
-                        _setFromOutside.Add(key);
+                        _setFromOutside = new HashSet<string>(
+                            StringComparer.OrdinalIgnoreCase);
                     }
+                    _setFromOutside.Add(key);
                 }
             }
         }
@@ -514,66 +518,60 @@ namespace FiftyOne.DeviceDetection.Shared.Data
         {
             if (_dictionaryPopulated == false)
             {
-                lock(_dataLock)
+                var dict = new Dictionary<string, object>(
+                    StringComparer.InvariantCultureIgnoreCase);
+                foreach(var property in
+                    Pipeline
+                    .ElementAvailableProperties[Engines[0].ElementDataKey]
+                    .Values)
                 {
-                    if (_dictionaryPopulated == false)
+                    if (property.Type == typeof(string))
                     {
-                        var dict = new Dictionary<string, object>(
-                            StringComparer.InvariantCultureIgnoreCase);
-                        foreach(var property in
-                            Pipeline
-                            .ElementAvailableProperties[Engines[0].ElementDataKey]
-                            .Values)
-                        {
-                            if (property.Type == typeof(string))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<string>>(property.Name);
-                            }
-                            else if (property.Type == typeof(double))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<double>>(property.Name);
-                            }
-                            else if (property.Type == typeof(int))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<int>>(property.Name);
-                            }
-                            else if (property.Type == typeof(bool))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<bool>>(property.Name);
-                            }
-                            else if (property.Type == typeof(IReadOnlyList<string>))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<IReadOnlyList<string>>>(property.Name);
-                            }
-                            else if (property.Type == typeof(JavaScript))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<JavaScript>>(property.Name);
-                            }
-                            else
-                            {
-                                throw new Exception($"Unknown property type in " +
-                                    $"data file. Property {property.Name} has " +
-                                    $"type {property.Type.Name}");
-                            }
-                        };
-                        _populating = true;
-                        try
-                        {
-                            PopulateFrom(dict);
-                        }
-                        finally
-                        {
-                            _populating = false;
-                        }
-                        _dictionaryPopulated = true;
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<string>>(property.Name);
                     }
+                    else if (property.Type == typeof(double))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<double>>(property.Name);
+                    }
+                    else if (property.Type == typeof(int))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<int>>(property.Name);
+                    }
+                    else if (property.Type == typeof(bool))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<bool>>(property.Name);
+                    }
+                    else if (property.Type == typeof(IReadOnlyList<string>))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<IReadOnlyList<string>>>(property.Name);
+                    }
+                    else if (property.Type == typeof(JavaScript))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<JavaScript>>(property.Name);
+                    }
+                    else
+                    {
+                        throw new Exception($"Unknown property type in " +
+                            $"data file. Property {property.Name} has " +
+                            $"type {property.Type.Name}");
+                    }
+                };
+                _populating = true;
+                try
+                {
+                    PopulateFrom(dict);
                 }
+                finally
+                {
+                    _populating = false;
+                }
+                _dictionaryPopulated = true;
             }
             // Now that the base dictionary has been populated, 
             // we can return it.
@@ -669,49 +667,46 @@ namespace FiftyOne.DeviceDetection.Shared.Data
                 if (result)
                 {
                     Type innerType = GetInnerType<T>(key);
-                    lock (_getLock)
+                    object obj = null;
+                    if (innerType == typeof(string))
                     {
-                        object obj = null;
-                        if (innerType == typeof(string))
-                        {
-                            obj = GetValueAsString(key);
-                        }
-                        else if (innerType == typeof(double))
-                        {
-                            obj = GetValueAsDouble(key);
-                        }
-                        else if (innerType == typeof(int))
-                        {
-                            obj = GetValueAsInteger(key);
-                        }
-                        else if (innerType == typeof(bool))
-                        {
-                            obj = GetValueAsBool(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<string>))
-                        {
-                            obj = GetValues(key);
-                        }
-                        else if (innerType == typeof(JavaScript))
-                        {
-                            obj = GetValueAsJavaScript(key);
-                        }
-                        else if (innerType == typeof(object))
-                        {
-                            obj = GetValues(key);
-                        }
+                        obj = GetValueAsString(key);
+                    }
+                    else if (innerType == typeof(double))
+                    {
+                        obj = GetValueAsDouble(key);
+                    }
+                    else if (innerType == typeof(int))
+                    {
+                        obj = GetValueAsInteger(key);
+                    }
+                    else if (innerType == typeof(bool))
+                    {
+                        obj = GetValueAsBool(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<string>))
+                    {
+                        obj = GetValues(key);
+                    }
+                    else if (innerType == typeof(JavaScript))
+                    {
+                        obj = GetValueAsJavaScript(key);
+                    }
+                    else if (innerType == typeof(object))
+                    {
+                        obj = GetValues(key);
+                    }
                         
-                        try
-                        {
-                            value = (T)obj;
-                        }
-                        catch (InvalidCastException)
-                        {
-                            throw new PipelineException(
-                                $"Expected property '{key}' to be of " +
-                                $"type '{typeof(T).Name}' but it is " +
-                                $"'{obj.GetType().Name}'");
-                        }
+                    try
+                    {
+                        value = (T)obj;
+                    }
+                    catch (InvalidCastException)
+                    {
+                        throw new PipelineException(
+                            $"Expected property '{key}' to be of " +
+                            $"type '{typeof(T).Name}' but it is " +
+                            $"'{obj.GetType().Name}'");
                     }
                 }
                 return result;

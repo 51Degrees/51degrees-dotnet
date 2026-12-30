@@ -139,6 +139,12 @@ not keep it either. A Flow Data is not safe to use from several threads at
 once, and an application that shares one across threads is responsible for
 any locking.
 
+The values of an on-premise Engine, such as Device Detection or IP
+Intelligence, are read from native memory when they are asked for, and no lock
+is taken. So the Engine's Element Data is not safe to use from several threads
+at once either, a read included. A Flow Element in a parallel group that reads
+such values is responsible for that too.
+
 This controller, based on the NetCore example, hands values to another task.
 
 ```csharp

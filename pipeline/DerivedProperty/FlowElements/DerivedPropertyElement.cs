@@ -46,6 +46,12 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
     /// request with a sealed Human Confidence result in
     /// query.humanconfidence, because it cannot redeem one.
     /// </summary>
+    /// <remarks>
+    /// This element reads the Element Data of the elements before it. The
+    /// data of an on-premise Engine is not safe to use from several threads
+    /// at once, so do not put this element in a parallel group with another
+    /// that reads the same Engine's data.
+    /// </remarks>
     public class DerivedPropertyElement :
         FlowElementBase<IDerivedPropertyData, IElementPropertyMetaData>,
         IDerivedPropertyElement, IChangesElementData
