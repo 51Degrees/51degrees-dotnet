@@ -22,6 +22,7 @@
 
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
 using Microsoft.Extensions.Logging;
 
@@ -31,7 +32,7 @@ namespace FiftyOne.Pipeline.JsonBuilder.Data
     /// JsonBuilderElement data class.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/json-builder.md#element-data">Specification</see>
     /// </summary>
-    public class JsonBuilderElementData : ElementDataBase, IJsonBuilderElementData
+    public class JsonBuilderElementData : ElementDataBase, IJsonBuilderElementData, INoCacheData
     {
         /// <summary>
         /// Constructor
@@ -63,5 +64,11 @@ namespace FiftyOne.Pipeline.JsonBuilder.Data
                 this["json"] = value;
             }
         }
+
+        /// <summary>
+        /// True where the JSON was made before every element had loaded its
+        /// properties.
+        /// </summary>
+        public bool NoCache { get; internal set; }
     }
 }

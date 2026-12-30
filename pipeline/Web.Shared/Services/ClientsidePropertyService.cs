@@ -319,6 +319,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                     catch (Exception ex)
                     {
                         _logger?.LogError(ex, "Failed to get data from {flowElementType}", jsonElement.GetType().Name);
+                    }
+                    if (jsonData?.Json == null)
+                    {
                         jsonData = jsonElement.GetFallbackResponse(flowData);
                         hadFailures = true;
                     }

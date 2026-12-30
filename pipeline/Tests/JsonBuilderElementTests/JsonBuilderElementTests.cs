@@ -1167,6 +1167,39 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         {
         }
 
+        /// <summary>
+        /// Check that the details of an element's properties are in the JSON
+        /// once they've loaded, when they hadn't for an earlier flow data of
+        /// the same pipeline.
+        /// </summary>
+        [TestMethod]
+        public void JsonBuilder_PropertiesLoadedLater()
+        {
+            var loaded = false;
+            _testEngine.As<IFlowElement>().Setup(e => e.Properties).Returns(() => loaded
+                ? new List<IElementPropertyMetaData>() {
+                    new ElementPropertyMetaData(_testEngine.Object, "jsproperty", typeof(JavaScript), true, "", null, true) }
+                : throw new PropertiesNotYetLoadedException("not yet"));
+            _testEngine.Setup(e => e.EvidenceKeyFilter).Returns(new EvidenceKeyFilterWhitelist(new List<string>()));
+            _testEngine.Setup(e => e.Process(It.IsAny<IFlowData>())).Callback((IFlowData d) =>
+                d.GetOrAdd("test", p => _elementDataMock.Object));
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(_testEngine.Object)
+                .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
+                .AddFlowElement(_jsonBuilderElement)
+                .Build();
+            string Json()
+            {
+                using var flowData = pipeline.CreateFlowData();
+                flowData.Process();
+                return flowData.Get<IJsonBuilderElementData>().Json;
+            }
+
+            Assert.DoesNotContain("jspropertydelayexecution", Json());
+            loaded = true;
+            Assert.Contains("jspropertydelayexecution", Json());
+        }
+
         private string TestIteration(int iteration,
             Dictionary<string, object> data = null,
             Mock<IFlowData> flowData = null,

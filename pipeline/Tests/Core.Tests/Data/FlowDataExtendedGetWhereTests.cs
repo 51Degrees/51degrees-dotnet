@@ -27,6 +27,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Moq;
 using Microsoft.Extensions.Logging;
@@ -314,6 +315,32 @@ public class FlowDataExtendedGetWhereTests
         Assert.AreEqual(pipeline.FlowElements.Count, elements.Count());
     }
     
+    /// <summary>
+    /// Tests that an element whose properties haven't loaded yet adds
+    /// nothing, and that the values of the other elements are still returned.
+    /// </summary>
+    [TestMethod]
+    public void FlowData_GetWhere_PropertiesNotYetLoaded()
+    {
+        var notLoaded = GetMockFlowElement("element1");
+        var loaded = GetMockFlowElement("element2");
+        SetUpElement(notLoaded, "element1");
+        SetUpElement(loaded, "element2");
+        notLoaded.Setup(e => e.Properties)
+            .Throws(new PropertiesNotYetLoadedException("not yet"));
+
+        var pipeline = new PipelineBuilder(_loggerFactory)
+            .AddFlowElement(notLoaded.Object)
+            .AddFlowElement(loaded.Object)
+            .Build();
+        var flowData = pipeline.CreateFlowData();
+        flowData.Process();
+
+        CollectionAssert.AreEqual(
+            new[] { "element2.element2" },
+            flowData.GetWhere(i => true).Select(i => i.Key).ToArray());
+    }
+
     /// <summary>
     /// Tests that the Pipeline.FlowElements
     /// returns all public elements, including sub elements.
