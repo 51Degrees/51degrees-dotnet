@@ -30,6 +30,12 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Data
     /// on-premise device detection engine. 
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/device-detection-specification/data-model.md">Specification</see>
     /// </summary>
+    /// <remarks>
+    /// The values are
+    /// read from native results when they are asked for, so an instance is not
+    /// safe to use from several threads at once, and it takes no lock. The caller
+    /// is responsible for thread-safe access.
+    /// </remarks>
     public interface IDeviceDataHash : IDeviceData
     {
         /// <summary>

@@ -37,9 +37,11 @@ namespace FiftyOne.Pipeline.Core.Data
     /// while that Flow Element processes. It is not intended to be written
     /// from several threads at once, nor read while it is being written,
     /// and its dictionary is not safe for either. Once the Flow Element has
-    /// finished, the instance is safe to read from several threads at once.
-    /// A derived class whose reads change something it holds, such as
-    /// native results, holds a lock for each read so that this stays true.
+    /// finished, the instance is safe to read from several threads at once,
+    /// unless a read changes something it holds, as a read from an
+    /// on-premise Engine's native results does. Such an instance takes no
+    /// lock. It is not safe to use from several threads at once, and the
+    /// caller is responsible for thread-safe access.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">thread safety specification</see>.
     /// </remarks>
     public abstract class ElementDataBase : DataBase, IElementData

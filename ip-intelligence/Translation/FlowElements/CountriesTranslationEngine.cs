@@ -52,6 +52,12 @@ namespace FiftyOne.IpIntelligence.Translation.FlowElements
     /// Results are stored using the
     /// <see cref="Constants.CountryNamesTranslatedKey"/> key.
     /// </summary>
+    /// <remarks>
+    /// This element reads the Element Data of the elements before it. The
+    /// data of an on-premise Engine is not safe to use from several threads
+    /// at once, so do not put this element in a parallel group with another
+    /// that reads the same Engine's data.
+    /// </remarks>
     public class CountriesTranslationEngine
         : TranslationEngineBase<ICountriesTranslationData>
     {

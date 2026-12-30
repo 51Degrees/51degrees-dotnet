@@ -162,6 +162,15 @@ The library's January release brings these
   update service, waits for it to finish. `RefreshCompleted` is raised once the
   refresh has finished and the engine has released its refresh lock, so the
   events of two refreshes can arrive in either order.
+- The values of the on-premise Device Detection and IP Intelligence engines are
+  read with no lock. One request's Element Data is not safe to use from several
+  threads at once, and the caller is responsible for thread-safe access. **This
+  can need action** if your code reads one Flow Data's values from several
+  threads at once, or if a parallel group in your Pipeline has two Flow
+  Elements that read one of these engines, such as a Derived Property element
+  and a translation element. Read the values on one thread first, or hold a
+  lock of your own for each use. Put the two Flow Elements one after the other.
+  `ResultsLock` is obsolete, and nothing takes it.
 - `IDataFilePublishedDateEngine` is a new interface in
   `FiftyOne.Pipeline.Engines`, for engines that can read the published date from
   a data file's header without loading the file. The Device Detection Hash and

@@ -34,7 +34,10 @@ namespace FiftyOne.Pipeline.Core.Data
     /// while that Flow Element processes. It is not intended to be written
     /// from several threads at once, nor read while it is being written.
     /// Once the Flow Element has finished, the instance is safe to read from
-    /// several threads at once, as the Flow Elements of a parallel group do.
+    /// several threads at once, as the Flow Elements of a parallel group do,
+    /// unless it reads its values from an on-premise Engine's results. Such
+    /// an instance is not safe to use from several threads at once, and the
+    /// caller is responsible for thread-safe access.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#element-data">thread safety specification</see>.
     /// </remarks>
     public interface IElementData : IData

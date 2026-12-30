@@ -29,6 +29,12 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
     /// Represents a data class that contains IP data from an 
     /// on-premise IP intelligence engine. 
     /// </summary>
+    /// <remarks>
+    /// The values are
+    /// read from native results when they are asked for, so an instance is not
+    /// safe to use from several threads at once, and it takes no lock. The caller
+    /// is responsible for thread-safe access.
+    /// </remarks>
     public interface IIpDataOnPremise : IIpIntelligenceData
     {
         /// <summary>

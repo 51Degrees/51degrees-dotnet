@@ -69,7 +69,9 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             IMissingPropertyService missingPropertyService)
             : base(logger, pipeline, engine, missingPropertyService)
         {
-            _asDict = new Lazy<IReadOnlyDictionary<string, object>>(AsStrippedDictionary);
+            // Made with no lock, as every other read of the results is.
+            _asDict = new Lazy<IReadOnlyDictionary<string, object>>(
+                AsStrippedDictionary, false);
         }
 
         #endregion
@@ -300,16 +302,12 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
         }
 
         /// <summary>
-        /// Whether any of the results holds the property. Finding that reads
-        /// them, so under the same lock as every other read of them.
+        /// Whether any of the results holds the property.
         /// </summary>
         private bool ResultsContainProperty(string propertyName)
         {
-            lock (ResultsLock)
-            {
-                return Results.ResultsList
-                    .Any(r => r.containsProperty(propertyName));
-            }
+            return Results.ResultsList
+                .Any(r => r.containsProperty(propertyName));
         }
 
         protected override IAspectPropertyValue<IReadOnlyList<IWeightedValue<bool>>> GetValuesAsWeightedBoolList(string propertyName)
@@ -422,16 +420,6 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
         }
 
         public override IAspectPropertyValue<IReadOnlyList<string>> GetValues(string propertyName)
-        {
-            // A public read of the native results, so under the same lock as
-            // every other read of them.
-            lock (ResultsLock)
-            {
-                return ReadValues(propertyName);
-            }
-        }
-
-        private IAspectPropertyValue<IReadOnlyList<string>> ReadValues(string propertyName)
         {
             var result = new AspectPropertyValue<IReadOnlyList<string>>();
             var results = GetResults(propertyName, out var index);
