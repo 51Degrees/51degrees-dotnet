@@ -317,5 +317,265 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
             fakeData.DidNotReceive().AddEvidence(
                 Arg.Any<string>(), Arg.Any<object>());
         }
+
+        /// <summary>
+        /// A filter that wants the keys it is given, and keeps a list of
+        /// what it was asked.
+        /// </summary>
+        private class RecordingFilter : IEvidenceKeyPrefixFilter
+        {
+            private readonly string[] _wanted;
+
+            public List<string> Prefixes { get; } = new List<string>();
+            public List<string> Names { get; } = new List<string>();
+            public List<string> Keys { get; } = new List<string>();
+
+            /// <summary>
+            /// True to throw from both questions about a prefix.
+            /// </summary>
+            public bool PrefixThrows { get; set; }
+
+            public RecordingFilter(params string[] wanted)
+            {
+                _wanted = wanted;
+            }
+
+            public bool MightIncludeAny(string prefix)
+            {
+                Prefixes.Add(prefix);
+                if (PrefixThrows) { throw new FakeException("prefix"); }
+                return _wanted.Any(w => w.StartsWith(prefix));
+            }
+
+            public bool MightInclude(string prefix, string name)
+            {
+                Names.Add(prefix + name);
+                if (PrefixThrows) { throw new FakeException("name"); }
+                return _wanted.Contains(prefix + name);
+            }
+
+            public bool Include(string key)
+            {
+                Keys.Add(key);
+                return _wanted.Contains(key);
+            }
+
+            public int? Order(string key) => null;
+        }
+
+        private static IFlowData DataWith(IEvidenceKeyFilter filter)
+        {
+            var data = Substitute.For<IFlowData>();
+            data.EvidenceKeyFilter.Returns(filter);
+            return data;
+        }
+
+        /// <summary>
+        /// Where no key that starts with the prefix is wanted, the filter is
+        /// asked once and no value is read.
+        /// </summary>
+        [TestMethod]
+        public void AddAll_PrefixNotWanted_NothingIsRead()
+        {
+            var filter = new RecordingFilter("header.wanted");
+            var data = DataWith(filter);
+            var read = new List<string>();
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.CheckAndAddAll(
+                "cookie.",
+                new[] { "wanted", "other" },
+                k => { read.Add(k); return k; });
+
+            CollectionAssert.AreEqual(new[] { "cookie." }, filter.Prefixes);
+            Assert.AreEqual(0, filter.Names.Count);
+            Assert.AreEqual(0, filter.Keys.Count);
+            Assert.AreEqual(0, read.Count);
+            Assert.IsNull(filler.Errors);
+            data.DidNotReceive().AddEvidence(
+                Arg.Any<string>(), Arg.Any<object>());
+        }
+
+        /// <summary>
+        /// Only a wanted key is built, and only its value is read.
+        /// </summary>
+        [TestMethod]
+        public void AddAll_OnlyWantedKeysAreBuiltAndRead()
+        {
+            var filter = new RecordingFilter("header.wanted");
+            var data = DataWith(filter);
+            var read = new List<string>();
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.CheckAndAddAll(
+                "header.",
+                new[] { "other", "wanted", "third" },
+                k => { read.Add(k); return "value of " + k; });
+
+            CollectionAssert.AreEqual(
+                new[] { "header.wanted" }, filter.Keys);
+            CollectionAssert.AreEqual(new[] { "wanted" }, read);
+            data.Received(1).AddEvidence("header.wanted", "value of wanted");
+            data.Received(1).AddEvidence(
+                Arg.Any<string>(), Arg.Any<object>());
+        }
+
+        /// <summary>
+        /// A filter that only has Include is asked about every key, and only
+        /// the values it wants are read.
+        /// </summary>
+        [TestMethod]
+        public void AddAll_FilterWithoutPrefixes_IsAskedAboutEveryKey()
+        {
+            var filter = Substitute.For<IEvidenceKeyFilter>();
+            filter.Include(Arg.Any<string>())
+                .Returns(x => (string)x[0] == "header.wanted");
+            var data = DataWith(filter);
+            var read = new List<string>();
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.CheckAndAddAll(
+                "header.",
+                new[] { "other", "wanted" },
+                k => { read.Add(k); return k; });
+
+            filter.Received(1).Include("header.other");
+            filter.Received(1).Include("header.wanted");
+            CollectionAssert.AreEqual(new[] { "wanted" }, read);
+            data.Received(1).AddEvidence("header.wanted", "wanted");
+        }
+
+        /// <summary>
+        /// A filter that throws where it is asked about a prefix is asked
+        /// about each key instead, so the evidence is the same and there is
+        /// no error.
+        /// </summary>
+        [TestMethod]
+        public void AddAll_PrefixQuestionThrows_EvidenceIsTheSame()
+        {
+            var filter = new RecordingFilter("header.wanted")
+            {
+                PrefixThrows = true
+            };
+            var data = DataWith(filter);
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.CheckAndAddAll(
+                "header.", new[] { "other", "wanted" }, k => k);
+
+            CollectionAssert.AreEqual(
+                new[] { "header.other", "header.wanted" }, filter.Keys);
+            Assert.IsNull(filler.Errors);
+            data.Received(1).AddEvidence("header.wanted", "wanted");
+        }
+
+        /// <summary>
+        /// An error from the filter about one key is recorded, and the other
+        /// keys are still added.
+        /// </summary>
+        [TestMethod]
+        public void AddAll_IncludeThrows_ErrorRecordedAndOthersAdded()
+        {
+            var filter = Substitute.For<IEvidenceKeyFilter>();
+            filter.Include(Arg.Any<string>()).Returns(x =>
+            {
+                if ((string)x[0] == "header.bad")
+                {
+                    throw new FakeException("bad");
+                }
+                return true;
+            });
+            var data = DataWith(filter);
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.CheckAndAddAll(
+                "header.", new[] { "one", "bad", "two" }, k => k);
+
+            Assert.AreEqual(1, filler.Errors.Count);
+            Assert.IsInstanceOfType<FakeException>(filler.Errors[0]);
+            data.Received(1).AddEvidence("header.one", "one");
+            data.Received(1).AddEvidence("header.two", "two");
+            data.DidNotReceive().AddEvidence("header.bad", Arg.Any<object>());
+        }
+
+        /// <summary>
+        /// Parameters are asked about by prefix and name too, one written
+        /// with no '=' included.
+        /// </summary>
+        [TestMethod]
+        public void Parameters_OnlyWantedKeysAreBuilt()
+        {
+            var filter = new RecordingFilter("query.wanted", "query.bare");
+            var data = DataWith(filter);
+            var parameters = new System.Collections.Specialized
+                .NameValueCollection
+            {
+                { "wanted", "a" },
+                { "other", "b" },
+                { null, "bare" },
+                { null, "unwanted" },
+            };
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.CheckAndAddParameters("query.", parameters);
+
+            CollectionAssert.AreEquivalent(
+                new[] { "query.wanted", "query.bare" }, filter.Keys);
+            data.Received(1).AddEvidence("query.wanted", "a");
+            data.Received(1).AddEvidence("query.bare", string.Empty);
+            data.Received(2).AddEvidence(
+                Arg.Any<string>(), Arg.Any<object>());
+        }
+
+        /// <summary>
+        /// Where no parameter is wanted, no parameter's key is built.
+        /// </summary>
+        [TestMethod]
+        public void Parameters_PrefixNotWanted_NoKeyIsBuilt()
+        {
+            var filter = new RecordingFilter("header.wanted");
+            var data = DataWith(filter);
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.CheckAndAddParameters(
+                "query.",
+                new System.Collections.Specialized.NameValueCollection
+                {
+                    { "wanted", "a" },
+                    { null, "bare" },
+                });
+
+            Assert.AreEqual(0, filter.Names.Count);
+            Assert.AreEqual(0, filter.Keys.Count);
+        }
+
+        /// <summary>
+        /// Each session value is read as before, and only a wanted key is
+        /// built.
+        /// </summary>
+        [TestMethod]
+        public void Session_ValuesAreReadAndOnlyWantedKeysAreBuilt()
+        {
+            var filter = new RecordingFilter("session.wanted");
+            var data = DataWith(filter);
+            var session = Substitute.For<System.Web.HttpSessionStateBase>();
+            session.Keys.Returns(new System.Collections.Specialized
+                .NameValueCollection
+                {
+                    { "wanted", "x" },
+                    { "other", "x" },
+                }.Keys);
+            session["wanted"].Returns("a");
+            session["other"].Returns("b");
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.AddSessionToEvidence(session);
+
+            _ = session.Received(1)["wanted"];
+            _ = session.Received(1)["other"];
+            CollectionAssert.AreEquivalent(
+                new[] { "session.session", "session.wanted" }, filter.Keys);
+            data.Received(1).AddEvidence("session.wanted", "a");
+        }
     }
 }
