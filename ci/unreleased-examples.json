@@ -1,0 +1,21 @@
+[
+  {
+    "Package": "FiftyOne.Pipeline.CloudRequestEngine",
+    "Until": "4.6.2",
+    "Needs": "the ProcessCloudEngine that takes the parsed response (#354)",
+    "Example": "pipeline/Examples/CustomFlowElement/4. Cloud Engine/Examples.CloudEngine.csproj",
+    "TestFiles": [
+      "pipeline/Tests/CloudRequestEngine.Examples.Tests/CloudEngineRedirectedInputTests.cs",
+      "pipeline/Tests/CloudRequestEngine.Examples.Tests/CloudEngineWithoutKeyTests.cs",
+      "pipeline/Tests/CloudRequestEngine.Examples.Tests/SimpleCloudEngineMissingSectionTests.cs",
+      "pipeline/Tests/CloudRequestEngine.Examples.Tests/TestExamples.cs"
+    ]
+  },
+  {
+    "Package": "FiftyOne.DeviceDetection.Hash.Engine.OnPremise",
+    "Until": "4.6.2",
+    "Needs": "the check that a data file is newer (#336)",
+    "Project": "examples/device-detection/Tests/Example.Tests.OnPremise/FiftyOne.DeviceDetection.Example.Tests.OnPremise.csproj",
+    "Test": "UpdateDataFile_WithoutSettings_UpdatesProgrammatically"
+  }
+]
