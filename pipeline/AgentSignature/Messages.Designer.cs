@@ -250,6 +250,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The key directory at &apos;{0}&apos; was not fetched, because the element was already running as many fetches as it is set to, so this request reports the Timeout status. A later request from this agent can start the fetch.
+        /// </summary>
+        internal static string LogDirectoryNotStarted {
+            get {
+                return ResourceManager.GetString("LogDirectoryNotStarted", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to A request was signed with the shared secret algorithm &apos;{0}&apos; using key id &apos;{1}&apos;.
         /// </summary>
         internal static string LogSharedSecretAlgorithm {
@@ -336,6 +345,24 @@ namespace FiftyOne.Pipeline.AgentSignature {
         internal static string ExceptionMaxResponseBytesTooSmall {
             get {
                 return ResourceManager.GetString("ExceptionMaxResponseBytesTooSmall", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The element must be allowed to run at least one fetch.
+        /// </summary>
+        internal static string ExceptionMaxConcurrentFetchesTooSmall {
+            get {
+                return ResourceManager.GetString("ExceptionMaxConcurrentFetchesTooSmall", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At least one request must be allowed to wait for a fetch.
+        /// </summary>
+        internal static string ExceptionMaxWaitingRequestsTooSmall {
+            get {
+                return ResourceManager.GetString("ExceptionMaxWaitingRequestsTooSmall", resourceCulture);
             }
         }
     }

@@ -101,6 +101,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 Clock = () => RuleRequest.Now,
                 FetchTimeout = Limit,
                 WaitBudget = TimeSpan.FromMinutes(10),
+                // Enough for every request a test sends at once, however few
+                // processors there are.
+                MaxWaitingRequests = 100,
             };
 
         public bool IsReading =>

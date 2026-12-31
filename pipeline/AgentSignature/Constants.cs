@@ -272,7 +272,8 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The key directory was still being fetched when the wait budget
-        /// ran out.
+        /// ran out, or the element was already running as many fetches, or
+        /// had as many requests waiting, as its settings allow.
         /// </summary>
         public const string REASON_DIRECTORY_PENDING = "DirectoryPending";
 
@@ -429,6 +430,12 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// The default number of key directories held in the cache.
         /// </summary>
         public const int DEFAULT_CACHE_SIZE = 1000;
+
+        /// <summary>
+        /// The default number of key directory fetches the element runs at
+        /// once.
+        /// </summary>
+        public const int DEFAULT_MAX_CONCURRENT_FETCHES = 32;
 
         /// <summary>
         /// The default period a fetched key directory is reused for, which

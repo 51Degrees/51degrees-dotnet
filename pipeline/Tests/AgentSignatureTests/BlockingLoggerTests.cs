@@ -152,6 +152,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetClock(() => RuleRequest.Now)
                     .SetFetchTimeout(TimeSpan.FromMilliseconds(500))
                     .SetWaitBudget(TimeSpan.FromSeconds(20))
+                    .SetMaxWaitingRequests(Waiting)
                     .Build())
                 .Build())
             {

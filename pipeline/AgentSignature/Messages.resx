@@ -121,6 +121,9 @@
   <data name="LogDirectoryPendingNoLimit" xml:space="preserve">
     <value>The key directory at '{0}' had not been fetched when the request stopped waiting for it, so this request reports the Timeout status. The fetch keeps running, so a later request from this agent finds the result.</value>
   </data>
+  <data name="LogDirectoryNotStarted" xml:space="preserve">
+    <value>The key directory at '{0}' was not fetched, because the element was already running as many fetches as it is set to, so this request reports the Timeout status. A later request from this agent can start the fetch.</value>
+  </data>
   <data name="LogSharedSecretAlgorithm" xml:space="preserve">
     <value>A request was signed with the shared secret algorithm '{0}' using key id '{1}'. The Web Bot Auth protocol forbids shared secrets, so the signature was not verified. This points at a misconfigured agent and is worth an operator's attention.</value>
   </data>
@@ -150,5 +153,11 @@
   </data>
   <data name="ExceptionMaxResponseBytesTooSmall" xml:space="preserve">
     <value>The response limit must allow at least one byte to be read.</value>
+  </data>
+  <data name="ExceptionMaxConcurrentFetchesTooSmall" xml:space="preserve">
+    <value>The element must be allowed to run at least one fetch.</value>
+  </data>
+  <data name="ExceptionMaxWaitingRequestsTooSmall" xml:space="preserve">
+    <value>At least one request must be allowed to wait for a fetch.</value>
   </data>
 </root>
