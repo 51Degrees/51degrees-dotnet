@@ -77,8 +77,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// starts none. A value below one counts as one.
         /// </summary>
         /// <remarks>
-        /// A fetch counts until it has ended, and so has the lookup of its
-        /// host name, which can go on after FetchTimeout. Where FetchTimeout
+        /// A fetch counts until it has ended. With the element's own client
+        /// it also counts until the lookup of its host name has ended, which
+        /// can go on after FetchTimeout. Where FetchTimeout
         /// is Timeout.InfiniteTimeSpan, one that never ends always counts,
         /// and so does one whose HttpClient does not end a request when it is
         /// canceled. Fetches that refresh a directory the cache holds are
