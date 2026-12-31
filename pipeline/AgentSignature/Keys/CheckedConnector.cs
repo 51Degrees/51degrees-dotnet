@@ -56,43 +56,36 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             _connect;
         private readonly Action<CancellationTokenSource, TimeSpan>
             _cancelAfter;
-        // Resolves a name, and ends only when the lookup has.
-        private readonly Func<string, CancellationToken, Task<IPAddress[]>>
-            _lookUp;
 
         /// <summary>
         /// The connector the element's own client uses, with the system's
         /// resolver and a TCP connection.
         /// </summary>
         public static CheckedConnector Default { get; } = new CheckedConnector(
-            ResolveAsync,
-            ConnectTcpAsync,
-            lookUp: LookUpAsync);
+            LookUpAsync,
+            ConnectTcpAsync);
 
         /// <summary>
         /// Make a connector.
         /// </summary>
-        /// <param name="resolve">Resolves a name to its addresses.</param>
+        /// <param name="resolve">
+        /// Resolves a name to its addresses, and ends only when the lookup
+        /// has.
+        /// </param>
         /// <param name="connect">Connects to one address.</param>
         /// <param name="cancelAfter">
         /// Cancels a source once a time is over, which the tests replace,
         /// or null for the source's own timer.
         /// </param>
-        /// <param name="lookUp">
-        /// Resolves a name as the first does, but ends only when the lookup
-        /// has, or null where the first does so.
-        /// </param>
         public CheckedConnector(
             Func<string, CancellationToken, Task<IPAddress[]>> resolve,
             Func<IPEndPoint, CancellationToken, Task<Stream>> connect,
-            Action<CancellationTokenSource, TimeSpan> cancelAfter = null,
-            Func<string, CancellationToken, Task<IPAddress[]>> lookUp = null)
+            Action<CancellationTokenSource, TimeSpan> cancelAfter = null)
         {
             _resolve = resolve;
             _connect = connect;
             _cancelAfter = cancelAfter ??
                 ((source, time) => source.CancelAfter(time));
-            _lookUp = lookUp ?? resolve;
         }
 
         /// <summary>
@@ -102,7 +95,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <returns>The connector.</returns>
         public CheckedConnector With(LookupPlaces places) =>
             new CheckedConnector(
-                (host, token) => places.ResolveAsync(_lookUp, host, token),
+                (host, token) => places.ResolveAsync(_resolve, host, token),
                 _connect,
                 _cancelAfter);
 
@@ -151,11 +144,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// the IPv4 address.
         /// </summary>
         /// <param name="host">The name, or an IP address.</param>
-        /// <param name="token">Cancels the resolution.</param>
+        /// <param name="token">
+        /// Cancels the wait for the resolution.
+        /// </param>
+        /// <param name="limit">
+        /// The limit of the fetch the lookup is part of, or null.
+        /// </param>
         /// <returns>The addresses that passed.</returns>
         public async Task<IList<IPAddress>> CheckedAddressesAsync(
             string host,
-            CancellationToken token)
+            CancellationToken token,
+            FetchLimit limit = null)
         {
             IPAddress[] resolved;
             if (IPAddress.TryParse(host.Trim('[', ']'), out var literal))
@@ -164,7 +163,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             else
             {
-                resolved = await _resolve(host, token).ConfigureAwait(false);
+                resolved = await ResolveAsync(
+                        host,
+                        token,
+                        name => limit == null
+                            ? _resolve(name, token)
+                            : limit.LookUp(() => _resolve(name, token)))
+                    .ConfigureAwait(false);
             }
             var passed = new List<IPAddress>();
             foreach (var address in resolved)
@@ -202,7 +207,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             CancellationToken token,
             FetchRequest request = null)
         {
-            var addresses = await CheckedAddressesAsync(host, token)
+            var limit = request?.Limit;
+            var addresses = await CheckedAddressesAsync(host, token, limit)
                 .ConfigureAwait(false);
             if (addresses.Count == 0)
             {
@@ -216,7 +222,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 addresses = addresses.Take(MAXIMUM_ADDRESSES).ToList();
             }
-            var limit = request?.Limit;
+            // The lookup can end after the fetch has, and then there is nothing
+            // to connect for.
+            limit?.Token.ThrowIfCancellationRequested();
             if (addresses.Count == 1 || limit == null)
             {
                 return await ConnectInOrderAsync(addresses, port, null, token)
@@ -320,36 +328,22 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
-        /// Resolve a name, ending only when the lookup has. On net10.0 the
-        /// token is given to the resolver, which can end some lookups with
-        /// it.
+        /// Resolve a name with the system's resolver, on a thread of the
+        /// lookup's own. It does not watch the token, and ends only when the
+        /// resolver does.
         /// </summary>
         private static Task<IPAddress[]> LookUpAsync(
             string host,
             CancellationToken token) =>
-#if NETSTANDARD2_0
-            Dns.GetHostAddressesAsync(host);
-#else
-            Dns.GetHostAddressesAsync(host, token);
-#endif
+            Task.Factory.StartNew(
+                () => Dns.GetHostAddresses(host),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
 
-        private static async Task<IPAddress[]> ResolveAsync(
-            string host,
-            CancellationToken token)
-        {
-#if NETSTANDARD2_0
-            return await ResolveAsync(host, token, Dns.GetHostAddressesAsync)
-                .ConfigureAwait(false);
-#else
-            return await Dns.GetHostAddressesAsync(host, token)
-                .ConfigureAwait(false);
-#endif
-        }
-
-#if NETSTANDARD2_0
         /// <summary>
-        /// Resolve a name with a lookup that takes no token, so the wait
-        /// for it does.
+        /// Resolve a name with a lookup that need not end when the token is
+        /// canceled, as the wait for it does.
         /// </summary>
         /// <param name="host">The name.</param>
         /// <param name="token">Ends the wait.</param>
@@ -361,7 +355,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             Func<string, Task<IPAddress[]>> lookup)
         {
             var resolving = lookup(host);
-            var canceled = new TaskCompletionSource<bool>();
+            var canceled = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
             using (token.Register(() => canceled.TrySetResult(true)))
             {
                 if (await Task.WhenAny(resolving, canceled.Task)
@@ -381,7 +376,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             return await resolving.ConfigureAwait(false);
         }
-#endif
 
         private static async Task<Stream> ConnectTcpAsync(
             IPEndPoint endPoint,

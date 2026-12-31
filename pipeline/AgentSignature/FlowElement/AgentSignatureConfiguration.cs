@@ -77,9 +77,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// starts none. A value below one counts as one.
         /// </summary>
         /// <remarks>
-        /// A fetch counts until it has ended. Where FetchTimeout is
-        /// Timeout.InfiniteTimeSpan, one that never ends always counts.
-        /// Reads of the registries are not counted.
+        /// A fetch counts until it has ended, and so has the lookup of its
+        /// host name, which can go on after FetchTimeout. Where FetchTimeout
+        /// is Timeout.InfiniteTimeSpan, one that never ends always counts,
+        /// and so does one whose HttpClient does not end a request when it is
+        /// canceled. Fetches that refresh a directory the cache holds are
+        /// counted on their own, up to the same number. Reads of the
+        /// registries are not counted.
         /// </remarks>
         public int MaxConcurrentFetches { get; set; } =
             Constants.DEFAULT_MAX_CONCURRENT_FETCHES;
@@ -89,7 +93,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// fetch, or for a card from a registry. Each holds its thread while
         /// it waits. Any other request goes on without waiting, as though its
         /// WaitBudget had run out, and the fetch keeps running. The default
-        /// is half the number of processors, and at least one. A value below
+        /// is half the number of processors, and at least two. A value below
         /// one counts as one.
         /// </summary>
         public int MaxWaitingRequests { get; set; } =

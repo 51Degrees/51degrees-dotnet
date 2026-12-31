@@ -182,7 +182,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// Set the number of key directory fetches the element runs at once.
         /// A request that needs another reports the Timeout status at once
         /// and starts none, so a later request from that agent can start it.
-        /// An agent whose directory is held in the cache is not affected.
+        /// Fetches that refresh a directory the cache holds are counted on
+        /// their own, up to the same number. A directory whose refresh cannot
+        /// start yet still answers requests until it is twice the cache
+        /// lifetime old, and then reads as one the cache does not hold.
         /// </summary>
         /// <param name="fetches">The number of fetches.</param>
         /// <returns>This builder.</returns>
@@ -208,9 +211,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// Set the number of requests that wait at once for a key directory
         /// fetch, or for a card from a registry. Each holds its thread while
         /// it waits. Any other request goes on without waiting, as though its
-        /// wait budget had run out, and the fetch keeps running, so a later
-        /// request finds the result. The default is half the number of
-        /// processors, and at least one.
+        /// wait budget had run out, and the fetch keeps running. So the first
+        /// request from an agent can report the Timeout status, and a later
+        /// one finds the result. The default is half the number of
+        /// processors, and at least two.
         /// </summary>
         /// <param name="requests">The number of requests.</param>
         /// <returns>This builder.</returns>

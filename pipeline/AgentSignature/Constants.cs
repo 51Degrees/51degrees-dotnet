@@ -208,9 +208,10 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const string STATUS_UNVERIFIED = "Unverified";
 
         /// <summary>
-        /// The key directory was still being fetched when the wait budget
-        /// ran out. The fetch continues, so a later request from the same
-        /// agent finds the result.
+        /// The keys had not been fetched when the request stopped waiting for
+        /// them, or no fetch of them could start yet. A fetch that is running
+        /// continues, and where none is, a later request from the same agent
+        /// can start one. This is not evidence against the agent.
         /// </summary>
         public const string STATUS_TIMEOUT = "Timeout";
 

@@ -36,6 +36,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private readonly TimeSpan _timeout;
         private readonly Func<long> _timestamp;
         private readonly long _started;
+        private readonly Action _ended;
+        // The fetch itself, and each name lookup of it that is running.
+        private int _parts = 1;
 
         /// <summary>
         /// The token that ends the fetch.
@@ -63,11 +66,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The clock the limit is measured on, which counts
         /// <see cref="Stopwatch.Frequency"/> to the second.
         /// </param>
+        /// <param name="ended">
+        /// Called once, as the fetch and every name lookup of it have ended,
+        /// or null for nothing.
+        /// </param>
         public FetchLimit(
             CancellationToken token,
             TimeSpan timeout,
-            Func<long> timestamp)
+            Func<long> timestamp,
+            Action ended = null)
         {
+            _ended = ended;
             Token = token;
             // A CancellationTokenSource counts a timeout in whole
             // milliseconds, and reads -1 as no limit.
@@ -81,6 +90,58 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private FetchLimit(CancellationToken token)
             : this(token, Timeout.InfiniteTimeSpan, Stopwatch.GetTimestamp)
         {
+        }
+
+        /// <summary>
+        /// Start a name lookup for the fetch, which counts as part of it
+        /// until the lookup has ended.
+        /// </summary>
+        /// <typeparam name="T">What the lookup gives.</typeparam>
+        /// <param name="lookUp">Starts the lookup.</param>
+        /// <returns>The lookup.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Thrown where the fetch has ended, and no lookup is started.
+        /// </exception>
+        public Task<T> LookUp<T>(Func<Task<T>> lookUp)
+        {
+            int parts;
+            do
+            {
+                parts = Volatile.Read(ref _parts);
+                if (parts == 0 || Token.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(Token);
+                }
+            }
+            while (Interlocked.CompareExchange(
+                ref _parts, parts + 1, parts) != parts);
+            Task<T> lookup;
+            try
+            {
+                lookup = lookUp();
+            }
+            catch
+            {
+                End();
+                throw;
+            }
+            _ = lookup.ContinueWith(
+                ended => End(),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            return lookup;
+        }
+
+        /// <summary>
+        /// Say that the fetch itself, or a lookup of it, has ended.
+        /// </summary>
+        public void End()
+        {
+            if (Interlocked.Decrement(ref _parts) == 0)
+            {
+                _ended?.Invoke();
+            }
         }
 
         /// <summary>

@@ -34,11 +34,16 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     internal sealed class WaitPlaces
     {
         /// <summary>
-        /// The number of places by default, which is half the processors, so
-        /// that the threads the thread pool keeps ready are not all held.
+        /// The fewest places there are by default.
+        /// </summary>
+        internal const int MINIMUM_DEFAULT = 2;
+
+        /// <summary>
+        /// The number of places by default, which is half the processors, and
+        /// at least <see cref="MINIMUM_DEFAULT"/>.
         /// </summary>
         internal static readonly int DefaultCount =
-            Math.Max(1, Environment.ProcessorCount / 2);
+            Math.Max(MINIMUM_DEFAULT, Environment.ProcessorCount / 2);
 
         private readonly SemaphoreSlim _free;
 

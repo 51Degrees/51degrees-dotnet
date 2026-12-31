@@ -68,6 +68,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// running. LoadingDictionary also has no bound on its size, so this
     /// element wraps a least recently used cache around the same way of
     /// starting one fetch rather than using LoadingDictionary itself.
+    /// <para>
+    /// Where no fetch can start yet, the request reports the same status and
+    /// the next one tries again.
+    /// </para>
     /// </remarks>
     internal sealed class DirectoryCache : IDisposable
     {
@@ -89,8 +93,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
 
         private int _fetchCount;
 
-        // The fetches that have started and not ended.
-        private int _running;
+        // The fetches that have started and not ended. Those that refresh
+        // keys that are held are counted on their own.
+        private readonly RunningCount _first = new RunningCount();
+        private readonly RunningCount _refreshes = new RunningCount();
 
         /// <summary>
         /// Construct a cache.
@@ -116,8 +122,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The number of threads the cache is built to serve at once.
         /// </param>
         /// <param name="maxFetches">
-        /// The number of fetches that may run at once. A value below one
-        /// counts as one.
+        /// The number of fetches that may run at once, and also the number
+        /// of refreshes. A value below one counts as one.
         /// </param>
         /// <param name="waits">
         /// The places for requests that wait, or null for places of the
@@ -212,29 +218,27 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 entry = null;
                 return DirectoryLookupOutcome.NotStarted;
             }
-            var refused = false;
             entry = slot.Resolve(
-                () =>
-                {
-                    var fetch = Start(
-                        agent.KeyUrl,
-                        agent.Type,
-                        shown?.Invoke(agent.KeyUrl));
-                    refused = fetch == null;
-                    return fetch;
-                },
+                () => Start(
+                    agent.KeyUrl,
+                    agent.Type,
+                    shown?.Invoke(agent.KeyUrl),
+                    slot.HoldsKeys(_fetcher.Timestamp, _lifetime)
+                        ? _refreshes
+                        : _first),
                 _fetcher.Timestamp,
                 _lifetime,
                 _negativeLifetime,
                 waitBudget,
                 stopToken);
-            if (entry != null)
+            if (entry == DirectorySlot.NotStarted)
             {
-                return DirectoryLookupOutcome.Resolved;
+                entry = null;
+                return DirectoryLookupOutcome.NotStarted;
             }
-            return refused
-                ? DirectoryLookupOutcome.NotStarted
-                : DirectoryLookupOutcome.Pending;
+            return entry == null
+                ? DirectoryLookupOutcome.Pending
+                : DirectoryLookupOutcome.Resolved;
         }
 
         /// <summary>
@@ -265,7 +269,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 {
                     return slot;
                 }
-                if (Volatile.Read(ref _running) >= _maxFetches)
+                if (_first.Value >= _maxFetches)
                 {
                     // A slot that nothing fills would only take the room of
                     // a directory that is held.
@@ -296,23 +300,24 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// The fetch, or null where as many as may run at once already are.
         /// </returns>
         private Task<DirectoryEntry> Start(
-            string url, string type, string shown)
+            string url, string type, string shown, RunningCount running)
         {
-            if (Interlocked.Increment(ref _running) > _maxFetches)
+            if (running.TryAdd(_maxFetches) == false)
             {
-                Interlocked.Decrement(ref _running);
                 return null;
             }
             Interlocked.Increment(ref _fetchCount);
             return _fetcher.Lines.StartAndWriteAfter(
-                lines => Load(_fetcher.With(lines), url, type, shown));
+                lines => Load(
+                    _fetcher.With(lines), url, type, shown, running));
         }
 
         private async Task<DirectoryEntry> Load(
             DirectoryFetcher fetcher,
             string url,
             string type,
-            string shown)
+            string shown,
+            RunningCount running)
         {
             FetchLimit limit = null;
             try
@@ -322,7 +327,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     limit = new FetchLimit(
                         source.Token,
                         _fetchTimeout,
-                        _fetcher.Timestamp);
+                        _fetcher.Timestamp,
+                        running.Remove);
                     return await fetcher
                         .FetchAsync(url, type, limit, shown)
                         .ConfigureAwait(false);
@@ -344,7 +350,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             finally
             {
-                End(limit?.LeftRunning);
+                End(limit, running);
             }
         }
 
@@ -352,18 +358,24 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// Stop counting a fetch as running, once any part of it that its
         /// time limit left running has ended.
         /// </summary>
-        private void End(Task leftRunning)
+        private static void End(FetchLimit limit, RunningCount running)
         {
-            if (leftRunning == null)
+            if (limit == null)
             {
-                Interlocked.Decrement(ref _running);
-                return;
+                running.Remove();
             }
-            _ = leftRunning.ContinueWith(
-                ended => Interlocked.Decrement(ref _running),
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
+            else if (limit.LeftRunning == null)
+            {
+                limit.End();
+            }
+            else
+            {
+                _ = limit.LeftRunning.ContinueWith(
+                    ended => limit.End(),
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
         }
 
         /// <inheritdoc/>
@@ -377,11 +389,44 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         /// <summary>
+        /// A number of fetches that are running.
+        /// </summary>
+        private sealed class RunningCount
+        {
+            private int _value;
+
+            public int Value => Volatile.Read(ref _value);
+
+            /// <summary>
+            /// Count one more, where that is not above the most given.
+            /// </summary>
+            /// <returns>True where it was counted.</returns>
+            public bool TryAdd(int most)
+            {
+                if (Interlocked.Increment(ref _value) <= most)
+                {
+                    return true;
+                }
+                Interlocked.Decrement(ref _value);
+                return false;
+            }
+
+            public void Remove() => Interlocked.Decrement(ref _value);
+        }
+
+        /// <summary>
         /// One agent's key directory, together with whatever fetch of it is
         /// running or has finished.
         /// </summary>
         internal sealed class DirectorySlot
         {
+            /// <summary>
+            /// What <see cref="Resolve"/> gives where a fetch is needed and
+            /// none could start.
+            /// </summary>
+            public static readonly DirectoryEntry NotStarted =
+                DirectoryEntry.Failed(null, "no fetch could start");
+
             private Lazy<Task<DirectoryEntry>> _current;
             private DirectoryEntry _lastSuccess;
             private readonly WaitPlaces _waits;
@@ -406,8 +451,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             /// again.
             /// </summary>
             /// <returns>
-            /// The entry, or null when the fetch had not finished within the
-            /// wait budget, or could not start.
+            /// The entry, <see cref="NotStarted"/> when none could start, or
+            /// null when the fetch had not finished within the wait budget.
             /// </returns>
             public DirectoryEntry Resolve(
                 Func<Task<DirectoryEntry>> loader,
@@ -442,7 +487,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 if (task == null)
                 {
                     Interlocked.CompareExchange(ref _current, null, current);
-                    return Known(clock, lifetime);
+                    return Known(clock, lifetime) ?? NotStarted;
                 }
                 if (started || task.IsCompleted == false)
                 {
@@ -463,7 +508,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 var refresh = StartRefresh(current, loader);
                 if (refresh == null)
                 {
-                    return Known(clock, lifetime);
+                    return Known(clock, lifetime) ?? NotStarted;
                 }
                 if (entry.Success)
                 {
@@ -608,6 +653,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 return known != null &&
                     Age(known, clock) < lifetime + lifetime;
             }
+
+            /// <summary>
+            /// Whether there are keys that may still answer a request.
+            /// </summary>
+            public bool HoldsKeys(Func<long> clock, TimeSpan lifetime) =>
+                Known(clock, lifetime) != null;
 
             /// <summary>
             /// The last set of keys that was obtained, or null where there is
