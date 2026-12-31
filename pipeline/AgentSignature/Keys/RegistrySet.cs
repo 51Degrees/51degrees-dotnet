@@ -52,6 +52,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         private readonly GuardedLogger _lines;
         private readonly Func<long> _timestamp;
         private readonly TimeSpan _fetchTimeout;
+        private readonly WaitPlaces _waits;
         private readonly Registry[] _all;
         // Guards the signal and what can change in a registry.
         private readonly object _lock = new object();
@@ -64,14 +65,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         /// <param name="urls">The registries, in order.</param>
         /// <param name="fetcher">What fetches the documents.</param>
         /// <param name="configuration">The element's settings.</param>
+        /// <param name="waits">The places for requests that wait.</param>
         public RegistrySet(
             IEnumerable<string> urls,
             DirectoryFetcher fetcher,
-            AgentSignatureConfiguration configuration)
+            AgentSignatureConfiguration configuration,
+            WaitPlaces waits)
         {
             _lines = fetcher.Lines;
             _timestamp = fetcher.Timestamp;
             _fetchTimeout = configuration.FetchTimeoutUsed;
+            _waits = waits;
             _all = urls.Select(url => new Registry(
                 new RegistryReader(url, fetcher, configuration))).ToArray();
         }
@@ -196,7 +200,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
                 var time = Shorter(wait.Remaining(), LeftToWait(started.Value));
                 if (time == TimeSpan.Zero ||
-                    changed.Wait(
+                    _waits.Wait(
+                        changed,
                         (int)Math.Min(
                             Math.Ceiling(time.TotalMilliseconds),
                             int.MaxValue),

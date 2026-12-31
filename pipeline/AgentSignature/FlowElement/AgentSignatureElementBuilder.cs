@@ -179,6 +179,63 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
+        /// Set the number of key directory fetches the element runs at once.
+        /// A request that needs another reports the Timeout status at once
+        /// and starts none, so a later request from that agent can start it.
+        /// Fetches that refresh a directory the cache holds are counted on
+        /// their own, up to the same number. A directory whose refresh cannot
+        /// start yet still answers requests until it is twice the cache
+        /// lifetime old, and then reads as one the cache does not hold.
+        /// </summary>
+        /// <param name="fetches">The number of fetches.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the number is less than one.
+        /// </exception>
+        [DefaultValue(Constants.DEFAULT_MAX_CONCURRENT_FETCHES)]
+        public AgentSignatureElementBuilder SetMaxConcurrentFetches(
+            int fetches)
+        {
+            if (fetches < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(fetches),
+                    fetches,
+                    Messages.ExceptionMaxConcurrentFetchesTooSmall);
+            }
+            Configuration.MaxConcurrentFetches = fetches;
+            return this;
+        }
+
+        /// <summary>
+        /// Set the number of requests that wait at once for a key directory
+        /// fetch, or for a card from a registry. Each holds its thread while
+        /// it waits. Any other request goes on without waiting, as though its
+        /// wait budget had run out, and the fetch keeps running. So the first
+        /// request from an agent can report the Timeout status, and a later
+        /// one finds the result. The default is half the number of
+        /// processors, and at least two.
+        /// </summary>
+        /// <param name="requests">The number of requests.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the number is less than one.
+        /// </exception>
+        public AgentSignatureElementBuilder SetMaxWaitingRequests(
+            int requests)
+        {
+            if (requests < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(requests),
+                    requests,
+                    Messages.ExceptionMaxWaitingRequestsTooSmall);
+            }
+            Configuration.MaxWaitingRequests = requests;
+            return this;
+        }
+
+        /// <summary>
         /// Set the time limit on a single fetch. Each key directory has the
         /// whole of it, as does each registry and each agent card a registry
         /// lists. An agent card that a request names shares it with the key

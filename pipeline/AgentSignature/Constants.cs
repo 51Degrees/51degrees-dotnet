@@ -208,9 +208,10 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const string STATUS_UNVERIFIED = "Unverified";
 
         /// <summary>
-        /// The key directory was still being fetched when the wait budget
-        /// ran out. The fetch continues, so a later request from the same
-        /// agent finds the result.
+        /// The keys had not been fetched when the request stopped waiting for
+        /// them, or no fetch of them could start yet. A fetch that is running
+        /// continues, and where none is, a later request from the same agent
+        /// can start one. This is not evidence against the agent.
         /// </summary>
         public const string STATUS_TIMEOUT = "Timeout";
 
@@ -272,7 +273,8 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The key directory was still being fetched when the wait budget
-        /// ran out.
+        /// ran out, or the element was already running as many fetches, or
+        /// had as many requests waiting, as its settings allow.
         /// </summary>
         public const string REASON_DIRECTORY_PENDING = "DirectoryPending";
 
@@ -429,6 +431,12 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// The default number of key directories held in the cache.
         /// </summary>
         public const int DEFAULT_CACHE_SIZE = 1000;
+
+        /// <summary>
+        /// The default number of key directory fetches the element runs at
+        /// once.
+        /// </summary>
+        public const int DEFAULT_MAX_CONCURRENT_FETCHES = 32;
 
         /// <summary>
         /// The default period a fetched key directory is reused for, which

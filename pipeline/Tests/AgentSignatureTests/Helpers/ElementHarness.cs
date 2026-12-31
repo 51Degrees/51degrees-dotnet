@@ -103,6 +103,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 // unless a test sets a budget of its own.
                 .SetWaitBudget(HangGuard)
                 .SetFetchTimeout(HangGuard)
+                // Enough for every request a test sends at once, however few
+                // processors there are.
+                .SetMaxWaitingRequests(100)
                 .SetHttpClient(_httpClient)
                 .SetClock(() => Now)
                 .SetTimestamp(Timestamp);

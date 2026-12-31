@@ -165,6 +165,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetClock(() => Now)
                     .SetTimestamp(() => Time)
                     .SetCacheSize(Limit * 10)
+                    // Each item of a timeout has a fetch that never ends.
+                    .SetMaxConcurrentFetches(Limit * 2)
                     .SetFetchTimeout(TimeSpan.FromMinutes(10))
                     .SetWaitBudget(line == SharedSecret
                         ? TimeSpan.FromSeconds(30)

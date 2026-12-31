@@ -178,6 +178,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Lines,
                 configuration.MaxResponseBytes,
                 configuration.Timestamp);
+            var waits = new WaitPlaces(
+                Math.Max(1, configuration.MaxWaitingRequests));
             _cache = new DirectoryCache(
                 _fetcher,
                 configuration.CacheSize,
@@ -185,8 +187,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 configuration.NegativeCacheLifetime,
                 configuration.WaitBudgetUsed,
                 configuration.FetchTimeoutUsed,
-                configuration.Concurrency);
-            Registries = new RegistrySet(registries, _fetcher, configuration);
+                configuration.Concurrency,
+                configuration.MaxConcurrentFetches,
+                waits);
+            Registries = new RegistrySet(
+                registries, _fetcher, configuration, waits);
             _createData = CreateElementData;
             StartReachabilityCheck();
         }
@@ -864,9 +869,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 wait.Remaining(),
                 out var entry,
                 text => ErrorLog.TextOf(this, text, data));
-            if (lookup == DirectoryLookupOutcome.Pending)
+            if (lookup != DirectoryLookupOutcome.Resolved)
             {
-                LogDirectoryPending(agent.KeyUrl, wait.Waited(), data);
+                if (lookup == DirectoryLookupOutcome.NotStarted)
+                {
+                    LogDirectoryNotStarted(agent.KeyUrl, data);
+                }
+                else
+                {
+                    LogDirectoryPending(agent.KeyUrl, wait.Waited(), data);
+                }
                 return Fail(
                     outcome,
                     Constants.STATUS_TIMEOUT,
@@ -1224,6 +1236,19 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                         CultureInfo.InvariantCulture,
                         Messages.LogDirectoryPendingNoLimit,
                         Shown(keyUrl, data)));
+        }
+
+        private void LogDirectoryNotStarted(string keyUrl, IFlowData data)
+        {
+            // Takes the same warning as a Timeout after a wait, so each
+            // directory has one of the two in a period.
+            Lines.WriteOnce(
+                _pendingDirectoriesWarned,
+                keyUrl,
+                () => string.Format(
+                    CultureInfo.InvariantCulture,
+                    Messages.LogDirectoryNotStarted,
+                    Shown(keyUrl, data)));
         }
 
         private static void ApplyAbsent(AgentSignatureData elementData)
