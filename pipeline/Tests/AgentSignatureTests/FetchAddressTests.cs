@@ -26,6 +26,7 @@ using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -300,6 +301,103 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 #endif
             }
         }
+
+#if NETCOREAPP && !STANDARD_TESTS
+        /// <summary>
+        /// The element's own client closes a connection after its fetch.
+        /// </summary>
+        [TestMethod]
+        public async Task TheOwnClientClosesAConnectionAfterItsFetch()
+        {
+            var connection = new AnsweringStream();
+            var connector = new CheckedConnector(
+                (host, token) => Task.FromResult(
+                    new[] { IPAddress.Parse("8.8.8.8") }),
+                (address, token) => Task.FromResult<Stream>(connection));
+            using (var client = connector.CreateClient())
+            {
+                Assert.AreEqual("{}", await client.GetStringAsync(
+                    "http://directory.example/"));
+                await connection.Closed.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+        }
+
+        /// <summary>
+        /// The element's own client closes a connection that was not used.
+        /// </summary>
+        [TestMethod]
+        public async Task TheOwnClientClosesAConnectionThatWasNotUsed()
+        {
+            var connection = new AnsweringStream();
+            var connecting = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var made = new TaskCompletionSource<Stream>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var connector = new CheckedConnector(
+                (host, token) => Task.FromResult(
+                    new[] { IPAddress.Parse("8.8.8.8") }),
+                (address, token) =>
+                {
+                    connecting.TrySetResult(true);
+                    return made.Task;
+                });
+            using (var client = connector.CreateClient())
+            using (var end = new CancellationTokenSource())
+            {
+                var fetch = client.GetStringAsync(
+                    "http://directory.example/", end.Token);
+                await connecting.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                end.Cancel();
+                await Assert.ThrowsAsync<TaskCanceledException>(() => fetch);
+                made.SetResult(connection);
+                await connection.Closed.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+        }
+
+        /// <summary>
+        /// A connection to a server that gives one answer.
+        /// </summary>
+        private sealed class AnsweringStream : MemoryStream
+        {
+            private readonly TaskCompletionSource<bool> _asked =
+                new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly TaskCompletionSource<bool> _closed =
+                new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+            private bool _answered;
+
+            public Task Closed => _closed.Task;
+
+            public override async ValueTask<int> ReadAsync(
+                Memory<byte> buffer, CancellationToken token = default)
+            {
+                // A read of no bytes waits for some to come.
+                await (_answered ? _closed.Task : _asked.Task);
+                if (_answered || buffer.Length == 0)
+                {
+                    return 0;
+                }
+                _answered = true;
+                return System.Text.Encoding.ASCII.GetBytes(
+                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}",
+                    buffer.Span);
+            }
+
+            public override ValueTask WriteAsync(
+                ReadOnlyMemory<byte> buffer, CancellationToken token = default)
+            {
+                _asked.TrySetResult(true);
+                return default;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                _closed.TrySetResult(true);
+                base.Dispose(disposing);
+            }
+        }
+#endif
 
         /// <summary>
         /// The element's own client asks for TLS 1.2 and 1.3 in each build,

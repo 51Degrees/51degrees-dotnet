@@ -121,6 +121,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             {
                 AllowAutoRedirect = false,
                 UseProxy = false,
+                // A connection is closed about a second after it was last used.
+                PooledConnectionIdleTimeout = TimeSpan.FromSeconds(1),
                 // TLS 1.2 and 1.3, as the handler of the other build asks
                 // for where the runtime takes both.
                 SslOptions = new System.Net.Security.SslClientAuthenticationOptions
