@@ -88,13 +88,32 @@ namespace FiftyOne.GeoLocation.Example.Tests
         {
             var failure = Failure(500, new Dictionary<string, string>
             {
-                { "Location", $"https://example.com/{ResourceKey}/json" },
+                { "Via", $"1.1 {ResourceKey}" },
             });
 
             var (written, _) = RunFailing(failure, ResourceKey);
 
             Assert.DoesNotContain(ResourceKey, written);
-            StringAssert.Contains(written, "https://example.com/***/json");
+            StringAssert.Contains(written, "Via: 1.1 ***");
+        }
+
+        [TestMethod]
+        public void AHeaderNotInTheListIsWrittenWithoutItsValue()
+        {
+            var failure = Failure(500, new Dictionary<string, string>
+            {
+                { "Set-Cookie", "session=abc123; Secure; HttpOnly" },
+                { "Location", "https://example.com/next?signature=xyz789" },
+                { "Server", "test" },
+            });
+
+            var (written, _) = RunFailing(failure, ResourceKey);
+
+            StringAssert.Contains(written, "Set-Cookie: ***");
+            StringAssert.Contains(written, "Location: ***");
+            StringAssert.Contains(written, "Server: test");
+            Assert.DoesNotContain("abc123", written);
+            Assert.DoesNotContain("xyz789", written);
         }
 
         [TestMethod]
@@ -102,15 +121,15 @@ namespace FiftyOne.GeoLocation.Example.Tests
         {
             var failure = Failure(500, new Dictionary<string, string>
             {
-                { "X-Echo", $"license={LicenseKey}" },
+                { "Server", $"license={LicenseKey}" },
                 { $"X-{LicenseKey}", "in the name" },
             });
 
             var (written, _) = RunFailing(failure, ResourceKey, LicenseKey);
 
             Assert.DoesNotContain(LicenseKey, written);
-            StringAssert.Contains(written, "X-Echo: license=***");
-            StringAssert.Contains(written, "X-***: in the name");
+            StringAssert.Contains(written, "Server: license=***");
+            StringAssert.Contains(written, "X-***: ***");
         }
 
         [TestMethod]
@@ -119,13 +138,13 @@ namespace FiftyOne.GeoLocation.Example.Tests
             var longer = ResourceKey + "TAIL";
             var failure = Failure(500, new Dictionary<string, string>
             {
-                { "X-Echo", longer },
+                { "Server", longer },
             });
 
             var (written, _) = RunFailing(failure, ResourceKey, longer);
 
             Assert.DoesNotContain("TAIL", written);
-            StringAssert.Contains(written, "X-Echo: ***");
+            StringAssert.Contains(written, "Server: ***");
         }
 
         [TestMethod]

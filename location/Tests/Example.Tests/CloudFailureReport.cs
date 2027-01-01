@@ -36,7 +36,9 @@ namespace FiftyOne.GeoLocation.Example.Tests
     /// </summary>
     /// <remarks>
     /// Every key the test knows is replaced with "***" wherever it occurs in
-    /// what is written, so no key reaches the build log.
+    /// what is written, so the report writes none of them. Only the values of
+    /// the headers in <see cref="Shown"/> are written. Any other header is
+    /// written as its name and "***".
     /// </remarks>
     internal static class CloudFailureReport
     {
@@ -44,6 +46,28 @@ namespace FiftyOne.GeoLocation.Example.Tests
         /// What replaces a key in the output.
         /// </summary>
         internal const string Hidden = "***";
+
+        /// <summary>
+        /// The headers whose values are written, in any case.
+        /// </summary>
+        internal static readonly ISet<string> Shown = new HashSet<string>(
+            new[]
+            {
+                "51D-Instance",
+                "51D-Region",
+                "51D-Version",
+                "Cache-Control",
+                "Content-Length",
+                "Content-Type",
+                "Cross-Origin-Resource-Policy",
+                "Date",
+                "ETag",
+                "Retry-After",
+                "Server",
+                "Vary",
+                "Via",
+            },
+            StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// A value shorter than this is not treated as a key, so that a
@@ -133,7 +157,8 @@ namespace FiftyOne.GeoLocation.Example.Tests
                 output.WriteLine("Its response headers:");
                 foreach (var header in headers.OrderBy(h => h.Key, StringComparer.OrdinalIgnoreCase))
                 {
-                    output.WriteLine(Hide($"  {header.Key}: {header.Value}", hidden));
+                    var value = Shown.Contains(header.Key) ? header.Value : Hidden;
+                    output.WriteLine(Hide($"  {header.Key}: {value}", hidden));
                 }
             }
         }
