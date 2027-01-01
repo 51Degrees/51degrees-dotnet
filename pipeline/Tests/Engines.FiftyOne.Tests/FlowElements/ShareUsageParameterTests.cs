@@ -49,8 +49,6 @@ public class ShareUsageParameterTests
     /// </summary>
     private const string UsedKey = "query.used-parameter";
 
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
-
     /// <summary>
     /// Accepts the key it is given and does nothing else, standing in for
     /// an engine that reads a query parameter.
@@ -149,8 +147,7 @@ public class ShareUsageParameterTests
             addEvidence(data);
             data.Process();
         }
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
         return string.Concat(_capture.Xml);
     }
 
@@ -240,7 +237,7 @@ public class ShareUsageParameterTests
                     { "query.password", password },
                 }));
             data.Process();
-            shareUsage.SendDataTask?.Wait(Wait);
+            shareUsage.WaitUntilSent();
         }
 
         Share("first");
@@ -277,8 +274,7 @@ public class ShareUsageParameterTests
             data.AddEvidence("header.x-test", "header-value");
             data.Process();
         }
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
         return string.Concat(_capture.Xml);
     }
 

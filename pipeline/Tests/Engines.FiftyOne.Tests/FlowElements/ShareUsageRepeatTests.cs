@@ -79,28 +79,25 @@ public class ShareUsageRepeatTests
             .SetSharePercentage(1)
             .SetMinimumEntriesPerMessage(1)
             .Build();
-        var pipeline = new PipelineBuilder(_loggerFactory)
+        string sessionId;
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
             .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
             .AddFlowElement(shareUsage)
-            .Build();
-        string sessionId;
-        try
+            .Build())
         {
             // No session yet, so the Sequence Element starts one at 1.
             sessionId = Process(
-                pipeline, sessionIdKey, sequenceKey, null, null, FirstWidth);
+                pipeline, shareUsage, sessionIdKey, sequenceKey,
+                null, null, FirstWidth);
             // The same values again, with the sequence handed back, which
             // the Sequence Element moves on to 2.
             Process(
-                pipeline, sessionIdKey, sequenceKey, sessionId, 1, FirstWidth);
+                pipeline, shareUsage, sessionIdKey, sequenceKey,
+                sessionId, 1, FirstWidth);
             // One value changed, at sequence 3.
             Process(
-                pipeline, sessionIdKey, sequenceKey, sessionId, 2, ChangedWidth);
-        }
-        finally
-        {
-            // Disposing sends every record still queued.
-            pipeline.Dispose();
+                pipeline, shareUsage, sessionIdKey, sequenceKey,
+                sessionId, 2, ChangedWidth);
         }
 
         var xml = string.Concat(capture.Xml);
@@ -128,6 +125,7 @@ public class ShareUsageRepeatTests
     /// </summary>
     private static string Process(
         IPipeline pipeline,
+        ShareUsageElement shareUsage,
         string sessionIdKey,
         string sequenceKey,
         string sessionId,
@@ -148,6 +146,7 @@ public class ShareUsageRepeatTests
                 sequence.Value.ToString(CultureInfo.InvariantCulture));
         }
         data.Process();
+        shareUsage.WaitUntilSent();
         return data.GetEvidence()[Constants.EVIDENCE_SESSIONID].ToString();
     }
 }
