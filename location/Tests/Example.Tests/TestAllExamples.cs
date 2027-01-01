@@ -80,9 +80,11 @@ namespace FiftyOne.GeoLocation.Example.Tests
         {
             var example = new GettingStarted.Program.Example();
             var run = Stopwatch.StartNew();
-            example.Run(
-                ResourceKey,
-                cloudRequestTimeoutSeconds: CloudRequestTimeoutSeconds);
+            CloudFailureReport.Run(
+                () => example.Run(
+                    ResourceKey,
+                    cloudRequestTimeoutSeconds: CloudRequestTimeoutSeconds),
+                ResourceKey);
             Console.WriteLine(
                 "Build log: GeoLocation GettingStarted example ran in " +
                 $"{run.ElapsedMilliseconds} ms.");
@@ -96,9 +98,11 @@ namespace FiftyOne.GeoLocation.Example.Tests
         {
             var example = new CombiningServices.Program.Example();
             var run = Stopwatch.StartNew();
-            example.Run(
-                ResourceKey,
-                cloudRequestTimeoutSeconds: CloudRequestTimeoutSeconds);
+            CloudFailureReport.Run(
+                () => example.Run(
+                    ResourceKey,
+                    cloudRequestTimeoutSeconds: CloudRequestTimeoutSeconds),
+                ResourceKey);
             Console.WriteLine(
                 "Build log: GeoLocation CombiningServices example ran in " +
                 $"{run.ElapsedMilliseconds} ms.");
