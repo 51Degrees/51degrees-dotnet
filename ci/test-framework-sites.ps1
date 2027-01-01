@@ -12,7 +12,12 @@ $IisExpress = Join-Path $env:ProgramFiles "IIS Express/iisexpress.exe"
 $FirstPort = 8181
 $RequestTimeoutSeconds = 300
 $UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 " +
+    "(<1> & more)"
+# The Device Detection on-premise page lists the User-Agent in its evidence, and
+# shows the end of it as it is, so its HTML has the characters escaped. IP
+# Intelligence takes no User-Agent, so its page doesn't list one.
+$Evidence = @("(&lt;1&gt; &amp; more)")
 $NoKey = @(
     "_51DEGREES_RESOURCE_KEY",
     "51degrees.com/configure/",
@@ -32,7 +37,8 @@ $FreeFiles = [ordered]@{
 $Sites = @(
     @{
         Path = "examples/device-detection/OnPremise/Framework-Web"
-        Expect = @("Detection results", "The paid data file adds") + $FindOutMore
+        Expect = @("Detection results", "The paid data file adds") +
+            $FindOutMore + $Evidence
     },
     @{
         Path = "examples/ip-intelligence/OnPremise/Framework-Web"
