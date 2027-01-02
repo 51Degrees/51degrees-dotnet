@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Engines.TestHelpers\FiftyOne.Pipeline.Engines.TestHelpers.csproj" />
     <ProjectReference Include="..\..\JavaScriptBuilderElement\FiftyOne.Pipeline.JavaScriptBuilder.csproj" />
+    <ProjectReference Include="..\..\CloudRequestEngine\FiftyOne.Pipeline.CloudRequestEngine.csproj" />
     <!-- Referenced so that UserPromptHookTests can assert the builder's
          copy of the 51Did element data key still equals the one the two
          51Did engines return. -->
