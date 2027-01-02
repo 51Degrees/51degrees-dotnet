@@ -29,18 +29,15 @@ using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
@@ -624,9 +621,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <code>T</code> instance accordingly.
         /// </summary>
         /// <remarks>
-        /// The response is parsed once and the same tokens are given to
-        /// every cloud engine, so they must not be changed. Use
-        /// <see cref="ReadSection"/> to read this engine's part of it.
+        /// The response is parsed once, and every cloud engine is given the
+        /// same one. Use <see cref="ReadSection"/> to read this engine's
+        /// part of it.
         /// A class that overrides the obsolete overload that takes the JSON
         /// text has that one called instead, unless a class derived from it
         /// overrides this one.
@@ -645,7 +642,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected virtual void ProcessCloudEngine(
             IFlowData data,
             T aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (data == null)
             {
@@ -698,7 +695,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 {
                     var text = Overrider(typeof(string));
                     var parsed = Overrider(
-                        typeof(IReadOnlyDictionary<string, JToken>));
+                        typeof(IReadOnlyDictionary<string, JsonElement>));
                     _reads = text.IsSubclassOf(parsed) ||
                         (text == parsed && text.Assembly.IsDynamic) ?
                         Reads.Text : Reads.Parsed;
@@ -743,7 +740,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// The JSON response from the <see cref="CloudRequestEngine"/>
         /// </param>
         [Obsolete("Override ProcessCloudEngine(IFlowData, T, " +
-            "IReadOnlyDictionary<string, JToken>) instead, which is given " +
+            "IReadOnlyDictionary<string, JsonElement>) instead, which is given " +
             "the response parsed once for every cloud engine. This " +
             "overload will be removed in the next minor version.")]
         protected virtual void ProcessCloudEngine(IFlowData data, T aspectData, string json)
@@ -751,7 +748,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // An engine that overrides the text overload of an engine that
             // reads the parsed response can still call its base.
             if (_calledForText ||
-                Overrider(typeof(IReadOnlyDictionary<string, JToken>)) ==
+                Overrider(typeof(IReadOnlyDictionary<string, JsonElement>)) ==
                     typeof(CloudAspectEngineBase<T>))
             {
                 throw new NotImplementedException(Messages.ProcessCloudEngineNotImplemented);
@@ -759,32 +756,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             ProcessCloudEngine(
                 data,
                 aspectData,
-                new ReadOnlyDictionary<string, JToken>(
-                    CloudRequestData.Parse(json)));
+                CloudRequestData.Parse(json));
         }
 
         /// <summary>
         /// Read one section of the cloud response, such as 'device', as
-        /// the values <see cref="CreateAPVDictionary"/> takes, without
-        /// parsing the response again.
+        /// the values <see cref="CreateAPVDictionary"/> takes, as
+        /// <see cref="CloudJsonConverter"/> reads them, without parsing the
+        /// response again.
         /// </summary>
         /// <param name="response">
         /// The response, as given to
-        /// <see cref="ProcessCloudEngine(IFlowData, T, IReadOnlyDictionary{string, JToken})"/>.
+        /// <see cref="ProcessCloudEngine(IFlowData, T, IReadOnlyDictionary{string, JsonElement})"/>.
         /// </param>
         /// <param name="name">The name of the section.</param>
-        /// <param name="converters">
-        /// The converters to read the values with, such as
-        /// <see cref="CloudJsonConverter"/>.
-        /// </param>
         /// <returns>
         /// The values, or null where the response has no such section or
         /// the section is null.
         /// </returns>
         protected static Dictionary<string, object> ReadSection(
-            IReadOnlyDictionary<string, JToken> response,
-            string name,
-            params JsonConverter[] converters)
+            IReadOnlyDictionary<string, JsonElement> response,
+            string name)
         {
             if (response == null)
             {
@@ -794,60 +786,51 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return null;
             }
-            return ReadValues(section, converters);
+            return ReadValues(section);
         }
 
         /// <summary>
-        /// The object in the response under a name, in any letter case, or
-        /// null where there is none.
+        /// The members of the object in the response under a name, in any
+        /// letter case, or null where there is none.
         /// </summary>
-        internal static JObject ObjectIn(
-            IReadOnlyDictionary<string, JToken> response,
+        internal static IReadOnlyDictionary<string, JsonElement> ObjectIn(
+            IReadOnlyDictionary<string, JsonElement> response,
             string name)
         {
             if (response == null)
             {
                 throw new ArgumentNullException(nameof(response));
             }
-            return (response.TryGetValue(name, out var exact) ?
-                exact :
-                response.FirstOrDefault(p => p.Key.Equals(
-                    name, StringComparison.OrdinalIgnoreCase)).Value) as JObject;
+            var value = CloudRequestData.ValueIn(response, name);
+            return value.ValueKind == JsonValueKind.Object ?
+                CloudRequestData.Members(value) : null;
         }
 
         /// <summary>
-        /// How deep the objects of a response can be in each other, which is
-        /// Newtonsoft's own default.
-        /// </summary>
-        private const int MaximumDepth = 64;
-
-        /// <summary>
         /// Read an object in the cloud response as the values
-        /// <see cref="CreateAPVDictionary"/> takes.
+        /// <see cref="CreateAPVDictionary"/> takes, as
+        /// <see cref="CloudJsonConverter"/> reads them.
         /// </summary>
-        /// <param name="token">The object.</param>
-        /// <param name="converters">
-        /// The converters to read the values with.
-        /// </param>
-        /// <returns>The values, or null where the token is null.</returns>
+        /// <param name="element">The object.</param>
+        /// <returns>
+        /// The values, or null where the element is null or there is none.
+        /// </returns>
+        /// <exception cref="JsonException">
+        /// Thrown when the element is not an object.
+        /// </exception>
         protected static Dictionary<string, object> ReadValues(
-            JToken token,
-            params JsonConverter[] converters)
+            JsonElement element)
         {
-            if (token == null || token.Type == JTokenType.Null)
+            switch (element.ValueKind)
             {
-                return null;
+                case JsonValueKind.Undefined:
+                case JsonValueKind.Null:
+                    return null;
+                case JsonValueKind.Object:
+                    return CloudJsonConverter.ReadObject(element);
+                default:
+                    return new Dictionary<string, object>();
             }
-            // Created as JsonConvert creates one, so that values are read
-            // as they were when each engine parsed the text itself.
-            var serializer = JsonSerializer.CreateDefault(
-                new JsonSerializerSettings()
-                {
-                    Converters = converters,
-                    // The depth the response was parsed with.
-                    MaxDepth = MaximumDepth,
-                });
-            return token.ToObject<Dictionary<string, object>>(serializer);
         }
 
         /// <summary>
@@ -921,10 +904,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 HoldsDate(type.GetGenericArguments()[0]));
 
         /// <summary>
-        /// The value with its text made a date, as Newtonsoft makes one. A
-        /// text that is not a date is returned as it is, and a list or a
-        /// weighted value as a copy. A DateTimeOffset is only given where
-        /// offsets is true, and a DateTime otherwise.
+        /// The value with its text made a date, where it has the ISO 8601
+        /// form the cloud service writes. Any other text is returned as it
+        /// is, and a list or a weighted value as a copy. A DateTimeOffset is
+        /// only given where offsets is true, and a DateTime otherwise.
         /// </summary>
         private static object ReadDate(object value, Type type, bool offsets)
         {
@@ -955,18 +938,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return value;
             }
-            using (var reader = new JsonTextReader(
-                new StringReader(JsonConvert.ToString(text)))
+            if (offsets && type == typeof(DateTimeOffset))
             {
-                DateParseHandling = offsets && type == typeof(DateTimeOffset) ?
-                    DateParseHandling.DateTimeOffset :
-                    DateParseHandling.DateTime,
-            })
-            {
-                reader.Read();
-                return reader.Value;
+                return DateTimeOffset.TryParseExact(
+                    text, DATE_FORMAT, CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var withOffset) ?
+                    withOffset : value;
             }
+            return DateTime.TryParseExact(
+                text, DATE_FORMAT, CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind, out var date) ?
+                date : value;
         }
+
+        private const string DATE_FORMAT = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK";
 
         /// <summary>
         /// Use the supplied cloud data to create a dictionary of 
@@ -1053,7 +1038,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                             }
                             else if (valueType == typeof(Dictionary<string, string>))
                             {
-                                newValue = ((Newtonsoft.Json.Linq.JObject)newValue).ToObject<Dictionary<string, string>>();
+                                newValue = ToStringDictionary(
+                                    (Dictionary<string, object>)newValue);
                             }
                             apv.Value = newValue;
                         }
@@ -1086,6 +1072,50 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 }
 
                 result.Add(property.Key, outputValue);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// The values of a JSON object as text: a string as it is, a number
+        /// in the invariant culture, true or false as True or False, and
+        /// null as null.
+        /// </summary>
+        /// <param name="values">
+        /// The values the <see cref="CloudJsonConverter"/> read, by name.
+        /// </param>
+        /// <returns>The text of each value, by name.</returns>
+        /// <exception cref="InvalidCastException">
+        /// A value is an object or an array.
+        /// </exception>
+        private static Dictionary<string, string> ToStringDictionary(
+            Dictionary<string, object> values)
+        {
+            var result = new Dictionary<string, string>(values.Count);
+            foreach (var value in values)
+            {
+                switch (value.Value)
+                {
+                    case null:
+                        result.Add(value.Key, null);
+                        break;
+                    case string text:
+                        result.Add(value.Key, text);
+                        break;
+                    case IFormattable number:
+                        result.Add(value.Key, number.ToString(
+                            null, CultureInfo.InvariantCulture));
+                        break;
+                    case bool flag:
+                        result.Add(value.Key, flag.ToString());
+                        break;
+                    default:
+                        throw new InvalidCastException(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "The value of '{0}' is not a string, number, " +
+                            "true, false or null.",
+                            value.Key));
+                }
             }
             return result;
         }

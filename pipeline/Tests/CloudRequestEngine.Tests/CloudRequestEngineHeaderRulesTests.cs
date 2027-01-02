@@ -27,13 +27,14 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Newtonsoft.Json.Linq;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
@@ -89,19 +90,19 @@ public class CloudRequestEngineHeaderRulesTests
             string body;
             if (path.EndsWith("evidencekeys"))
             {
-                body = new JArray(CloudKeys).ToString();
+                body = JsonSerializer.Serialize(CloudKeys);
             }
             else if (path.EndsWith("accessibleproperties"))
             {
-                body = "{'Products': {'device': {'DataTier': 'tier'," +
-                    "'Properties': [{'Name': 'value','Type': 'String'," +
-                    "'Category': 'Device'}]}}}";
+                body = "{\"Products\": {\"device\": {\"DataTier\": \"tier\"," +
+                    "\"Properties\": [{\"Name\": \"value\",\"Type\": \"String\"," +
+                    "\"Category\": \"Device\"}]}}}";
             }
             else
             {
                 JsonBodies.Enqueue(await request.Content.ReadAsStringAsync(
                     cancellationToken));
-                body = "{'device':{'value':'1'}}";
+                body = "{\"device\":{\"value\":\"1\"}}";
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -413,11 +414,11 @@ public class CloudRequestEngineHeaderRulesTests
         {
             stored = engine.GetDiscoveryResults();
         }
-        var results = JObject.Parse(stored);
-        results["evidenceKeys"] = new JArray(CloudKeys);
+        var results = JsonNode.Parse(stored);
+        results["evidenceKeys"] = JsonSerializer.SerializeToNode(CloudKeys);
 
         using var rebuilt = NewBuilder()
-            .SetDiscoveryResults(results.ToString())
+            .SetDiscoveryResults(results.ToJsonString())
             .Build();
 
         AssertAccepted(rebuilt);

@@ -22,14 +22,15 @@
 
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Threading;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Data
@@ -69,14 +70,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// that reads it. Null when there is no response.
         /// </summary>
         /// <remarks>
-        /// The same tokens are given to every reader, so they must not be
-        /// changed. Setting <see cref="JsonResponse"/> to other text means
-        /// the next read parses that text.
+        /// Where a member is given more than once, the last one counts.
+        /// Setting <see cref="JsonResponse"/> to other text means the next
+        /// read parses that text.
         /// </remarks>
-        /// <exception cref="Newtonsoft.Json.JsonReaderException">
+        /// <exception cref="JsonException">
         /// Thrown when the response is not a JSON object.
         /// </exception>
-        public IReadOnlyDictionary<string, JToken> ParsedResponse
+        public IReadOnlyDictionary<string, JsonElement> ParsedResponse
         {
             get
             {
@@ -98,28 +99,51 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         }
 
         /// <summary>
-        /// Parse a cloud response, keeping text as the text it is. By
-        /// default text with the form of a date is read as one.
+        /// Parse a cloud response into its top level members.
         /// </summary>
-        /// <exception cref="JsonReaderException">
+        /// <exception cref="JsonException">
         /// Thrown when the text is not a JSON object.
         /// </exception>
-        internal static JObject Parse(string json)
+        internal static IReadOnlyDictionary<string, JsonElement> Parse(
+            string json)
         {
-            using (var reader = new JsonTextReader(new StringReader(json))
+            // Read this way, the elements need no document kept or disposed.
+            var root = JsonSerializer.Deserialize<JsonElement>(
+                JsonSurrogates.Replace(json));
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                DateParseHandling = DateParseHandling.None,
-            })
-            {
-                var result = JObject.Load(reader);
-                // Anything after the object is an error, as it is to
-                // JObject.Parse.
-                while (reader.Read())
-                {
-                }
-                return result;
+                throw new JsonException("The response is not a JSON object.");
             }
+            return new ReadOnlyDictionary<string, JsonElement>(Members(root));
         }
+
+        /// <summary>
+        /// The members of a JSON object by name. Where a name is there more
+        /// than once, the last one counts.
+        /// </summary>
+        internal static Dictionary<string, JsonElement> Members(
+            JsonElement element)
+        {
+            var members = new Dictionary<string, JsonElement>();
+            foreach (var member in element.EnumerateObject())
+            {
+                members[member.Name] = member.Value;
+            }
+            return members;
+        }
+
+        /// <summary>
+        /// The value under a name, matched exactly where it can be and
+        /// otherwise in any letter case. Its kind is
+        /// <see cref="JsonValueKind.Undefined"/> where there is none.
+        /// </summary>
+        internal static JsonElement ValueIn(
+            IReadOnlyDictionary<string, JsonElement> members,
+            string name) =>
+            members.TryGetValue(name, out var exact) ?
+                exact :
+                members.FirstOrDefault(p => p.Key.Equals(
+                    name, StringComparison.OrdinalIgnoreCase)).Value;
 
         private ParsedJson _parsed;
 
@@ -131,7 +155,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// <param name="parsed">
         /// The response parsed, or null to parse it when it is first read.
         /// </param>
-        internal void SetResponse(string json, JObject parsed)
+        internal void SetResponse(
+            string json, IReadOnlyDictionary<string, JsonElement> parsed)
         {
             JsonResponse = json;
             Volatile.Write(
@@ -145,15 +170,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// </summary>
         private sealed class ParsedJson
         {
-            public ParsedJson(string json, JObject parsed)
+            public ParsedJson(
+                string json, IReadOnlyDictionary<string, JsonElement> parsed)
             {
                 Json = json;
-                Response = new ReadOnlyDictionary<string, JToken>(parsed);
+                Response = parsed;
             }
 
             public string Json { get; }
 
-            public IReadOnlyDictionary<string, JToken> Response { get; }
+            public IReadOnlyDictionary<string, JsonElement> Response { get; }
         }
 
         /// <summary>

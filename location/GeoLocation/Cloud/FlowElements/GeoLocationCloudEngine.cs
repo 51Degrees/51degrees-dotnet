@@ -32,11 +32,10 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace FiftyOne.GeoLocation.Cloud
@@ -68,11 +67,6 @@ namespace FiftyOne.GeoLocation.Cloud
         /// this engine.
         /// </summary>
         public string DataProviderPrefix { get; private set; }
-
-        private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
-        {
-            new CloudJsonConverter()
-        };
 
         /// <summary>
         /// Constructor
@@ -145,14 +139,14 @@ namespace FiftyOne.GeoLocation.Cloud
         protected override void ProcessCloudEngine(
             IFlowData data,
             IGeoData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
             
             // A response with no section for this engine leaves its data
             // without values.
             var propertyValues = ReadSection(
-                response, ElementDataKey, JSON_CONVERTERS);
+                response, ElementDataKey);
             if (propertyValues == null)
             {
                 return;

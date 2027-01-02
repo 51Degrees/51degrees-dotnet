@@ -31,13 +31,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Moq.Protected;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -52,7 +53,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         private Uri expectedUri = new Uri("https://cloud.51degrees.com/api/v4/json");
 
-        private string _jsonResponse = "{'device':{'value':'1'}}";
+        private string _jsonResponse = "{\"device\":{\"value\":\"1\"}}";
         private HttpStatusCode _jsonResponseStatus = HttpStatusCode.OK;
         // When set, the mocked JSON answer waits for it, so a test can
         // hold the cloud service's answer back.
@@ -61,10 +62,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         // reads as a hang.
         private const int HangGuardSeconds = 60;
         private const int HangGuardMs = HangGuardSeconds * 1000;
-        private string _evidenceKeysResponse = "['query.User-Agent']";
+        private string _evidenceKeysResponse = "[\"query.User-Agent\"]";
         private HttpStatusCode _evidenceKeysResponseStatus = HttpStatusCode.OK;
         private string _accessiblePropertiesResponse =
-            "{'Products': {'device': {'DataTier': 'tier','Properties': [{'Name': 'value','Type': 'String','Category': 'Device'}]}}}";
+            "{\"Products\": {\"device\": {\"DataTier\": \"tier\",\"Properties\": [{\"Name\": \"value\",\"Type\": \"String\",\"Category\": \"Device\"}]}}}";
         private HttpStatusCode _accessiblePropertiesResponseStatus = HttpStatusCode.OK;
 
         /// <summary>
@@ -103,10 +104,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 data.Process();
 
                 var result = data.GetFromElement(engine).JsonResponse;
-                Assert.AreEqual("{'device':{'value':'1'}}", result);
+                Assert.AreEqual("{\"device\":{\"value\":\"1\"}}", result);
 
-                dynamic obj = JValue.Parse(result);
-                Assert.AreEqual(1, (int)obj.device.value);
+                var obj = JsonNode.Parse(result);
+                Assert.AreEqual(1, int.Parse(
+                    (string)obj["device"]["value"],
+                    CultureInfo.InvariantCulture));
             }
 
             _handlerMock.Protected().Verify(
@@ -240,7 +243,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             string nestedKey = "query.id.usage";
             string value = "test123";
             string capturedContent = null;
-            _evidenceKeysResponse = "['query.id.usage']";
+            _evidenceKeysResponse = "[\"query.id.usage\"]";
 
             // Set up mock to capture the request content
             _handlerMock = new Mock<HttpMessageHandler>(MockBehavior.Strict);
@@ -636,12 +639,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
         /// </summary>
         [TestMethod]
-        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest)]
-        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError)]
-        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
-        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest, "ABCDEFGH12345w78,OTHER-KEY-99")]
-        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError, "ABCDEFGH12345w78,OTHER-KEY-99")]
-        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{\"errors\":[\"The license key ABCDEFGH12345w78 is not valid\"]}", HttpStatusCode.BadRequest)]
+        [DataRow("{\"detail\":\"License ABCDEFGH12345w78 refused\"}", HttpStatusCode.InternalServerError)]
+        [DataRow("{\"warnings\":[\"Key ABCDEFGH12345w78 expires soon\"],\"device\":{\"value\":\"1\"}}", HttpStatusCode.OK)]
+        [DataRow("{\"errors\":[\"The license key ABCDEFGH12345w78 is not valid\"]}", HttpStatusCode.BadRequest, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{\"detail\":\"License ABCDEFGH12345w78 refused\"}", HttpStatusCode.InternalServerError, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{\"warnings\":[\"Key ABCDEFGH12345w78 expires soon\"],\"device\":{\"value\":\"1\"}}", HttpStatusCode.OK, "ABCDEFGH12345w78,OTHER-KEY-99")]
         public void Process_LicenseKeyInAnswer_NoPartAppears(
             string answer,
             HttpStatusCode status,
@@ -700,8 +703,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// <see cref="CloudRequestData.JsonResponse"/> gives.
         /// </summary>
         [TestMethod]
-        [DataRow("{'device':{'value':'ABCDEFGH12345w78'}}", "(hidden)")]
-        [DataRow("{'device':{'value':'1'}}", "1")]
+        [DataRow("{\"device\":{\"value\":\"ABCDEFGH12345w78\"}}", "(hidden)")]
+        [DataRow("{\"device\":{\"value\":\"1\"}}", "1")]
         public void Process_ParsedResponse_AgreesWithJsonResponse(
             string answer, string expected)
         {
@@ -720,11 +723,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             var result = data.GetFromElement(engine);
             Assert.AreEqual(
-                expected, (string)result.ParsedResponse["device"]["value"]);
+                expected,
+                result.ParsedResponse["device"].GetProperty("value").GetString());
             Assert.IsTrue(
-                JToken.DeepEquals(
-                    JObject.Parse(result.JsonResponse)["device"],
-                    result.ParsedResponse["device"]),
+                JsonNode.DeepEquals(
+                    JsonNode.Parse(result.JsonResponse)["device"],
+                    JsonNode.Parse(
+                        result.ParsedResponse["device"].GetRawText())),
                 "The parsed response differs from the text.");
         }
 
@@ -757,10 +762,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 data.Process();
 
                 var result = data.GetFromElement(engine).JsonResponse;
-                Assert.AreEqual("{'device':{'value':'1'}}", result);
+                Assert.AreEqual("{\"device\":{\"value\":\"1\"}}", result);
 
-                dynamic obj = JValue.Parse(result);
-                Assert.AreEqual(1, (int)obj.device.value);
+                var obj = JsonNode.Parse(result);
+                Assert.AreEqual(1, int.Parse(
+                    (string)obj["device"]["value"],
+                    CultureInfo.InvariantCulture));
             }
 
             _handlerMock.Protected().Verify(
@@ -863,7 +870,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             string userAgent = "iPhone";
             string jsonContent = null;
             _evidenceKeysResponse =
-                "['query.user-agent', 'header.user-agent', 'cookie.user-agent']";
+                "[\"query.user-agent\", \"header.user-agent\", \"cookie.user-agent\"]";
             ConfigureMockedClient(r =>
             {
                 if (r.RequestUri.AbsolutePath.ToLower().EndsWith("json"))
@@ -912,8 +919,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             string resourceKey = "resource_key";
             string warning1 = "first warning from the cloud service";
             string warning2 = "second warning from the cloud service";
-            _jsonResponse = "{'device':{'value':'1'}," +
-                $"'warnings':['{warning1}','{warning2}']}}";
+            _jsonResponse = "{\"device\":{\"value\":\"1\"}," +
+                $"\"warnings\":[\"{warning1}\",\"{warning2}\"]}}";
             ConfigureMockedClient(r => true);
 
             var loggerFactory = new TestLoggerFactory();
@@ -1174,7 +1181,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             Assert.AreEqual(404, ex.HttpStatusCode, "Status code should be 404");
             Assert.IsNotNull(ex.ResponseHeaders, "Response headers not populated");
             Assert.IsNotNull(ex.InnerException, "Inner exception not populated");
-            Assert.IsInstanceOfType<JsonReaderException>(ex.InnerException, $"Inner exception is not an instance of {nameof(JsonReaderException)}");
+            Assert.IsInstanceOfType<JsonException>(ex.InnerException, $"Inner exception is not an instance of {nameof(JsonException)}");
         }
 
         /// <summary>
@@ -1242,7 +1249,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 flowData.AddEvidence("query.User-Agent", userAgent);
                 flowData.Process();
                 var result = flowData.GetFromElement(engine).JsonResponse;
-                Assert.AreEqual("{'device':{'value':'1'}}", result);
+                Assert.AreEqual("{\"device\":{\"value\":\"1\"}}", result);
             }
         }
 
@@ -1326,10 +1333,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         /// See the <see href="https://github.com/51Degrees/specifications/blob/28a2a5045321cef51b49a9d3ac920a0528d06831/pipeline-specification/pipeline-elements/cloud-request-engine.md#failures-that-count">Specification</see>
         /// </summary>
         [TestMethod]
-        [DataRow(HttpStatusCode.TooManyRequests, "{'errors':['Slow down']}")]
-        [DataRow(HttpStatusCode.InternalServerError, "{'errors':['Fault']}")]
+        [DataRow(HttpStatusCode.TooManyRequests, "{\"errors\":[\"Slow down\"]}")]
+        [DataRow(HttpStatusCode.InternalServerError, "{\"errors\":[\"Fault\"]}")]
         [DataRow(HttpStatusCode.BadGateway, "Bad gateway")]
-        [DataRow(HttpStatusCode.ServiceUnavailable, "{'errors':['Busy']}")]
+        [DataRow(HttpStatusCode.ServiceUnavailable, "{\"errors\":[\"Busy\"]}")]
         [DataRow(HttpStatusCode.OK, "this is not JSON")]
         public void RecoveryPeriod_ServiceTrouble_Counts(
             HttpStatusCode status, string body)
@@ -1358,7 +1365,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             HttpStatusCode status)
         {
             var second = ProcessTwiceWithOneFailureToEnterRecovery(
-                status, "{'errors':['Evidence not accepted']}");
+                status, "{\"errors\":[\"Evidence not accepted\"]}");
 
             Assert.IsNull(second,
                 "The second request should have reached the cloud service.");
@@ -1478,7 +1485,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 flowData.AddEvidence("query.User-Agent", userAgent);
                 flowData.Process();
                 var result = flowData.GetFromElement(engine).JsonResponse;
-                Assert.AreEqual("{'device':{'value':'1'}}", result);
+                Assert.AreEqual("{\"device\":{\"value\":\"1\"}}", result);
             }
         }
 
@@ -1562,7 +1569,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 flowData.AddEvidence("query.User-Agent", userAgent);
                 flowData.Process();
                 Assert.AreEqual(
-                    "{'device':{'value':'1'}}",
+                    "{\"device\":{\"value\":\"1\"}}",
                     flowData.GetFromElement(engine).JsonResponse);
             }
         }
@@ -1638,7 +1645,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             // The cloud recovers, but the engine stays suppressed until the
             // backoff delay elapses.
-            _jsonResponse = "{'device':{'value':'1'}}";
+            _jsonResponse = "{\"device\":{\"value\":\"1\"}}";
             _jsonResponseStatus = HttpStatusCode.OK;
 
             _now += TimeSpan.FromSeconds(initialDelaySeconds);
@@ -1673,9 +1680,9 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         public void ValidateDelayedExecutionProperties()
         {
             _accessiblePropertiesResponse =
-                "{'Products': {'location': {'DataTier': 'tier','Properties': [" +
-                    "{'Name': 'javascript','Type': 'JavaScript','Category': 'Unspecified','DelayExecution':true}," +
-                    "{'Name': 'postcode','Type': 'String','Category': 'Unspecified','EvidenceProperties':[ 'location.javascript' ]}]}}}";
+                "{\"Products\": {\"location\": {\"DataTier\": \"tier\",\"Properties\": [" +
+                    "{\"Name\": \"javascript\",\"Type\": \"JavaScript\",\"Category\": \"Unspecified\",\"DelayExecution\":true}," +
+                    "{\"Name\": \"postcode\",\"Type\": \"String\",\"Category\": \"Unspecified\",\"EvidenceProperties\":[ \"location.javascript\" ]}]}}}";
 
             ConfigureMockedClient(r => true);
 
@@ -1747,7 +1754,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             string xOperaMiniUA1 = "SonyEricsson/W810i";
             string xOperaMiniUA2 = "Nokia/3310";
 
-            _evidenceKeysResponse = "[ 'query.User-Agent', 'header.X-OperaMini-Phone-UA' ]";
+            _evidenceKeysResponse = "[ \"query.User-Agent\", \"header.X-OperaMini-Phone-UA\" ]";
 
             _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
             ConfigureMockedClient(r => true);
@@ -1795,7 +1802,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         [DataRow(true, "header.x51D_x")]
         public void ValidateCacheHitOrMiss_ByName(bool hit, string key)
         {
-            _evidenceKeysResponse = "[ 'query.User-Agent', 'query.kept', 'query.dotted.name' ]";
+            _evidenceKeysResponse = "[ \"query.User-Agent\", \"query.kept\", \"query.dotted.name\" ]";
             _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
             ConfigureMockedClient(r => true);
 
@@ -1843,7 +1850,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             string latlon1 = "51";
             string latlon2 = "1";
 
-            _evidenceKeysResponse = $"[ '{string.Join("', '", evidenceKeys)}' ]";
+            _evidenceKeysResponse = $"[ \"{string.Join("\", \"", evidenceKeys)}\" ]";
 
             _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
             ConfigureMockedClient(r => true);
@@ -1892,7 +1899,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             string userAgent2 = "Samsung";
             string latlon = "51";
 
-            _evidenceKeysResponse = $"[ '{string.Join("', '", evidenceKeys)}' ]";
+            _evidenceKeysResponse = $"[ \"{string.Join("\", \"", evidenceKeys)}\" ]";
 
             _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
             ConfigureMockedClient(r => true);
@@ -1948,7 +1955,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 .AddFlowElement(engine).Build();
 
             _jsonResponse =
-                $"{{'device':{{'ismobile':true}},'{member}':'first'}}";
+                $"{{\"device\":{{\"ismobile\":true}},\"{member}\":\"first\"}}";
             using (var first = pipeline.CreateFlowData())
             {
                 first.AddEvidence("query.User-Agent", "iPhone");
@@ -1959,7 +1966,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             }
 
             _jsonResponse =
-                $"{{'device':{{'ismobile':true}},'{member}':'second'}}";
+                $"{{\"device\":{{\"ismobile\":true}},\"{member}\":\"second\"}}";
             using (var second = pipeline.CreateFlowData())
             {
                 second.AddEvidence("query.User-Agent", "iPhone");
@@ -1984,22 +1991,22 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         /// with the same Evidence each go to the cloud service.
         /// </summary>
         [TestMethod]
-        [DataRow("'browserderived':{{'SomeCheckJavaScript':'run {0}'}}",
+        [DataRow("\"browserderived\":{{\"SomeCheckJavaScript\":\"run {0}\"}}",
             DisplayName = "A browserderived Property, no list or metadata")]
-        [DataRow("'BrowserDerived':{{'AnotherCheckJavaScript':'run {0}'}}",
+        [DataRow("\"BrowserDerived\":{{\"AnotherCheckJavaScript\":\"run {0}\"}}",
             DisplayName = "A browserderived Property, other element case")]
-        [DataRow("'derived':{{'humanconfidence':'sealed-{0}'," +
-            "'humanconfidencesource':'Passive'}}",
+        [DataRow("\"derived\":{{\"humanconfidence\":\"sealed-{0}\"," +
+            "\"humanconfidencesource\":\"Passive\"}}",
             DisplayName = "Sealed Passive result")]
-        [DataRow("'derived':{{'humanconfidence':'sealed-{0}'," +
-            "'humanconfidencesource':'Active'}}",
+        [DataRow("\"derived\":{{\"humanconfidence\":\"sealed-{0}\"," +
+            "\"humanconfidencesource\":\"Active\"}}",
             DisplayName = "Sealed Active result")]
-        [DataRow("'Derived':{{'HumanConfidence':'sealed-{0}'}}",
+        [DataRow("\"Derived\":{{\"HumanConfidence\":\"sealed-{0}\"}}",
             DisplayName = "Sealed result with no source")]
-        [DataRow("'derived':{{'humanconfidence':'Unknown'," +
-            "'humanconfidencesource':'Passive'}},'marker':'{0}'",
+        [DataRow("\"derived\":{{\"humanconfidence\":\"Unknown\"," +
+            "\"humanconfidencesource\":\"Passive\"}},\"marker\":\"{0}\"",
             DisplayName = "Unknown, which is not a value")]
-        [DataRow("'derived':{{'humanconfidence':'UNKNOWN'}},'marker':'{0}'",
+        [DataRow("\"derived\":{{\"humanconfidence\":\"UNKNOWN\"}},\"marker\":\"{0}\"",
             DisplayName = "Unknown, other letter case")]
         public void Cache_ResponseMadeForOneVisitor_NeverStoredOrServed(
             string part)
@@ -2015,7 +2022,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             foreach (var marker in new[] { "first", "second" })
             {
-                _jsonResponse = "{'device':{'ismobile':true}," +
+                _jsonResponse = "{\"device\":{\"ismobile\":true}," +
                     string.Format(
                         System.Globalization.CultureInfo.InvariantCulture,
                         part,
@@ -2042,27 +2049,27 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         /// and a fodid member that is not at the top level.
         /// </summary>
         [TestMethod]
-        [DataRow("{'device':{'ismobile':true}}")]
-        [DataRow("{'device':{'fodid':'nested'}}")]
-        [DataRow("{'derived':{'humanconfidence':'High'," +
-            "'humanconfidencesource':'Active'}}",
+        [DataRow("{\"device\":{\"ismobile\":true}}")]
+        [DataRow("{\"device\":{\"fodid\":\"nested\"}}")]
+        [DataRow("{\"derived\":{\"humanconfidence\":\"High\"," +
+            "\"humanconfidencesource\":\"Active\"}}",
             DisplayName = "Unsealed Active value")]
-        [DataRow("{'derived':{'humanconfidence':'low'," +
-            "'humanconfidencesource':'Passive'}}",
+        [DataRow("{\"derived\":{\"humanconfidence\":\"low\"," +
+            "\"humanconfidencesource\":\"Passive\"}}",
             DisplayName = "Unsealed Passive value")]
-        [DataRow("{'derived':{'humanconfidence':'Medium'}}",
+        [DataRow("{\"derived\":{\"humanconfidence\":\"Medium\"}}",
             DisplayName = "Unsealed value with no source")]
-        [DataRow("{'derived':{'humanconfidence':null," +
-            "'humanconfidencesource':null}}",
+        [DataRow("{\"derived\":{\"humanconfidence\":null," +
+            "\"humanconfidencesource\":null}}",
             DisplayName = "Null value")]
-        [DataRow("{'derived':{'humanconfidence':''," +
-            "'humanconfidencesource':'Active'}}",
+        [DataRow("{\"derived\":{\"humanconfidence\":\"\"," +
+            "\"humanconfidencesource\":\"Active\"}}",
             DisplayName = "Blank value")]
-        [DataRow("{'derived':{'humanconfidence':'   '}}",
+        [DataRow("{\"derived\":{\"humanconfidence\":\"   \"}}",
             DisplayName = "White space value")]
-        [DataRow("{'browserderived':{'SomeCheckJavaScript':null}}",
+        [DataRow("{\"browserderived\":{\"SomeCheckJavaScript\":null}}",
             DisplayName = "A browserderived Property with no value")]
-        [DataRow("{'browserderived':{'SomeCheckJavaScript':''}}",
+        [DataRow("{\"browserderived\":{\"SomeCheckJavaScript\":\"\"}}",
             DisplayName = "A browserderived Property that is empty")]
         public void Cache_ResponseForAnyVisitor_Cached(string response)
         {
@@ -2114,10 +2121,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             foreach (var marker in new[] { "first", "second" })
             {
-                _jsonResponse = "{'device':{'ismobile':true}," +
-                    "'browserderived':{'SomeCheckJavaScript':'run " +
-                    marker + "'}," +
-                    "'javascriptProperties':['" + entry + "']}";
+                _jsonResponse = "{\"device\":{\"ismobile\":true}," +
+                    "\"browserderived\":{\"SomeCheckJavaScript\":\"run " +
+                    marker + "\"}," +
+                    "\"javascriptProperties\":[\"" + entry + "\"]}";
                 using var data = pipeline.CreateFlowData();
                 data.AddEvidence("query.User-Agent", "iPhone");
                 data.Process();
@@ -2140,13 +2147,13 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         [TestMethod]
         public void Cache_AccessibleJavaScriptProperty_NeverStored()
         {
-            _accessiblePropertiesResponse = "{'Products': {" +
-                "'browserderived': {'DataTier': 'tier','Properties': [" +
-                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
-                "'Category': 'Browser'}]}," +
-                "'device': {'DataTier': 'tier','Properties': [" +
-                "{'Name': 'ismobile','Type': 'Boolean'," +
-                "'Category': 'Device'}]}}}";
+            _accessiblePropertiesResponse = "{\"Products\": {" +
+                "\"browserderived\": {\"DataTier\": \"tier\",\"Properties\": [" +
+                "{\"Name\": \"SomeCheckJavaScript\",\"Type\": \"JavaScript\"," +
+                "\"Category\": \"Browser\"}]}," +
+                "\"device\": {\"DataTier\": \"tier\",\"Properties\": [" +
+                "{\"Name\": \"ismobile\",\"Type\": \"Boolean\"," +
+                "\"Category\": \"Device\"}]}}}";
             ConfigureMockedClient(r => true);
             var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
                 .SetResourceKey("resource_key")
@@ -2158,9 +2165,9 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             foreach (var marker in new[] { "first", "second" })
             {
-                _jsonResponse = "{'device':{'ismobile':true}," +
-                    "'browserderived':{'somecheckjavascript':'run " +
-                    marker + "'}}";
+                _jsonResponse = "{\"device\":{\"ismobile\":true}," +
+                    "\"browserderived\":{\"somecheckjavascript\":\"run " +
+                    marker + "\"}}";
                 using var data = pipeline.CreateFlowData();
                 data.AddEvidence("query.User-Agent", "iPhone");
                 data.Process();
@@ -2182,13 +2189,13 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         [TestMethod]
         public void Cache_NonJavaScriptBrowserDerivedProperty_Cached()
         {
-            _accessiblePropertiesResponse = "{'Products': {" +
-                "'browserderived': {'DataTier': 'tier','Properties': [" +
-                "{'Name': 'SomeLabel','Type': 'String'," +
-                "'Category': 'Browser'}]}," +
-                "'device': {'DataTier': 'tier','Properties': [" +
-                "{'Name': 'ismobile','Type': 'Boolean'," +
-                "'Category': 'Device'}]}}}";
+            _accessiblePropertiesResponse = "{\"Products\": {" +
+                "\"browserderived\": {\"DataTier\": \"tier\",\"Properties\": [" +
+                "{\"Name\": \"SomeLabel\",\"Type\": \"String\"," +
+                "\"Category\": \"Browser\"}]}," +
+                "\"device\": {\"DataTier\": \"tier\",\"Properties\": [" +
+                "{\"Name\": \"ismobile\",\"Type\": \"Boolean\"," +
+                "\"Category\": \"Device\"}]}}}";
             ConfigureMockedClient(r => true);
             var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
                 .SetResourceKey("resource_key")
@@ -2198,8 +2205,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             using var pipeline = new PipelineBuilder(_loggerFactory)
                 .AddFlowElement(engine).Build();
 
-            _jsonResponse = "{'device':{'ismobile':true}," +
-                "'browserderived':{'SomeLabel':'a label'}}";
+            _jsonResponse = "{\"device\":{\"ismobile\":true}," +
+                "\"browserderived\":{\"SomeLabel\":\"a label\"}}";
             for (int i = 0; i < 2; i++)
             {
                 using (var data = pipeline.CreateFlowData())
@@ -2233,9 +2240,9 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             using var pipeline = new PipelineBuilder(_loggerFactory)
                 .AddFlowElement(engine).Build();
 
-            _jsonResponse = "{'device':{'ismobile':true," +
-                "'SomeCheckJavaScript':'run first'}," +
-                "'javascriptProperties':['device.SomeCheckJavaScript']}";
+            _jsonResponse = "{\"device\":{\"ismobile\":true," +
+                "\"SomeCheckJavaScript\":\"run first\"}," +
+                "\"javascriptProperties\":[\"device.SomeCheckJavaScript\"]}";
             for (int i = 0; i < 2; i++)
             {
                 using (var data = pipeline.CreateFlowData())
@@ -2261,18 +2268,18 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         [TestMethod]
         public void PassThrough_ReadsEveryJavaScriptProperty()
         {
-            _accessiblePropertiesResponse = "{'Products': {" +
-                "'browserderived': {'DataTier': 'tier','Properties': [" +
-                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
-                "'Category': 'Browser'}," +
-                "{'Name': 'AnotherCheckJavaScript','Type': 'JavaScript'," +
-                "'Category': 'Browser'}]}}}";
-            _jsonResponse = "{'browserderived':{" +
-                "'somecheckjavascript':'window.__tests={token:1};'," +
-                "'anothercheckjavascript':'window.__more={token:2};'}," +
-                "'javascriptProperties':[" +
-                "'browserderived.somecheckjavascript'," +
-                "'browserderived.anothercheckjavascript']}";
+            _accessiblePropertiesResponse = "{\"Products\": {" +
+                "\"browserderived\": {\"DataTier\": \"tier\",\"Properties\": [" +
+                "{\"Name\": \"SomeCheckJavaScript\",\"Type\": \"JavaScript\"," +
+                "\"Category\": \"Browser\"}," +
+                "{\"Name\": \"AnotherCheckJavaScript\",\"Type\": \"JavaScript\"," +
+                "\"Category\": \"Browser\"}]}}}";
+            _jsonResponse = "{\"browserderived\":{" +
+                "\"somecheckjavascript\":\"window.__tests={token:1};\"," +
+                "\"anothercheckjavascript\":\"window.__more={token:2};\"}," +
+                "\"javascriptProperties\":[" +
+                "\"browserderived.somecheckjavascript\"," +
+                "\"browserderived.anothercheckjavascript\"]}";
             ConfigureMockedClient(r => true);
             var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
                 .SetResourceKey("resource_key")
@@ -2318,13 +2325,13 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         public void PassThrough_NoCache_OnlyWithAScript(
             string script, bool expected)
         {
-            _accessiblePropertiesResponse = "{'Products': {" +
-                "'browserderived': {'DataTier': 'tier','Properties': [" +
-                "{'Name': 'SomeName','Type': 'String','Category': 'Browser'}," +
-                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
-                "'Category': 'Browser'}]}}}";
-            _jsonResponse = "{'browserderived':{'somename':'a value'," +
-                "'somecheckjavascript':'" + script + "'}}";
+            _accessiblePropertiesResponse = "{\"Products\": {" +
+                "\"browserderived\": {\"DataTier\": \"tier\",\"Properties\": [" +
+                "{\"Name\": \"SomeName\",\"Type\": \"String\",\"Category\": \"Browser\"}," +
+                "{\"Name\": \"SomeCheckJavaScript\",\"Type\": \"JavaScript\"," +
+                "\"Category\": \"Browser\"}]}}}";
+            _jsonResponse = "{\"browserderived\":{\"somename\":\"a value\"," +
+                "\"somecheckjavascript\":\"" + script + "\"}}";
             ConfigureMockedClient(r => true);
             var passThrough = new CloudPassThroughEngineBuilder(
                 _loggerFactory, "browserderived").Build();
@@ -2352,8 +2359,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         /// See the <see href="https://github.com/51Degrees/specifications/blob/287d773def38f75d3dbb8ea544de197124d45462/pipeline-specification/advanced-features/lazy-loading.md">Specification</see>
         /// </summary>
         [TestMethod]
-        [DataRow("{'device':{'ismobile':true}}", true)]
-        [DataRow("{'device':{'ismobile':true},'fodid':'one'}", false)]
+        [DataRow("{\"device\":{\"ismobile\":true}}", true)]
+        [DataRow("{\"device\":{\"ismobile\":true},\"fodid\":\"one\"}", false)]
         public void Cache_LazyLoading_ProcessReturnsBeforeTheAnswer(
             string response, bool hit)
         {
@@ -2561,7 +2568,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             string userAgent = "iPhone";
             string latitude = "51";
 
-            _evidenceKeysResponse = "[ 'query.User-Agent', 'query.51d_pos_latitude' ]";
+            _evidenceKeysResponse = "[ \"query.User-Agent\", \"query.51d_pos_latitude\" ]";
             _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
             ConfigureMockedClient(r => true);
 
@@ -2669,7 +2676,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             string userAgent = "iPhone";
             string latitude = "51";
 
-            _evidenceKeysResponse = "[ 'query.User-Agent', 'query.51d_pos_latitude' ]";
+            _evidenceKeysResponse = "[ \"query.User-Agent\", \"query.51d_pos_latitude\" ]";
             _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
             ConfigureMockedClient(r => true);
 
@@ -3000,7 +3007,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 data.Process();
 
                 var result = data.GetFromElement(engine).JsonResponse;
-                Assert.AreEqual("{'device':{'value':'1'}}", result);
+                Assert.AreEqual("{\"device\":{\"value\":\"1\"}}", result);
             }
 
             // One failed attempt at Build plus one successful retry.

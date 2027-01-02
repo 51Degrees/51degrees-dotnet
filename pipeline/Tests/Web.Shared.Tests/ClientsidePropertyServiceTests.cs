@@ -32,9 +32,9 @@ using FiftyOne.Pipeline.Web.Shared.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace FiftyOne.Pipeline.Web.Shared.Tests
 {

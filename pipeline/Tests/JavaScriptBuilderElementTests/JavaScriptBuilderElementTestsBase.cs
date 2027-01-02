@@ -26,9 +26,9 @@ using OpenQA.Selenium;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Moq;
-using Newtonsoft.Json.Linq;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
 using FiftyOne.Pipeline.JsonBuilder.Data;
+using System.Text.Json.Nodes;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
@@ -211,7 +211,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         /// </param>
         public void Configure(
             Mock<IFlowData> flowData,
-            JObject jsonData = null,
+            JsonObject jsonData = null,
             string hostName = "localhost",
             string protocol = "https",
             string userAgent = "iPhone",
@@ -221,8 +221,8 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         {
             if (jsonData == null)
             {
-                jsonData = new JObject();
-                jsonData["device"] = new JObject(new JProperty("ismobile", true));
+                jsonData = new JsonObject();
+                jsonData["device"] = new JsonObject { ["ismobile"] = true };
             }
 
             flowData.Setup(d => d.Get<IJsonBuilderElementData>()).Returns(() =>

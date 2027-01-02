@@ -97,22 +97,22 @@ public class CloudRequestEngineUsageSharingRulesTests
                         Content = new StringContent(string.Empty),
                     };
                 }
-                body = "['query.user-agent', 'header.user-agent', " +
-                    "'query.id.email'" + (AlsoListed == null
+                body = "[\"query.user-agent\", \"header.user-agent\", " +
+                    "\"query.id.email\"" + (AlsoListed == null
                         ? "]"
-                        : ", '" + AlsoListed + "']");
+                        : ", \"" + AlsoListed + "\"]");
             }
             else if (path.EndsWith("accessibleproperties"))
             {
-                body = "{'Products': {'device': {'DataTier': 'tier'," +
-                    "'Properties': [{'Name': 'value','Type': 'String'," +
-                    "'Category': 'Device'}]}}}";
+                body = "{\"Products\": {\"device\": {\"DataTier\": \"tier\"," +
+                    "\"Properties\": [{\"Name\": \"value\",\"Type\": \"String\"," +
+                    "\"Category\": \"Device\"}]}}}";
             }
             else
             {
                 JsonBodies.Enqueue(await request.Content.ReadAsStringAsync(
                     cancellationToken));
-                body = "{'device':{'value':'1'}}";
+                body = "{\"device\":{\"value\":\"1\"}}";
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

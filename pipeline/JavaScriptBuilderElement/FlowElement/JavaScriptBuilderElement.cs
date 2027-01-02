@@ -42,9 +42,9 @@ using System.Runtime.CompilerServices;
 using Stubble.Core.Settings;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using FiftyOne.Pipeline.JsonBuilder;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -592,7 +592,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             
 
             var parameters = GetParameters(data);
-            var paramsObject = JsonConvert.SerializeObject(parameters);
+            var paramsObject = JsonText.Serialize(parameters);
             var sessionId = GetSessionId(data);
             var sequence = GetSequence(data);
 
@@ -1147,7 +1147,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 Logger.LogError(string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.ErrorCallbackUrlInvalid,
-                    JsonConvert.SerializeObject(url.Url)));
+                    JsonText.Serialize(url.Url)));
             }
             return null;
         }
@@ -1302,24 +1302,26 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             }
             try
             {
-                var logged = JObject.Parse(parameters);
-                foreach (var parameter in logged.Properties())
+                var logged = JsonSerializer
+                    .Deserialize<Dictionary<string, JsonElement>>(parameters);
+                if (logged != null)
                 {
-                    if (EvidenceLogValue.Of(
-                        Core.Constants.EVIDENCE_QUERY_PREFIX +
-                            Core.Constants.EVIDENCE_SEPERATOR + parameter.Name,
-                        null) == EvidenceLogValue.NotLogged)
-                    {
-                        parameter.Value = EvidenceLogValue.NotLogged;
-                    }
+                    return JsonText.Serialize(logged.ToDictionary(
+                        p => p.Key,
+                        p => EvidenceLogValue.Of(
+                            Core.Constants.EVIDENCE_QUERY_PREFIX +
+                                Core.Constants.EVIDENCE_SEPERATOR + p.Key,
+                            null) == EvidenceLogValue.NotLogged ?
+                            EvidenceLogValue.NotLogged :
+                            JsonAsSent.ValueOf(p.Value)));
                 }
-                return logged.ToString(Formatting.None);
             }
-            catch (JsonException)
+            catch (Exception e) when (e is JsonException ||
+                e is ArgumentException || e is InvalidOperationException)
             {
                 // A subclass can give text that is not JSON.
-                return JsonConvert.SerializeObject(EvidenceLogValue.NotLogged);
             }
+            return JsonText.Serialize(EvidenceLogValue.NotLogged);
         }
 
         /// <summary>

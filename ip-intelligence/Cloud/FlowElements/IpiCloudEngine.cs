@@ -29,11 +29,10 @@ using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.IpIntelligence.Cloud.FlowElements
 {
@@ -44,11 +43,6 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
     /// </summary>
     public class IpiCloudEngine : CloudAspectEngineBase<IpDataCloud>
     {
-        private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
-        {
-            new CloudJsonConverter()
-        };
-
         /// <summary>
         /// Constructor
         /// </summary>
@@ -109,13 +103,13 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             IpDataCloud aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null) { throw new ArgumentNullException(nameof(aspectData)); }
 
             // A response with no section for this engine leaves its data
             // without values.
-            var propertyValues = ReadSection(response, "ip", JSON_CONVERTERS);
+            var propertyValues = ReadSection(response, "ip");
             if (propertyValues == null)
             {
                 return;

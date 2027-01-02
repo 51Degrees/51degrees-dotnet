@@ -31,13 +31,10 @@ using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
@@ -45,6 +42,8 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using FiftyOne.Pipeline.Core.Exceptions;
@@ -705,7 +704,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return null;
             }
-            return JsonConvert.SerializeObject(new DiscoveryResults
+            return JsonSerializer.Serialize(new DiscoveryResults
             {
                 Credentials = CredentialsHash(),
                 EvidenceKeys = keys.Whitelist.Keys
@@ -713,7 +712,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     .ToList(),
                 AccessibleProperties = _lazyPublicProperties.Value
                     .ToDictionary(p => p.Key, p => p.Value),
-            });
+            }, WriteOptions);
         }
 
         /// <summary>
@@ -730,8 +729,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             DiscoveryResults results;
             try
             {
-                results = JsonConvert.DeserializeObject<DiscoveryResults>(
-                    discoveryResults);
+                results = JsonSerializer.Deserialize<DiscoveryResults>(
+                    discoveryResults,
+                    ReadOptions);
             }
             catch (JsonException ex)
             {
@@ -767,6 +767,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             _ = _lazyPublicProperties.Value;
         }
 
+        /// <summary>
+        /// Options for writing the discovery results, which keep HTML and
+        /// most non-ASCII characters as they are.
+        /// </summary>
+        private static readonly JsonSerializerOptions WriteOptions =
+            new JsonSerializerOptions
+            {
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder
+                    .UnsafeRelaxedJsonEscaping,
+            };
+
+        /// <summary>
+        /// Options for reading the cloud service's JSON, and the discovery
+        /// results, into types. Member names ignore letter case.
+        /// </summary>
+        private static readonly JsonSerializerOptions ReadOptions =
+            new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+            };
+
         private const string DiscoveryResultsNotACopy =
             "The discovery results are not what GetDiscoveryResults gives, " +
             "so the engine cannot use them.";
@@ -800,13 +821,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         private sealed class DiscoveryResults
         {
-            [JsonProperty("credentials")]
+            [JsonPropertyName("credentials")]
             public string Credentials { get; set; }
 
-            [JsonProperty("evidenceKeys")]
+            [JsonPropertyName("evidenceKeys")]
             public List<string> EvidenceKeys { get; set; }
 
-            [JsonProperty("accessibleProperties")]
+            [JsonPropertyName("accessibleProperties")]
             public Dictionary<string, ProductMetaData> AccessibleProperties
             { get; set; }
         }
@@ -897,7 +918,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     data,
                     _endpointsAndKeys.LicenseKey,
                     _transactions);
-            JObject parsed = null;
+            IReadOnlyDictionary<string, JsonElement> parsed = null;
             ThrowIfStillRecovering();
 
             var call = HumanConfidenceCall.For(
@@ -960,36 +981,45 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 return;
             }
 
-            JObject answer;
+            JsonDocument document;
             try
             {
-                answer = JObject.Parse(json);
+                document = JsonDocument.Parse(
+                    JsonSurrogates.Replace(json));
             }
             catch (JsonException)
             {
                 return;
             }
 
-            if (Interlocked.Exchange(ref _requestedPropertiesChecked, 1) != 0)
-            {
-                return;
-            }
-
             var missing = new List<string>();
-            foreach (var name in _endpointsAndKeys.RequestedProperties
-                .OrderBy(n => n, StringComparer.Ordinal))
+            using (document)
             {
-                var split = name.Split(
-                    EVIDENCE_SEPARATOR_CHAR_ARRAY, 2);
-                var section = split.Length == 2
-                    ? answer.GetValue(split[0],
-                        StringComparison.OrdinalIgnoreCase) as JObject
-                    : null;
-                if (section == null ||
-                    section.GetValue(split[1],
-                        StringComparison.OrdinalIgnoreCase) == null)
+                var answer = document.RootElement;
+                if (answer.ValueKind != JsonValueKind.Object)
                 {
-                    missing.Add(name);
+                    return;
+                }
+
+                if (Interlocked.Exchange(
+                    ref _requestedPropertiesChecked, 1) != 0)
+                {
+                    return;
+                }
+
+                foreach (var name in _endpointsAndKeys.RequestedProperties
+                    .OrderBy(n => n, StringComparer.Ordinal))
+                {
+                    var split = name.Split(
+                        EVIDENCE_SEPARATOR_CHAR_ARRAY, 2);
+                    var covered = split.Length == 2 &&
+                        TryGetMember(answer, split[0], out var section) &&
+                        section.ValueKind == JsonValueKind.Object &&
+                        TryGetMember(section, split[1], out _);
+                    if (covered == false)
+                    {
+                        missing.Add(name);
+                    }
                 }
             }
 
@@ -1022,7 +1052,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private string AmendSendAndProcess(
             HttpRequestMessage request,
             bool checkForErrorMessages,
-            out JObject parsed,
+            out IReadOnlyDictionary<string, JsonElement> parsed,
             HumanConfidenceCall call = null)
         {
             try
@@ -1124,7 +1154,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private string ProcessResponse(
             HttpResponseMessage response, 
             bool checkForErrorMessages,
-            out JObject parsed,
+            out IReadOnlyDictionary<string, JsonElement> parsed,
             HumanConfidenceCall call = null)
         {
             parsed = null;
@@ -1157,34 +1187,30 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             if (hasData && checkForErrorMessages)
             {
-                JObject jObj;
                 try
                 {
-                    jObj = CloudRequestData.Parse(jsonResult);
+                    parsed = CloudRequestData.Parse(jsonResult);
                 }
-                catch (JsonReaderException)
+                catch (JsonException)
                 {
                     throw new CloudRequestException(
                         "Failed to parse server's response as JSON", 
                         (int)response.StatusCode, GetHeaders(),
                         ParseFailure(Mask(jsonResult, call)));
                 }
-                parsed = jObj;
-                var hasErrors = jObj.ContainsKey("errors");
-                hasData = hasErrors ?
-                    jObj.Values().Count() > 1 :
-                    jObj.Values().Any();
+                var hasErrors = parsed.TryGetValue("errors", out var errors);
+                hasData = parsed.Count > (hasErrors ? 1 : 0);
 
                 if (hasErrors)
                 {
-                    messages.AddRange(ReadTexts(jsonResult, "errors")
+                    messages.AddRange(ReadTexts(errors)
                         .Select(t => Mask(t, call)));
                 }
 
                 // Log any warnings that were returned.
-                if (jObj.ContainsKey("warnings"))
+                if (parsed.TryGetValue("warnings", out var warnings))
                 {
-                    foreach (var warning in ReadTexts(jsonResult, "warnings")
+                    foreach (var warning in ReadTexts(warnings)
                         .Select(t => Mask(t, call)))
                     {
                         Logger?.LogWarning(warning);
@@ -1382,34 +1408,44 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return false;
             }
-            JObject response;
+            JsonDocument document;
             try
             {
-                response = JObject.Parse(json);
+                document = JsonDocument.Parse(
+                    JsonSurrogates.Replace(json));
             }
-            catch (JsonReaderException)
+            catch (JsonException)
             {
                 return false;
             }
-            foreach (var member in response.Properties())
+            using (document)
             {
-                if (Named(member, FodIdMember))
+                var response = document.RootElement;
+                if (response.ValueKind != JsonValueKind.Object)
                 {
-                    return true;
+                    return false;
                 }
-                if (member.Value is JObject element)
+                foreach (var member in response.EnumerateObject())
                 {
-                    if (Named(member, BrowserDerivedMember) &&
-                        HoldsJavaScriptValue(
-                            element, response, browserDerivedTypes))
+                    if (Named(member, FodIdMember))
                     {
                         return true;
                     }
-                    if (element.Properties().Any(p =>
-                        Named(p, HumanConfidenceMember) &&
-                            IsSealed(p.Value)))
+                    if (member.Value.ValueKind == JsonValueKind.Object)
                     {
-                        return true;
+                        var element = member.Value;
+                        if (Named(member, BrowserDerivedMember) &&
+                            HoldsJavaScriptValue(
+                                element, response, browserDerivedTypes))
+                        {
+                            return true;
+                        }
+                        if (element.EnumerateObject().Any(p =>
+                            Named(p, HumanConfidenceMember) &&
+                                IsSealed(p.Value)))
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -1428,12 +1464,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// not JavaScript, so it does not stop caching.
         /// </summary>
         private static bool HoldsJavaScriptValue(
-            JObject browserDerived,
-            JObject response,
+            JsonElement browserDerived,
+            JsonElement response,
             IReadOnlyDictionary<string, string> accessible)
         {
             var listed = JavaScriptPropertyNames(response);
-            foreach (var property in browserDerived.Properties())
+            foreach (var property in browserDerived.EnumerateObject())
             {
                 if (HasValue(property.Value) == false)
                 {
@@ -1460,20 +1496,21 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// browserderived.&lt;name&gt;, the element matched in any letter
         /// case.
         /// </summary>
-        private static ISet<string> JavaScriptPropertyNames(JObject response)
+        private static ISet<string> JavaScriptPropertyNames(
+            JsonElement response)
         {
             var names = new HashSet<string>();
-            if (response.TryGetValue(
+            if (TryGetMember(
+                    response,
                     JavaScriptPropertiesMember,
-                    StringComparison.OrdinalIgnoreCase,
-                    out var token) &&
-                token is JArray array)
+                    out var array) &&
+                array.ValueKind == JsonValueKind.Array)
             {
-                foreach (var entry in array)
+                foreach (var entry in array.EnumerateArray())
                 {
-                    if (entry.Type == JTokenType.String)
+                    if (entry.ValueKind == JsonValueKind.String)
                     {
-                        var text = entry.Value<string>();
+                        var text = entry.GetString();
                         var dot = text.IndexOf('.');
                         if (dot > 0 && string.Equals(
                                 text.Substring(0, dot),
@@ -1493,16 +1530,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// True where a response value is present and not an empty or blank
         /// string.
         /// </summary>
-        private static bool HasValue(JToken value)
+        private static bool HasValue(JsonElement value)
         {
-            if (value == null || value.Type == JTokenType.Null)
+            if (value.ValueKind == JsonValueKind.Undefined ||
+                value.ValueKind == JsonValueKind.Null)
             {
                 return false;
             }
-            if (value.Type == JTokenType.String)
+            if (value.ValueKind == JsonValueKind.String)
             {
                 return string.IsNullOrWhiteSpace(
-                    value.Value<string>()) == false;
+                    value.GetString()) == false;
             }
             return true;
         }
@@ -1554,25 +1592,50 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private static bool Mentions(string json, string name) =>
             json.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        private static bool Named(JProperty property, string name) =>
+        private static bool Named(JsonProperty property, string name) =>
             string.Equals(
                 property.Name, name, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
+        /// The member of a JSON object with the name, matched exactly where
+        /// it can be and otherwise in any letter case.
+        /// </summary>
+        private static bool TryGetMember(
+            JsonElement element,
+            string name,
+            out JsonElement value)
+        {
+            if (element.TryGetProperty(name, out value))
+            {
+                return true;
+            }
+            foreach (var property in element.EnumerateObject())
+            {
+                if (Named(property, name))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+            value = default;
+            return false;
+        }
+
+        /// <summary>
         /// True for a string that is not blank.
         /// </summary>
-        private static bool IsText(JToken value) =>
-            value.Type == JTokenType.String &&
-            string.IsNullOrWhiteSpace(value.Value<string>()) == false;
+        private static bool IsText(JsonElement value) =>
+            value.ValueKind == JsonValueKind.String &&
+            string.IsNullOrWhiteSpace(value.GetString()) == false;
 
         /// <summary>
         /// True for HumanConfidence text other than High, Medium or Low.
         /// </summary>
-        private static bool IsSealed(JToken value) =>
+        private static bool IsSealed(JsonElement value) =>
             IsText(value) &&
             UnsealedHumanConfidence.Any(u => string.Equals(
                 u,
-                value.Value<string>().Trim(),
+                value.GetString().Trim(),
                 StringComparison.OrdinalIgnoreCase)) == false;
 
         /// <summary>
@@ -1905,19 +1968,35 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// The entries of a list in an answer, as text. A number and a date
-        /// are as they were sent, and a null is empty.
+        /// are as they were sent, and a null is empty. A text in place of the
+        /// list is its only entry.
         /// </summary>
-        private static IReadOnlyList<string> ReadTexts(string json, string name)
+        private static IEnumerable<string> ReadTexts(JsonElement list)
         {
-            using (var reader = new JsonTextReader(
-                new StringReader(TextReading.NumbersAsStrings(json))))
+            if (list.ValueKind == JsonValueKind.String)
             {
-                reader.DateParseHandling = DateParseHandling.None;
-                return JObject.Load(reader)
-                    .Value<JArray>(name)
-                    .Children<JValue>()
-                    .Select(t => t.Value?.ToString() ?? string.Empty)
-                    .ToList();
+                yield return list.GetString();
+            }
+            if (list.ValueKind != JsonValueKind.Array)
+            {
+                yield break;
+            }
+            foreach (var item in list.EnumerateArray())
+            {
+                switch (item.ValueKind)
+                {
+                    case JsonValueKind.Object:
+                    case JsonValueKind.Array:
+                        break;
+                    case JsonValueKind.Number:
+                        yield return item.GetRawText();
+                        break;
+                    default:
+                        // A null is empty, and true or false is True or
+                        // False.
+                        yield return item.ToString();
+                        break;
+                }
             }
         }
 
@@ -1929,10 +2008,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         {
             try
             {
-                JObject.Parse(text);
+                CloudRequestData.Parse(text);
                 return null;
             }
-            catch (JsonReaderException ex)
+            catch (JsonException ex)
             {
                 return ex;
             }
@@ -2432,8 +2511,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             if (string.IsNullOrEmpty(jsonResult) == false)
             {
-                var accessiblePropertyData = JsonConvert
-                    .DeserializeObject<LicencedProducts>(jsonResult);
+                var accessiblePropertyData = JsonSerializer
+                    .Deserialize<LicencedProducts>(jsonResult, ReadOptions);
 
                 return accessiblePropertyData.Products;
             }
@@ -2478,8 +2557,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             if (string.IsNullOrEmpty(jsonResult) == false)
             {
-                var evidenceKeys = JsonConvert
-                    .DeserializeObject<List<string>>(jsonResult);
+                var evidenceKeys = JsonSerializer
+                    .Deserialize<List<string>>(jsonResult, ReadOptions);
                 return new CloudEvidenceKeyFilter(evidenceKeys);
             }
             else

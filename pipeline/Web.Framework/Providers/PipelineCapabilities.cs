@@ -23,6 +23,7 @@
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
+using FiftyOne.Pipeline.JsonBuilder;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -95,7 +96,7 @@ namespace FiftyOne.Pipeline.Web.Framework.Providers
             else if (nonStringValue as IDictionary<string, object> != null ||
                 nonStringValue as IList<object> != null)
             {
-                return Newtonsoft.Json.JsonConvert.SerializeObject(nonStringValue);
+                return JsonText.Serialize(nonStringValue);
             }
             else
             {
@@ -145,7 +146,7 @@ namespace FiftyOne.Pipeline.Web.Framework.Providers
                             }
                             else if (nonStringValue as IDictionary<string, object> != null ||
                                 nonStringValue as IList<object> != null ){
-                                value = Newtonsoft.Json.JsonConvert.SerializeObject(nonStringValue);
+                                value = JsonText.Serialize(nonStringValue);
                             }
                             else
                             {

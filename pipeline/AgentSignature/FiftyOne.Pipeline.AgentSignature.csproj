@@ -39,14 +39,14 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)'=='netstandard2.0'">
-    <!-- The key directory and the agent card are JSON. The net10.0
-         build reads them with System.Text.Json from the base library,
-         and this build reads them with Newtonsoft. See
-         JsonReader.cs. The package
-         is named here rather than being taken from the engines project,
-         so that this project keeps compiling and keeps asking for what it
-         needs whatever the engines project depends on later. -->
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <!-- The key directory and the agent card are JSON, read with
+         System.Text.Json (see JsonReader.cs). The net10.0 build takes it
+         from the base library, and this build from the package. The
+         package is named here rather than being taken from the engines
+         project, so that this project keeps compiling and keeps asking
+         for what it needs whatever the engines project depends on
+         later. -->
+    <PackageReference Include="System.Text.Json" Version="8.0.6" />
   </ItemGroup>
 
   <ItemGroup>

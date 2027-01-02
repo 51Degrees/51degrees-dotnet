@@ -217,8 +217,7 @@ namespace FiftyOne.Did.Client
 
         /// <summary>
         /// Where the string, number, word, symbol, or space at a place in JSON
-        /// ends, or -1 where there is none. A string may be in single quotes,
-        /// which Newtonsoft.Json reads.
+        /// ends, or -1 where there is none.
         /// </summary>
         private static int EndOfToken(string json, int start)
         {
@@ -253,7 +252,7 @@ namespace FiftyOne.Did.Client
 
         private static readonly string[] JsonWords = { "true", "false", "null" };
 
-        private static bool IsQuote(char c) => c == '"' || c == '\'';
+        private static bool IsQuote(char c) => c == '"';
 
         private static bool IsNumber(char c) => c == '-' || (c >= '0' && c <= '9');
 

@@ -20,9 +20,9 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using Newtonsoft.Json;
 using System;
-using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FiftyOne.Pipeline.JsonBuilder.Converters
 {
@@ -30,14 +30,8 @@ namespace FiftyOne.Pipeline.JsonBuilder.Converters
     /// A <see cref="JsonConverter"/> that converts 
     /// <see cref="Lazy{T}"/> instances into JSON data.
     /// </summary>
-    public class LazyValueConverter : JsonConverter
+    public class LazyValueConverter : JsonConverter<object>
     {
-        /// <summary>
-        /// If true then this converter can be used for reading as well
-        /// as writing JSON.
-        /// </summary>
-        public override bool CanRead => false;
-
         /// <summary>
         /// Returns true if the converter can convert objects of the 
         /// supplied type.
@@ -51,40 +45,39 @@ namespace FiftyOne.Pipeline.JsonBuilder.Converters
         /// </returns>
         public override bool CanConvert(Type objectType)
         {
+            if (objectType == null) throw new ArgumentNullException(nameof(objectType));
             var typeToCheck = Nullable.GetUnderlyingType(objectType) ?? objectType;
             while ((typeToCheck is null) == false)
             {
                 if (typeToCheck.IsGenericType &&
                     typeToCheck.GetGenericTypeDefinition() == typeof(Lazy<>))
                     return true;
-
                 typeToCheck = typeToCheck.BaseType;
             }
             return false;
         }
 
-
         /// <summary>
-        /// Convert the data from the given reader.
+        /// Reading is not supported. The converter only writes JSON.
         /// </summary>
         /// <param name="reader">
         /// The reader to read from.
         /// </param>
-        /// <param name="objectType">
+        /// <param name="typeToConvert">
         /// The type of the object to return.
         /// </param>
-        /// <param name="existingValue">
-        /// ??
-        /// </param>
-        /// <param name="serializer">
-        /// The serializer to use when reading the JSON.
+        /// <param name="options">
+        /// The serializer options.
         /// </param>
         /// <returns>
-        /// The data object.
+        /// Never returns.
         /// </returns>
-        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        /// <exception cref="NotSupportedException">
+        /// Always thrown.
+        /// </exception>
+        public override object Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            throw new NotImplementedException();
+            throw new NotSupportedException();
         }
 
         /// <summary>
@@ -96,22 +89,20 @@ namespace FiftyOne.Pipeline.JsonBuilder.Converters
         /// <param name="value">
         /// The value to be converted to JSON
         /// </param>
-        /// <param name="serializer">
-        /// Not used.
+        /// <param name="options">
+        /// The serializer options.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown if one of the supplied parameters is null.
         /// </exception>
-        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        public override void Write(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
         {
             if (writer == null) throw new ArgumentNullException(nameof(writer));
             if (value == null) throw new ArgumentNullException(nameof(value));
-            if (serializer == null) throw new ArgumentNullException(nameof(serializer));
-
             var backedValue = value.GetType()
                 .GetProperty(nameof(Lazy<string>.Value))
                 ?.GetValue(value);
-            serializer.Serialize(writer, backedValue);
+            JsonSerializer.Serialize(writer, backedValue, backedValue?.GetType() ?? typeof(object), options);
         }
     }
 }

@@ -37,11 +37,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Did.Cloud.Tests;
 
@@ -360,16 +359,15 @@ public class DidCloudEngineEntitlementTests
                     {
                         typeof(IFlowData),
                         typeof(I51DidData),
-                        typeof(IReadOnlyDictionary<string, JToken>),
+                        typeof(IReadOnlyDictionary<string, JsonElement>),
                     },
                     null)!
                 .Invoke(_engine, new object[]
                 {
                     data,
                     aspectData,
-                    new ReadOnlyDictionary<string, JToken>(JObject.Parse(json)
-                        .Properties()
-                        .ToDictionary(p => p.Name, p => p.Value)),
+                    JsonSerializer.Deserialize<
+                        Dictionary<string, JsonElement>>(json)!,
                 });
     }
 }

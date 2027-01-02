@@ -31,12 +31,12 @@ using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -118,7 +118,7 @@ public class CloudAspectEngineCacheTests
         protected override void ProcessCloudEngine(
             IFlowData data, EchoData aspectData, string json)
         {
-            aspectData.Value = (string)JObject.Parse(json)[Product]["value"];
+            aspectData.Value = (string)JsonNode.Parse(json)[Product]["value"];
         }
     }
 
@@ -176,10 +176,10 @@ public class CloudAspectEngineCacheTests
                         WebUtility.UrlDecode(p[0]) == UserAgentField)
                     .Select(p => WebUtility.UrlDecode(p[1]))
                     .Single();
-                body = new JObject
+                body = new JsonObject
                 {
-                    [Product] = new JObject { ["value"] = userAgent },
-                }.ToString();
+                    [Product] = new JsonObject { ["value"] = userAgent },
+                }.ToJsonString();
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

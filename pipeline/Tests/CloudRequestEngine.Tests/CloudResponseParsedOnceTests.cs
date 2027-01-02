@@ -30,11 +30,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Moq.Protected;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Tests;
 
@@ -67,7 +66,7 @@ public class CloudResponseParsedOnceTests
 
         Assert.AreSame(first, second,
             "The same response was parsed again.");
-        Assert.AreEqual(3, first["first"]["count"].Value<int>());
+        Assert.AreEqual(3, first["first"].GetProperty("count").GetInt32());
 
         data.JsonResponse = "{\"third\":{}}";
         var third = data.ParsedResponse;
@@ -148,7 +147,7 @@ public class CloudResponseParsedOnceTests
             new Mock<IAspectEngine>().Object);
         data.JsonResponse = Response + "{}";
 
-        Assert.ThrowsExactly<JsonReaderException>(() => data.ParsedResponse);
+        Assert.Throws<JsonException>(() => data.ParsedResponse);
     }
 
     /// <summary>
@@ -222,25 +221,24 @@ public class CloudResponseParsedOnceTests
             "{\"device\":{\"count\":7,\"ratio\":1.5,\"name\":\"x\"," +
             "\"list\":[\"a\",\"b\"],\"objects\":[{\"k\":1}]," +
             "\"missing\":null,\"missingnullreason\":\"No match\"}}";
-        var converters = new JsonConverter[] { new CloudJsonConverter() };
+        var options = new JsonSerializerOptions()
+        {
+            Converters = { new CloudJsonConverter() },
+        };
+        var members =
+            JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json);
 
-        var fromText = JsonConvert.DeserializeObject<Dictionary<string, object>>(
-            JsonConvert.DeserializeObject<Dictionary<string, object>>(json)
-                ["device"].ToString(),
-            new JsonSerializerSettings() { Converters = converters });
-        var fromParsed = RecordingEngine.Read(
-            new System.Collections.ObjectModel.ReadOnlyDictionary<string, JToken>(
-                JObject.Parse(json)),
-            "device",
-            converters);
+        var fromText = JsonSerializer.Deserialize<Dictionary<string, object>>(
+            members["device"].GetRawText(), options);
+        var fromParsed = RecordingEngine.Read(members, "device");
 
         CollectionAssert.AreEquivalent(
             new List<string>(fromText.Keys), new List<string>(fromParsed.Keys));
         foreach (var entry in fromText)
         {
             Assert.AreEqual(
-                JsonConvert.SerializeObject(entry.Value),
-                JsonConvert.SerializeObject(fromParsed[entry.Key]),
+                JsonSerializer.Serialize(entry.Value),
+                JsonSerializer.Serialize(fromParsed[entry.Key]),
                 $"The value of '{entry.Key}' differs.");
             Assert.AreEqual(
                 entry.Value?.GetType(),
@@ -255,9 +253,9 @@ public class CloudResponseParsedOnceTests
     [TestMethod]
     public void ReadSection_NullWhenMissingOrNull()
     {
-        var response = new System.Collections.ObjectModel
-            .ReadOnlyDictionary<string, JToken>(
-                JObject.Parse("{\"device\":null}"));
+        var response =
+            JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
+                "{\"device\":null}");
 
         Assert.IsNull(RecordingEngine.Read(response, "device"));
         Assert.IsNull(RecordingEngine.Read(response, "ip"));
@@ -439,7 +437,7 @@ public class CloudResponseParsedOnceTests
             _key = key;
         }
 
-        public IReadOnlyDictionary<string, JToken> Response { get; private set; }
+        public IReadOnlyDictionary<string, JsonElement> Response { get; private set; }
 
         public Dictionary<string, object> Values { get; private set; }
 
@@ -449,18 +447,17 @@ public class CloudResponseParsedOnceTests
             new EvidenceKeyFilterWhitelist(new List<string>());
 
         public static Dictionary<string, object> Read(
-            IReadOnlyDictionary<string, JToken> response,
-            string name,
-            params JsonConverter[] converters) =>
-            ReadSection(response, name, converters);
+            IReadOnlyDictionary<string, JsonElement> response,
+            string name) =>
+            ReadSection(response, name);
 
         protected override void ProcessCloudEngine(
             IFlowData data,
             CloudAspectEngineBaseTests.TestData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             Response = response;
-            Values = ReadSection(response, _key, new CloudJsonConverter());
+            Values = ReadSection(response, _key);
         }
     }
 
@@ -482,7 +479,7 @@ public class CloudResponseParsedOnceTests
         protected override void ProcessCloudEngine(
             IFlowData data,
             CloudAspectEngineBaseTests.TestData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             base.ProcessCloudEngine(data, aspectData, response);
             Typed = CreateAPVDictionary(Values, Properties.ToList());
@@ -547,12 +544,12 @@ public class CloudResponseParsedOnceTests
     /// </summary>
     private sealed class ParsedOverTextEngine : TextEngine
     {
-        public IReadOnlyDictionary<string, JToken> Response { get; private set; }
+        public IReadOnlyDictionary<string, JsonElement> Response { get; private set; }
 
         protected override void ProcessCloudEngine(
             IFlowData data,
             CloudAspectEngineBaseTests.TestData aspectData,
-            IReadOnlyDictionary<string, JToken> response) =>
+            IReadOnlyDictionary<string, JsonElement> response) =>
             Response = response;
     }
 

@@ -30,11 +30,10 @@ using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
@@ -320,7 +319,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             IDerivedCloudData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null)
             {
@@ -334,17 +333,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
             // Only the two Properties, with the reason beside each where
             // the cloud service gives it as null.
-            var values = derived.Properties()
+            var values = derived
                 .Where(p => _propertyTypes.Any(t =>
-                    p.Name.StartsWith(t.Name, StringComparison.OrdinalIgnoreCase) &&
-                    (p.Name.Length == t.Name.Length ||
-                    p.Name.Substring(t.Name.Length).Equals(
+                    p.Key.StartsWith(t.Name, StringComparison.OrdinalIgnoreCase) &&
+                    (p.Key.Length == t.Name.Length ||
+                    p.Key.Substring(t.Name.Length).Equals(
                         "nullreason", StringComparison.OrdinalIgnoreCase))))
                 .ToDictionary(
-                    p => p.Name,
-                    p => p.Value.Type == JTokenType.Null
-                        ? null
-                        : (object)p.Value.ToString(),
+                    p => p.Key,
+                    p => (object)JsonValueText.Of(p.Value),
                     StringComparer.OrdinalIgnoreCase);
             // HumanConfidence is only ever one of its own values, so other
             // text reads as a missing value.
@@ -413,41 +410,39 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return NotRedeemed(FailureReason(data, failure));
             }
-            JObject response;
+            IReadOnlyDictionary<string, JsonElement> response;
             try
             {
                 response = CloudRequestData.Parse(json);
             }
-            catch (JsonReaderException)
+            catch (JsonException)
             {
                 return NotRedeemed(NOT_REDEEMED_REQUEST_FAILED);
             }
-            var derived = Derived(response);
+            var derived = ObjectIn(
+                response, Constants.DERIVED_ELEMENT_DATA_KEY);
             if (derived == null)
             {
                 return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
             }
-            var source = derived.GetValue(
-                Constants.HUMAN_CONFIDENCE_SOURCE,
-                StringComparison.OrdinalIgnoreCase);
-            if (source?.Type == JTokenType.Null)
+            var source = CloudRequestData.ValueIn(
+                derived, Constants.HUMAN_CONFIDENCE_SOURCE);
+            if (source.ValueKind == JsonValueKind.Null)
             {
                 // The remote server's reason names the redemption's
                 // status, and is given unchanged. Without one, the cases
                 // below are taken in order.
-                var reason = derived.GetValue(
-                    Constants.HUMAN_CONFIDENCE_SOURCE + "nullreason",
-                    StringComparison.OrdinalIgnoreCase);
-                if (reason?.Type == JTokenType.String &&
-                    string.IsNullOrEmpty(reason.Value<string>()) == false)
+                var reason = Text(CloudRequestData.ValueIn(
+                    derived,
+                    Constants.HUMAN_CONFIDENCE_SOURCE + "nullreason"));
+                if (string.IsNullOrEmpty(reason) == false)
                 {
-                    return NotRedeemed(reason.Value<string>());
+                    return NotRedeemed(reason);
                 }
             }
-            var value = derived.GetValue(
-                Constants.HUMAN_CONFIDENCE,
-                StringComparison.OrdinalIgnoreCase);
-            if (value == null)
+            var value = CloudRequestData.ValueIn(
+                derived, Constants.HUMAN_CONFIDENCE);
+            if (value.ValueKind == JsonValueKind.Undefined)
             {
                 return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
             }
@@ -474,10 +469,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 new AspectPropertyValue<string> { NoValueMessage = message });
 
         /// <summary>
-        /// The text of a JSON string, or null for any other token.
+        /// The text of a JSON string, or null for any other value or none.
         /// </summary>
-        private static string Text(JToken token) =>
-            token?.Type == JTokenType.String ? token.Value<string>() : null;
+        private static string Text(JsonElement value) =>
+            value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
         /// <summary>
         /// Which case applied where the Cloud Request Engine gave no
@@ -589,14 +584,5 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
             return false;
         }
-
-        /// <summary>
-        /// The <c>derived</c> member of a response, in any letter case, or
-        /// null where there is none.
-        /// </summary>
-        private static JObject Derived(JObject response) =>
-            response.GetValue(
-                Constants.DERIVED_ELEMENT_DATA_KEY,
-                StringComparison.OrdinalIgnoreCase) as JObject;
     }
 }

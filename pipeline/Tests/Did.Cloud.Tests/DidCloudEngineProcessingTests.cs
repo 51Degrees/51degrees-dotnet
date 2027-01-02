@@ -30,10 +30,10 @@ using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json.Linq;
 using System;
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Did.Cloud.Tests;
 
@@ -63,9 +63,8 @@ public class DidCloudEngineProcessingTests
             => base.ProcessCloudEngine(
                 data,
                 aspectData,
-                new ReadOnlyDictionary<string, JToken>(JObject.Parse(json)
-                    .Properties()
-                    .ToDictionary(p => p.Name, p => p.Value)));
+                JsonSerializer.Deserialize<
+                    Dictionary<string, JsonElement>>(json)!);
 
         public new bool CanCache(I51DidData aspectData)
             => base.CanCache(aspectData);
@@ -177,7 +176,7 @@ public class DidCloudEngineProcessingTests
         var empty = NewAspectData();
         var populated = NewAspectData();
         _engine.ProcessCloudEngine(NewFlowData(), populated,
-            "{'fodid':{'idprobglobal':'g','idproblic':'l'}}");
+            "{\"fodid\":{\"idprobglobal\":\"g\",\"idproblic\":\"l\"}}");
         Assert.IsFalse(_engine.CanCache(empty));
         Assert.IsFalse(_engine.CanCache(populated));
     }

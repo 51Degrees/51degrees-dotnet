@@ -29,7 +29,7 @@ using System;
 using System.Collections.Generic;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Exceptions;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
 
 namespace Examples.CloudEngine.FlowElements
 {
@@ -54,7 +54,7 @@ namespace Examples.CloudEngine.FlowElements
             }
         }
         //! [constructor]
-        
+
         public override string ElementDataKey => "starsign";
 
         public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
@@ -65,7 +65,7 @@ namespace Examples.CloudEngine.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             IStarSignData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             // Cast aspectData to StarSignData so the 'setter' is available.
             StarSignData starSignData = (StarSignData)aspectData;

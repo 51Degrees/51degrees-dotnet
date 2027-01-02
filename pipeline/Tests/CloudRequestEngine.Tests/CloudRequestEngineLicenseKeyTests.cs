@@ -869,7 +869,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             var error = Assert.ThrowsExactly<AggregateException>(
                 () => ProcessOnce(engine)).InnerException;
 
-            StringAssert.Contains(error.InnerException.Message, "value: (.");
+            StringAssert.Contains(error.InnerException.Message, "'(' is an invalid start");
             AssertHoldNoKey(error);
         }
 

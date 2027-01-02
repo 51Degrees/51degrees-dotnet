@@ -27,7 +27,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
 {
     /// <summary>
     /// Which texts are read as the JSON of a key directory. Each build of
-    /// the element reads JSON with a library of its own, and both must give
+    /// the element has its own copy of System.Text.Json, and both must give
     /// the same answer.
     /// </summary>
     [TestClass]
@@ -88,6 +88,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         [DataRow("\"\t\"", NotRead)]
         [DataRow("\"\\x\"", NotRead)]
         [DataRow("\"\\u00g0\"", NotRead)]
+        [DataRow("\"\\ud83d\\ude00\"", Read)]
+        [DataRow("\"\\ud83d\"", NotRead)]
         [DataRow("01", NotRead)]
         [DataRow("+1", NotRead)]
         [DataRow("1.", NotRead)]

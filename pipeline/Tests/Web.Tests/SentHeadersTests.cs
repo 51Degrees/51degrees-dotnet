@@ -84,20 +84,20 @@ public class SentHeadersTests
             var body = string.Empty;
             if (path.EndsWith("evidencekeys"))
             {
-                body = "['header.user-agent', 'header.referer', " +
-                    "'header.authorization', 'header.proxy-authorization']";
+                body = "[\"header.user-agent\", \"header.referer\", " +
+                    "\"header.authorization\", \"header.proxy-authorization\"]";
             }
             else if (path.EndsWith("accessibleproperties"))
             {
-                body = "{'Products': {'device': {'DataTier': 'tier'," +
-                    "'Properties': [{'Name': 'value','Type': 'String'," +
-                    "'Category': 'Device'}]}}}";
+                body = "{\"Products\": {\"device\": {\"DataTier\": \"tier\"," +
+                    "\"Properties\": [{\"Name\": \"value\",\"Type\": \"String\"," +
+                    "\"Category\": \"Device\"}]}}}";
             }
             else if (path.EndsWith("json"))
             {
                 Json.Enqueue(await request.Content.ReadAsStringAsync(
                     cancellationToken));
-                body = "{'device':{'value':'1'}}";
+                body = "{\"device\":{\"value\":\"1\"}}";
             }
             else
             {

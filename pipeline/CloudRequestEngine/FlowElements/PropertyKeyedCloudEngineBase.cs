@@ -20,16 +20,14 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using FiftyOne.Pipeline.CloudRequestEngine.Data;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
@@ -58,11 +56,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // It works from the cloud request data.
             new EvidenceKeyFilterWhitelist(new List<string>());
         
-        private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
-        {
-            new CloudJsonConverter()
-        };
-
         /// <summary>
         /// Constructor
         /// </summary>
@@ -97,7 +90,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             TData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (response == null)
             {
@@ -106,18 +99,21 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // A response with no section for this engine leaves its data
             // without values.
             if (response.TryGetValue(ElementDataKey, out var section) == false ||
-                section.Type == JTokenType.Null)
+                section.ValueKind == JsonValueKind.Null)
             {
                 return;
             }
-            // Access the data relating to this engine.
-            var propertyKeyed = section as JObject;
             // Access the 'Profiles' property
-            foreach(var entry in propertyKeyed["profiles"])
+            var profiles = section.GetProperty("profiles");
+            if (profiles.ValueKind == JsonValueKind.Null)
+            {
+                return;
+            }
+            foreach (var entry in profiles.EnumerateArray())
             {
                 // Iterate through the devices, reading each one and
                 // adding it to the result.
-                var propertyValues = ReadValues(entry, JSON_CONVERTERS);
+                var propertyValues = ReadValues(entry);
                 var device = CreateProfileData();
                 // Get the meta-data for properties on device instances,
                 // which is empty while the property list cannot be read.

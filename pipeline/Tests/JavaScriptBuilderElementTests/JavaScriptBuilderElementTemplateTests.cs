@@ -28,10 +28,10 @@ using FiftyOne.Pipeline.JavaScriptBuilder.Data;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json.Linq;
 using OpenQA.Selenium;
 using System.IO;
 using System.Text;
+using System.Text.Json.Nodes;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
@@ -40,7 +40,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
     {
         private WebApplication webApp { get; set; }
         private CancellationTokenSource webAppKillSwitch { get; set; }
-        private JObject jsonData { get; set; } = new();
+        private JsonObject jsonData { get; set; } = new();
         private string fullJS { get; set; } = "";
 
         /// <summary>
@@ -155,7 +155,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             Assert.IsNotNull(capturedPostData);
         }
 
-        private string BuildTemplateScript(JObject data, bool enableCookies = false)
+        private string BuildTemplateScript(JsonObject data, bool enableCookies = false)
         {
             int firstColon = ClientServerUrl.IndexOf(":");
             var javaScriptBuilderElement =
@@ -215,8 +215,8 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public void JavaScriptBuilderTemplate_PageContract_StaticJson()
         {
-            jsonData = new JObject {
-                { "device", new JObject { { "ismobile", "True" } } },
+            jsonData = new JsonObject {
+                { "device", new JsonObject { { "ismobile", "True" } } },
             };
             fullJS = BuildTemplateScript(jsonData);
 
@@ -237,12 +237,12 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public void JavaScriptBuilderTemplate_PageContract_DataTracksRefreshedJson()
         {
-            var embeddedJson = new JObject {
-                { "device", new JObject { { "snippetjavascript", "window.snippet_ran_51d = true;" } } },
-                { "javascriptProperties", new JArray { "device.snippetjavascript" } },
+            var embeddedJson = new JsonObject {
+                { "device", new JsonObject { { "snippetjavascript", "window.snippet_ran_51d = true;" } } },
+                { "javascriptProperties", new JsonArray { "device.snippetjavascript" } },
             };
-            var refreshedJson = new JObject {
-                { "device", new JObject { { "marker", "refreshed" } } },
+            var refreshedJson = new JsonObject {
+                { "device", new JsonObject { { "marker", "refreshed" } } },
             };
             jsonData = refreshedJson;
             fullJS = BuildTemplateScript(embeddedJson);
@@ -263,12 +263,12 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         [Timeout(300_000)]
         public void JavaScriptBuilderTemplate_EvidenceBox_RidesPostBodyAndInputsRecordOnly()
         {
-            var embeddedJson = new JObject {
-                { "device", new JObject { { "snippetjavascript", "window.snippet_ran_51d = true;" } } },
-                { "javascriptProperties", new JArray { "device.snippetjavascript" } },
+            var embeddedJson = new JsonObject {
+                { "device", new JsonObject { { "snippetjavascript", "window.snippet_ran_51d = true;" } } },
+                { "javascriptProperties", new JsonArray { "device.snippetjavascript" } },
             };
-            jsonData = new JObject {
-                { "device", new JObject { { "marker", "refreshed" } } },
+            jsonData = new JsonObject {
+                { "device", new JsonObject { { "marker", "refreshed" } } },
             };
             capturedPostData = null;
             fullJS = "window.fodEvidence = { 'id.email': 'user@example.com' };"
@@ -357,7 +357,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
             // Build code fragments
 
-            Func<string, string, string, string, string, (JObject json, string expectedData, string testCode)> BuildNewDataObject = (propName, prefixJunk, propSetExpr, suffixJunk, expectedData)
+            Func<string, string, string, string, string, (JsonObject json, string expectedData, string testCode)> BuildNewDataObject = (propName, prefixJunk, propSetExpr, suffixJunk, expectedData)
                 =>
             {
                 string propSetFlag = $"{propName}_snippet_set_block_called_51d";
@@ -372,9 +372,9 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 string testCode = $"return window.{propSetFlag};";
 
                 return (
-                    new JObject {
-                        { "device", new JObject { { propName, propCode } } },
-                        { "javascriptProperties", new JArray { $"device.{propName}" } },
+                    new JsonObject {
+                        { "device", new JsonObject { { propName, propCode } } },
+                        { "javascriptProperties", new JsonArray { $"device.{propName}" } },
                     },
                     expectedData,
                     testCode
@@ -383,7 +383,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
             // Reusable blocks
 
-            Func<JObject, string> BuildScript = (jsonData) =>
+            Func<JsonObject, string> BuildScript = (jsonData) =>
             {
                 int firstColon = ClientServerUrl.IndexOf(":");
                 var javaScriptBuilderElement =
@@ -553,7 +553,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             capturedCompleted = false;
             webAppKillSwitch.Cancel();
             await webApp.StopAsync();
-            jsonData.RemoveAll();
+            jsonData.Clear();
         }
     }
 }

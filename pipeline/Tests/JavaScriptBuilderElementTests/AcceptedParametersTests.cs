@@ -32,10 +32,10 @@ using FiftyOne.Pipeline.JsonBuilder.FlowElement;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
@@ -583,8 +583,8 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         private static void AssertParameters(string script, string expected)
         {
             CollectionAssert.AreEquivalent(
-                JsonConvert.DeserializeObject<Dictionary<string, string>>(
-                    expected),
+                JsonSerializer.Deserialize<Dictionary<string, string>>(
+                    expected.Replace('\'', '"')),
                 Parameters(script));
         }
 
@@ -599,7 +599,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             var match = Regex.Match(script,
                 @"renderedParameters = function\(\) \{ return (\{.*?\}); \};");
             Assert.IsTrue(match.Success, "The script has no parameters.");
-            return JsonConvert.DeserializeObject<Dictionary<string, string>>(
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(
                 match.Groups[1].Value);
         }
 

@@ -26,7 +26,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using FiftyOne.Pipeline.Core.Data;
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 using System.Linq;
 using FiftyOne.Pipeline.Core.Attributes;
 

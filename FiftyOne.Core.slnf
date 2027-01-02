@@ -132,6 +132,7 @@
       "pipeline\\Tests\\Did.Examples.Tests\\FiftyOne.Did.Examples.Tests.csproj",
       "pipeline\\Tests\\Did.Tests\\FiftyOne.Did.Tests.csproj",
       "pipeline\\Tests\\AgentSignatureStandardTests\\FiftyOne.Pipeline.AgentSignatureStandardTests.csproj",
+      "pipeline\\Tests\\JsonBuilderStandardTests\\FiftyOne.Pipeline.JsonBuilderStandardTests.csproj",
       "pipeline\\Tests\\AgentSignatureTests\\FiftyOne.Pipeline.AgentSignatureTests.csproj",
       "pipeline\\Tests\\Benchmarks\\FiftyOne.Pipeline.Benchmarks.csproj",
       "pipeline\\Tests\\CloudRequestEngine.Examples.Tests\\FiftyOne.Pipeline.CloudRequestEngine.Examples.Tests.csproj",

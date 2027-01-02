@@ -33,10 +33,10 @@ using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Tests;
 
@@ -115,11 +115,10 @@ public class CloudAspectEngineMissingProductTests
         protected override void ProcessCloudEngine(
             IFlowData data,
             RecordingData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             ResponsesRead++;
-            var values = response[Product]
-                .ToObject<Dictionary<string, object>>();
+            var values = ReadSection(response, Product);
             aspectData.PopulateFrom(
                 CreateAPVDictionary(values, Properties.ToList()));
         }

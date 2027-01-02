@@ -30,11 +30,10 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Did.Cloud.FlowElements
 {
@@ -71,10 +70,6 @@ namespace FiftyOne.Did.Cloud.FlowElements
         /// for the life of the process.
         /// </remarks>
         private readonly List<IAspectPropertyMetaData> _propertyTypes;
-
-        private static readonly JsonConverter[] JsonConverters = {
-            new CloudJsonConverter()
-        };
         private ComponentMetaDataDefault _componentMetaData;
 
         /// <summary>
@@ -108,7 +103,7 @@ namespace FiftyOne.Did.Cloud.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             I51DidData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
             if (response == null) throw new ArgumentNullException(nameof(response));
@@ -120,7 +115,7 @@ namespace FiftyOne.Did.Cloud.FlowElements
             // Upstream cloud service omitted the fodid block (e.g.
             // id.usage evidence was not provided), so there is nothing to
             // populate.
-            var propertyValues = ReadValues(fodidEntry.Value, JsonConverters);
+            var propertyValues = ReadValues(fodidEntry.Value);
             if (propertyValues == null)
             {
                 return;

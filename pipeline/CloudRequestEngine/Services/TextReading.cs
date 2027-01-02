@@ -20,12 +20,11 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 {
@@ -208,35 +207,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
             return result.ToString();
         }
 
-        /// <summary>
-        /// The JSON with each number written as a string, so that it keeps
-        /// its own digits when it is read. A text that is not JSON is
-        /// returned as it is.
-        /// </summary>
-        /// <param name="json">The JSON.</param>
-        /// <returns>The JSON with no number in it.</returns>
-        internal static string NumbersAsStrings(string json)
-        {
-            var result = new StringBuilder(json.Length);
-            for (int i = 0, end; i < json.Length; i = end)
-            {
-                end = EndOfToken(json, i);
-                if (end < 0)
-                {
-                    return json;
-                }
-                var quote = IsNumber(json[i]) ? "\"" : string.Empty;
-                result.Append(quote).Append(json, i, end - i).Append(quote);
-            }
-            return result.ToString();
-        }
-
         private static bool IsJson(string text)
         {
             try
             {
-                JToken.Parse(text);
-                return true;
+                using (JsonDocument.Parse(text))
+                {
+                    return true;
+                }
             }
             catch (JsonException)
             {
@@ -246,8 +224,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 
         /// <summary>
         /// Where the string, number, word, symbol, or space at a place in JSON
-        /// ends, or -1 where there is none. A string may be in single quotes,
-        /// which Newtonsoft.Json reads.
+        /// ends, or -1 where there is none.
         /// </summary>
         private static int EndOfToken(string json, int start)
         {
@@ -282,7 +259,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
 
         private static readonly string[] JsonWords = { "true", "false", "null" };
 
-        private static bool IsQuote(char c) => c == '"' || c == '\'';
+        private static bool IsQuote(char c) => c == '"';
 
         private static bool IsNumber(char c) => c == '-' || (c >= '0' && c <= '9');
 

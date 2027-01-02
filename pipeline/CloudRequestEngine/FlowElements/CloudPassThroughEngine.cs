@@ -21,15 +21,16 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.CloudRequestEngine.Data;
+using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 {
@@ -132,7 +133,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             ICloudPassThroughData aspectData,
-            IReadOnlyDictionary<string, JToken> response)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null)
             {
@@ -150,12 +151,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 StringComparer.OrdinalIgnoreCase);
             if (element != null)
             {
-                foreach (var property in element.Properties())
+                foreach (var property in element)
                 {
-                    values[property.Name] =
-                        property.Value.Type == JTokenType.Null
-                            ? null
-                            : (object)property.Value.ToString();
+                    values[property.Key] = JsonValueText.Of(property.Value);
                 }
             }
             var result = CreateAPVDictionary(values, metaData);

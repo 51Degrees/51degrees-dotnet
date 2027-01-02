@@ -26,10 +26,72 @@ These changes can break an application on .NET 8 or .NET 9:
 - `FiftyOne.Pipeline.Engines`, `FiftyOne.Pipeline.AgentSignature` and
   `FiftyOne.DeviceDetection.PropertyKeyed` give a .NET 8 or .NET 9 application
   their .NET Standard build, the one .NET Framework applications use. In that
-  build `FiftyOne.Pipeline.Engines` reads JSON with Newtonsoft.Json and
-  decompresses data files with SharpZipLib, which it brings as dependencies,
-  and the agent signature element reads JSON with Newtonsoft.Json and verifies
-  RSA-PSS and ECDSA P-256 signatures with BouncyCastle.
+  build `FiftyOne.Pipeline.Engines` reads JSON with the System.Text.Json
+  package and decompresses data files with SharpZipLib, which it brings as
+  dependencies, and the agent signature element reads JSON with the
+  System.Text.Json package and verifies RSA-PSS and ECDSA P-256 signatures
+  with BouncyCastle.
+
+### System.Text.Json in place of Newtonsoft.Json
+
+The packages, examples, and tests no longer use Newtonsoft.Json. They read and
+write JSON with System.Text.Json, which is part of .NET 10 and comes as a
+package for the .NET Standard builds. The text the JSON and JavaScript builders
+write is the same as before, apart from what's said below about your own classes.
+
+These changes can break an application on any platform:
+
+- Six converters are now System.Text.Json converters. They are
+  `CloudJsonConverter` in `FiftyOne.Pipeline.CloudRequestEngine.Data`, and
+  `AspectPropertyValueConverter`, `IPAddressValueConverter`,
+  `JavaScriptConverter`, `LazyValueConverter`, and `WeightedValueConverter` in
+  `FiftyOne.Pipeline.JsonBuilder.Converters`.
+- Three members of the JSON builder take System.Text.Json's `JsonConverter`.
+  They are the `JsonBuilderElement` constructor, the obsolete
+  `JsonBuilderElementBuilder` constructor that takes converters, and
+  `JsonBuilderElementBuilder.SetJsonConverters`. If you've written a converter
+  for Newtonsoft.Json, write it again for System.Text.Json. The builder uses
+  it for any type it converts, and copies the JSON it writes into its own text.
+- Where one of your own classes is a property's value, the JSON builder leaves
+  out a member marked `JsonIgnore`, from either library, or `IgnoreDataMember`.
+  It follows `DataContract` and `DataMember` too, and a data contract lists
+  what's written, so `IgnoreDataMember` has no effect in one. If one class gives
+  two members the same name, the first is written, where that was an error. If
+  your class hides a property of its base class, the order can differ.
+  Newtonsoft.Json's other attributes, `ShouldSerialize` methods, and
+  `JsonConvert.DefaultSettings` have no effect now. If one of its properties
+  throws, you get the builder's error JSON, and the error is in the Flow Data.
+- A cloud engine's values that are JSON objects are
+  `Dictionary<string, object>` where they were Newtonsoft.Json's `JObject`. An
+  integer too large for `Int32` is an `Int64`, where it was an error.
+- A response from the cloud service, or a configuration file, that isn't valid
+  JSON throws System.Text.Json's `JsonException` where it threw
+  Newtonsoft.Json's `JsonReaderException`. JSON with single quotes, names with
+  no quotes, comments, or trailing commas isn't valid in a response.
+- A number in a list from the cloud service is given with a decimal point in
+  every culture.
+- The Device Detection package no longer brings `Microsoft.CSharp`.
+- An application that used Newtonsoft.Json only because these packages brought
+  it has to reference it itself.
+
+These changes can affect an application on .NET Framework:
+
+- The packages bring System.Text.Json 8. An application that doesn't use
+  `FiftyOne.Pipeline.Web` needs binding redirects for System.Text.Json and
+  System.Runtime.CompilerServices.Unsafe, and for the other packages
+  System.Text.Json depends on where their versions differ. SDK-style projects
+  generate them by default. Other projects generate them with
+  `AutoGenerateBindingRedirects` set to `true`, or list them in `App.config`.
+- A site that uses `FiftyOne.Pipeline.Web` needs no redirects for these
+  packages, because the package loads the later version from the site's folders
+  itself. You can remove the redirects for Newtonsoft.Json and
+  Newtonsoft.Json.Schema, and the reference to Newtonsoft.Json.Schema, if
+  nothing else in the site uses them.
+- `JsonLoader` reads your own class by System.Text.Json's rules, as it does on
+  .NET. It fills public properties and not fields, and a property with the type
+  `object` gets a `JsonElement`.
+- `Request.Browser` gives a value that's a JSON object as JSON on one line, where
+  it was indented.
 
 ### Data files are loaded by published date
 
@@ -509,7 +571,8 @@ text again. The values they give are the same, except for these:
 - Text that looks like a date, such as `2026-11-30T09:00:00Z`, is now given as it
   was sent. Until now it was read as a date, so a `String` Property gave an error
   and the text in a list was changed. If your own engine gives a Property the type
-  `DateTime`, it still gets a date, but one with the type `Object` gets the text.
+  `DateTime`, it still gets a date from the usual ISO 8601 forms, but one with
+  the type `Object` gets the text.
 - The date, number, and depth settings in your application's
   `JsonConvert.DefaultSettings` don't change how the response is read any more.
 
@@ -520,8 +583,8 @@ This can need action if you've written your own cloud engine:
   that overrides the old one works as before, but it gets a compiler warning,
   which stops a build that treats warnings as errors.
 - To move over, override the new one and read your engine's part of the response
-  with `ReadSection`. Every engine gets the same parsed response, so don't change
-  it.
+  with `ReadSection`. The response is a dictionary of System.Text.Json's
+  `JsonElement` by name, and every engine gets the same one.
 - Code that finds `ProcessCloudEngine` by its name alone, with reflection, has to
   give the parameter types too.
 

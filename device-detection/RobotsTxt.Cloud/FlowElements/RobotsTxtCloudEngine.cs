@@ -27,11 +27,10 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.DeviceDetection.RobotsTxt.Cloud.FlowElements;
 
@@ -77,8 +76,6 @@ public class RobotsTxtCloudEngine : CloudAspectEngineBase<RobotsTxtDataCloud>
     public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
         new EvidenceKeyFilterWhitelist(new List<string>());
 
-    private static JsonConverter[] JSON_CONVERTERS = [new CloudJsonConverter()];
-
     /// <summary>
     /// Perform the processing for this engine:
     /// 1. Extract properties relevant to this engine from the JSON.
@@ -102,13 +99,13 @@ public class RobotsTxtCloudEngine : CloudAspectEngineBase<RobotsTxtDataCloud>
     protected override void ProcessCloudEngine(
         IFlowData data,
         RobotsTxtDataCloud aspectData,
-        IReadOnlyDictionary<string, JToken> response)
+        IReadOnlyDictionary<string, JsonElement> response)
     {
         ArgumentNullException.ThrowIfNull(aspectData);
 
         // A response with no section for this engine leaves its data
         // without values.
-        var propertyValues = ReadSection(response, "robotstxt", JSON_CONVERTERS);
+        var propertyValues = ReadSection(response, "robotstxt");
         if (propertyValues == null)
         {
             return;
