@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -64,7 +64,7 @@ namespace FiftyOne.Pipeline.Examples.Shared
         /// A list of all the evidence keys that this Flow Element can
         /// make use of.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter => new EvidenceKeyFilterWhitelist(
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } = new EvidenceKeyFilterWhitelist(
             new List<string>()
         {
             Constants.PRIMECHECKER_EVIDENCE_KEY

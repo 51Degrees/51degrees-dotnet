@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ using FiftyOne.Pipeline.Web.Services;
 using FiftyOne.Pipeline.Web.Shared;
 using FiftyOne.Pipeline.Web.Shared.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -43,10 +44,8 @@ namespace FiftyOne.Pipeline.Web.Tests;
 
 /// <summary>
 /// The JavaScript or JSON made for a request is cached only where it is
-/// known to be complete. An element that cannot say which evidence keys it
-/// accepts, such as a Cloud Request Engine that has not reached the cloud,
-/// can lose values of the request, and a browser must not keep the result.
-/// These go through the middleware with the built-in services and an element
+/// known to be complete, with every value of the request that the Pipeline
+/// accepts. These go through the middleware with the built-in services and an element
 /// that fails when each test says.
 /// </summary>
 [TestClass]
@@ -188,6 +187,32 @@ public class ClientsideCompletenessTests
         }
     }
 
+    /// <summary>
+    /// Keeps the warnings and errors the service logs.
+    /// </summary>
+    private sealed class ServiceLogger : ILogger<ClientsidePropertyService>
+    {
+        public List<string> Messages { get; } = new List<string>();
+
+        public IDisposable BeginScope<TState>(TState state) => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception exception,
+            Func<TState, Exception, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                Messages.Add(formatter(state, exception));
+            }
+        }
+    }
+
+    private ServiceLogger _logger;
     private StubElement _element;
     private AskingBuilder _builder;
     private IPipeline _pipeline;
@@ -198,6 +223,7 @@ public class ClientsideCompletenessTests
     public void Init()
     {
         var loggers = NullLoggerFactory.Instance;
+        _logger = new ServiceLogger();
         _element = new StubElement();
         _builder = new AskingBuilder();
         _pipeline = new PipelineBuilder(loggers)
@@ -218,7 +244,7 @@ public class ClientsideCompletenessTests
             new FiftyOneJSService(
                 new ClientsidePropertyService(
                     _pipeline,
-                    NullLogger<ClientsidePropertyService>.Instance),
+                    _logger),
                 Options.Create(new PipelineWebIntegrationOptions()),
                 flowDataProvider),
             flowDataProvider,
@@ -233,7 +259,7 @@ public class ClientsideCompletenessTests
 
     /// <summary>
     /// The filter cannot be read as the evidence is added, and can be from
-    /// then on. All the evidence is lost, and no error is recorded.
+    /// then on.
     /// </summary>
     [TestMethod]
     [DataRow(JavaScriptPath, false)]
@@ -270,8 +296,7 @@ public class ClientsideCompletenessTests
     }
 
     /// <summary>
-    /// What is left of the evidence can be the whole evidence of another
-    /// request, whose ETag the browser holds. It must not get a 304.
+    /// The content is sent, and not a 304, whatever ETag the request has.
     /// </summary>
     [TestMethod]
     [DataRow(JavaScriptPath)]
@@ -439,6 +464,53 @@ public class ClientsideCompletenessTests
         _builder.Served = () => _element.OnRead = () => throw NotReady();
 
         AssertNotCached(Send(JavaScriptPath, Query));
+    }
+
+    /// <summary>
+    /// One response says once why it is not cached, although what the
+    /// Pipeline accepts is asked for before the content is made and again as
+    /// the headers are set.
+    /// </summary>
+    [TestMethod]
+    [DataRow(JavaScriptPath, false, null)]
+    [DataRow(JavaScriptPath, true, null)]
+    [DataRow(JsonPath, false, null)]
+    [DataRow(JsonPath, true, null)]
+    [DataRow(JavaScriptPath, false, "*")]
+    [DataRow(JavaScriptPath, true, "*")]
+    [DataRow(JsonPath, false, "*")]
+    [DataRow(JsonPath, true, "*")]
+    public void NotCached_ReasonLoggedOnce(
+        string path, bool valueLost, string ifNoneMatch)
+    {
+        if (valueLost)
+        {
+            FailOnceOnMark();
+        }
+        else
+        {
+            _element.OnInclude = _ => throw NotReady();
+        }
+
+        AssertNotCached(Send(path, Query, ifNoneMatch));
+
+        Assert.HasCount(
+            1, _logger.Messages, string.Join("; ", _logger.Messages));
+    }
+
+    /// <summary>
+    /// The first time of asking has nothing to log, so the reason is logged
+    /// where only the second finds it.
+    /// </summary>
+    [TestMethod]
+    public void ThrowsAsTheHeadersAreSet_ReasonLoggedOnce()
+    {
+        _builder.Served = () => _element.OnInclude = _ => throw NotReady();
+
+        AssertNotCached(Send(JavaScriptPath, Query));
+
+        Assert.HasCount(
+            1, _logger.Messages, string.Join("; ", _logger.Messages));
     }
 
     /// <summary>

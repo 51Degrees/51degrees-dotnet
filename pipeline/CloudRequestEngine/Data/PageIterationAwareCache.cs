@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -31,8 +31,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// The engine's results cache, which neither serves nor stores the
     /// answer to a request carrying a session id, a sequence, a JA4 or
     /// HTTP/2 settings, because the cloud's answer to such a request is
-    /// made for one visitor, or a <c>51D_</c> query or cookie value the
-    /// cloud does not list.
+    /// made for one visitor, or a value whose name the cloud lists, or starts
+    /// <c>51D_</c>, and whose key the cloud does not list.
     /// <para>
     /// A page iteration carries the session id and the sequence, and the
     /// iteration carrying the browser test answers has to reach the cloud,
@@ -45,8 +45,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// <para>
     /// Every <c>51D_</c> value has to be part of the cache key, so that two
     /// requests differing only in such a value never share an answer. The
-    /// key holds the name and value of every key the engine's filter
-    /// accepts, which takes in every <c>51D_</c> query and cookie value. A
+    /// key holds the name of every key the engine's filter accepts, which
+    /// takes in every <c>51D_</c> query and cookie value, and the value as
+    /// the engine sends it, so Referer without its query string. A
     /// snippet such as the browser tests picks a new name after the prefix
     /// each time it is served, so an answer stored for an unlisted name is
     /// seldom asked for again, and the cache leaves a request carrying one
@@ -69,22 +70,22 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 
         private readonly IFlowCache _inner;
 
-        private readonly Func<string, bool> _isListed;
+        private readonly Func<string, bool> _skipsCacheFor;
 
         /// <summary>
         /// Wraps the cache the engine was given.
         /// </summary>
         /// <param name="inner">The cache.</param>
-        /// <param name="isListed">
-        /// True for an evidence key the cloud service listed.
+        /// <param name="skipsCacheFor">
+        /// True for an evidence key the cache leaves a request alone for.
         /// </param>
         public PageIterationAwareCache(
             IFlowCache inner,
-            Func<string, bool> isListed)
+            Func<string, bool> skipsCacheFor)
         {
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));
-            _isListed = isListed ??
-                throw new ArgumentNullException(nameof(isListed));
+            _skipsCacheFor = skipsCacheFor ??
+                throw new ArgumentNullException(nameof(skipsCacheFor));
         }
 
         /// <inheritdoc/>
@@ -101,7 +102,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         /// <param name="key">The request.</param>
         /// <returns>The cached answer, or null.</returns>
         public IElementData this[IFlowData key]
-            => IsUncached(key) || HasUnlistedStoredValue(key)
+            => IsUncached(key) || SkipsCache(key)
                 ? null
                 : _inner[key];
 
@@ -113,7 +114,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         public void Put(IFlowData key, IElementData value)
         {
             if (IsUncached(key) == false &&
-                HasUnlistedStoredValue(key) == false)
+                SkipsCache(key) == false)
             {
                 _inner.Put(key, value);
             }
@@ -123,12 +124,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         public void Dispose() => _inner.Dispose();
 
         /// <summary>
-        /// True when the request carries a <c>51D_</c> query or cookie value
-        /// whose key the cloud service did not list.
+        /// True when the cache leaves the request alone because of one of its
+        /// evidence keys.
         /// </summary>
         /// <param name="data">The request.</param>
         /// <returns>True if the cache must leave the request alone.</returns>
-        private bool HasUnlistedStoredValue(IFlowData data)
+        private bool SkipsCache(IFlowData data)
         {
             if (data == null)
             {
@@ -136,8 +137,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
             }
             foreach (var key in data.GetEvidence().AsDictionary().Keys)
             {
-                if (CloudEvidenceKeyFilter.IsStoredValue(key) &&
-                    _isListed(key) == false)
+                if (_skipsCacheFor(key))
                 {
                     return true;
                 }

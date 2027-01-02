@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -50,13 +50,32 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             string input,
             out SfDictionary result)
         {
+            return TryParseDictionary(
+                input, StringComparer.Ordinal, out result);
+        }
+
+        /// <summary>
+        /// Parse a field value as an RFC 8941 dictionary.
+        /// </summary>
+        /// <param name="input">The field value.</param>
+        /// <param name="comparer">
+        /// What compares the keys of members and parameters, which is
+        /// ordinal.
+        /// </param>
+        /// <param name="result">The dictionary parsed.</param>
+        /// <returns>True if the whole field value was read.</returns>
+        public static bool TryParseDictionary(
+            string input,
+            IEqualityComparer<string> comparer,
+            out SfDictionary result)
+        {
             result = null;
             if (input == null)
             {
                 return false;
             }
 
-            var dictionary = new SfDictionary();
+            var dictionary = new SfDictionary(comparer);
             var position = 0;
             SkipSpaces(input, ref position);
             if (position >= input.Length)
@@ -77,8 +96,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 if (position < input.Length && input[position] == '=')
                 {
                     position++;
-                    if (TryParseMemberValue(input, ref position, out member)
-                        == false)
+                    if (TryParseMemberValue(
+                        input, ref position, comparer, out member) == false)
                     {
                         return false;
                     }
@@ -89,7 +108,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                     // with whatever parameters follow it.
                     var start = position;
                     if (TryParseParameters(
-                        input, ref position, out var parameters) == false)
+                        input,
+                        ref position,
+                        comparer,
+                        out var parameters) == false)
                     {
                         return false;
                     }
@@ -138,7 +160,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             }
             var position = 0;
             SkipSpaces(input, ref position);
-            if (TryParseItemAt(input, ref position, out var item) == false)
+            if (TryParseItemAt(
+                input, ref position, StringComparer.Ordinal, out var item)
+                == false)
             {
                 return false;
             }
@@ -207,22 +231,42 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             return null;
         }
 
+        /// <summary>
+        /// Find a parameter by name and read it as text only where it was
+        /// written as a String, in quotes. A Token gives null.
+        /// </summary>
+        /// <param name="parameters">The parameters to search.</param>
+        /// <param name="name">The parameter name.</param>
+        /// <returns>
+        /// The parameter value, or null when the parameter was absent or
+        /// held anything but a String.
+        /// </returns>
+        public static string GetQuotedStringParameter(
+            IList<SfParameter> parameters,
+            string name)
+        {
+            return TryGetParameter(parameters, name, out var value)
+                ? value as string
+                : null;
+        }
+
         private static bool TryParseMemberValue(
             string input,
             ref int position,
+            IEqualityComparer<string> comparer,
             out SfMember member)
         {
             member = null;
             var start = position;
             if (position < input.Length && input[position] == '(')
             {
-                if (TryParseInnerList(input, ref position, out var items)
-                    == false)
+                if (TryParseInnerList(
+                    input, ref position, comparer, out var items) == false)
                 {
                     return false;
                 }
                 if (TryParseParameters(
-                    input, ref position, out var parameters) == false)
+                    input, ref position, comparer, out var parameters) == false)
                 {
                     return false;
                 }
@@ -233,7 +277,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 return true;
             }
 
-            if (TryParseItemAt(input, ref position, out var item) == false)
+            if (TryParseItemAt(
+                input, ref position, comparer, out var item) == false)
             {
                 return false;
             }
@@ -245,6 +290,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
         private static bool TryParseInnerList(
             string input,
             ref int position,
+            IEqualityComparer<string> comparer,
             out IList<SfItem> items)
         {
             items = null;
@@ -268,8 +314,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                     items = list;
                     return true;
                 }
-                if (TryParseItemAt(input, ref position, out var item)
-                    == false)
+                if (TryParseItemAt(
+                    input, ref position, comparer, out var item) == false)
                 {
                     return false;
                 }
@@ -286,6 +332,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
         private static bool TryParseItemAt(
             string input,
             ref int position,
+            IEqualityComparer<string> comparer,
             out SfItem item)
         {
             item = null;
@@ -295,8 +342,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             {
                 return false;
             }
-            if (TryParseParameters(input, ref position, out var parameters)
-                == false)
+            if (TryParseParameters(
+                input, ref position, comparer, out var parameters) == false)
             {
                 return false;
             }
@@ -307,13 +354,19 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             return true;
         }
 
+        private static readonly Func<SfParameter, string> NameOf =
+            parameter => parameter.Name;
+
         private static bool TryParseParameters(
             string input,
             ref int position,
+            IEqualityComparer<string> comparer,
             out IList<SfParameter> parameters)
         {
-            var list = new List<SfParameter>();
-            parameters = list;
+            // Most items have no parameters, and share one empty list.
+            parameters = Array.Empty<SfParameter>();
+            List<SfParameter> list = null;
+            var index = default(KeyIndex<SfParameter>);
             while (position < input.Length && input[position] == ';')
             {
                 position++;
@@ -338,24 +391,13 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 // wins. Adding both would leave this element reading a
                 // different tag, expiry or agent from every other
                 // verifier, because callers take the first match.
-                var existing = -1;
-                for (var i = 0; i < list.Count; i++)
+                if (list == null)
                 {
-                    if (string.Equals(
-                        list[i].Name, name, StringComparison.Ordinal))
-                    {
-                        existing = i;
-                        break;
-                    }
+                    list = new List<SfParameter>();
+                    parameters = list;
                 }
-                if (existing >= 0)
-                {
-                    list[existing] = new SfParameter(name, value);
-                }
-                else
-                {
-                    list.Add(new SfParameter(name, value));
-                }
+                index.Add(
+                    list, NameOf, new SfParameter(name, value), comparer);
             }
             return true;
         }

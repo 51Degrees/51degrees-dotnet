@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -45,15 +45,36 @@ namespace FiftyOne.Pipeline.Core.FailHandling.ExceptionCaching
         public DateTime DateTime => _dateTime;
 
         /// <summary>
+        /// When the exception did happen, on the clock that recovery
+        /// periods are measured with.
+        /// </summary>
+        internal TimeSpan Moment { get; }
+
+        /// <summary>
         /// Designated constructor.
         /// </summary>
         /// <param name="exception">
         /// The exception.
         /// </param>
         public CachedException(Exception exception)
+            : this(exception, MonotonicClock.Now())
+        {
+        }
+
+        /// <summary>
+        /// Constructor for an exception timed by another clock.
+        /// </summary>
+        /// <param name="exception">
+        /// The exception.
+        /// </param>
+        /// <param name="moment">
+        /// The value of <see cref="Moment"/>.
+        /// </param>
+        internal CachedException(Exception exception, TimeSpan moment)
         {
             _exception = exception;
             _dateTime = DateTime.Now;
-        }   
+            Moment = moment;
+        }
     }
 }

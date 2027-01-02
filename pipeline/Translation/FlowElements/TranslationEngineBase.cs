@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -65,6 +65,12 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
     /// configured using the <see cref="MissingTranslationBehavior"/> enum.
     /// See <see cref="TranslationEngineBuilder.SetMissingTranslationBehavior(MissingTranslationBehavior)"/>.
     /// </summary>
+    /// <remarks>
+    /// This element reads the Element Data of the elements before it. The
+    /// data of an on-premise Engine is not safe to use from several threads
+    /// at once, so do not put this element in a parallel group with another
+    /// that reads the same Engine's data.
+    /// </remarks>
     public class TranslationEngineBase<T> :
         FlowElementBase<T, IElementPropertyMetaData>
         where T : ITranslationData
@@ -78,7 +84,8 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
         private readonly Translator _emptyTranslator;
 
         /// <summary>
-        /// Locale code of the fixed translation language, if provided.
+        /// Locale code of the fixed translation language, if provided, or
+        /// the language as given where there is no source for it.
         /// </summary>
         private readonly string _fixedLanguage;
 
@@ -160,7 +167,9 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
         /// <param name="fixedLanguage">
         /// Fixed language to translate to. If this is set, the engine will always
         /// translate to this language. Otherwise (null or empty) the engine will
-        /// get the language from the evidence.
+        /// get the language from the evidence. A locale such as "fr_FR" or
+        /// "fr-FR", or a language on its own. "fr" gives the first French
+        /// source, in alphabetical order of their locales.
         /// </param>
         /// <param name="behavior">
         /// The behavior of the translation engine when a translation is missing
@@ -207,11 +216,17 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
             _sourceElementDataKey = sourceElementDataKey.Trim();
             _behavior = behavior;
             _emptyTranslator = new Translator(behavior);
-            _fixedLanguage = fixedLanguage != null ? ValidateLocale(fixedLanguage) : null;
             Languages = ParseSources(sources, _behavior);
+            _fixedLanguage = string.IsNullOrWhiteSpace(fixedLanguage) ?
+                null :
+                Languages.GetFixedLocale(
+                    ValidateLocale(fixedLanguage) ?? fixedLanguage);
 
-            _evidenceKeyFilter =
-                new EvidenceKeyFilterWhitelist(_evidenceKeyWhiteListValues);
+            // An element accepts only the evidence that can change its
+            // results, which none can with a fixed language.
+            _evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
+                _fixedLanguage == null ?
+                    _evidenceKeyWhiteListValues : new List<string>());
             _translationProperties = translations.ToArray();
             _properties = _translationProperties
                 .Select(translation => translation.DestinationProperty)
@@ -263,9 +278,11 @@ namespace FiftyOne.Pipeline.Translation.FlowElements
             }
 
             // Get the translator from the languages configured for this engine.
-            if (Languages.TryGetTranslator(
-                language,
-                out var translations) == false)
+            Translator translations;
+            var found = _fixedLanguage != null ?
+                Languages.TryGetFixedTranslator(language, out translations) :
+                Languages.TryGetTranslator(language, out translations);
+            if (found == false)
             {
                 if (_behavior == MissingTranslationBehavior.FlowError)
                 {

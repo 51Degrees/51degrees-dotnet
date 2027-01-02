@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -149,7 +149,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                             // Mark the span before the exception carries
                             // on into the error handling below.
                             activity?.SetStatus(
-                                ActivityStatusCode.Error, ex.Message);
+                                ActivityStatusCode.Error,
+                                ErrorLog.MessageOf(element, ex, data));
                             throw;
                         }
                         finally
@@ -196,7 +197,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                     data.AddError(innerException, element, true, !suppress);
                     if (suppress && Logger.IsEnabled(LogLevel.Debug))
                     {
-                        Logger.LogDebug(innerException,
+                        ErrorLog.Write(
+                            Logger, LogLevel.Debug, innerException, element, data,
                             "Suppressed error during processing of " +
                             $"'{element?.GetType().Name}'.");
                     }

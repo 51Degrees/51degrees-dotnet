@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,11 +25,11 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Configuration;
 using FiftyOne.Pipeline.Engines.TestHelpers;
+using FiftyOne.Pipeline.Tests.Shared;
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -45,10 +45,12 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
     public class PipelineOverheadTests
     {
         /// <summary>
-        /// The most a Process call may cost, in milliseconds. These tests
-        /// only look for gross performance problems, so the limit fits the
-        /// slowest machine the tests run on, with room to spare. Measured
-        /// per call at rc 41d4145, slowest first:
+        /// The most processor time a Process call may cost, in milliseconds.
+        /// Processor time is what the call itself uses, however busy the
+        /// machine is. These tests only look for gross performance problems,
+        /// so the limit is over three times the most a quiet machine took
+        /// below, and is the same on every machine. Measured by elapsed
+        /// time, which is no less, per call at rc 41d4145, slowest first:
         /// - AMD EPYC 7551, 64 processors, Linux, quiet (issue #301):
         ///   no cache 0.1109 to 0.1384 ms, cache 0.1091 to 0.1221 ms,
         ///   concurrency about 0.123 ms on each of 64 threads.
@@ -99,8 +101,7 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
         public void PipelineOverhead_NoCache()
         {
             int iterations = 10000;
-            var stopwatch = new Stopwatch();
-            stopwatch.Start();
+            var start = ThreadCpuTime.Now;
             for (int i = 0; i < iterations; i++)
             {
                 using (var flowData = _pipeline.CreateFlowData())
@@ -108,10 +109,9 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
                     flowData.Process();
                 }
             }
-            stopwatch.Stop();
 
             double msOverheadPerCall =
-                stopwatch.Elapsed.TotalMilliseconds / iterations;
+                (ThreadCpuTime.Now - start).TotalMilliseconds / iterations;
             Console.WriteLine($"Build log: PipelineOverhead_NoCache " +
                 $"{msOverheadPerCall}ms per call ({Machine})");
             Assert.IsLessThan(MaxMsPerCall,
@@ -133,13 +133,14 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
                 Builder = new LruPutCacheBuilder(),
                 Size = 100
             }));
-            // Set process cost to 2 ms, four times the limit. Therefore the
-            // test cannot be passed unless the cache is mitigating this cost
-            // as it should do.
-            _engine.SetProcessCost(20000);
+            // Count the calls that reach the engine, as only the first should
+            // when the cache is working.
+            int processed = 0;
+            _engine.OnProcessEngineEntered +=
+                () => Interlocked.Increment(ref processed);
 
             int iterations = 10000;
-            var stopwatch = Stopwatch.StartNew();
+            var start = ThreadCpuTime.Now;
             for (int i = 0; i < iterations; i++)
             {
                 using (var flowData = _pipeline.CreateFlowData()) {
@@ -147,10 +148,12 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
                         .Process();
                 }
             }
-            stopwatch.Stop();
 
             double msOverheadPerCall =
-                stopwatch.Elapsed.TotalMilliseconds / iterations;
+                (ThreadCpuTime.Now - start).TotalMilliseconds / iterations;
+            Assert.AreEqual(1, processed,
+                "Every call after the first should be answered from the " +
+                "cache.");
             Console.WriteLine($"Build log: PipelineOverhead_Cache " +
                 $"{msOverheadPerCall}ms per call ({Machine})");
             Assert.IsLessThan(MaxMsPerCall,
@@ -160,7 +163,10 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
 
         /// <summary>
         /// Check that the overhead of the pipeline is not too high when
-        /// running in multi-threaded environment.
+        /// running in multi-threaded environment. Each thread's processor
+        /// time is measured. It does not include time spent waiting for
+        /// another thread, which
+        /// <see cref="Pipeline_ProcessDoesNotHoldUpAnotherThread"/> checks.
         /// Note that this test is only intended to catch gross performance
         /// problems. In general, the overhead of the pipeline should be
         /// well below this threshold.
@@ -178,15 +184,14 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
             {
                 tasks.Add(new Task<TimeSpan>(() =>
                 {
-                    var stopwatch = Stopwatch.StartNew();
+                    var start = ThreadCpuTime.Now;
                     for (int j = 0; j < iterations; j++)
                     {
                         using (var flowData = _pipeline.CreateFlowData()) {
                             flowData.Process();
                         }
                     }
-                    stopwatch.Stop();
-                    return stopwatch.Elapsed;
+                    return ThreadCpuTime.Now - start;
                 }));
             }
             // Start all tasks together
@@ -210,6 +215,74 @@ namespace FiftyOne.Pipeline.Engines.Tests.Performance
                     $"{string.Join(",", results.OrderByDescending(r => r))}");
         }
 
+        /// <summary>
+        /// Check that a Process call does not stop to wait, such as for a
+        /// sleep, which processor time does not show. The few waits that are
+        /// allowed are for the runtime's own work, such as collecting
+        /// garbage. The count is only there on Linux.
+        /// </summary>
+        [TestMethod]
+        [OSCondition(OperatingSystems.Linux)]
+        public void PipelineOverhead_DoesNotWait()
+        {
+            int iterations = 10000;
+            var before = ThreadWaits.Count;
+            for (int i = 0; i < iterations; i++)
+            {
+                using (var flowData = _pipeline.CreateFlowData())
+                {
+                    flowData.Process();
+                }
+            }
 
+            var waits = ThreadWaits.Count - before;
+            Console.WriteLine($"{waits} waits in {iterations} calls");
+            Assert.IsLessThan(iterations / 10, waits,
+                $"The thread waited {waits} times in {iterations} calls.");
+        }
+
+        /// <summary>
+        /// Check that a Process call does not wait for one that is running on
+        /// another thread. The first call is held in the engine, and the
+        /// second has to finish while it is.
+        /// </summary>
+        [TestMethod]
+        public void Pipeline_ProcessDoesNotHoldUpAnotherThread()
+        {
+            // Only ends the test if a call hangs.
+            var hangGuard = TimeSpan.FromMinutes(1);
+            using var held = new ManualResetEventSlim(false);
+            using var release = new ManualResetEventSlim(false);
+            int processed = 0;
+            _engine.OnProcessEngineEntered += () =>
+            {
+                if (Interlocked.Increment(ref processed) == 1)
+                {
+                    held.Set();
+                    release.Wait();
+                }
+            };
+            void Process()
+            {
+                using (var flowData = _pipeline.CreateFlowData())
+                {
+                    flowData.Process();
+                }
+            }
+
+            var first = new Thread(Process) { IsBackground = true };
+            var second = new Thread(Process) { IsBackground = true };
+            first.Start();
+            var firstHeld = held.Wait(hangGuard);
+            second.Start();
+            var secondFinished = second.Join(hangGuard);
+            release.Set();
+            first.Join();
+            second.Join();
+
+            Assert.IsTrue(firstHeld, "The first call never reached the engine.");
+            Assert.IsTrue(secondFinished,
+                "A Process call waited for one running on another thread.");
+        }
     }
 }

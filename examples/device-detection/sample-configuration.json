@@ -212,9 +212,9 @@ Each property value is set to the default for that property.*/
           /*See FiftyOne.Pipeline.Engines.FiftyOne.FlowElements.ShareUsageBuilderBase`1.SetShareAllEvidence(Boolean)*/,
           "SetShareAllEvidence": false
           /*See FiftyOne.Pipeline.Engines.FiftyOne.FlowElements.ShareUsageBuilderBase`1.SetBlockedHttpHeaders(List`1)*/,
-          "SetBlockedHttpHeaders": "All HTTP Headers are shared except cookies that do not start with 51D_"
+          "SetBlockedHttpHeaders": "All HTTP Headers are shared except Cookie, Authorization, and Proxy-Authorization, and Referer is shared without its query string"
           /*See FiftyOne.Pipeline.Engines.FiftyOne.FlowElements.ShareUsageBuilderBase`1.SetBlockedHttpHeader(String)*/,
-          "SetBlockedHttpHeader": "All HTTP Headers are shared except cookies that do not start with 51D_"
+          "SetBlockedHttpHeader": "All HTTP Headers are shared except Cookie, Authorization, and Proxy-Authorization, and Referer is shared without its query string"
           /*See FiftyOne.Pipeline.Engines.FiftyOne.FlowElements.ShareUsageBuilderBase`1.SetIgnoreFlowDataEvidenceFilter(String)*/,
           "SetIgnoreFlowDataEvidenceFilter": "All values are shared"
           /*See FiftyOne.Pipeline.Engines.FiftyOne.FlowElements.ShareUsageBuilderBase`1.SetSharePercentage(Double)*/,

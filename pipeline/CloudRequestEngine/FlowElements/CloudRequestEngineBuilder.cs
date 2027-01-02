@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -93,6 +93,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
         /// does, because one that follows them has done so before the
         /// engine sees the answer.
+        /// An exception it throws is given back as the same object, with the
+        /// License Key, the sealed result, and the transaction hidden in its
+        /// message where that can be set. Nothing else on it is changed.
         /// </param>
         public CloudRequestEngineBuilder(
             ILoggerFactory loggerFactory,
@@ -520,8 +523,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 catch (Exception disposeEx)
                 {
                     _loggerFactory.CreateLogger<CloudRequestEngineBuilder>()
-                        .LogWarning(disposeEx,
-                            "Failed to dispose engine after warmup failure.");
+                        .LogWarning(
+                            "Failed to dispose engine after warmup failure. " +
+                            "{Error}",
+                            engine.ErrorText(disposeEx));
                 }
                 throw;
             }
@@ -619,6 +624,28 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
+        /// Create the handler that suspends requests after failures. A test
+        /// can replace it to set the clocks of the handler and strategy.
+        /// </summary>
+        /// <param name="strategy">
+        /// The strategy that decides how long requests are suspended.
+        /// </param>
+        /// <param name="logger">
+        /// The logger of the engine.
+        /// </param>
+        /// <returns>The handler</returns>
+        internal virtual WindowedFailHandler CreateFailHandler(
+            IRecoveryStrategy strategy, ILogger logger)
+        {
+            return new WindowedFailHandler(
+                strategy,
+                _failuresToEnterRecovery,
+                TimeSpan.FromSeconds(_failuresWindowSeconds),
+                logger,
+                nameof(CloudRequestEngine));
+        }
+
+        /// <summary>
         /// Create a new engine using the current configuration.
         /// </summary>
         /// <param name="properties">
@@ -651,12 +678,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         NormalizeProperties(_requestedProperties),
                 },
                 _timeout,
-                new WindowedFailHandler(
-                    failThrottlingStrategy,
-                    _failuresToEnterRecovery,
-                    TimeSpan.FromSeconds(_failuresWindowSeconds),
-                    logger,
-                    nameof(CloudRequestEngine)));
+                CreateFailHandler(failThrottlingStrategy, logger));
             engine.SetHumanConfidencePages(
                 _humanConfidencePageCapacity,
                 TimeSpan.FromSeconds(_humanConfidencePageLifetimeSeconds));

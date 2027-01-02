@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,6 +25,12 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Threading;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.Data
 {
@@ -38,7 +44,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         private const string PROCESS_STARTED_KEY = "process-started";
 
         /// <summary>
-        /// The raw JSON response returned by the 51Degrees cloud service. 
+        /// The JSON response of the 51Degrees cloud service. <c>(hidden)</c>
+        /// is written for the License Key and, in the reason a Property has no
+        /// value, for the request's sealed Human Confidence result,
+        /// transaction, challenge, and page id. Everything else is as the
+        /// service sent it.
         /// </summary>
         public string JsonResponse
         {
@@ -47,11 +57,104 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         }
 
         /// <summary>
-        /// The raw JSON response if processing has set it, or null. Unlike
-        /// <see cref="JsonResponse"/>, this never waits for lazy loading.
+        /// <see cref="JsonResponse"/> if processing has set it, or null. This
+        /// never waits for lazy loading.
         /// </summary>
         internal string JsonResponseIfSet =>
             TryGet(JSON_RESPONSE_KEY, out var value) ? value?.ToString() : null;
+
+        /// <summary>
+        /// The JSON response keyed by its top level members, such as
+        /// 'device' or 'ip', parsed once and shared by every cloud engine
+        /// that reads it. Null when there is no response.
+        /// </summary>
+        /// <remarks>
+        /// The same tokens are given to every reader, so they must not be
+        /// changed. Setting <see cref="JsonResponse"/> to other text means
+        /// the next read parses that text.
+        /// </remarks>
+        /// <exception cref="Newtonsoft.Json.JsonReaderException">
+        /// Thrown when the response is not a JSON object.
+        /// </exception>
+        public IReadOnlyDictionary<string, JToken> ParsedResponse
+        {
+            get
+            {
+                var json = JsonResponse;
+                if (string.IsNullOrEmpty(json))
+                {
+                    return null;
+                }
+                var parsed = Volatile.Read(ref _parsed);
+                if (parsed == null || ReferenceEquals(parsed.Json, json) == false)
+                {
+                    // Two readers that get here at once each parse the
+                    // same text, and either result is right.
+                    parsed = new ParsedJson(json, Parse(json));
+                    Volatile.Write(ref _parsed, parsed);
+                }
+                return parsed.Response;
+            }
+        }
+
+        /// <summary>
+        /// Parse a cloud response, keeping text as the text it is. By
+        /// default text with the form of a date is read as one.
+        /// </summary>
+        /// <exception cref="JsonReaderException">
+        /// Thrown when the text is not a JSON object.
+        /// </exception>
+        internal static JObject Parse(string json)
+        {
+            using (var reader = new JsonTextReader(new StringReader(json))
+            {
+                DateParseHandling = DateParseHandling.None,
+            })
+            {
+                var result = JObject.Load(reader);
+                // Anything after the object is an error, as it is to
+                // JObject.Parse.
+                while (reader.Read())
+                {
+                }
+                return result;
+            }
+        }
+
+        private ParsedJson _parsed;
+
+        /// <summary>
+        /// Set the response, together with the object the engine has
+        /// already parsed it into, so that it is not parsed again.
+        /// </summary>
+        /// <param name="json">The response.</param>
+        /// <param name="parsed">
+        /// The response parsed, or null to parse it when it is first read.
+        /// </param>
+        internal void SetResponse(string json, JObject parsed)
+        {
+            JsonResponse = json;
+            Volatile.Write(
+                ref _parsed,
+                parsed == null ? null : new ParsedJson(json, parsed));
+        }
+
+        /// <summary>
+        /// A response and its parsed form, kept together so that a reader
+        /// can tell the parsed form belongs to the response it read.
+        /// </summary>
+        private sealed class ParsedJson
+        {
+            public ParsedJson(string json, JObject parsed)
+            {
+                Json = json;
+                Response = new ReadOnlyDictionary<string, JToken>(parsed);
+            }
+
+            public string Json { get; }
+
+            public IReadOnlyDictionary<string, JToken> Response { get; }
+        }
 
         /// <summary>
         /// Flag to confirm that the CloudRequestEngine has started processing.

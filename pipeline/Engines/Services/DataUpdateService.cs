@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -68,6 +68,37 @@ namespace FiftyOne.Pipeline.Engines.Services
         // timer threads at once, so it is only used under its own lock.
         private readonly Random _rnd = new Random();
         private readonly object _rndLock = new object();
+
+        /// <summary>
+        /// How many times a refresh from a new file is tried, and the
+        /// reading of its header before that.
+        /// </summary>
+        private const int RefreshTries = 10;
+
+        /// <summary>
+        /// The wait between those tries.
+        /// </summary>
+        private static readonly TimeSpan RefreshRetryDelay =
+            TimeSpan.FromMilliseconds(200);
+
+        /// <summary>
+        /// The time now, for how long a watched file is waited for. A test
+        /// sets its own.
+        /// </summary>
+        internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
+        /// <summary>
+        /// Renames the first file over the second. A test sets its own.
+        /// </summary>
+        internal Action<string, string> RenameOver { get; set; } =
+            RenameOverFile;
+
+        /// <summary>
+        /// The URL the 51Degrees Distributor serves data files from, which
+        /// the 51Degrees on-premise engine builders set.
+        /// </summary>
+        internal static readonly Uri DistributorUrl =
+            new Uri("https://distributor.51degrees.com/api/v2/download");
 
         /// <summary>
         /// The write time .NET gives a file that is not there.
@@ -206,6 +237,13 @@ namespace FiftyOne.Pipeline.Engines.Services
 				_timerFactory = timerFactory;
 			}
 		}
+
+		/// <summary>
+		/// Converts a local date to UTC, by the time zone of the machine.
+		/// Only unit tests set it, to give local dates a fixed offset.
+		/// </summary>
+		internal Func<DateTime, DateTime> LocalToUtc { get; set; } =
+			local => local.ToUniversalTime();
 
 		#region Public methods
 
@@ -359,6 +397,9 @@ namespace FiftyOne.Pipeline.Engines.Services
 									watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
 									watcher.Changed += DataFileUpdated;
 									watcher.Created += DataFileUpdated;
+									watcher.Error += DataFileWatcherError;
+									dataFile.WatchedFileWriteTime = _fileSystem.File
+										.GetLastWriteTimeUtc(dataFile.DataFilePath);
 									watcher.EnableRaisingEvents = true;
 									dataFile.FileWatcher = watcher;
 								}
@@ -450,12 +491,25 @@ namespace FiftyOne.Pipeline.Engines.Services
         /// thrown whether or not the file was disposed.
         /// </returns>
         /// <exception cref="DataUpdateException">
-        /// Thrown if some problem occurs during the update process.
+        /// Thrown if some problem occurs during the update process. Two
+        /// failures are not thrown. They are logged as an error and their
+        /// status is returned. One is a failed request when a file was put in
+        /// place of the data file since the engine loaded its data, and the
+        /// file system watcher is off. The other is a file in place that
+        /// cannot be used, when the watcher is on or the file was not written
+        /// since.
         /// </exception>
 		/// <exception cref="ArgumentNullException">
 		/// Thrown if the parameter is null
 		/// </exception>
 		/// <remarks>
+		/// When there is a data update URL, the check requests it and does not
+		/// look at the file in place of the data file. With no such URL, it
+		/// refreshes the engine from that file when it is newer. The
+		/// 51Degrees Distributor's own URL with no License Key counts as no
+		/// URL, as the Distributor serves nothing without one.
+		/// To be given every failure of the check and have none thrown, use
+		/// <see cref="CheckForUpdate(IOnPremiseAspectEngine, string, out Exception)"/>.
 		/// A refresh of the engine waits for one already in progress, which
 		/// includes the file watcher's wait for a changed data file to be
 		/// readable.
@@ -473,12 +527,87 @@ namespace FiftyOne.Pipeline.Engines.Services
 			var dataFile = engine.GetDataFileMetaData(dataFileIdentifier);
 			if(dataFile != null)
 			{ 
-				result = CheckForUpdate(dataFile, true);
+				result = CheckForUpdate(
+					dataFile,
+					true,
+					OnUpdateStarted,
+					OnUpdateComplete,
+					(ex, statusOnly) =>
+					{
+						if (statusOnly)
+						{
+							LogUpdateException(
+								ex, dataFile as AspectEngineDataFile);
+						}
+						return statusOnly;
+					});
 			}
 			else
 			{
 				result = AutoUpdateStatus.AUTO_UPDATE_NO_CONFIGURATION;
 			}
+			return result;
+		}
+
+		/// <summary>
+		/// Checks for an update as
+		/// <see cref="CheckForUpdate(IOnPremiseAspectEngine, string)"/> does,
+		/// and gives a failure of the check to the caller in place of
+		/// throwing it. The failure is not logged as an error.
+		/// </summary>
+		/// <param name="engine">
+		/// The engine to check for
+		/// </param>
+		/// <param name="dataFileIdentifier">
+		/// The identifier of the data file to check for.
+		/// If the engine has only one data file then this parameter is
+		/// ignored, and can be null.
+		/// </param>
+		/// <param name="error">
+		/// What made the check fail, which is a
+		/// <see cref="DataUpdateException"/> for every failure the service
+		/// expects, or null when the check did not fail.
+		/// </param>
+		/// <returns>
+		/// The result of the update check, which is the status of the failure
+		/// when there is one.
+		/// </returns>
+		/// <exception cref="ArgumentNullException">
+		/// Thrown if the engine is null
+		/// </exception>
+		/// <remarks>
+		/// An exception from a handler of <see cref="CheckForUpdateStarted"/>
+		/// or <see cref="CheckForUpdateComplete"/> is no failure of the check
+		/// and is thrown.
+		/// </remarks>
+		public AutoUpdateStatus CheckForUpdate(
+			IOnPremiseAspectEngine engine,
+			string dataFileIdentifier,
+			out Exception error)
+		{
+			if (engine == null)
+			{
+				throw new ArgumentNullException(nameof(engine));
+			}
+
+			error = null;
+			var dataFile = engine.GetDataFileMetaData(dataFileIdentifier);
+			if (dataFile == null)
+			{
+				return AutoUpdateStatus.AUTO_UPDATE_NO_CONFIGURATION;
+			}
+			Exception failure = null;
+			var result = CheckForUpdate(
+				dataFile,
+				true,
+				OnUpdateStarted,
+				OnUpdateComplete,
+				(ex, statusOnly) =>
+				{
+					failure = ex;
+					return true;
+				});
+			error = failure;
 			return result;
 		}
 
@@ -689,8 +818,60 @@ namespace FiftyOne.Pipeline.Engines.Services
 		}
 
         /// <summary>
-        /// Refreshes the engine from the file the watcher reported, then
-        /// raises <see cref="CheckForUpdateComplete"/> with the result.
+        /// Event handler that is called when the watcher reports an error,
+        /// such as more events arriving than it can hold. An event for the
+        /// data file can be among the lost ones, so when the file has a write
+        /// time the service has not seen it is handled as a changed file is.
+        /// Otherwise nothing is done.
+        /// </summary>
+        /// <param name="sender">
+        /// The <see cref="FileSystemWatcher"/> sender of the event.
+        /// </param>
+        /// <param name="e">
+        /// The event arguments.
+        /// </param>
+        private void DataFileWatcherError(object sender, ErrorEventArgs e)
+        {
+            AspectEngineDataFile dataFile = null;
+#pragma warning disable CA1031 // Do not catch general exception types
+            try
+            {
+                lock (_configurations)
+                {
+                    dataFile = _configurations.FirstOrDefault(c =>
+                        c.FileWatcher != null && c.FileWatcher == sender);
+                }
+                if (dataFile == null || dataFile.TimerClosed)
+                {
+                    return;
+                }
+                _logger.LogWarning(
+                    e.GetException(),
+                    "The file system watcher for the data file " +
+                    $"'{dataFile.DataFilePath}' reported an error, so the " +
+                    "file is checked for a change it may have missed.");
+                if (WrittenSinceLastUpdate(dataFile, dataFile.DataFilePath) &&
+                    _fileSystem.File.GetLastWriteTimeUtc(dataFile.DataFilePath) !=
+                        dataFile.WatchedFileWriteTime)
+                {
+                    DataFileUpdated(sender, new FileSystemEventArgs(
+                        WatcherChangeTypes.Changed,
+                        Path.GetDirectoryName(dataFile.DataFilePath),
+                        Path.GetFileName(dataFile.DataFilePath)));
+                }
+            }
+            catch (Exception ex)
+            {
+                // The watcher raises this event on a thread it owns.
+                LogUpdateException(ex, dataFile);
+            }
+#pragma warning restore CA1031 // Do not catch general exception types
+        }
+
+        /// <summary>
+        /// Refreshes the engine from the file the watcher reported when the
+        /// file's data is newer, then raises
+        /// <see cref="CheckForUpdateComplete"/> with the result.
         /// </summary>
         /// <remarks>
         /// A failed update is logged before the event is raised, as on the
@@ -700,6 +881,7 @@ namespace FiftyOne.Pipeline.Engines.Services
         private void DataFileUpdatedInternal(object sender, FileSystemEventArgs e, AspectEngineDataFile dataFile)
         {
             AutoUpdateStatus status = AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
+			DateTime dataTime = default;
 
 			OnUpdateStarted(new DataUpdateEventArgs()
 			{
@@ -711,7 +893,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 				try
 				{
 					// Get the last modified time of the new data file
-					DateTime dataTime = _fileSystem.File.GetLastWriteTimeUtc(e.FullPath);
+					dataTime = _fileSystem.File.GetLastWriteTimeUtc(e.FullPath);
 					// A file that is not there is not newer, so there is
 					// nothing to apply.
 					if (dataTime <= MissingFileWriteTime)
@@ -735,12 +917,12 @@ namespace FiftyOne.Pipeline.Engines.Services
 								// lock, so stop waiting once the file is closed.
 								bool fileLockable = false;
 								bool fileGone = false;
-								DateTime timeout = DateTime.UtcNow.AddMinutes(10);
+								DateTime timeout = UtcNow().AddMinutes(10);
 
 								while (fileLockable == false &&
 									fileGone == false &&
 									dataFile.TimerClosed == false &&
-									timeout > DateTime.UtcNow)
+									timeout > UtcNow())
 								{
 									try
 									{
@@ -757,9 +939,13 @@ namespace FiftyOne.Pipeline.Engines.Services
 									{
 										fileGone = true;
 									}
-									catch (IOException)
+									catch (Exception ex) when (
+										ex is IOException ||
+										ex is UnauthorizedAccessException)
 									{
-										// Wait for half a second before trying again.
+										// In use, or not yet readable by this
+										// process. Wait for half a second
+										// before trying again.
 										Task.Delay(500).Wait();
 									}
 								}
@@ -770,8 +956,13 @@ namespace FiftyOne.Pipeline.Engines.Services
 								}
 								else if (fileLockable)
 								{
-									// Complete the update
-									status = UpdatedDataAvailable(dataFile);
+									status = IsNewerThanLoaded(
+										dataFile,
+										dataFile.DataFilePath,
+										out var published) ?
+										UpdatedDataAvailable(
+											dataFile, published) :
+										AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
 								}
 								else
 								{
@@ -793,6 +984,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 						dataUpdateException.Status :
 						AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
 					LogUpdateException(ex, dataFile);
+					CheckAgainIfChanged(dataFile, e.FullPath, dataTime);
 				}
 			}
 
@@ -818,6 +1010,28 @@ namespace FiftyOne.Pipeline.Engines.Services
             var written = _fileSystem.File.GetLastWriteTimeUtc(path);
             return written > MissingFileWriteTime &&
                 written > dataFile.LastUpdateFileModifiedTime;
+        }
+
+        /// <summary>
+        /// Has a file checked once more when it changed during a check that
+        /// failed. A copy can give the file its original write time, which is
+        /// earlier than the one recorded, as its last step. So any other
+        /// write time counts here, and not only a later one.
+        /// </summary>
+        private void CheckAgainIfChanged(
+            AspectEngineDataFile dataFile,
+            string path,
+            DateTime checkedWriteTime)
+        {
+            lock (dataFile.UpdateSyncLock)
+            {
+                if (dataFile.LastUpdateFileModifiedTime == checkedWriteTime &&
+                    _fileSystem.File.GetLastWriteTimeUtc(path) !=
+                        checkedWriteTime)
+                {
+                    dataFile.LastUpdateFileModifiedTime = default;
+                }
+            }
         }
 
         /// <summary>
@@ -890,9 +1104,11 @@ namespace FiftyOne.Pipeline.Engines.Services
 
 		/// <summary>
 		/// Runs the check for an update on start-up. When the check fails
-		/// and the data file has local data, the failure is logged as a
-		/// warning and the engine uses the local data. With no local data,
-		/// the failure is passed to the caller.
+		/// and the data file has local data, the engine uses the local data
+		/// and the failure is logged as a warning. No warning is logged when
+		/// the local data file cannot be opened or its header cannot be read,
+		/// as loading it then fails, and that error passes to the caller.
+		/// With no local data, the failure is passed to the caller.
 		/// </summary>
 		/// <remarks>
 		/// The start callbacks run before the check and the completion
@@ -935,11 +1151,20 @@ namespace FiftyOne.Pipeline.Engines.Services
 							dataFile.Identifier,
 							status), result);
 					}
-					_logger.LogWarning(failure, string.Format(
-						CultureInfo.InvariantCulture,
-						Messages.MessageAutoUpdateOnStartupUsesLocalData,
-						dataFile.Identifier,
-						status));
+					if (CanUseLocalData(dataFile))
+					{
+						_logger.LogWarning(failure, string.Format(
+							CultureInfo.InvariantCulture,
+							Messages.MessageAutoUpdateOnStartupUsesLocalData,
+							dataFile.Identifier,
+							status));
+					}
+					else
+					{
+						LogDebugMessage(() => $"Update on start-up ended with " +
+							$"{status} and the local data cannot be used: " +
+							$"{failure}", dataFile);
+					}
 				}
 			}
 			finally
@@ -961,6 +1186,35 @@ namespace FiftyOne.Pipeline.Engines.Services
 			return dataFile.Configuration.DataStream != null ||
 				(string.IsNullOrEmpty(dataFile.DataFilePath) == false &&
 				_fileSystem.File.Exists(dataFile.DataFilePath));
+		}
+
+		/// <summary>
+		/// True when the local data is in memory, or is a file that can be
+		/// opened and whose header can be read. The rest of the file is only
+		/// read when the engine loads it.
+		/// </summary>
+		private bool CanUseLocalData(AspectEngineDataFile dataFile)
+		{
+			if (dataFile.Configuration.DataStream != null)
+			{
+				return true;
+			}
+			if (CanOpen(dataFile.DataFilePath) == false)
+			{
+				return false;
+			}
+			try
+			{
+				dataFile.PublishedDateFromFile?.Invoke(dataFile.DataFilePath);
+				return true;
+			}
+#pragma warning disable CA1031 // Do not catch general exception types
+			// What the engine builder set can throw anything.
+			catch (Exception)
+#pragma warning restore CA1031 // Do not catch general exception types
+			{
+				return false;
+			}
 		}
 
 		/// <summary>
@@ -1101,8 +1355,9 @@ namespace FiftyOne.Pipeline.Engines.Services
 		/// False if it was triggered by a timer expiring and is therefore
 		/// running in a background thread.
 		/// </param>
-		private AutoUpdateStatus CheckForUpdate(object state, bool manualUpdate)
-			=> CheckForUpdate(state, manualUpdate, OnUpdateComplete);
+		/// <param name="onUpdateComplete">
+		/// Called with the result once the check has ended.
+		/// </param>
         private AutoUpdateStatus CheckForUpdate(object state, bool manualUpdate, Action<DataUpdateCompleteArgs> onUpdateComplete)
 			=> CheckForUpdate(state, manualUpdate, OnUpdateStarted, onUpdateComplete);
 
@@ -1119,16 +1374,27 @@ namespace FiftyOne.Pipeline.Engines.Services
 		/// <param name="onUpdateComplete">
 		/// Called with the result once the check has ended.
 		/// </param>
+		/// <param name="onFailure">
+		/// Given for a check the application asks for, and null for any
+		/// other. Called with an exception that made the check fail, and with
+		/// true when a caller that has no place for the error is to be given
+		/// only its status. Returns true when the failure has been dealt with,
+		/// so only its status is returned. The exception is thrown when this
+		/// returns false or is null.
+		/// </param>
 		private AutoUpdateStatus CheckForUpdate(
 			object state,
 			bool manualUpdate,
 			Action<DataUpdateEventArgs> onUpdateStarted,
-			Action<DataUpdateCompleteArgs> onUpdateComplete)
+			Action<DataUpdateCompleteArgs> onUpdateComplete,
+			Func<Exception, bool, bool> onFailure = null)
         {
             AutoUpdateStatus result = AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
             AspectEngineDataFile dataFile = state as AspectEngineDataFile;
             LogDebugMessage(() => $"Starting {nameof(CheckForUpdate)} with {nameof(result)} = {result}", dataFile);
             bool newDataAvailable = false;
+			DateTime published = default;
+			bool statusOnly = false;
 
 			onUpdateStarted(new DataUpdateEventArgs()
 			{
@@ -1147,38 +1413,54 @@ namespace FiftyOne.Pipeline.Engines.Services
 				{
 					LogInfoMessage(Messages.MessageAutoUpdateCheck, dataFile);
 
-					// Only check the file system if the file system watcher
-					// is not enabled and the engine is using a temporary file.
-					if (dataFile.Configuration.FileSystemWatcherEnabled == false &&
-						string.IsNullOrEmpty(dataFile.DataFilePath) == false &&
-						string.IsNullOrEmpty(dataFile.TempDataFilePath) == false)
+					// A check the application asks for either requests the
+					// update URL or looks at the file in place. A check on a
+					// timer can do both. Before there is an engine, as on
+					// start-up, the data file on disk is not a new one.
+					var programmatic = onFailure != null;
+					var hasFile = dataFile.Engine != null &&
+						string.IsNullOrEmpty(dataFile.DataFilePath) == false;
+					var watcherOff =
+						dataFile.Configuration.FileSystemWatcherEnabled == false;
+					var fromUrl =
+						string.IsNullOrEmpty(
+							dataFile.Configuration.DataUpdateUrl) == false &&
+						(programmatic == false ||
+							NeedsLicenseKey(dataFile) == false);
+
+					// Earlier releases looked at the file only when it was
+					// written after the engine's copy and the watcher was
+					// off, and made the request only when it was not. A
+					// caller with no place for the error is thrown no error
+					// for a step that those releases did not take.
+					// The first value is for a write time that cannot be read.
+					statusOnly = fromUrl == false && watcherOff == false;
+					var writtenAfterCopy =
+						hasFile &&
+						(watcherOff || fromUrl == false) &&
+						WrittenAfterCopy(dataFile);
+					statusOnly = fromUrl == (watcherOff && writtenAfterCopy);
+
+					if (programmatic ?
+						fromUrl == false && hasFile :
+						watcherOff && writtenAfterCopy)
 					{
 						LogInfoMessage(Messages.MessageAutoUpdateCheckFileSystem, dataFile);
-
-						// We use last write time as creation time can be 
-						// unreliable for this check.
-						// For example, if a file exists with created date 
-						// yesterday and a new file is manually copied over 
-						// the top then the creation date will not change.
-						var fileWriteTime = _fileSystem.File.GetLastWriteTimeUtc(
-							dataFile.DataFilePath);
-						var tempFileWriteTime = _fileSystem.File.GetLastWriteTimeUtc(
-							dataFile.TempDataFilePath);
-
-						// If the data file is newer than the temp file currently
-						// being used by the engine the we need to tell the engine
-						// to refresh itself.
-						if (fileWriteTime > tempFileWriteTime)
-						{
-							newDataAvailable = true;
-						}
+						newDataAvailable = IsFileInPlaceNewer(
+							dataFile,
+							writtenAfterCopy,
+							out published);
 					}
 					LogDebugMessage(() => $"{nameof(newDataAvailable)} is yet {newDataAvailable}", dataFile);
 
+					// The file can be disposed while the file system is
+					// checked, and nothing is downloaded for it then.
 					if (newDataAvailable == false &&
-						string.IsNullOrEmpty(dataFile.Configuration.DataUpdateUrl) == false)
+						dataFile.TimerClosed == false &&
+						fromUrl)
 					{
-						result = CheckForUpdateFromUrl(dataFile);
+						result = CheckForUpdateFromUrl(
+							dataFile, out published);
 						LogDebugMessage(() => $"{nameof(CheckForUpdateFromUrl)} resulted in {result}", dataFile);
 						newDataAvailable =
 							result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS ||
@@ -1195,7 +1477,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 					{
 						// Data update was available but engine has not 
 						// yet been refreshed.
-						result = UpdatedDataAvailable(dataFile);
+						result = UpdatedDataAvailable(dataFile, published);
 						LogDebugMessage(() => $"{nameof(UpdatedDataAvailable)} resulted in {result}", dataFile);
 					}
 
@@ -1211,16 +1493,18 @@ namespace FiftyOne.Pipeline.Engines.Services
 			}
 			// Catch exceptions to make sure that status is set correctly 
 			// when firing the UpdateComplete event, then rethrow them
-			// so that the caller has visibility of the exception.
-			catch (DataUpdateException dex)
+			// so that the caller has visibility of the exception, unless the
+			// caller has been given it.
+			catch (Exception ex)
 			{
-				result = dex.Status;
-				throw;
-			}
-			catch (Exception)
-			{
-				result = AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
-				throw;
+				result = ex is DataUpdateException dex ?
+					dex.Status :
+					AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR;
+				if (onFailure == null ||
+					onFailure(ex, statusOnly) == false)
+				{
+					throw;
+				}
 			}
 			finally
 			{
@@ -1265,12 +1549,19 @@ namespace FiftyOne.Pipeline.Engines.Services
 		/// The <see cref="AspectEngineDataFile"/> containing the 
 		/// update configuration settings.
 		/// </param>
+		/// <param name="published">
+		/// The published date of a download that was saved as the data file,
+		/// or no date when it has none.
+		/// </param>
 		/// <returns>
 		/// An <see cref="AutoUpdateStatus"/> value indicating the result
 		/// of the update.
 		/// </returns>
-		private AutoUpdateStatus CheckForUpdateFromUrl(AspectEngineDataFile dataFile)
+		private AutoUpdateStatus CheckForUpdateFromUrl(
+			AspectEngineDataFile dataFile,
+			out DateTime published)
 		{
+			published = default;
 			AutoUpdateStatus result = AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
             LogDebugMessage(() => $"Starting {nameof(CheckForUpdateFromUrl)} with {nameof(result)} = {result}", dataFile);
 
@@ -1379,11 +1670,22 @@ namespace FiftyOne.Pipeline.Engines.Services
 
 					// Disposed during the download, so there is no engine to
 					// apply it to and the data file is left as it is. Dispose
-					// does not wait for the copy below, so a dispose after
+					// waits only for the save below, so a dispose after
 					// this check still lets the copy write the data file,
 					// and the refresh then leaves the engine alone.
 					if (result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS &&
 						dataFile.TimerClosed)
+					{
+						result = AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
+					}
+
+					// A download whose data is not newer, or whose header
+					// cannot be read, leaves the data file as it is.
+					if (result == AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS &&
+						IsNewerThanLoaded(
+							dataFile,
+							uncompressedTempFile,
+							out published) == false)
 					{
 						result = AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
 					}
@@ -1401,18 +1703,13 @@ namespace FiftyOne.Pipeline.Engines.Services
 
 						try
 						{
-                            LogDebugMessage(() => $"Will copy {uncompressedTempFile} into {dataFile.DataFilePath}", dataFile);
-                            // Copy the uncompressed file to the engine's 
-                            // data file location
-                            _fileSystem.File.Copy(uncompressedTempFile,
-								dataFile.DataFilePath, true);
-                            LogDebugMessage(() => $"Did copy {uncompressedTempFile} into {dataFile.DataFilePath}", dataFile);
-							// Ensure creation time of the file is set
-							// correctly so that the 'If-Modified-Since' 
-							// header will be set to the expected value.
-							_fileSystem.File.SetCreationTimeUtc(
-								dataFile.DataFilePath, DateTime.UtcNow);
-                            LogDebugMessage(() => $"Did update timestamp of {dataFile.DataFilePath}", dataFile);
+							if (SaveDownload(
+								dataFile,
+								uncompressedTempFile,
+								published) == false)
+							{
+								result = AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
+							}
 						}
 						catch (Exception ex)
 						{
@@ -1436,6 +1733,8 @@ namespace FiftyOne.Pipeline.Engines.Services
 								{
 									if (dataFile.TimerClosed == false)
 									{
+										dataFile.WatchedFileWriteTime = _fileSystem.File
+											.GetLastWriteTimeUtc(dataFile.DataFilePath);
 										dataFile.FileWatcher.EnableRaisingEvents = true;
 										restored = true;
 									}
@@ -1464,6 +1763,198 @@ namespace FiftyOne.Pipeline.Engines.Services
 			}
 
 			return result;
+		}
+
+		/// <summary>
+		/// Puts a downloaded file in place of the data file. The copy is
+		/// made beside the data file and renamed over it. Where the system
+		/// refuses either, as in a folder the process may not create files
+		/// in, or where the data file's path is a link, the download is
+		/// copied over the data file in place.
+		/// </summary>
+		/// <returns>
+		/// False when the engine has loaded data since the download was
+		/// compared, and that data is not older. The data file is then left
+		/// as it is.
+		/// </returns>
+		private bool SaveDownload(
+			AspectEngineDataFile dataFile,
+			string downloaded,
+			DateTime published)
+		{
+			// A rename would replace a link and not what it names.
+			if (IsLink(dataFile.DataFilePath) == false)
+			{
+				try
+				{
+					return SaveBeside(dataFile, downloaded, published);
+				}
+				catch (Exception ex) when (
+					ex is IOException ||
+					ex is UnauthorizedAccessException)
+				{
+					LogDebugMessage(() => $"Could not replace {dataFile.DataFilePath} by a rename: {ex.Message}", dataFile);
+				}
+			}
+			LogDebugMessage(() => $"Will copy {downloaded} into {dataFile.DataFilePath}", dataFile);
+			return SaveIfLater(dataFile, downloaded, published, () =>
+				_fileSystem.File.Copy(downloaded, dataFile.DataFilePath, true));
+		}
+
+		/// <summary>
+		/// Copies a downloaded file beside the data file, in the same
+		/// folder, and renames it over the data file, so a copy that stops
+		/// part way leaves the data file as it was. The copy is removed when
+		/// it does not take the data file's place.
+		/// </summary>
+		private bool SaveBeside(
+			AspectEngineDataFile dataFile,
+			string downloaded,
+			DateTime published)
+		{
+			// A rename can replace a file that cannot be read or written. A
+			// good file in use can be one, so opening it is tried first.
+			if (File.Exists(dataFile.DataFilePath))
+			{
+				using (File.Open(
+					dataFile.DataFilePath,
+					FileMode.Open,
+					FileAccess.ReadWrite,
+					FileShare.ReadWrite))
+				{
+				}
+			}
+			var beside = $"{dataFile.DataFilePath}.{Guid.NewGuid()}.tmp";
+			try
+			{
+                LogDebugMessage(() => $"Will copy {downloaded} to {beside}", dataFile);
+				_fileSystem.File.Copy(downloaded, beside, true);
+				// The file is a new one here, whenever its data was
+				// published.
+				_fileSystem.File.SetCreationTimeUtc(beside, DateTime.UtcNow);
+				KeepMode(dataFile.DataFilePath, beside);
+				return SaveIfLater(dataFile, downloaded, published, () =>
+					RenameOver(beside, dataFile.DataFilePath));
+			}
+			finally
+			{
+				DeleteIfLeft(dataFile, beside);
+			}
+		}
+
+		/// <summary>
+		/// Saves a downloaded file, unless the engine has loaded data that
+		/// is not older. The engine does not refresh meanwhile.
+		/// </summary>
+		private bool SaveIfLater(
+			AspectEngineDataFile dataFile,
+			string downloaded,
+			DateTime published,
+			Action save)
+		{
+			lock (dataFile.UpdateSyncLock)
+			{
+				if (IsLaterThanLoaded(dataFile, published) == false)
+				{
+					LogDebugMessage(() => $"Later data than {downloaded} was loaded", dataFile);
+					return false;
+				}
+				save();
+			}
+			LogDebugMessage(() => $"Did save {downloaded} as {dataFile.DataFilePath}", dataFile);
+			return true;
+		}
+
+		/// <summary>
+		/// Whether the path is a link, whatever it names and whether or not
+		/// that is there.
+		/// </summary>
+		private static bool IsLink(string path)
+		{
+			try
+			{
+				return (File.GetAttributes(path) &
+					FileAttributes.ReparsePoint) != 0;
+			}
+			catch (Exception ex) when (
+				ex is FileNotFoundException ||
+				ex is DirectoryNotFoundException)
+			{
+				return false;
+			}
+			catch (Exception ex) when (
+				ex is IOException ||
+				ex is UnauthorizedAccessException)
+			{
+				// It is not known, so the file is copied over in place.
+				return true;
+			}
+		}
+
+		/// <summary>
+		/// Gives the file that will take the data file's place the same
+		/// permissions, where the system has a file mode, so whoever could
+		/// read the data file still can.
+		/// </summary>
+		private static void KeepMode(string dataFilePath, string beside)
+		{
+#if NET8_0_OR_GREATER
+			if (OperatingSystem.IsWindows())
+			{
+				return;
+			}
+			if (File.Exists(dataFilePath))
+			{
+				File.SetUnixFileMode(
+					beside, File.GetUnixFileMode(dataFilePath));
+			}
+#endif
+		}
+
+		/// <summary>
+		/// Deletes the file if it is there. A failure is only logged, as it
+		/// would otherwise hide why the file was left.
+		/// </summary>
+		private void DeleteIfLeft(AspectEngineDataFile dataFile, string path)
+		{
+			try
+			{
+				if (_fileSystem.File.Exists(path))
+				{
+					_fileSystem.File.Delete(path);
+				}
+			}
+			catch (Exception ex) when (
+				ex is IOException ||
+				ex is UnauthorizedAccessException)
+			{
+				LogDebugMessage(() => $"Could not delete {path}: {ex.Message}", dataFile);
+			}
+		}
+
+		/// <summary>
+		/// Renames a file over another, or to its name when there is none.
+		/// </summary>
+		private static void RenameOverFile(string from, string to)
+		{
+#if NET8_0_OR_GREATER
+			File.Move(from, to, true);
+#else
+			// This build has no move that overwrites.
+			if (File.Exists(to))
+			{
+				try
+				{
+					File.Replace(from, to, null, true);
+					return;
+				}
+				catch (IOException) when (File.Exists(to) == false)
+				{
+					// The replace can fail once the old file has gone.
+				}
+			}
+			File.Move(from, to);
+#endif
 		}
 
 		/// <summary>
@@ -1531,16 +2022,478 @@ namespace FiftyOne.Pipeline.Engines.Services
 		}
 
 		/// <summary>
+		/// True when the published date in the header of the file at
+		/// <paramref name="filePath"/> is later than that of the data the
+		/// engine has loaded. The file counts as newer when there is nothing
+		/// to compare, which is when the engine is not an
+		/// <see cref="IDataFilePublishedDateEngine"/>, its kind of data file
+		/// has no published date, or the data it has loaded has none. A file
+		/// whose header cannot be read fails the check, whether or not there
+		/// is loaded data to compare with.
+		/// Before there is an engine, as on start-up, a downloaded file is
+		/// compared with the data file on disk, through
+		/// <see cref="AspectEngineDataFile.PublishedDateFromFile"/>. It counts
+		/// as newer when there is no file there or its header cannot be read.
+		/// </summary>
+		/// <remarks>
+		/// The dates are read under the file's update lock, as every refresh
+		/// the service makes is, and not once the file has been disposed.
+		/// Dispose waits for that lock, so the engine is never asked for a
+		/// date after it is freed, and the loaded date is never one that a
+		/// refresh in progress is about to replace. Once the file has been
+		/// disposed, no file counts as newer.
+		/// A header that cannot be read is tried again as a refresh is, so a
+		/// file that is still being written has that long to be completed.
+		/// This does not hold the lock between the tries, though the check of a
+		/// watched file does, and each try ends them once the file is disposed.
+		/// A file that is not newer is logged with both dates.
+		/// The lock is not held from here to the refresh. So the date read is
+		/// given to the caller, and compared once more under the lock that a
+		/// download is saved under and the engine is refreshed under. The
+		/// header is not read again then, so a file put in place of this one
+		/// after its header was read is loaded whatever its date is.
+		/// </remarks>
+		/// <param name="dataFile">
+		/// The data file the new file is for.
+		/// </param>
+		/// <param name="filePath">
+		/// The path of the new file.
+		/// </param>
+		/// <param name="newPublished">
+		/// The published date of a file that counts as newer, or no date when
+		/// it has none or there is no way to read it.
+		/// </param>
+		/// <param name="writeTime">
+		/// The write time of the new file, for a caller that checks the same
+		/// file again and again. A file found not to be newer is then neither
+		/// read nor logged again until its write time, its length, or the
+		/// date of the loaded data changes. Another file with the same write
+		/// time and length is taken for the same file.
+		/// </param>
+		/// <exception cref="DataUpdateException">
+		/// The header of the new file could not be read in any of the tries, so
+		/// the file is not one to load. The status is
+		/// <see cref="AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR"/>, or
+		/// <see cref="AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED"/> when the
+		/// file cannot be opened.
+		/// </exception>
+		private bool IsNewerThanLoaded(
+			AspectEngineDataFile dataFile,
+			string filePath,
+			out DateTime newPublished,
+			DateTime? writeTime = null)
+		{
+			newPublished = default;
+			if (PublishedDateReader(dataFile) == null)
+			{
+				return true;
+			}
+			DateTime onDisk = dataFile.Engine == null ?
+				PublishedDateOnDisk(dataFile, filePath) :
+				default;
+			bool fromDisk = false;
+			DateTime loaded = default;
+			DateTime published = default;
+			bool newer = false;
+			Exception unreadable = null;
+			int tries = 0;
+			do
+			{
+				if (tries > 0)
+				{
+					Thread.Sleep(RefreshRetryDelay);
+				}
+				lock (dataFile.UpdateSyncLock)
+				{
+					if (dataFile.TimerClosed)
+					{
+						// Disposed. A failure from an earlier try is still
+						// thrown below.
+						if (unreadable == null)
+						{
+							return false;
+						}
+						break;
+					}
+					// Read on each try, as an engine can have named itself on
+					// the file since.
+					var read = PublishedDateReader(dataFile);
+					if (read == null)
+					{
+						return true;
+					}
+					fromDisk = dataFile.Engine == null;
+					loaded = fromDisk ? onDisk : dataFile.DataPublishedDateTime;
+					var length = writeTime.HasValue ?
+						FileLength(filePath) :
+						null;
+					if (writeTime.HasValue &&
+						dataFile.NotNewerWriteTime == writeTime &&
+						dataFile.NotNewerLength == length &&
+						dataFile.NotNewerThan == loaded)
+					{
+						return false;
+					}
+					tries++;
+					unreadable = null;
+					try
+					{
+						published = read(filePath);
+						newer = IsLater(published, loaded);
+						if (newer == false && writeTime.HasValue)
+						{
+							dataFile.NotNewerWriteTime = writeTime;
+							dataFile.NotNewerLength = length;
+							dataFile.NotNewerThan = loaded;
+						}
+					}
+#pragma warning disable CA1031 // Do not catch general exception types
+					// An engine of any kind can read the header.
+					catch (Exception ex)
+#pragma warning restore CA1031 // Do not catch general exception types
+					{
+						unreadable = ex;
+					}
+				}
+			}
+			while (unreadable != null && tries < RefreshTries);
+			if (unreadable != null)
+			{
+				throw HeaderNotRead(dataFile, filePath, unreadable, tries);
+			}
+			if (published == default(DateTime))
+			{
+				LogDebugMessage(() => $"No published date in " +
+					$"'{filePath}'", dataFile);
+			}
+			else if (newer)
+			{
+				LogDebugMessage(() => $"Data in '{filePath}' published " +
+					$"{published:O}, {(fromDisk ? "data file" : "loaded data")} " +
+					$"published {loaded:O}", dataFile);
+			}
+			else
+			{
+				var name = filePath == dataFile.DataFilePath ?
+					$"The data file '{filePath}'" :
+					"The downloaded data file";
+				_logger.LogInformation(string.Format(
+					CultureInfo.InvariantCulture,
+					"{0} for engine '{1}' is not loaded, because it was " +
+					"published on {2:u} and the {4} was published on {3:u}.",
+					name,
+					dataFile.EngineType?.Name,
+					ToUtc(published),
+					ToUtc(loaded),
+					fromDisk ? "data file on disk" : "loaded data"));
+			}
+			newPublished = published;
+			return newer;
+		}
+
+		/// <summary>
+		/// True when the data file on disk was written after the temporary
+		/// copy the engine uses. The write time is compared, as a creation
+		/// time does not change when a file is copied over the top of another.
+		/// </summary>
+		private bool WrittenAfterCopy(AspectEngineDataFile dataFile) =>
+			string.IsNullOrEmpty(dataFile.TempDataFilePath) == false &&
+			_fileSystem.File.GetLastWriteTimeUtc(dataFile.DataFilePath) >
+			_fileSystem.File.GetLastWriteTimeUtc(
+				dataFile.TempDataFilePath);
+
+		/// <summary>
+		/// True when the data file on disk is to be loaded. That is so when
+		/// its data is newer than the loaded data. With no dates to compare,
+		/// it is so when the file was written after the engine's copy. A file
+		/// that is not newer stays where it is, so its write time is given
+		/// for the next check to know it by.
+		/// </summary>
+		private bool IsFileInPlaceNewer(
+			AspectEngineDataFile dataFile,
+			bool writtenAfterCopy,
+			out DateTime published)
+		{
+			published = default;
+			var fileWriteTime = _fileSystem.File.GetLastWriteTimeUtc(
+				dataFile.DataFilePath);
+			if (fileWriteTime <= MissingFileWriteTime)
+			{
+				return false;
+			}
+			if (PublishedDateReader(dataFile) == null)
+			{
+				return writtenAfterCopy;
+			}
+			var newer = IsNewerThanLoaded(
+				dataFile,
+				dataFile.DataFilePath,
+				out published,
+				fileWriteTime);
+			return newer &&
+				(writtenAfterCopy ||
+				(published != default(DateTime) &&
+				dataFile.DataPublishedDateTime > DateTime.MinValue));
+		}
+
+		/// <summary>
+		/// True when the request for an update would go to the 51Degrees
+		/// Distributor with no License Key.
+		/// </summary>
+		private static bool NeedsLicenseKey(AspectEngineDataFile dataFile)
+		{
+			try
+			{
+				return NeedsLicenseKey(dataFile.FormattedUri);
+			}
+#pragma warning disable CA1031 // Do not catch general exception types
+			// A URL formatter can throw anything. The request then gives the
+			// error.
+			catch (Exception)
+#pragma warning restore CA1031 // Do not catch general exception types
+			{
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// True when the URL is the one the 51Degrees Distributor serves data
+		/// files from, whatever its query, and the query has no License Key.
+		/// The whole URL of the request is looked at and not the
+		/// configuration, as an application can put the key in the URL itself
+		/// or have a URL formatter add it.
+		/// </summary>
+		internal static bool NeedsLicenseKey(Uri request)
+		{
+			if (Uri.Compare(
+				request,
+				DistributorUrl,
+				UriComponents.SchemeAndServer | UriComponents.Path,
+				UriFormat.Unescaped,
+				StringComparison.OrdinalIgnoreCase) != 0)
+			{
+				return false;
+			}
+			return request.Query.TrimStart('?').Split('&')
+				.Select(p => p.Split(new[] { '=' }, 2))
+				.Any(p => p.Length == 2 &&
+					p[0].Equals(
+						"LicenseKeys", StringComparison.OrdinalIgnoreCase) &&
+					Uri.UnescapeDataString(p[1]).Trim(' ', '|').Length > 0)
+				== false;
+		}
+
+		/// <summary>
+		/// The length of the file in bytes, or null when it is not there.
+		/// </summary>
+		private long? FileLength(string filePath)
+		{
+			var file = _fileSystem.GetFileInfo(filePath)?.InfoInstance;
+			return file != null && file.Exists ? file.Length : (long?)null;
+		}
+
+		/// <summary>
+		/// True when the first published date is a later day in UTC than the
+		/// second, or either is no date, so there is nothing to compare. A
+		/// published date is a day, so its time is left out.
+		/// </summary>
+		private bool IsLater(DateTime published, DateTime than)
+		{
+			return published == default(DateTime) ||
+				than <= DateTime.MinValue ||
+				ToUtc(published).Date > ToUtc(than).Date;
+		}
+
+		/// <summary>
+		/// True when a file with this published date is still newer than the
+		/// loaded data. Another file, or the application, can have refreshed
+		/// the engine since the file's header was read. Called under the
+		/// data file's update lock.
+		/// </summary>
+		private bool IsLaterThanLoaded(
+			AspectEngineDataFile dataFile,
+			DateTime published) =>
+			IsLater(published, dataFile.DataPublishedDateTime);
+
+		/// <summary>
+		/// Reads the published date from a file's header. The engine does so
+		/// where there is one, and what its builder set does so before that.
+		/// Null when there is no way to read it.
+		/// </summary>
+		private static Func<string, DateTime> PublishedDateReader(
+			AspectEngineDataFile dataFile)
+		{
+			var engine = dataFile.Engine;
+			if (engine == null)
+			{
+				return dataFile.PublishedDateFromFile;
+			}
+			if (engine is IDataFilePublishedDateEngine reader)
+			{
+				return path => reader.GetDataFilePublishedDate(
+					dataFile.Identifier, path);
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// The published date of the data file on disk, which the engine will
+		/// load, or no date when there is nothing there to compare with. That
+		/// is so when there is no file, when its header cannot be read, and
+		/// when it is the new file itself.
+		/// </summary>
+		/// <exception cref="DataUpdateException">
+		/// The file on disk cannot be opened, so it may be a good one and is
+		/// not to be replaced.
+		/// </exception>
+		private DateTime PublishedDateOnDisk(
+			AspectEngineDataFile dataFile,
+			string newFilePath)
+		{
+			var read = dataFile.PublishedDateFromFile;
+			var path = dataFile.DataFilePath;
+			if (read == null ||
+				string.IsNullOrEmpty(path) ||
+				newFilePath == path ||
+				_fileSystem.File.Exists(path) == false)
+			{
+				return default;
+			}
+			for (var tries = 1; ; tries++)
+			{
+				try
+				{
+					return read(path);
+				}
+#pragma warning disable CA1031 // Do not catch general exception types
+				// What the engine builder set can throw anything.
+				catch (Exception ex)
+#pragma warning restore CA1031 // Do not catch general exception types
+				{
+					if (tries == RefreshTries)
+					{
+						var error = HeaderNotRead(dataFile, path, ex, tries);
+						if (error.Status ==
+							AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED)
+						{
+							throw error;
+						}
+						LogDebugMessage(() => $"No published date read from " +
+							$"'{path}': {ex.Message}", dataFile);
+						return default;
+					}
+				}
+				Thread.Sleep(RefreshRetryDelay);
+			}
+		}
+
+		/// <summary>
+		/// The published date a request for an update names, which is that of
+		/// the data the engine has loaded. Before there is an engine, as on
+		/// start-up, it is that of the data file on disk. No date when it is
+		/// not known, as when there is no such file or its header cannot be
+		/// read. The header is tried once here, as a request without a date
+		/// is answered with the whole file, and the comparison that follows
+		/// tries again.
+		/// </summary>
+		private DateTime PublishedDateForRequest(AspectEngineDataFile dataFile)
+		{
+			var read = dataFile.PublishedDateFromFile;
+			if (dataFile.DataPublishedDateTime > DateTime.MinValue ||
+				dataFile.Engine != null ||
+				read == null ||
+				string.IsNullOrEmpty(dataFile.DataFilePath) ||
+				_fileSystem.File.Exists(dataFile.DataFilePath) == false)
+			{
+				return dataFile.DataPublishedDateTime;
+			}
+			try
+			{
+				return read(dataFile.DataFilePath);
+			}
+#pragma warning disable CA1031 // Do not catch general exception types
+			// What the engine builder set can throw anything.
+			catch (Exception ex)
+#pragma warning restore CA1031 // Do not catch general exception types
+			{
+				LogDebugMessage(() => $"No published date read from " +
+					$"'{dataFile.DataFilePath}': {ex.Message}", dataFile);
+				return default;
+			}
+		}
+
+		/// <summary>
+		/// The error of a new file whose header still could not be read after
+		/// the last try. A file that cannot be opened may have a good header,
+		/// so it has the error of a refresh that failed.
+		/// </summary>
+		private DataUpdateException HeaderNotRead(
+			AspectEngineDataFile dataFile,
+			string filePath,
+			Exception lastFailure,
+			int tries)
+		{
+			var engine = dataFile.Engine?.GetType().Name ??
+				dataFile.EngineType?.Name;
+			return CanOpen(filePath) ?
+				new DataUpdateException($"An error occurred when reading the " +
+					$"header of a new data file for engine '{engine}' " +
+					$"after {tries} tries.",
+					lastFailure,
+					AutoUpdateStatus.AUTO_UPDATE_UNKNOWN_ERROR) :
+				new DataUpdateException($"An error occurred when applying a " +
+					$"data update to engine '{engine}' " +
+					$"after {tries} tries.",
+					lastFailure,
+					AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED);
+		}
+
+		/// <summary>
+		/// True when the file can be opened for reading.
+		/// </summary>
+		private bool CanOpen(string filePath)
+		{
+			try
+			{
+				using (_fileSystem.File.OpenRead(filePath)) { }
+				return true;
+			}
+			catch (Exception ex) when (
+				ex is IOException ||
+				ex is UnauthorizedAccessException)
+			{
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// The date in UTC. A local date is converted and a date of
+		/// unspecified kind is taken to be UTC already.
+		/// </summary>
+		private DateTime ToUtc(DateTime value)
+		{
+			return value.Kind == DateTimeKind.Local ?
+				LocalToUtc(value) :
+				DateTime.SpecifyKind(value, DateTimeKind.Utc);
+		}
+
+		/// <summary>
 		/// Called when a data update is available and the file at
 		/// engine.DataFilePath contains this new data. Refreshes the engine,
 		/// trying up to 10 times, and leaves the update timer alone. Gives
-		/// not needed, with no refresh, once the file is disposed, unless an
-		/// earlier try failed, whose failure is then thrown.
+		/// not needed, with no refresh, once the file is disposed or the
+		/// engine has loaded data that is not older than the new data,
+		/// unless an earlier try failed, whose failure is then thrown.
 		/// </summary>
 		/// <param name="dataFile"></param>
+		/// <param name="published">
+		/// The published date of the new data, or no date to load it
+		/// whatever the engine has loaded.
+		/// </param>
 		/// <returns></returns>
 		private AutoUpdateStatus UpdatedDataAvailable(
-			AspectEngineDataFile dataFile)
+			AspectEngineDataFile dataFile,
+			DateTime published)
 		{
 			AutoUpdateStatus result = AutoUpdateStatus.AUTO_UPDATE_IN_PROGRESS;
 
@@ -1553,18 +2506,20 @@ namespace FiftyOne.Pipeline.Engines.Services
 
                 // Try to update the file multiple times to ensure the file is not 
                 // locked.
-                while (result != AutoUpdateStatus.AUTO_UPDATE_SUCCESS && tries < 10)
+                while (result != AutoUpdateStatus.AUTO_UPDATE_SUCCESS &&
+					tries < RefreshTries)
 				{
 					try
 					{
 						var refreshed = RefreshEngine(
 							dataFile,
 							() => dataFile.Engine.RefreshData(
-								dataFile.Identifier));
+								dataFile.Identifier),
+							published);
 						if (refreshed == AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED)
 						{
-							// Disposed. A failure from an earlier try is
-							// still thrown below.
+							// Disposed, or later data was loaded. A failure
+							// from an earlier try is still thrown below.
 							if (exception == null)
 							{
 								return refreshed;
@@ -1583,7 +2538,7 @@ namespace FiftyOne.Pipeline.Engines.Services
 					{
 						exception = ex;
 						result = AutoUpdateStatus.AUTO_UPDATE_REFRESH_FAILED;
-						Thread.Sleep(200);
+						Thread.Sleep(RefreshRetryDelay);
 					}
 					tries++;
 				}
@@ -1643,21 +2598,23 @@ namespace FiftyOne.Pipeline.Engines.Services
 
 		/// <summary>
 		/// Refreshes the data file's engine under the file's update lock,
-		/// unless the file has been disposed. Dispose waits for that lock,
-		/// so the engine is never freed while it refreshes, and once freed
-		/// it is never refreshed.
+		/// unless the file has been disposed or the engine has loaded data
+		/// that is not older. Dispose waits for that lock, so the engine is
+		/// never freed while it refreshes, and once freed it is never
+		/// refreshed.
 		/// </summary>
 		/// <returns>
-		/// Success, or not needed when the file has been disposed and the
-		/// engine was left alone.
+		/// Success, or not needed when the engine was left alone.
 		/// </returns>
-		private static AutoUpdateStatus RefreshEngine(
+		private AutoUpdateStatus RefreshEngine(
 			AspectEngineDataFile dataFile,
-			Action refresh)
+			Action refresh,
+			DateTime published = default)
 		{
 			lock (dataFile.UpdateSyncLock)
 			{
-				if (dataFile.TimerClosed)
+				if (dataFile.TimerClosed ||
+					IsLaterThanLoaded(dataFile, published) == false)
 				{
 					return AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED;
 				}
@@ -2199,24 +3156,17 @@ namespace FiftyOne.Pipeline.Engines.Services
 			using (HttpRequestMessage message = new HttpRequestMessage(HttpMethod.Get, url))
 			{
 
-				// Get data file published date from meta-data.
-				// If it's not been set for some reason then use the 
-				// last write time of the file instead.
-				DateTime publishDate = dataFile.DataPublishedDateTime;
-				if (dataFile.DataPublishedDateTime <= DateTime.MinValue &&
-					string.IsNullOrEmpty(dataFile.DataFilePath) == false &&
-					 _fileSystem.File.Exists(dataFile.DataFilePath))
-				{
-					publishDate = _fileSystem.File.GetLastWriteTimeUtc(dataFile.DataFilePath);
-				}
-
-				// Set last-modified header to ensure that a file will only
-				// be downloaded if it is newer than the data we already have.
-				if (dataFile.Configuration.VerifyModifiedSince == true)
+				// Ask only for data newer than the data already here. With
+				// no known date the header is left out, so the answer is
+				// never that there is nothing newer.
+				DateTime publishDate = PublishedDateForRequest(dataFile);
+				if (dataFile.Configuration.VerifyModifiedSince == true &&
+					publishDate > DateTime.MinValue)
 				{
 					message.Headers.Add(
 						 "If-Modified-Since",
-						 publishDate.ToString("R", CultureInfo.InvariantCulture));
+						 ToUtc(publishDate).ToString(
+							"R", CultureInfo.InvariantCulture));
 				}
 
 				HttpResponseMessage response = null;

@@ -10,7 +10,7 @@ form. It follows the steps in
 | --- | --- |
 | `HumanConfidenceWeb` | A demo web server, ASP.NET Core minimal API, that serves `page.html`, redeems the sealed value at `hc/redeem` with its License Key, and decides what each session gets. It needs no 51Degrees package. |
 | `HumanConfidenceGate` | A gate in front of product pages and a price API, in one `Program.cs`. An unchecked session gets a holding page that loads the 51Degrees script and posts the sealed value to `/human-check`, which redeems it. High gets the page, Medium goes to `/challenge` and Low to `/automated-access`. Run it with `dotnet run` and open `http://localhost:5151/products/1`. With `_51DEGREES_GA4_MEASUREMENT_ID` and `_51DEGREES_GA4_API_SECRET` set, the holding page sends its GA4 client ID and session ID with the sealed value, and the server sends the level to GA4 as `derived_humanconfidence` on the page's `fod` event, through the Measurement Protocol. |
-| `HumanConfidenceJa4Gate` | The same gate for a host whose TLS terminator or load balancer puts the visitor's JA4 and HTTP/2 settings in request headers, named by `_51DEGREES_JA4_HEADER` and `_51DEGREES_H2_HEADER`. There is no holding page. The server sends those values, the request headers the cloud lists in `evidencekeys` and the License Key to `json`, and reads `HumanConfidence` from the answer. |
+| `HumanConfidenceJa4Gate` | The same gate for a host whose TLS terminator or load balancer puts the visitor's JA4 and HTTP/2 settings in request headers, named by `_51DEGREES_JA4_HEADER` and `_51DEGREES_H2_HEADER`. There is no holding page. The server sends those values, the request headers the cloud lists in `evidencekeys`, and the License Key to `json`. It leaves out a few of those headers, named in `dropped`, and sends `Referer` up to its first `?`. It reads `HumanConfidence` from the answer. |
 
 Both gates read the variables below, without the Resource Key for the JA4 gate. Each keeps the answer for 30 minutes, for the IP address it was given for, and for the JA4 gate also the JA4 and HTTP/2 settings. A cloud that can't be reached, or doesn't answer in 2 seconds, gives Medium. `../../Tests/HumanConfidence.Examples.Tests` starts each gate against a stand-in for the cloud.
 
@@ -120,6 +120,8 @@ The session, and the transaction value in it, are kept in the memory of
 the server that served the holding page. Behind a load balancer, use a
 shared session store or sticky sessions, or the sealed value can't be
 redeemed and the visitor counts as Medium.
+
+The two gates keep the last 10,000 sessions, set by `MaxSessions`.
 
 ## What a run costs
 

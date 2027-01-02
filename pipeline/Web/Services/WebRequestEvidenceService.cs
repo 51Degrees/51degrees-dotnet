@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -22,13 +22,16 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
+using System.Threading;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Web.Shared;
+using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Primitives;
 
 namespace FiftyOne.Pipeline.Web.Services
 {
@@ -40,9 +43,56 @@ namespace FiftyOne.Pipeline.Web.Services
     public class WebRequestEvidenceService : IWebRequestEvidenceService
     {
         /// <summary>
+        /// The headers whose empty lines are kept. All three are
+        /// Dictionaries that the agent signature element reads.
+        /// </summary>
+        private static readonly HashSet<string> KeepsEmptyLines =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Signature",
+                "Signature-Input",
+                "Signature-Agent",
+            };
+
+        /// <summary>
+        /// The start of the evidence key of each request header.
+        /// </summary>
+        private const string HeaderPrefix =
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
+        /// The start of the evidence key of each cookie.
+        /// </summary>
+        private const string CookiePrefix =
+            Core.Constants.EVIDENCE_COOKIE_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
+        /// The start of the evidence key of each query string or form
+        /// parameter.
+        /// </summary>
+        private const string QueryPrefix =
+            Core.Constants.EVIDENCE_QUERY_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
+        /// The start of the evidence key of the session and of each value
+        /// in it.
+        /// </summary>
+        private const string SessionPrefix =
+            Core.Constants.EVIDENCE_SESSION_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
         /// Logger
         /// </summary>
         private ILogger<WebRequestEvidenceService> _logger;
+
+        /// <summary>
+        /// 1 once an error from a filter's prefix question has been logged.
+        /// </summary>
+        private int _prefixErrorLogged;
 
         /// <summary>
         /// Constructor
@@ -88,7 +138,7 @@ namespace FiftyOne.Pipeline.Web.Services
             if (httpRequest == null) throw new ArgumentNullException(nameof(httpRequest));
             if (flowData == null) throw new ArgumentNullException(nameof(flowData));
 
-            AddEvidence(httpRequest, new Target(flowData));
+            AddEvidence(httpRequest, new Target(flowData, this));
 
             // The usage sharing element accepts no evidence and reads the
             // whole request from here instead, so this is added whatever
@@ -101,7 +151,8 @@ namespace FiftyOne.Pipeline.Web.Services
         /// <summary>
         /// Add the values of the request to the target, being the evidence
         /// the pipeline accepts or every value for a
-        /// <see cref="RequestView"/>.
+        /// <see cref="RequestView"/>. A key is only built where a value for
+        /// it could be kept.
         /// </summary>
         /// <param name="httpRequest">
         /// The <see cref="HttpRequest"/> to pull values from.
@@ -113,26 +164,33 @@ namespace FiftyOne.Pipeline.Web.Services
         {
             try
             {
+                var wantsHeaders = target.WantsAny(HeaderPrefix);
                 foreach (var header in httpRequest.Headers)
                 {
-                    string evidenceKey = Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
-                        Core.Constants.EVIDENCE_SEPERATOR + header.Key;
-                    target.CheckAndAdd(evidenceKey, header.Value.ToString());
+                    if (wantsHeaders &&
+                        target.Wants(HeaderPrefix, header.Key, out var key))
+                    {
+                        target.Add(
+                            key, GetText(header.Key, header.Value));
+                    }
                 }
+                var wantsCookies = target.WantsAny(CookiePrefix);
                 foreach (var cookie in httpRequest.Cookies)
                 {
-                    string evidenceKey = Core.Constants.EVIDENCE_COOKIE_PREFIX +
-                        Core.Constants.EVIDENCE_SEPERATOR + cookie.Key;
-                    target.CheckAndAdd(
-                        evidenceKey,
-                        cookie.Value == null ? "" :
-                            cookie.Value.ToString(CultureInfo.InvariantCulture));
+                    if (wantsCookies &&
+                        target.Wants(CookiePrefix, cookie.Key, out var key))
+                    {
+                        target.Add(key, cookie.Value ?? string.Empty);
+                    }
                 }
+                var wantsQuery = target.WantsAny(QueryPrefix);
                 foreach (var queryValue in httpRequest.Query)
                 {
-                    string evidenceKey = Core.Constants.EVIDENCE_QUERY_PREFIX +
-                        Core.Constants.EVIDENCE_SEPERATOR + queryValue.Key;
-                    target.CheckAndAdd(evidenceKey, queryValue.Value.ToString());
+                    if (wantsQuery &&
+                        target.Wants(QueryPrefix, queryValue.Key, out var key))
+                    {
+                        target.Add(key, queryValue.Value.ToString());
+                    }
                 }
                 // Add form parameters to the evidence.
                 if (httpRequest.Method == Shared.Constants.METHOD_POST &&
@@ -142,9 +200,12 @@ namespace FiftyOne.Pipeline.Web.Services
                     {
                         foreach (var formValue in httpRequest.Form)
                         {
-                            string evidenceKey = Core.Constants.EVIDENCE_QUERY_PREFIX +
-                                Core.Constants.EVIDENCE_SEPERATOR + formValue.Key;
-                            target.CheckAndAdd(evidenceKey, formValue.Value.ToString());
+                            if (wantsQuery &&
+                                target.Wants(
+                                    QueryPrefix, formValue.Key, out var key))
+                            {
+                                target.Add(key, formValue.Value.ToString());
+                            }
                         }
                     }
                     catch (Exception e) when (e is InvalidDataException || e is IOException)
@@ -168,14 +229,20 @@ namespace FiftyOne.Pipeline.Web.Services
                             Messages.MessageInvalidForm);
                     }
                 }
+                // The session and its values are read whether or not they
+                // are wanted, because the first read loads the session.
                 var session = GetSession(httpRequest);
                 if (session != null)
                 {
+                    var wantsSession = target.WantsAny(SessionPrefix);
                     foreach (var sessionKey in session.Keys)
                     {
-                        string evidenceKey = Core.Constants.EVIDENCE_SESSION_PREFIX +
-                            Core.Constants.EVIDENCE_SEPERATOR + sessionKey;
-                        target.CheckAndAdd(evidenceKey, session.GetString(sessionKey));
+                        var value = session.GetString(sessionKey);
+                        if (wantsSession &&
+                            target.Wants(SessionPrefix, sessionKey, out var key))
+                        {
+                            target.Add(key, value);
+                        }
                     }
                     target.CheckAndAdd(Core.Constants.EVIDENCE_SESSION_KEY,
                         new AspCoreSession(session));
@@ -194,7 +261,39 @@ namespace FiftyOne.Pipeline.Web.Services
             catch (Exception ex)
 #pragma warning restore CA1031 // Do not catch general exception types
             {
-                _logger.LogWarning(ex, Messages.MessageEvidenceError);
+                ErrorLog.Write(
+                    _logger, LogLevel.Warning, ex, null, target.FlowData,
+                    Messages.MessageEvidenceError);
+            }
+        }
+
+        /// <summary>
+        /// The text of a header, which can be sent as several lines.
+        /// </summary>
+        /// <remarks>
+        /// The lines of the three headers that carry a signature are joined
+        /// with a comma and a space, as RFC 9421 section 2.1 has it, and an
+        /// empty line keeps its comma, as RFC 9110 section 5.2 has it. Other
+        /// headers are read with 'StringValues.ToString'.
+        /// </remarks>
+        /// <param name="name">The name of the header.</param>
+        /// <param name="lines">The value of each line.</param>
+        /// <returns>The text.</returns>
+        private static string GetText(string name, StringValues lines) =>
+            lines.Count > 1 && KeepsEmptyLines.Contains(name)
+                ? string.Join(", ", (IEnumerable<string>)lines)
+                : lines.ToString();
+
+        /// <summary>
+        /// Logs the first error from a filter that was asked about a prefix.
+        /// The Evidence is the same without the answer, so later errors,
+        /// which can come with every request, are not logged.
+        /// </summary>
+        private void LogPrefixError(Exception exception)
+        {
+            if (Interlocked.Exchange(ref _prefixErrorLogged, 1) == 0)
+            {
+                _logger.LogDebug(exception, Messages.MessagePrefixError);
             }
         }
 
@@ -207,17 +306,77 @@ namespace FiftyOne.Pipeline.Web.Services
         {
             private readonly IFlowData _flowData;
             private readonly IDictionary<string, object> _values;
+            private readonly WebRequestEvidenceService _service;
 
-            public Target(IFlowData flowData)
+            public Target(
+                IFlowData flowData,
+                WebRequestEvidenceService service)
             {
                 _flowData = flowData;
+                _service = service;
                 _values = null;
             }
 
             public Target(IDictionary<string, object> values)
             {
                 _flowData = null;
+                _service = null;
                 _values = values;
+            }
+
+            /// <summary>
+            /// The flow data the values go to, or null where they go to a
+            /// dictionary.
+            /// </summary>
+            public IFlowData FlowData => _flowData;
+
+            /// <summary>
+            /// True if a value whose key starts with the prefix might be
+            /// kept. An error from the filter gives true, so the filter is
+            /// asked about each key that the request has under the prefix. An
+            /// element that throws where its filter is read ends the
+            /// collection.
+            /// </summary>
+            public bool WantsAny(string prefix)
+            {
+                if (_values != null)
+                {
+                    return true;
+                }
+                var filter = _flowData.EvidenceKeyFilter;
+                try
+                {
+                    return filter.MightIncludeAny(prefix);
+                }
+#pragma warning disable CA1031 // Do not catch general exception types
+                catch (Exception ex)
+#pragma warning restore CA1031 // Do not catch general exception types
+                {
+                    _service.LogPrefixError(ex);
+                    return true;
+                }
+            }
+
+            /// <summary>
+            /// True if a value for the key made of the prefix and the name
+            /// would be kept. The key is only built where the filter has to
+            /// see it.
+            /// </summary>
+            public bool Wants(string prefix, string name, out string key)
+            {
+                if (_values != null)
+                {
+                    key = prefix + name;
+                    return true;
+                }
+                var filter = _flowData.EvidenceKeyFilter;
+                if (filter.MightInclude(prefix, name ?? string.Empty))
+                {
+                    key = prefix + name;
+                    return filter.Include(key);
+                }
+                key = null;
+                return false;
             }
 
             /// <summary>
@@ -227,15 +386,26 @@ namespace FiftyOne.Pipeline.Web.Services
                 _values != null || _flowData.EvidenceKeyFilter.Include(key);
 
             /// <summary>
-            /// Keep the value if <see cref="Wants"/> the key.
+            /// Keep the value if <see cref="Wants(string)"/> the key.
             /// </summary>
             public void CheckAndAdd(string key, object value)
+            {
+                if (Wants(key))
+                {
+                    Add(key, value);
+                }
+            }
+
+            /// <summary>
+            /// Keep the value of a key that is wanted.
+            /// </summary>
+            public void Add(string key, object value)
             {
                 if (_values != null)
                 {
                     _values[key] = value;
                 }
-                else if (_flowData.EvidenceKeyFilter.Include(key))
+                else
                 {
                     _flowData.AddEvidence(key, value);
                 }
@@ -295,8 +465,25 @@ namespace FiftyOne.Pipeline.Web.Services
         }
 
         /// <summary>
+        /// True if the request came over TLS to this server.
+        /// </summary>
+        /// <remarks>
+        /// Kestrel, HTTP.sys, and IIS in the same process give
+        /// <see cref="ITlsHandshakeFeature"/> for a TLS connection and no
+        /// other, except that Kestrel gives none for HTTP/3, which is always
+        /// over TLS. <see cref="Microsoft.AspNetCore.Http.Features.ITlsConnectionFeature"/>
+        /// does not do, as it is there on any connection once something has
+        /// read the client certificate.
+        /// </remarks>
+        private static bool IsTlsConnection(HttpRequest httpRequest) =>
+            HttpProtocol.IsHttp3(httpRequest.Protocol ?? string.Empty) ||
+            httpRequest.HttpContext?.Features?
+                .Get<ITlsHandshakeFeature>() != null;
+
+        /// <summary>
         /// Add the method, the path and the whole query string of the
-        /// request to the evidence, exactly as the request carried them.
+        /// request to the evidence, exactly as the request carried them,
+        /// and the scheme of the connection it arrived on.
         /// </summary>
         /// <remarks>
         /// These are only added where an element in the pipeline has asked
@@ -320,9 +507,14 @@ namespace FiftyOne.Pipeline.Web.Services
         /// carried it.
         /// </para>
         /// <para>
-        /// All three are added together, with an empty query string where
-        /// the request carried none, so that a missing key always means
-        /// this integration did not supply the request line.
+        /// All are added together, with an empty query string where the
+        /// request carried none, so that a missing key always means this
+        /// integration did not supply the request line.
+        /// </para>
+        /// <para>
+        /// The scheme is that of the connection. The request's own scheme is
+        /// not read, because an application or its middleware can set that
+        /// from a header, such as 'X-Forwarded-Proto'.
         /// </para>
         /// </remarks>
         private static void AddRequestLineToEvidence(
@@ -332,6 +524,14 @@ namespace FiftyOne.Pipeline.Web.Services
             target.CheckAndAdd(
                 Core.Constants.EVIDENCE_REQUEST_METHOD_KEY,
                 httpRequest.Method ?? string.Empty);
+            // A request object made by hand has no method and came over no
+            // connection, so it has no scheme either.
+            if (string.IsNullOrEmpty(httpRequest.Method) == false)
+            {
+                target.CheckAndAdd(
+                    Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                    IsTlsConnection(httpRequest) ? "https" : "http");
+            }
 
             // The path and the query are split out of the request target
             // together, so the one reading serves both and is only done

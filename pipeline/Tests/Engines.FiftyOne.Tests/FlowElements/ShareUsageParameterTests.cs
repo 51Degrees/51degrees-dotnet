@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -48,8 +48,6 @@ public class ShareUsageParameterTests
     /// A parameter that a Flow Element of the Pipeline accepts.
     /// </summary>
     private const string UsedKey = "query.used-parameter";
-
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Accepts the key it is given and does nothing else, standing in for
@@ -149,18 +147,17 @@ public class ShareUsageParameterTests
             addEvidence(data);
             data.Process();
         }
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
         return string.Concat(_capture.Xml);
     }
 
     private static void AssertOnlyAllowedParameters(string xml)
     {
         Assert.Contains(
-            "<query Name=\"51D_ScreenPixelsWidth\"><![CDATA[1080]]></query>",
+            "<query Name=\"51D_ScreenPixelsWidth\">1080</query>",
             xml);
         Assert.Contains(
-            "<query Name=\"used-parameter\"><![CDATA[used-value]]></query>",
+            "<query Name=\"used-parameter\">used-value</query>",
             xml);
         Assert.DoesNotContain("password-value", xml,
             "A parameter no Flow Element accepts must not be shared.");
@@ -240,7 +237,7 @@ public class ShareUsageParameterTests
                     { "query.password", password },
                 }));
             data.Process();
-            shareUsage.SendDataTask?.Wait(Wait);
+            shareUsage.WaitUntilSent();
         }
 
         Share("first");
@@ -277,8 +274,7 @@ public class ShareUsageParameterTests
             data.AddEvidence("header.x-test", "header-value");
             data.Process();
         }
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
         return string.Concat(_capture.Xml);
     }
 

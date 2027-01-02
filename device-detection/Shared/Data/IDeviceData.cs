@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -34,6 +34,12 @@ namespace FiftyOne.DeviceDetection
 	/// well as crawler details if the request actually came from a
 	/// bot or other automated system.
 	/// </summary>
+	/// <remarks>
+	/// Where an on-premise engine provides the data, the values are
+	/// read from native results when they are asked for, so an instance is not
+	/// safe to use from several threads at once, and it takes no lock. The caller
+	/// is responsible for thread-safe access.
+	/// </remarks>
 	public interface IDeviceData : IAspectData
 	{
 		/// <summary>
@@ -294,7 +300,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/css3/css3_multiple_columns.asp">http://www.w3schools.com/css3/css3_multiple_columns.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/css/css3_multiple_columns.asp">https://www.w3schools.com/css/css3_multiple_columns.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<bool> CssColumn { get; }
@@ -388,7 +394,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/css3/css3_transitions.asp">http://www.w3schools.com/css3/css3_transitions.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/css/css3_transitions.asp">https://www.w3schools.com/css/css3_transitions.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<bool> CssTransitions { get; }
@@ -693,7 +699,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/html5/html5_audio.asp">http://www.w3schools.com/html5/html5_audio.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/html/html5_audio.asp">https://www.w3schools.com/html/html5_audio.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<IReadOnlyList<string>> Html5Audio { get; }
@@ -702,7 +708,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/html5/html5_video.asp">http://www.w3schools.com/html5/html5_video.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/html/html5_video.asp">https://www.w3schools.com/html/html5_video.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<IReadOnlyList<string>> Html5Video { get; }
@@ -711,7 +717,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/w3c/w3c_html.asp">http://www.w3schools.com/w3c/w3c_html.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/html/html_intro.asp">https://www.w3schools.com/html/html_intro.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<double> HtmlVersion { get; }
@@ -929,7 +935,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://es5.github.com/x15.12.html">http://es5.github.com/x15.12.html</see> for more information.
+		/// See <see href="https://262.ecma-international.org/5.1/#sec-15.12">https://262.ecma-international.org/5.1/#sec-15.12</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<bool> Json { get; }

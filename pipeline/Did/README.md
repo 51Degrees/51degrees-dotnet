@@ -503,6 +503,16 @@ browser's own connection and only that browser can present it. The
 `Examples/Did/CreatorContextWeb` project in this repository shows the
 whole flow, page and server together.
 
+`DidClient` and `HumanConfidenceClient` leave the License Key, the sealed
+result, and the transaction out of their own error messages. An exception
+that an `HttpClient` of your own throws is given back as the same object.
+The License Key, the sealed result, and the transaction are hidden in its
+message where that can be set, and nothing else on it is changed.
+
+`Raw` on a result has the License Key hidden. The sealed result and the
+transaction are hidden in a null reason, and everything else is as the service
+sent it.
+
 The OWID library this package builds on also has a `VerifyAsync()`
 overload that takes no key and fetches one itself. That path asks the
 envelope's domain for an OWID public-key endpoint without any

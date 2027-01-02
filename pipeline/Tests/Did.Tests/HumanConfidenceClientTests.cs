@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -249,6 +249,111 @@ namespace FiftyOne.Did.Tests
         }
 
         /// <summary>
+        /// The License Key is hidden whole beside a sealed result, which is
+        /// hidden where it is clear of the key.
+        /// </summary>
+        [TestMethod]
+        [DataRow("5 for this account, sorry", "Sorry, but this call was refused. The key is [hidden] for this account, sorry")]
+        [DataRow("Sorry, but this call was refused. The key is L", "Sorry, but this call was refused. The key is [hidden] for this account, sorry")]
+        [DataRow(" for this account, sorry", "Sorry, but this call was refused. The key is [hidden]")]
+        [DataRow("Sorry, but this call was refused. The key is ", "[hidden] for this account, sorry")]
+        public async Task SealedResultBesideLicenseKey_KeyHiddenWhole(
+            string sealedResult, string expected)
+        {
+            _handler.Enqueue(HttpStatusCode.InternalServerError,
+                "Sorry, but this call was refused. The key is " + License + " for this account, sorry");
+            using var client = NewClient();
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(sealedResult, Transaction));
+
+            ClientLicenseKeyTests.AssertKeyHidden(License, error.Message);
+            StringAssert.EndsWith(error.Message, ": " + expected);
+        }
+
+        /// <summary>
+        /// A sealed result that overlaps itself, or that starts again after
+        /// a part match, is hidden whole.
+        /// </summary>
+        [TestMethod]
+        [DataRow("abcabc", "is abcabcabc.", "is [hidden].")]
+        [DataRow("aab", "is aaab.", "is a[hidden].")]
+        public async Task SealedResultRepeats_Hidden(
+            string sealedResult, string body, string expected)
+        {
+            _handler.Enqueue(HttpStatusCode.InternalServerError, body);
+            using var client = NewClient();
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(sealedResult, Transaction));
+
+            StringAssert.EndsWith(error.Message, ": " + expected);
+        }
+
+        /// <summary>
+        /// A sealed result of repeated characters is hidden with the key.
+        /// </summary>
+        [TestMethod]
+        [DataRow("+", 1000, "")]
+        [DataRow("a", 250, "b")]
+        public async Task SealedResultOfRepeatedCharacters_Hidden(
+            string part, int count, string middle)
+        {
+            var half = string.Concat(Enumerable.Repeat(part, count));
+            var sealedResult =
+                middle.Length > 0 ? half + middle + half : half;
+            _handler.Enqueue(HttpStatusCode.InternalServerError,
+                $"Refused {License} and {sealedResult} "
+                + new string('a', 2000));
+            using var client = NewClient();
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(sealedResult, Transaction));
+
+            StringAssert.Contains(
+                error.Message, "Refused [hidden] and [hidden] a");
+        }
+
+        /// <summary>
+        /// Each License Key of several set as one string is hidden in an
+        /// error.
+        /// </summary>
+        [TestMethod]
+        [DataRow("KEYONE111,SECRETTWO22222")]
+        [DataRow("KEYONE111|SECRETTWO22222")]
+        [DataRow("KEYONE111;SECRETTWO22222")]
+        public async Task OneLicenseKeyOfSeveral_IsInNoError(string keys)
+        {
+            _handler.Enqueue(
+                HttpStatusCode.InternalServerError, "Refused secrettwo22222.");
+            using var client = new HumanConfidenceClient(
+                keys, Api, _handler.Client);
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(Sealed, Transaction));
+
+            StringAssert.Contains(error.Message, "Refused [hidden].");
+        }
+
+        /// <summary>
+        /// The License Key is hidden in an error in any letter case.
+        /// </summary>
+        [TestMethod]
+        [DataRow(HttpStatusCode.BadRequest)]
+        [DataRow(HttpStatusCode.InternalServerError)]
+        public async Task LicenseKeyInLowerCase_IsInNoError(HttpStatusCode status)
+        {
+            _handler.Enqueue(status,
+                "{\"errors\":[\"Refused " + License.ToLowerInvariant() + "\"]}");
+            using var client = NewClient();
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(Sealed, Transaction));
+
+            StringAssert.Contains(error.Message, "Refused [hidden]");
+        }
+
+        /// <summary>
         /// A 404 says the host does not offer hc/redeem.
         /// </summary>
         [TestMethod]
@@ -430,6 +535,29 @@ namespace FiftyOne.Did.Tests
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// A null reason in the body has every value of the call left out.
+        /// Everything else in the body stays as it came.
+        /// </summary>
+        [TestMethod]
+        [DataRow(HttpStatusCode.OK)]
+        [DataRow(HttpStatusCode.ServiceUnavailable)]
+        public async Task ValuesOfTheCall_NotInTheNullReason(HttpStatusCode status)
+        {
+            const string answer = "{\"status\":\"expired\",\"other\":\"" + Sealed
+                + "\",\"humanConfidenceNullReason\":\"No REASON.\"}";
+            _handler.Enqueue(status, answer.Replace(
+                "REASON", Sealed + ", " + Transaction + ", " + License));
+            using var client = NewClient();
+
+            var redeemed = await client.RedeemSealedResultAsync(
+                Sealed, Transaction);
+
+            Assert.AreEqual(
+                answer.Replace("REASON", "[hidden], [hidden], [hidden]"),
+                redeemed.Raw);
         }
 
         private static void AssertHoldsNoSecret(string text)

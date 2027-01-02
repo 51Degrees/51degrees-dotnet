@@ -67,7 +67,7 @@ Rather than wait, the Stubble source is vendored under [`vendor/Stubble/`](https
   - *FiftyOne.Pipeline.Web.Minify* - FlowElement which takes the JavaScript function from the JavaScriptBundler element and minifies it.
   - *FiftyOne.Pipeline.Web.Shared* - Shared code that is used by both Core and Framework ASP.NET integrations.
 - **FiftyOne.Pipeline.Elements** - Projects for various common Flow Elements that are used by multiple other solutions.
-  - *FiftyOne.Pipeline.AgentSignature* - An element that checks the request signature an automated agent sends under the IETF Web Bot Auth protocol and reports which agent signed the request.
+  - *FiftyOne.Pipeline.AgentSignature* - An element that checks the request signature an automated agent sends under the IETF Web Bot Auth protocol and reports which agent signed the request. Where a gateway takes HTTPS and calls the site over HTTP, set the scheme the signatures are checked with, using `SetFixedScheme("https")` on its builder. A fetch of an agent's keys ends at the fetch timeout, which `SetFetchTimeout` sets and which is 5 seconds by default. Within it the element's own client tries the host's addresses in turn, at most the first 8 that may be fetched from. An agent card registry, which `SetRegistry` adds, is kept for an hour with the cards it lists, and is read again when the next signature that names a key directory or a `jwks_uri` arrives.
   - *FiftyOne.Pipeline.DerivedProperty* - An element that computes a new property from properties other elements have already put into the flow data, following a script written in YAML or JSON.
   - *FiftyOne.Pipeline.JavaScriptBuilder* - An element that packages values from all 'JavaScript' properties from all engines into a single JavaScript function.
   - *FiftyOne.Pipeline.JsonBuilder* - An element that serializes all properties from all engines into JSON format.
@@ -139,6 +139,12 @@ not keep it either. A Flow Data is not safe to use from several threads at
 once, and an application that shares one across threads is responsible for
 any locking.
 
+The values of an on-premise Engine, such as Device Detection or IP
+Intelligence, are read from native memory when they are asked for, and no lock
+is taken. So the Engine's Element Data is not safe to use from several threads
+at once either, a read included. A Flow Element in a parallel group that reads
+such values is responsible for that too.
+
 This controller, based on the NetCore example, hands values to another task.
 
 ```csharp
@@ -185,6 +191,45 @@ processing stops automatically when the client disconnects.
 
 An element with long-running work can check `flowData.GetStopToken()` itself
 to stop sooner; elements that don't are simply skipped once the token is cancelled.
+
+## Errors and log entries
+
+The Cloud Request Engine leaves the License Key, the sealed Human Confidence
+result, and the transaction out of its own error messages.
+
+An exception that your own `HttpClient` or handler throws is given back as the
+same object. The License Key, the sealed result, and the transaction are hidden
+in its message where that can be set, and nothing else on it is changed.
+
+A log entry about an error of the Cloud Request Engine holds the text of the
+error and not the exception. The License Key, the sealed result, and the
+transaction are left out of that text. The same goes for an entry about another
+element that throws the engine's exception again, on its own or as a cause. An
+entry about any other error in the Pipeline leaves them out too. The
+transaction is the one kept for the page, sent or not, and any `transaction` or
+`challenge` in the Evidence. The License Key of every Cloud Request Engine in
+the Pipeline is left out. In a Pipeline with a `DerivedCloudEngine` and no Cloud
+Request Engine, the values in the Evidence are left out.
+
+The message of the error that `Process` throws, which is an `AggregateException`
+or a type derived from it, and the `errors` the JSON Builder writes, leave the
+same values out. `IFlowData.Errors` and
+`InnerExceptions` hold the exceptions themselves.
+
+In `JsonResponse` of `CloudRequestData`, `(hidden)` takes the place of the
+License Key. In the reason a Property has no value it takes the place of the
+sealed result, the transaction, the challenge, and the page id of the request
+too. A number equal to the License Key becomes the string `"(hidden)"`.
+Everything else is as the service sent it.
+
+A request with a value named `humanconfidence`, `humanconfidencepage`,
+`transaction`, or `challenge`, under any prefix, is not cached. It is neither
+served from the results cache nor stored in it. A blank value isn't counted.
+
+An element of your own can do the same for its values. Override `ErrorLogText`
+of `FlowElementBase`, which is given the error, its text, and the element that
+reports it, and returns the text to log. Where no element returns any, the log
+entry holds the exception.
 
 ## Tracing
 

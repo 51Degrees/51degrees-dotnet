@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -135,8 +135,9 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
 
         /// <summary>
         /// With no licence key the example still shows a programmatic
-        /// update, which refreshes the engine from a new file put where the
-        /// engine reads its data, as the required examples ask.
+        /// update from a file put where the engine reads its data, as the
+        /// required examples ask. The file is the one in use, so the check
+        /// does not load it and a refresh of the engine does.
         /// </summary>
         [TestMethod]
         public void UpdateDataFile_WithoutSettings_UpdatesProgrammatically()
@@ -145,9 +146,12 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
                 Examples.OnPremise.UpdateDataFile.Program.Main);
             StringAssert.Contains(output, "CheckForUpdate",
                 "The example should show a programmatic update.");
-            StringAssert.Contains(output, "AUTO_UPDATE_SUCCESS",
+            StringAssert.Contains(output, "AUTO_UPDATE_NOT_NEEDED",
+                "The check should not load a file published on the same " +
+                "date.");
+            StringAssert.Contains(output, "RefreshData refreshed the engine",
                 "The programmatic update should refresh the engine from " +
-                "the new file.");
+                "the file.");
         }
 
         [TestMethod]

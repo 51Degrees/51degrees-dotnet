@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -218,16 +218,26 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Services
         /// </summary>
         /// <param name="id">The page id the request carries.</param>
         /// <returns>True when a transaction is kept for the page.</returns>
-        public bool Holds(string id)
+        public bool Holds(string id) => Read(id) != null;
+
+        /// <summary>
+        /// The transaction kept for the page where it has not expired,
+        /// leaving it kept, or null.
+        /// </summary>
+        /// <param name="id">The page id the request carries.</param>
+        /// <returns>The transaction, or null.</returns>
+        public string Read(string id)
         {
             if (IsPageId(id) == false)
             {
-                return false;
+                return null;
             }
             lock (_lock)
             {
                 DropExpired(_now());
-                return _pages.ContainsKey(id);
+                return _pages.TryGetValue(id, out var node)
+                    ? node.Value.Transaction
+                    : null;
             }
         }
 

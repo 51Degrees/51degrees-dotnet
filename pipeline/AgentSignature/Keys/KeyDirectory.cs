@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,8 +21,14 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Verification;
+#if NETSTANDARD2_0
+using Org.BouncyCastle.Crypto.Parameters;
+#endif
 using System;
 using System.Collections.Generic;
+#if NETSTANDARD2_0
+using System.Threading;
+#endif
 
 namespace FiftyOne.Pipeline.AgentSignature.Keys
 {
@@ -124,6 +130,26 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
         }
 
         private string _thumbprint;
+
+#if NETSTANDARD2_0
+        /// <summary>
+        /// The RSA public key as BouncyCastle checks a signature with it,
+        /// or null for a key outside the limits
+        /// <see cref="Constants.MAX_RSA_MODULUS_BITS"/> gives or one
+        /// BouncyCastle refuses. It is built the first time a signature
+        /// names the key, and is kept with the key.
+        /// </summary>
+        internal RsaKeyParameters RsaPublicKey =>
+            LazyInitializer.EnsureInitialized(
+                ref _rsaPublicKey,
+                ref _rsaPublicKeyBuilt,
+                ref _rsaPublicKeyLock,
+                () => SignatureVerifier.BuildRsaPublicKey(this));
+
+        private RsaKeyParameters _rsaPublicKey;
+        private bool _rsaPublicKeyBuilt;
+        private object _rsaPublicKeyLock;
+#endif
 
         /// <summary>
         /// Read a key from the parsed directory JSON.

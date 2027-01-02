@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -61,6 +61,28 @@ namespace FiftyOne.Pipeline.Core.Tests.Data
 
             Assert.AreEqual(key.GetHashCode(), key2.GetHashCode());
             Assert.IsTrue(key.Equals(key2));
+        }
+
+        /// <summary>
+        /// Check that the hash code depends on every value of the key and on
+        /// the order of them.
+        /// </summary>
+        [TestMethod]
+        public void DataKey_HashCode_ValuesInOrder()
+        {
+            // The hash code of an integer is the integer.
+            int Hash(params int[] values)
+            {
+                var builder = new DataKeyBuilder();
+                for (var i = 0; i < values.Length; i++)
+                {
+                    builder.Add(i, "key" + i, values[i]);
+                }
+                return builder.Build().GetHashCode();
+            }
+
+            Assert.AreEqual(Hash(1, 2), Hash(1, 2));
+            Assert.AreNotEqual(Hash(1, 2), Hash(2, 1));
         }
 
         /// <summary>

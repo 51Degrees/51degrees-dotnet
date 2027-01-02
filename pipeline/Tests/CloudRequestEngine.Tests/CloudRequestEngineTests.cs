@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,8 @@
 using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Exceptions;
+using FiftyOne.Pipeline.Core.FailHandling.Facade;
+using FiftyOne.Pipeline.Core.FailHandling.Recovery;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Configuration;
 using Microsoft.Extensions.Logging;
@@ -55,8 +57,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         // When set, the mocked JSON answer waits for it, so a test can
         // hold the cloud service's answer back.
         private ManualResetEventSlim _jsonResponseGate;
-        private const int JsonResponseGateMs = 10000;
-        private const int ProcessReturnMs = 2000;
+        // How long the tests that use the gate wait for a step before it
+        // reads as a hang.
+        private const int HangGuardSeconds = 60;
+        private const int HangGuardMs = HangGuardSeconds * 1000;
         private string _evidenceKeysResponse = "['query.User-Agent']";
         private HttpStatusCode _evidenceKeysResponseStatus = HttpStatusCode.OK;
         private string _accessiblePropertiesResponse =
@@ -515,7 +519,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 logger.AssertMaxErrors(0);
                 Assert.AreEqual(1, logger.WarningEntries.Count());
                 var warning = logger.WarningEntries.Single();
-                Assert.Contains($"'{evidence1}' evidence conflicts with '{evidence2}'", warning);
+                Assert.Contains($"'{evidence1Parts[0]}' evidence conflicts with '{evidence2Parts[0]}'", warning);
             } 
             else
             {
@@ -632,14 +636,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
         /// </summary>
         [TestMethod]
-        [DataRow("{'errors':['The license key ABCDEFGH12345678 is not valid']}", HttpStatusCode.BadRequest)]
-        [DataRow("{'detail':'License ABCDEFGH12345678 refused'}", HttpStatusCode.InternalServerError)]
-        [DataRow("{'warnings':['Key ABCDEFGH12345678 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
+        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest)]
+        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError)]
+        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
+        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK, "ABCDEFGH12345w78,OTHER-KEY-99")]
         public void Process_LicenseKeyInAnswer_NoPartAppears(
             string answer,
-            HttpStatusCode status)
+            HttpStatusCode status,
+            string setting = "ABCDEFGH12345w78")
         {
-            const string licenseKey = "ABCDEFGH12345678";
+            const string licenseKey = "ABCDEFGH12345w78";
             const string hidden = "(hidden)";
             _jsonResponse = answer;
             _jsonResponseStatus = status;
@@ -649,7 +657,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 loggerFactory,
                 _httpClient)
                 .SetResourceKey("resource_key")
-                .SetLicenseKey(licenseKey)
+                .SetLicenseKey(setting)
                 .Build();
 
             var text = new System.Text.StringBuilder();
@@ -681,10 +689,43 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 "The key appears in full in:" + Environment.NewLine + all);
             Assert.IsFalse(all.Contains("ABCDEFGH"),
                 "The start of the key appears in:" + Environment.NewLine + all);
-            Assert.DoesNotContain("5678", all,
+            Assert.DoesNotContain("5w78", all,
                 "The end of the key appears in:" + Environment.NewLine + all);
             Assert.Contains(hidden, all,
                 "The hidden key is missing from:" + Environment.NewLine + all);
+        }
+
+        /// <summary>
+        /// The parsed response a cloud engine reads holds what
+        /// <see cref="CloudRequestData.JsonResponse"/> gives.
+        /// </summary>
+        [TestMethod]
+        [DataRow("{'device':{'value':'ABCDEFGH12345w78'}}", "(hidden)")]
+        [DataRow("{'device':{'value':'1'}}", "1")]
+        public void Process_ParsedResponse_AgreesWithJsonResponse(
+            string answer, string expected)
+        {
+            _jsonResponse = answer;
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetLicenseKey("ABCDEFGH12345w78")
+                .Build();
+
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            var result = data.GetFromElement(engine);
+            Assert.AreEqual(
+                expected, (string)result.ParsedResponse["device"]["value"]);
+            Assert.IsTrue(
+                JToken.DeepEquals(
+                    JObject.Parse(result.JsonResponse)["device"],
+                    result.ParsedResponse["device"]),
+                "The parsed response differs from the text.");
         }
 
         /// <summary>
@@ -1213,7 +1254,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(_ => true);
 
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1379,7 +1421,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(_ => true);
 
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1419,7 +1462,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 }
             }
 
-            Thread.Sleep(millisecondsTimeout: 200);
+            _now += TimeSpan.FromSeconds(0.1) + Tick;
 
             _jsonResponse = defaultResponses[0];
             _jsonResponseStatus = HttpStatusCode.OK;
@@ -1447,10 +1490,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(_ => true);
 
-            DateTime startTime = DateTime.Now;
-            DateTime unlockTime = startTime.AddMilliseconds(300);
-
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1499,35 +1540,31 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             _accessiblePropertiesResponse = defaultResponses[2];
             _accessiblePropertiesResponseStatus = HttpStatusCode.OK;
 
-            bool didFinish = false;
-            int failures = 0;
-            for (int i = 0; i < 10 && !didFinish; ++i)
+            // Requests are refused up to and at the end of the period, and
+            // the first one after it is made.
+            var failed = _now;
+            foreach (var seconds in new[] { 0, 0.1, 0.2, 0.3 })
             {
-                Thread.Sleep(millisecondsTimeout: 50);
-
+                _now = failed + TimeSpan.FromSeconds(seconds);
                 using var flowData = pipeline.CreateFlowData();
                 flowData.AddEvidence("query.User-Agent", userAgent);
-                try
-                {
-                    flowData.Process();
-                    var result = flowData.GetFromElement(engine).JsonResponse;
-                    Assert.AreEqual("{'device':{'value':'1'}}", result);
-                    Assert.IsTrue(DateTime.Now >= unlockTime,
-                        "New request succeeded within RecoveryPeriod"
-                        + $" Iteration: {i}, "
-                        + $" Offset: {(DateTime.Now - unlockTime).TotalSeconds}s");
-                    didFinish = true;
-                }
-                catch (AggregateException ex)
-                {
-                    ++failures;
-                    Assert.IsInstanceOfType<PipelineTemporarilyUnavailableException>(
-                        ex.InnerException,
-                        "Unexpected error during RecoveryPeriod.");
-                }
+                var ex = Assert.ThrowsExactly<AggregateException>(
+                    () => flowData.Process(),
+                    $"New request made {seconds}s into the recovery period.");
+                Assert.IsInstanceOfType<PipelineTemporarilyUnavailableException>(
+                    ex.InnerException,
+                    "Unexpected error during RecoveryPeriod.");
             }
-            Assert.IsTrue(didFinish, "No request succeeded since first failure.");
-            Assert.IsGreaterThan(0, failures, "First attempt was successful.");
+
+            _now += Tick;
+            using (var flowData = pipeline.CreateFlowData())
+            {
+                flowData.AddEvidence("query.User-Agent", userAgent);
+                flowData.Process();
+                Assert.AreEqual(
+                    "{'device':{'value':'1'}}",
+                    flowData.GetFromElement(engine).JsonResponse);
+            }
         }
 
         /// <summary>
@@ -1556,7 +1593,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             // Warmup discovery succeeds, so the engine builds cleanly and
             // only the per-request json call fails below.
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1603,7 +1641,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             _jsonResponse = "{'device':{'value':'1'}}";
             _jsonResponseStatus = HttpStatusCode.OK;
 
-            Thread.Sleep(TimeSpan.FromSeconds(initialDelaySeconds + 0.3));
+            _now += TimeSpan.FromSeconds(initialDelaySeconds);
+            Assert.ThrowsExactly<AggregateException>(Process);
+            VerifyJsonPosts(Times.Exactly(1));
+            _now += Tick;
 
             // After the delay the engine comes back alive: the request is
             // attempted again (a second json POST) and succeeds.
@@ -1735,6 +1776,50 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             data2.Process();
 
             Assert.IsFalse(data2.GetFromElement(engine).CacheHit, "cache miss should occur.");
+        }
+
+        /// <summary>
+        /// Whether three requests, one with a value, one without it, and one
+        /// with another value, share an answer, by the key of the value.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, "query.kept")]
+        [DataRow(false, "header.kept")]
+        [DataRow(false, "Header.KEPT")]
+        [DataRow(false, "server.kept")]
+        [DataRow(false, "kept")]
+        [DataRow(false, "header.dotted.name")]
+        [DataRow(false, "header.51D_x")]
+        [DataRow(false, "server.51d_x")]
+        [DataRow(true, "header.other")]
+        [DataRow(true, "header.x51D_x")]
+        public void ValidateCacheHitOrMiss_ByName(bool hit, string key)
+        {
+            _evidenceKeysResponse = "[ 'query.User-Agent', 'query.kept', 'query.dotted.name' ]";
+            _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
+            ConfigureMockedClient(r => true);
+
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+
+            using var pipeline = new PipelineBuilder(_loggerFactory).AddFlowElement(engine).Build();
+            var hits = new List<bool>();
+            foreach (var value in new[] { "first", null, "second" })
+            {
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                if (value != null)
+                {
+                    data.AddEvidence(key, value);
+                }
+                data.Process();
+                hits.Add(data.GetFromElement(engine).CacheHit);
+            }
+
+            CollectionAssert.AreEqual(new[] { false, hit, hit }, hits);
         }
 
         /// <summary>
@@ -2223,6 +2308,43 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
+        /// A browser must not cache a page's script built from a pass-through
+        /// element that holds a script to run. One whose scripts are empty
+        /// does not stop it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("some script", true)]
+        [DataRow("", false)]
+        public void PassThrough_NoCache_OnlyWithAScript(
+            string script, bool expected)
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeName','Type': 'String','Category': 'Browser'}," +
+                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}]}}}";
+            _jsonResponse = "{'browserderived':{'somename':'a value'," +
+                "'somecheckjavascript':'" + script + "'}}";
+            ConfigureMockedClient(r => true);
+            var passThrough = new CloudPassThroughEngineBuilder(
+                _loggerFactory, "browserderived").Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(
+                    new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                        .SetResourceKey("resource_key")
+                        .Build())
+                .AddFlowElement(passThrough)
+                .Build();
+
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            Assert.AreEqual(expected, ((FiftyOne.Pipeline.Engines.Data.INoCacheData)
+                data.GetFromElement(passThrough)).NoCache);
+        }
+
+        /// <summary>
         /// With lazy loading and a results cache, Process returns before the
         /// cloud service answers, and whether the result is cached is decided
         /// once the answer has arrived. A response without a 51Did is then
@@ -2240,7 +2362,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 .SetResourceKey("resource_key")
                 .SetCacheSize(10)
                 .SetCacheHitOrMiss(true)
-                .SetLazyLoading(new LazyLoadingConfiguration(JsonResponseGateMs))
+                // The answer is held until Process has returned, so the
+                // limit on the request is longer than the wait for that.
+                .SetTimeOutSeconds(2 * HangGuardSeconds)
+                .SetLazyLoading(new LazyLoadingConfiguration(HangGuardMs))
                 .Build();
             using var pipeline = new PipelineBuilder(_loggerFactory)
                 .AddFlowElement(engine).Build();
@@ -2252,12 +2377,19 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 _jsonResponseGate = gate;
                 first.AddEvidence("query.User-Agent", "iPhone");
                 var process = Task.Run(() => first.Process());
-                var returned = process.Wait(ProcessReturnMs);
-                gate.Set();
+                bool returned;
+                try
+                {
+                    returned = process.Wait(HangGuardMs);
+                }
+                finally
+                {
+                    gate.Set();
+                }
                 Assert.IsTrue(returned,
                     "Process must return before the cloud service answers.");
                 Assert.IsTrue(first.GetFromElement(engine).ProcessTask
-                    .Wait(JsonResponseGateMs));
+                    .Wait(HangGuardMs));
                 StringAssert.Contains(
                     first.GetFromElement(engine).JsonResponse, "ismobile");
             }
@@ -2268,7 +2400,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 second.AddEvidence("query.User-Agent", "iPhone");
                 second.Process();
                 Assert.IsTrue(second.GetFromElement(engine).ProcessTask
-                    .Wait(JsonResponseGateMs));
+                    .Wait(HangGuardMs));
                 Assert.AreEqual(hit, second.GetFromElement(engine).CacheHit,
                     $"cache hit {(hit ? "should" : "shouldn't")} occur.");
             }
@@ -3010,7 +3142,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(r => true);
 
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -3031,7 +3164,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             });
 
             // Once the recovery period has passed, the engine heals.
-            Thread.Sleep(millisecondsTimeout: 400);
+            _now += TimeSpan.FromSeconds(0.2) + Tick;
             Assert.IsTrue(engine.PublicProperties.Count > 0);
         }
 
@@ -3090,6 +3223,52 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 "The engine should have been created before warmup failed.");
             Assert.IsTrue(builder.LastEngine.IsDisposed,
                 "The engine should have been disposed when warmup failed.");
+        }
+
+        /// <summary>
+        /// The time on the clock a <see cref="ClockedBuilder"/> is given.
+        /// It moves only when a test moves it.
+        /// </summary>
+        private TimeSpan _now = TimeSpan.FromHours(1);
+
+        /// <summary>
+        /// The smallest step the clock can take.
+        /// </summary>
+        private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
+
+        /// <summary>
+        /// Builds an engine that measures its recovery period, and the
+        /// window its failures count in, with the clock of a test.
+        /// </summary>
+        private class ClockedBuilder : CloudRequestEngineBuilder
+        {
+            private readonly Func<TimeSpan> _clock;
+
+            public ClockedBuilder(
+                Func<TimeSpan> clock,
+                ILoggerFactory loggerFactory,
+                HttpClient httpClient)
+                : base(loggerFactory, httpClient)
+            {
+                _clock = clock;
+            }
+
+            internal override WindowedFailHandler CreateFailHandler(
+                IRecoveryStrategy strategy, ILogger logger)
+            {
+                if (strategy is SimpleRecoveryStrategy simple)
+                {
+                    simple.Clock = _clock;
+                }
+                else
+                {
+                    ((ExponentialBackoffRecoveryStrategy)strategy).Clock =
+                        _clock;
+                }
+                var handler = base.CreateFailHandler(strategy, logger);
+                handler.Clock = _clock;
+                return handler;
+            }
         }
 
         /// <summary>
@@ -3174,7 +3353,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                // Prepare the expected response of the mocked http call
                setup.ReturnsAsync(() =>
                 {
-                    _jsonResponseGate?.Wait(JsonResponseGateMs);
+                    _jsonResponseGate?.Wait();
                     return new HttpResponseMessage()
                     {
                         StatusCode = _jsonResponseStatus,

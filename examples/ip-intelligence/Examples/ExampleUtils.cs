@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -756,7 +756,9 @@ public static class ExampleUtils
 
     /// <summary>
     /// The properties that the pipeline's properties for an element are
-    /// known not to include. See <see cref="LacksProperty"/>.
+    /// known not to include, as for a resource key without them. When the
+    /// element's properties could not be fetched, it has no entry, which is
+    /// unknown rather than missing, so the list is empty.
     /// </summary>
     /// <param name="pipeline">The pipeline to look in.</param>
     /// <param name="elementDataKey">The element's key, as "device".</param>
@@ -766,29 +768,17 @@ public static class ExampleUtils
         string elementDataKey,
         IEnumerable<string> properties)
     {
+        // Read once, because the pipeline fetches them again on each read
+        // until a fetch succeeds, and every name must get the same answer.
+        if (pipeline.ElementAvailableProperties.TryGetValue(
+            elementDataKey, out var available) == false)
+        {
+            return Array.Empty<string>();
+        }
         return properties
-            .Where(p => LacksProperty(pipeline, elementDataKey, p))
+            .Where(p => available.Keys.Any(k => string.Equals(
+                k, p, StringComparison.OrdinalIgnoreCase)) == false)
             .ToList();
-    }
-
-    /// <summary>
-    /// True when the pipeline's properties for an element are known and do
-    /// not include the property, as for a resource key without it. When the
-    /// properties could not be fetched, the element has no entry, which is
-    /// unknown rather than missing, so the result is false.
-    /// </summary>
-    /// <param name="pipeline">The pipeline to look in.</param>
-    /// <param name="elementDataKey">The element's key, as "device".</param>
-    /// <param name="property">The property's name.</param>
-    public static bool LacksProperty(
-        IPipeline pipeline,
-        string elementDataKey,
-        string property)
-    {
-        return pipeline.ElementAvailableProperties.TryGetValue(
-                elementDataKey, out var properties) &&
-            properties.Keys.Any(k => string.Equals(
-                k, property, StringComparison.OrdinalIgnoreCase)) == false;
     }
 
     /// <summary>

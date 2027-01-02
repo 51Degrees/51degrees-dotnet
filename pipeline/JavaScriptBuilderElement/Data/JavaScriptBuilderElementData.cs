@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -72,6 +72,13 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.Data
         /// to such a request. It is not one of the element's properties, so
         /// it is not in <see cref="IData.AsDictionary"/>.
         /// </summary>
+        /// <remarks>
+        /// An extension point for other builders. A builder that derives
+        /// from <see cref="JavaScriptBuilderElement"/>, and asks the
+        /// Pipeline which keys it accepts while it builds the script, sets
+        /// this where it gets no answer. It is false unless a builder sets
+        /// it.
+        /// </remarks>
         public bool ParametersIncomplete { get; set; }
     }
 }

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -105,7 +105,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             public override IEvidenceKeyFilter EvidenceKeyFilter =>
                 new EvidenceKeyFilterWhitelist(new List<string>());
 
+            // Overrides only the overload kept for one release, so the
+            // tests that use this engine show it is still called.
+#pragma warning disable CS0672 // Member overrides obsolete member
             protected override void ProcessCloudEngine(IFlowData data, TestData aspectData, string json)
+#pragma warning restore CS0672
             {
                 if (string.IsNullOrEmpty(json)) 
                 {

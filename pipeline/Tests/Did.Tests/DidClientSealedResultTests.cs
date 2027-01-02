@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -1026,6 +1026,95 @@ namespace FiftyOne.Did.Tests
             var other = await Assert.ThrowsExactlyAsync<HttpRequestException>(
                 () => client.VerifyDetailedAsync(Signed()));
             Assert.AreEqual(HttpStatusCode.Forbidden, other.StatusCode);
+        }
+
+        /// <summary>
+        /// The License Key is hidden whole beside a sealed result.
+        /// </summary>
+        [TestMethod]
+        [DataRow("3 for this account, sorry", "Sorry, but this call was refused. The key is [hidden] for this account, sorry")]
+        [DataRow("Sorry, but this call was refused. The key is S", "Sorry, but this call was refused. The key is [hidden] for this account, sorry")]
+        public async Task SealedResultBesideLicenseKey_KeyHiddenWhole(
+            string sealedResult, string expected)
+        {
+            _handler.Enqueue(HttpStatusCode.InternalServerError,
+                "Sorry, but this call was refused. The key is SECRETKEY123 for this account, sorry");
+            using var client = new DidClient(
+                Resource, "SECRETKEY123", Endpoint, _handler.Client);
+
+            var error = await Assert.ThrowsAsync<Exception>(
+                () => client.RedeemSealedResultAsync(Signed(), sealedResult));
+
+            ClientLicenseKeyTests.AssertKeyHidden("SECRETKEY123", error.Message);
+            StringAssert.EndsWith(error.Message, ": " + expected);
+        }
+
+        /// <summary>
+        /// No error holds one License Key of several set as one string.
+        /// </summary>
+        [TestMethod]
+        [DataRow("KEYONE111,SECRETTWO22222")]
+        [DataRow("KEYONE111 | SECRETTWO22222")]
+        [DataRow("KEYONE111;SECRETTWO22222")]
+        public async Task OneLicenseKeyOfSeveral_IsInNoError(string keys)
+        {
+            using var client = new DidClient(
+                Resource, keys, Endpoint, _handler.Client);
+            foreach (var sent in new[] { "KEYONE111", "secrettwo22222" })
+            {
+                foreach (var call in new Func<Task>[]
+                {
+                    () => client.RedeemSealedResultAsync(Signed(), "sealed"),
+                    () => client.VerifyDetailedAsync(Signed()),
+                })
+                {
+                    _handler.Enqueue(
+                        HttpStatusCode.InternalServerError, "Refused " + sent + ".");
+
+                    var error = await Assert.ThrowsAsync<Exception>(call);
+
+                    StringAssert.Contains(error.Message, "Refused [hidden].");
+                }
+            }
+        }
+
+        /// <summary>
+        /// The License Key is hidden in the error of a call, as written, in
+        /// lower case, or escaped by JSON or for a URL.
+        /// </summary>
+        [TestMethod]
+        [DataRow(HttpStatusCode.BadRequest, "{\"errors\":[\"Refused KEY.\"]}")]
+        [DataRow(HttpStatusCode.InternalServerError, "{\"errors\":[\"Refused KEY.\"]}")]
+        [DataRow(HttpStatusCode.InternalServerError, "Refused KEY.")]
+        public async Task LicenseKey_IsInNoError(
+            HttpStatusCode status, string answer)
+        {
+            const string Key = "SECRET+KEY123";
+            using var client = new DidClient(
+                Resource, Key, Endpoint, _handler.Client);
+            foreach (var sent in new[]
+            {
+                Key, "secret+key123", "SECRET\\u002BKEY123", "SECRET%2BKEY123",
+            })
+            {
+                foreach (var call in new Func<Task>[]
+                {
+                    () => client.RedeemSealedResultAsync(Signed(), "sealed"),
+                    () => client.VerifyDetailedAsync(Signed()),
+                })
+                {
+                    _handler.Enqueue(status, answer.Replace("KEY.", sent + "."));
+
+                    var error = await Assert.ThrowsAsync<Exception>(call);
+
+                    StringAssert.Contains(error.Message, "Refused [hidden].");
+                    foreach (var part in new[] { "SECRET", "KEY123" })
+                    {
+                        Assert.IsFalse(error.ToString().Contains(
+                            part, StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+            }
         }
     }
 }

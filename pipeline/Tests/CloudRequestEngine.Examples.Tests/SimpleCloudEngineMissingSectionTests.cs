@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -71,7 +71,35 @@ public class SimpleCloudEngineMissingSectionTests
         var data = Process(
             "{ \"starsign\": { \"starsign\": \"Sagittarius\" } }");
 
-        Assert.AreEqual("Sagittarius", data.Get<IStarSignData>().StarSign);
+        var starSign = data.Get<IStarSignData>().StarSign;
+        Assert.IsTrue(starSign.HasValue);
+        Assert.AreEqual("Sagittarius", starSign.Value);
+    }
+
+    /// <summary>
+    /// A section with no star sign, or a null one, gives the property no
+    /// value, with the reason the response has for it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{ \"starsignnullreason\": \"No date of birth.\" }",
+        "No date of birth.")]
+    [DataRow("{ \"starsign\": null, " +
+        "\"starsignnullreason\": \"No date of birth.\" }",
+        "No date of birth.")]
+    [DataRow("{ }", "Unknown")]
+    [DataRow("{ \"starsign\": null }", "Unknown")]
+    [DataRow("{ \"starsign\": null, \"starsignnullreason\": null }",
+        "Unknown")]
+    public void SimpleCloudEngine_SectionWithNoValue_GivesTheReason(
+        string section, string expected)
+    {
+        var data = Process("{ \"starsign\": " + section + " }");
+
+        Assert.IsEmpty(data.Errors ?? new List<IFlowError>(),
+            "A star sign with no value is not an error.");
+        var starSign = data.Get<IStarSignData>().StarSign;
+        Assert.IsFalse(starSign.HasValue);
+        Assert.AreEqual(expected, starSign.NoValueMessage);
     }
 
     /// <summary>

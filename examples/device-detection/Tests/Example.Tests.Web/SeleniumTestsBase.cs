@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -117,6 +117,14 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         protected static BiDiNetworkAdapter Network { get; private set; }
 
         /// <summary>
+        /// True until a test has had the browser. Each class starts one with
+        /// a profile of its own, which holds no cookies, so there is nothing
+        /// for <see cref="ResetBrowserState"/> to clear before the first
+        /// test.
+        /// </summary>
+        private static bool BrowserIsNew;
+
+        /// <summary>
         /// The log file of the Chrome or Edge driver, written at the verbose
         /// level, or null for Firefox. Read only when a test fails, see
         /// <see cref="WriteDriverLog"/>.
@@ -195,6 +203,11 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
         {
             if (Driver == null)
             {
+                return;
+            }
+            if (BrowserIsNew)
+            {
+                BrowserIsNew = false;
                 return;
             }
             Driver.Navigate().GoToUrl("about:blank");
@@ -586,6 +599,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                     service, chromeOptions, COMMAND_TIMEOUT);
             });
             Network = GetNetwork(Driver).Result;
+            BrowserIsNew = true;
             BrowserName = "Chrome";
             BrowserVersion = Version.Parse(
                 (string)Driver.Capabilities["browserVersion"]);
@@ -621,6 +635,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                     service, edgeOptions, COMMAND_TIMEOUT);
             });
             Network = GetNetwork(Driver).Result;
+            BrowserIsNew = true;
             BrowserName = "Edge";
             BrowserVersion = Version.Parse(
                 (string)Driver.Capabilities["browserVersion"]);
@@ -656,6 +671,7 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web
                 SkipBecauseBrowserUnavailable("Firefox", exception);
             }
             Network = GetNetwork(Driver).Result;
+            BrowserIsNew = true;
             BrowserName = "Firefox";
             BrowserVersion = Version.Parse(
                 (string)Driver.Capabilities["browserVersion"]);

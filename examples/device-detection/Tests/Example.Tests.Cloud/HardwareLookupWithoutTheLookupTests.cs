@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -72,7 +72,8 @@ public class HardwareLookupWithoutTheLookupTests
         var output = new StringWriter();
 
         new NativeModelLookup.Example().Run(
-            StandInKey, loggerFactory, output, standIn.EndPoint);
+            StandInKey, loggerFactory, output, standIn.EndPoint,
+            CloudStandIn.RequestTimeoutSeconds);
 
         HardwareLookupOutput.AssertSaysTheKeyLacksTheLookup(
             output.ToString(), NativeModelLookup.Example.NoHardwareLookup);
@@ -101,11 +102,7 @@ public class HardwareLookupWithoutTheLookupTests
         var (exitCode, output) = ExampleWithoutKey.Run(
             projectFolder,
             assemblyName,
-            new Dictionary<string, string>
-            {
-                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
-                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
-            });
+            standIn.ExampleEnvironment(StandInKey));
 
         Console.WriteLine(output);
         Assert.AreEqual(0, exitCode,
@@ -144,11 +141,7 @@ public class HardwareLookupWithoutTheLookupTests
         var (exitCode, output) = ExampleWithoutKey.Run(
             projectFolder,
             assemblyName,
-            new Dictionary<string, string>
-            {
-                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
-                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
-            });
+            standIn.ExampleEnvironment(StandInKey));
 
         Console.WriteLine(output);
         Assert.AreEqual(0, exitCode,
@@ -320,11 +313,7 @@ public class HardwareLookupWithoutTheLookupTests
         var result = ExampleWithoutKey.Run(
             projectFolder,
             assemblyName,
-            new Dictionary<string, string>
-            {
-                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
-                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
-            });
+            standIn.ExampleEnvironment(StandInKey));
         Console.WriteLine(result.Output);
         return result;
     }
