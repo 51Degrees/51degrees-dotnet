@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\Engines.TestHelpers\FiftyOne.Pipeline.Engines.TestHelpers.csproj" />
     <!-- The Sequence Element, which a web Pipeline holds. -->
     <ProjectReference Include="..\..\Engines.FiftyOne\FiftyOne.Pipeline.Engines.FiftyOne.csproj" />
+    <ProjectReference Include="..\..\JsonBuilderElement\FiftyOne.Pipeline.JsonBuilder.csproj" />
   </ItemGroup>
 
 </Project>

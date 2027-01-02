@@ -32,6 +32,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.JavaScript.Tests
 {
@@ -62,11 +63,41 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 "{\"a\":\"b+c\",\"Zed%22\":\"%3C%C3%A9%3E%26%27\",\"n\":\"5\"}");
         }
 
-        private static string Render(Dictionary<string, object> query)
+        /// <summary>
+        /// The log entry of a script that could not be minified has the same
+        /// parameters, without a challenge.
+        /// </summary>
+        [TestMethod]
+        public void Parameters_LoggedUnchanged()
         {
-            var element = new JavaScriptBuilderElementBuilder(new TestLoggerFactory())
+            var loggers = new TestLoggerFactory();
+
+            Render(new Dictionary<string, object>
+            {
+                ["query.a"] = "b c",
+                ["query.Zed\""] = "<\u00e9>&'",
+                ["query.humanconfidence"] = "sealed",
+                ["query.challenge"] = "secret",
+                ["query.n"] = 5,
+            }, loggers, true, "{ not JavaScript");
+
+            var logged = string.Join("\n",
+                loggers.Loggers.SelectMany(l => l.ErrorsLogged));
+            StringAssert.Contains(logged, 
+                "{\"a\":\"b+c\",\"Zed%22\":\"%3C%C3%A9%3E%26%27\"," +
+                "\"challenge\":\"(not logged)\",\"n\":\"5\"}");
+        }
+
+        private static string Render(
+            Dictionary<string, object> query,
+            TestLoggerFactory loggers = null,
+            bool minify = false,
+            string json = "{\"derived\":{\"humanconfidence\":\"Low\"}}")
+        {
+            var element = new JavaScriptBuilderElementBuilder(
+                loggers ?? new TestLoggerFactory())
                 .SetEndpoint("/json")
-                .SetMinify(false)
+                .SetMinify(minify)
                 .Build();
             var evidence = new Dictionary<string, object>(query)
             {
@@ -90,7 +121,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                     new Mock<ILogger<JsonBuilderElementData>>().Object,
                     null)
                 {
-                    Json = "{\"derived\":{\"humanconfidence\":\"Low\"}}"
+                    Json = json
                 });
             flowData.Setup(d => d.GetEvidence().AsDictionary())
                 .Returns(evidence);
