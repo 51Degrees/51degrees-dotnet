@@ -57,6 +57,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ApplicationRootPathTests.cs" />
+    <Compile Include="ClientsideCompletenessTests.cs" />
     <Compile Include="Dependencies.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="RevalidationTests.cs" />

@@ -602,6 +602,12 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// apart from those in <see cref="ExcludedParameters"/> and the ones
         /// that name a part of a request, such as 'host'.
         /// </summary>
+        /// <remarks>
+        /// Only a parameter whose Evidence key a Flow Element in the
+        /// Pipeline accepts is included, and never one in
+        /// <see cref="ExcludedParameters"/>.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/javascript-builder.md#process">Specification</see>
+        /// </remarks>
         /// <param name="data"></param>
         /// <returns></returns>
         protected virtual Dictionary<string, string> GetParameters(IFlowData data)
@@ -611,13 +617,15 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 throw new ArgumentException(Messages.ExceptionFlowDataIsNull);
             }
 
-            var parameters = data
+            var query = data
                 .GetEvidence()
                 .AsDictionary()
                 .Where(e => e.Key.StartsWith(Core.Constants.EVIDENCE_QUERY_PREFIX,
                     StringComparison.OrdinalIgnoreCase))
                 .Where(e => ExcludedParameters.Contains(e.Key) == false &&
-                    SentEvidence.IsRequestKey(e.Key) == false)
+                    SentEvidence.IsRequestKey(e.Key) == false);
+
+            var parameters = GetAccepted(data, query)
                 .ToDictionary(k =>
                 {
                     var dotPos = k.Key.IndexOf(Core.Constants.EVIDENCE_SEPERATOR,
@@ -627,6 +635,87 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
 
             return parameters;
         }
+
+        /// <summary>
+        /// Get the Evidence whose keys a Flow Element in the Pipeline
+        /// accepts.
+        /// </summary>
+        /// <remarks>
+        /// With no Pipeline there is no Flow Element to accept a key, so
+        /// there is none. The Pipeline's filter throws where any element
+        /// cannot say what it accepts, as when a Cloud Request Engine has
+        /// not reached the cloud. That element accepts nothing for now, and
+        /// the others are asked one by one.
+        /// </remarks>
+        /// <param name="data">The Flow Data of the request.</param>
+        /// <param name="evidence">The Evidence to choose from.</param>
+        /// <returns>The accepted Evidence.</returns>
+        private List<KeyValuePair<string, object>> GetAccepted(
+            IFlowData data,
+            IEnumerable<KeyValuePair<string, object>> evidence)
+        {
+            var pipeline = data.Pipeline;
+            var candidates = evidence.ToList();
+            if (pipeline == null || candidates.Count == 0)
+            {
+                return new List<KeyValuePair<string, object>>();
+            }
+#pragma warning disable CA1031 // Do not catch general exception types
+            try
+            {
+                return GetIncluded(pipeline.EvidenceKeyFilter, candidates);
+            }
+            catch (Exception ex)
+            {
+                if (Logger != null)
+                {
+                    ErrorLog.Write(
+                        Logger, LogLevel.Warning, ex, this, data,
+                        "A Flow Element cannot say which Evidence keys it " +
+                        "accepts, so the JavaScript has only the " +
+                        "parameters that other elements accept");
+                }
+            }
+
+            var accepted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var element in GetElements(pipeline))
+            {
+                try
+                {
+                    accepted.UnionWith(
+                        GetIncluded(element.EvidenceKeyFilter, candidates)
+                            .Select(e => e.Key));
+                }
+                catch (Exception)
+                {
+                    // Already logged above, once for the script.
+                }
+            }
+#pragma warning restore CA1031 // Do not catch general exception types
+            return candidates.Where(e => accepted.Contains(e.Key)).ToList();
+        }
+
+        /// <summary>
+        /// Get every Flow Element in the Pipeline, with those of a parallel
+        /// group in place of the group. An <see cref="IPipeline"/> of another
+        /// type gives the ones it lists.
+        /// </summary>
+        private static IEnumerable<IFlowElement> GetElements(
+            IPipeline pipeline) =>
+            pipeline is Core.FlowElements.Pipeline built ?
+                built.EveryFlowElement :
+                pipeline.FlowElements ?? Array.Empty<IFlowElement>();
+
+        /// <summary>
+        /// Get the Evidence whose keys the filter includes, which is none
+        /// where there is no filter.
+        /// </summary>
+        private static List<KeyValuePair<string, object>> GetIncluded(
+            IEvidenceKeyFilter filter,
+            List<KeyValuePair<string, object>> evidence) =>
+            evidence
+                .Where(e => filter != null && filter.Include(e.Key))
+                .ToList();
 
         /// <summary>
         /// Get the sequence from the Sequence Element's data.

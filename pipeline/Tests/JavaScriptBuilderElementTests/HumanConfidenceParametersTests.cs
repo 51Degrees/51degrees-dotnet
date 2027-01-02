@@ -114,8 +114,9 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         }
 
         /// <summary>
-        /// Processes a mocked request with the query Evidence given and
-        /// returns the rendered script, not minified.
+        /// Processes a mocked request with the query Evidence given, all of
+        /// which the pipeline accepts, and returns the rendered script, not
+        /// minified.
         /// </summary>
         private static string Render(Dictionary<string, object> query)
         {
@@ -127,7 +128,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             {
                 [JavaScriptBuilder.Constants.EVIDENCE_HOST_KEY] = "localhost",
             };
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter).Returns(
+                new EvidenceKeyFilterWhitelist(new List<string>(query.Keys)));
             var flowData = new Mock<IFlowData>();
+            flowData.Setup(d => d.Pipeline).Returns(pipeline.Object);
             flowData.Setup(d => d.TryGetEvidence(
                     It.IsAny<string>(), out It.Ref<object>.IsAny))
                 .Returns(new TryGetDelegate((string key, out object value) =>

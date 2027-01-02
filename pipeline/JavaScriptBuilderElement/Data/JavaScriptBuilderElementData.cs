@@ -64,5 +64,21 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.Data
                 this["result"] = value;
             }
         }
+
+        /// <summary>
+        /// True where the script can lack a parameter, because a Flow
+        /// Element could not say which Evidence keys it accepts when the
+        /// script was built. The web integrations do not cache the response
+        /// to such a request. It is not one of the element's properties, so
+        /// it is not in <see cref="IData.AsDictionary"/>.
+        /// </summary>
+        /// <remarks>
+        /// An extension point for other builders. A builder that derives
+        /// from <see cref="JavaScriptBuilderElement"/>, and asks the
+        /// Pipeline which keys it accepts while it builds the script, sets
+        /// this where it gets no answer. It is false unless a builder sets
+        /// it.
+        /// </remarks>
+        public bool ParametersIncomplete { get; set; }
     }
 }

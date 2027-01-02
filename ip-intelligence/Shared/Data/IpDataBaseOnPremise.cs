@@ -48,7 +48,8 @@ namespace FiftyOne.IpIntelligence.Shared.Data
     /// for each use.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#results-instances">thread safety specification</see>.
     /// </remarks>
-    public abstract class IpDataBaseOnPremise<TResult> : IpIntelligenceData
+    public abstract class IpDataBaseOnPremise<TResult> :
+        IpIntelligenceData, IWeightedReader
         where TResult : IDisposable
     {
         /// <summary>
@@ -769,8 +770,8 @@ namespace FiftyOne.IpIntelligence.Shared.Data
         /// them, read from the results of the engine and not from what has
         /// been set in this data since.
         /// </summary>
-        internal override IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>
-            ReadWeighted<T>(string propertyName)
+        IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>
+            IWeightedReader.ReadWeighted<T>(string propertyName)
         {
             if (propertyName == null)
             {
@@ -783,13 +784,13 @@ namespace FiftyOne.IpIntelligence.Shared.Data
                 var value = GetAs<object>(propertyName);
                 if (HasInResults(propertyName) == false)
                 {
-                    return ToWeighted<T>(propertyName, value);
+                    return WeightedValues.ToWeighted<T>(propertyName, value);
                 }
             }
             var type = ValueType(GetPropertyType(propertyName));
             if (type != typeof(object) && type != typeof(T))
             {
-                throw NotOfType(propertyName, typeof(T));
+                throw WeightedValues.NotOfType(propertyName, typeof(T));
             }
             return (IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>)
                 RoundCoordinates(
@@ -834,11 +835,11 @@ namespace FiftyOne.IpIntelligence.Shared.Data
                 // Ip and IpV6 come from the evidence and not from the data
                 // file, so they have no weighting to read.
                 return IsFromEvidence(propertyName) ?
-                    ToWeighted<IPAddress>(
+                    WeightedValues.ToWeighted<IPAddress>(
                         propertyName, GetValueAsIp(propertyName)) :
                     GetValuesAsWeightedIPList(propertyName);
             }
-            throw NotOfType(propertyName, type);
+            throw WeightedValues.NotOfType(propertyName, type);
         }
 
         private static bool IsFromEvidence(string propertyName) =>

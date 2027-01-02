@@ -103,7 +103,13 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             {
                 [JavaScriptBuilder.Constants.EVIDENCE_HOST_KEY] = "localhost",
             };
+            // An element accepts every query key given, so each can be a
+            // parameter.
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter).Returns(
+                new EvidenceKeyFilterWhitelist(query.Keys.ToList()));
             var flowData = new Mock<IFlowData>();
+            flowData.Setup(d => d.Pipeline).Returns(pipeline.Object);
             flowData.Setup(d => d.TryGetEvidence(
                     It.IsAny<string>(), out It.Ref<object>.IsAny))
                 .Returns(new TryGetDelegate((string key, out object value) =>

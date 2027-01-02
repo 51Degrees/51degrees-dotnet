@@ -147,6 +147,9 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
                 new EvidenceKeyFilterWhitelist(new List<string>() {
                     "query.51D_testvalue",
                     "cookie.51D_testvalue",
+                    // The parameters of the page views the tests make.
+                    "query.mark",
+                    "query.campaign",
                 });
 
             public override IList<ElementPropertyMetaData> Properties =>

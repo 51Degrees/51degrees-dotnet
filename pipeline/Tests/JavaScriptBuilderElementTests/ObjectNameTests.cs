@@ -547,7 +547,12 @@ console.log(JSON.stringify(result));
             JavaScriptBuilderElement element,
             string requestedName)
         {
+            // The builder is the element that accepts the object name.
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter)
+                .Returns(element.EvidenceKeyFilter);
             var flowData = new Mock<IFlowData>();
+            flowData.Setup(d => d.Pipeline).Returns(pipeline.Object);
             var json = new JsonObject
             {
                 ["device"] = new JsonObject { ["ismobile"] = true }

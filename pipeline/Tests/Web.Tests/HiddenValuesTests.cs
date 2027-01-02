@@ -128,6 +128,25 @@ public class HiddenValuesTests
         protected override void UnmanagedResourcesCleanup() { }
     }
 
+    /// <summary>
+    /// Accepts the Evidence keys given, and does nothing with them.
+    /// </summary>
+    private sealed class AcceptingElement
+        : FlowElementBase<IElementData, IElementPropertyMetaData>
+    {
+        public AcceptingElement(params string[] keys) : base(null) =>
+            EvidenceKeyFilter = new EvidenceKeyFilterWhitelist(keys.ToList());
+
+        public override string ElementDataKey => "accepting";
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; }
+        public override IList<IElementPropertyMetaData> Properties { get; } =
+            new List<IElementPropertyMetaData>();
+
+        protected override void ProcessInternal(IFlowData data) { }
+        protected override void ManagedResourcesCleanup() { }
+        protected override void UnmanagedResourcesCleanup() { }
+    }
+
     private readonly Loggers _loggers = new();
     private JsonBuilderElement _json;
     private JavaScriptBuilderElement _javaScript;
@@ -245,6 +264,29 @@ public class HiddenValuesTests
     }
 
     /// <summary>
+    /// The JavaScript builder logs that an element cannot say which Evidence
+    /// keys it accepts, and writes the parameters the others accept.
+    /// </summary>
+    [TestMethod]
+    public void EngineInRecovery_AcceptedParameters_NoValueLogged()
+    {
+        Build(false);
+        var json = new Mock<IJsonBuilderElementData>();
+        json.SetupGet(d => d.Json).Returns("{}");
+        using var data = _pipeline.CreateFlowData();
+        data.AddEvidence("query.fod-js-object-name", "myObject");
+        data.AddEvidence("query.other", "another-value");
+        data.Process();
+
+        var script = _javaScript.GetFallbackResponse(data, json.Object)
+            .JavaScript;
+
+        AssertLogged("A Flow Element cannot say which Evidence keys");
+        StringAssert.Contains(script, "fod-js-object-name");
+        Assert.DoesNotContain("another-value", script);
+    }
+
+    /// <summary>
     /// The License Key is hidden in the errors in the JSON, and the error in
     /// the Flow Data is as it was.
     /// </summary>
@@ -334,6 +376,11 @@ public class HiddenValuesTests
         _javaScript = new JavaScriptBuilderElementBuilder(_loggers)
             .SetMinify(true).Build();
         _pipeline = new PipelineBuilder(_loggers)
+            .AddFlowElement(new AcceptingElement(
+                "query.humanconfidence",
+                "query.transaction",
+                "query.challenge",
+                "query.other"))
             .AddFlowElement(new SequenceElementBuilder(_loggers).Build())
             .AddFlowElement(_json)
             .AddFlowElement(_javaScript)
@@ -373,6 +420,8 @@ public class HiddenValuesTests
             .SetMinify(true).Build();
         _pipeline = new PipelineBuilder(_loggers)
             .AddFlowElement(new DerivedCloudEngineBuilder(_loggers).Build())
+            .AddFlowElement(new AcceptingElement(
+                "query.transaction", "query.other"))
             .AddFlowElement(new SequenceElementBuilder(_loggers).Build())
             .AddFlowElement(_json)
             .AddFlowElement(_javaScript)

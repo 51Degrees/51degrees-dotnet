@@ -24,6 +24,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenQA.Selenium.Chrome;
 using OpenQA.Selenium;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.FlowElements;
 using Moq;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
 using FiftyOne.Pipeline.JsonBuilder.Data;
@@ -283,6 +284,20 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             }
 
             flowData.Setup(d => d.GetEvidence().AsDictionary()).Returns(evidenceDict);
+
+            // The pipeline has an element that accepts the query evidence,
+            // as only accepted evidence is written into the script.
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter).Returns(
+                new EvidenceKeyFilterWhitelist(new List<string>()
+                {
+                    Core.Constants.EVIDENCE_QUERY_USERAGENT_KEY,
+                    "query.latitude",
+                    "query.longitude",
+                    JavaScriptBuilder.Constants.EVIDENCE_OBJECT_NAME
+                }));
+            flowData.Setup(d => d.Pipeline).Returns(pipeline.Object);
+
             flowData.Setup(d => d.Get(It.IsAny<string>())).Returns(_elementDataMock.Object);
         }
 
