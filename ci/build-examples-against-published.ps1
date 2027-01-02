@@ -8,7 +8,8 @@
 # given here as global properties. The examples in the pipeline and location
 # folders, and their tests, reference the package projects next to them, so
 # each of those references is changed to a reference to the published
-# package in this checkout only. Every project the builds reach must then be
+# package in this checkout only. An example that unreleased-examples.json
+# lists is left out, with the test files that use it. Every other project the builds reach must then be
 # an example or a test, and every FiftyOne package restored must be at the
 # version nuget.org lists, or the script fails.
 param (
@@ -77,6 +78,14 @@ foreach ($id in $versions.Keys) {
 }
 $versions | ConvertTo-Json | Set-Content -LiteralPath $VersionsFile
 
+# The examples that need a change not yet released, and the test files that
+# use them, by full path.
+$leftOut = @{}
+& "$PSScriptRoot/get-left-out-examples.ps1" -Versions $versions -Report |
+    Where-Object { $_.Example } |
+    ForEach-Object { @($_.Example) + @($_.TestFiles) } |
+    ForEach-Object { $leftOut[[IO.Path]::GetFullPath((Join-Path $Root $_))] = $true }
+
 # The example solutions, and the example test projects outside examples/,
 # which run-integration-tests.ps1 finds by the same name.
 $testProjects = @(Get-ChildItem $Root -Recurse -File -Filter '*.csproj' |
@@ -100,6 +109,7 @@ $exampleProjects = @($testProjects |
     Where-Object { Test-Path -LiteralPath $_ } |
     ForEach-Object { Get-ChildItem $_ -Recurse -File -Filter '*.csproj' } |
     Where-Object { ([xml](Get-Content -Raw -LiteralPath $_.FullName)).Project.Sdk } |
+    Where-Object { -not $leftOut.ContainsKey($_.FullName) } |
     Sort-Object FullName)
 
 # Each project the test projects and examples reach, with its references to
@@ -118,7 +128,10 @@ while ($queue.Count -gt 0) {
         $target = [IO.Path]::GetFullPath((Join-Path (Split-Path $path) `
             $reference.GetAttribute('Include').Replace('\', '/')))
         $package = $projects[$target]
-        if ($package) {
+        if ($leftOut.ContainsKey($target)) {
+            [void]$reference.ParentNode.RemoveChild($reference)
+            $changed = $true
+        } elseif ($package) {
             $replacement = $xml.CreateElement('PackageReference', $reference.NamespaceURI)
             $replacement.SetAttribute('Include', $package.Name)
             $replacement.SetAttribute('Version', $versions[$package.Name])
@@ -132,6 +145,18 @@ while ($queue.Count -gt 0) {
             throw ("$(Get-RelativePath $path) references $(Get-RelativePath $target), " +
                 "which is in this tree and is not a published package.")
         }
+    }
+    $folder = (Split-Path $path) + [IO.Path]::DirectorySeparatorChar
+    $files = @($leftOut.Keys | Where-Object { $_.StartsWith($folder) -and $_ -like '*.cs' })
+    if ($files.Count -gt 0) {
+        $group = $xml.CreateElement('ItemGroup', $xml.Project.NamespaceURI)
+        foreach ($file in $files) {
+            $compile = $xml.CreateElement('Compile', $xml.Project.NamespaceURI)
+            $compile.SetAttribute('Remove', $file.Substring($folder.Length))
+            [void]$group.AppendChild($compile)
+        }
+        [void]$xml.DocumentElement.AppendChild($group)
+        $changed = $true
     }
     if ($changed) {
         $xml.Save($path)

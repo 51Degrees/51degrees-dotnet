@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,7 +25,6 @@ using FiftyOne.Pipeline.Core.TypedMap;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -50,7 +49,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
     /// The type of meta data that the flow element will supply 
     /// about the properties it populates.
     /// </typeparam>
-    public abstract class FlowElementBase<T, TMeta> : IFlowElement<T, TMeta>
+    public abstract class FlowElementBase<T, TMeta> :
+        IFlowElement<T, TMeta>, IErrorLogText
         where T : IElementData
         where TMeta : IElementPropertyMetaData
     {
@@ -68,13 +68,38 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         /// <summary>
         /// The pipelines that this element has been added to
         /// </summary>
-        private List<IPipeline> _pipelines = new List<IPipeline>();
+        private readonly PipelineList _pipelines = new PipelineList();
 
         /// <summary>
-        /// A read only view of <see cref="_pipelines"/>, which shows every
-        /// pipeline added later too.
+        /// The pipelines, read only to callers. It shows every pipeline added
+        /// later too. Adding one makes a new array, so a pipeline can be
+        /// added on one thread while another reads the list.
         /// </summary>
-        private readonly ReadOnlyCollection<IPipeline> _pipelinesView;
+        private sealed class PipelineList : IReadOnlyList<IPipeline>
+        {
+            private volatile IPipeline[] _items = Array.Empty<IPipeline>();
+
+            private readonly object _lock = new object();
+
+            public IPipeline this[int index] => _items[index];
+
+            public int Count => _items.Length;
+
+            public void Add(IPipeline pipeline)
+            {
+                lock (_lock)
+                {
+                    _items = _items.Concat(new[] { pipeline }).ToArray();
+                }
+            }
+
+            public IEnumerator<IPipeline> GetEnumerator() =>
+                ((IEnumerable<IPipeline>)_items).GetEnumerator();
+
+            System.Collections.IEnumerator
+                System.Collections.IEnumerable.GetEnumerator() =>
+                GetEnumerator();
+        }
 
         /// <summary>
         /// The list <see cref="Properties"/> last returned, and the read only
@@ -104,7 +129,7 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         {
             get
             {
-                return _pipelinesView;
+                return _pipelines;
             }
         }
 
@@ -223,7 +248,6 @@ namespace FiftyOne.Pipeline.Core.FlowElements
             Logger = logger ?? NullLogger<FlowElementBase<T, TMeta>>.Instance;
             Logger.LogInformation($"FlowElement '{GetType().Name}' created.");
             _elementDataFactory = elementDataFactory;
-            _pipelinesView = new ReadOnlyCollection<IPipeline>(_pipelines);
         }
 
         /// <summary>
@@ -276,6 +300,40 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         /// and carries the output data to the user.
         /// </param>
         protected abstract void ProcessInternal(IFlowData data);
+
+        /// <summary>
+        /// The text of a log entry about an error, or null, which is the
+        /// default, where this element changes nothing. Every element of the
+        /// Pipeline is asked, whichever element failed. Where an element gives
+        /// text the entry holds the text, and otherwise it holds the
+        /// exception.
+        /// </summary>
+        /// <param name="exception">The error.</param>
+        /// <param name="text">
+        /// The text to log, being all the error prints or its message alone,
+        /// as the elements asked before this one gave it.
+        /// </param>
+        /// <param name="element">
+        /// The element that reports the error, which can be this one, or null
+        /// where none does.
+        /// </param>
+        /// <param name="data">
+        /// The <see cref="IFlowData"/> that was being processed, or null
+        /// where there was none.
+        /// </param>
+        /// <returns>The text for the log entry, or null.</returns>
+        protected virtual string ErrorLogText(
+            Exception exception,
+            string text,
+            IFlowElement element,
+            IFlowData data) => null;
+
+        string IErrorLogText.ErrorLogText(
+            Exception exception,
+            string text,
+            IFlowElement element,
+            IFlowData data) =>
+            ErrorLogText(exception, text, element, data);
 
         /// <summary>
         /// Called when this element is added to a pipeline.

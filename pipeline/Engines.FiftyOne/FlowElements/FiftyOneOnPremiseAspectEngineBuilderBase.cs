@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -101,7 +101,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             return new FiftyOneDataFile(typeof(TEngine))
             {
                 DataDownloadType = _dataDownloadType ?? DefaultDataDownloadType,
-                ProductFromFile = GetProductFromFile
+                ProductFromFile = GetProductFromFile,
+                PublishedDateFromFile = GetPublishedDateFromFile
             };
         }
 
@@ -121,6 +122,34 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         protected virtual string GetProductFromFile(string fileName)
         {
             return null;
+        }
+
+        /// <summary>
+        /// Reads the published date from the header of a data file without
+        /// loading it, so the update on start-up can compare a downloaded
+        /// file with the one on disk before there is an engine to ask. An
+        /// engine that cannot read it leaves this returning no date, and a
+        /// file downloaded on start-up is then always used.
+        /// </summary>
+        /// <param name="fileName">
+        /// The path of the data file.
+        /// </param>
+        /// <returns>
+        /// The published date in UTC, or <c>default(DateTime)</c> when the
+        /// kind of data file has none.
+        /// </returns>
+        /// <exception cref="Exception">
+        /// The header cannot be read, or the published date in it is empty or
+        /// is not a day of the calendar.
+        /// </exception>
+        /// <remarks>
+        /// The data update service can call this while it holds the lock on
+        /// the data file. So read only the header, and do not start an
+        /// update through the service or wait for another thread.
+        /// </remarks>
+        protected virtual DateTime GetPublishedDateFromFile(string fileName)
+        {
+            return default;
         }
     }
 }

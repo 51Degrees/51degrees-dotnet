@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -62,14 +62,10 @@ namespace FiftyOne.Did.Tests
     [TestClass]
     public class CloudDidClientTests
     {
-        /// <summary>
-        /// The User-Agent sent as evidence. These tests are not a browser
-        /// and have no page, so it names the tests. Evidence that names a
-        /// browser gets its 51Did on a later call, once the page's browser
-        /// tests have reported. Evidence that names no browser gets one on
-        /// this call.
-        /// </summary>
-        private const string UserAgent = "fiftyone-did-dotnet-tests";
+        private const string UserAgent =
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) " +
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 " +
+            "Mobile/15E148 Safari/604.1";
 
         /// <summary>
         /// A client IP for the request. 203.0.113.0/24 is the TEST-NET-3
@@ -125,6 +121,12 @@ namespace FiftyOne.Did.Tests
         /// The 51Did exactly as the cloud json endpoint returned it, failing
         /// the test when the key returns none.
         /// </summary>
+        /// <remarks>
+        /// Created as a browser creates it. Where the key lists
+        /// HumanConfidence, the first call is held for the browser tests,
+        /// and the 51Did comes on the second call, which carries their
+        /// answer, the sealed HumanConfidence, as 51D_BTDone.
+        /// </remarks>
         private static async Task<string> CreateEncodedAsync(DidClient client)
         {
             var url =
@@ -132,11 +134,10 @@ namespace FiftyOne.Did.Tests
                 $"&user-agent={Uri.EscapeDataString(UserAgent)}" +
                 $"&client-ip={Uri.EscapeDataString(ClientIp)}" +
                 "&id.usage=non-marketing";
-            using var response = await Http.GetAsync(url);
-            var body = await response.Content.ReadAsStringAsync();
-            Assert.IsTrue(response.IsSuccessStatusCode,
-                $"Cloud creation request failed " +
-                $"({(int)response.StatusCode} {response.StatusCode}): {body}");
+            var sealedValue = LiveCloudKey.HeldForBrowserTests(
+                await GetAsync(url), "id.usage=non-marketing");
+            var body = await GetAsync(
+                $"{url}&51D_BTDone={Uri.EscapeDataString(sealedValue)}");
             using var document = JsonDocument.Parse(body);
             JsonElement? fodid =
                 document.RootElement.TryGetProperty("fodid", out var element)
@@ -154,7 +155,23 @@ namespace FiftyOne.Did.Tests
                     LiveCloudKey.NullReason(fodid, "idprobglobal"),
                     "FODid"));
             }
+            Assert.IsNull(LiveCloudKey.NullReason(fodid, "idprobglobal"),
+                "a 51Did with a null reason");
             return id;
+        }
+
+        /// <summary>
+        /// The body of the cloud's answer to a GET, failing the test when
+        /// the request does not succeed.
+        /// </summary>
+        private static async Task<string> GetAsync(string url)
+        {
+            using var response = await Http.GetAsync(url);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.IsTrue(response.IsSuccessStatusCode,
+                $"Cloud creation request failed " +
+                $"({(int)response.StatusCode} {response.StatusCode}): {body}");
+            return body;
         }
 
         /// <summary>
@@ -283,9 +300,9 @@ namespace FiftyOne.Did.Tests
                 "the license key reads the sealed result, so it belongs to " +
                 "the resource key's account and carries 51Did: " + result.Raw);
             Assert.AreEqual(SignatureOutcome.Verified, result.Signature, result.Raw);
-            // The 51Did was created with evidence that is not this
-            // machine's, so factors are expected to differ. What matters is
-            // that each one is reported.
+            // The 51Did was created with a User-Agent and client IP that are
+            // not this machine's, so factors are expected to differ. What
+            // matters is that each one is reported.
             Assert.IsNotNull(result.Factors, result.Raw);
             CollectionAssert.AreEquivalent(
                 FactorName.All.ToList(), result.Factors!.Keys.ToList(), result.Raw);

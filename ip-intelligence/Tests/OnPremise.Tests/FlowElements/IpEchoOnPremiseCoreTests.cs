@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,10 +21,17 @@
  * ********************************************************************* */
 
 using FiftyOne.IpIntelligence.TestHelpers;
+using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines;
+using FiftyOne.Pipeline.Engines.Data;
+using FiftyOne.Pipeline.JsonBuilder.Data;
+using FiftyOne.Pipeline.JsonBuilder.FlowElement;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Text.Json;
 using FiftyOne.IpIntelligence;
 using FiftyOne.IpIntelligence.Engine.OnPremise.Data;
 
@@ -89,8 +96,7 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.FlowElements
                 var dict = data.AsDictionary();
                 Assert.IsTrue(dict.ContainsKey("ip"),
                     "AsDictionary must contain 'ip' when IPv4 evidence is supplied.");
-                Assert.IsFalse(dict.ContainsKey("ipv6"),
-                    "AsDictionary must NOT contain 'ipv6' when only IPv4 evidence is supplied.");
+                AssertNoValue(dict, "ipv6", data.IpV6.NoValueMessage);
             }
         }
 
@@ -108,8 +114,7 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.FlowElements
                 Assert.IsFalse(data.Ip.HasValue, "Ip should have no value for IPv6 evidence.");
 
                 var dict = data.AsDictionary();
-                Assert.IsFalse(dict.ContainsKey("ip"),
-                    "AsDictionary must NOT contain 'ip' when only IPv6 evidence is supplied.");
+                AssertNoValue(dict, "ip", data.Ip.NoValueMessage);
                 Assert.IsTrue(dict.ContainsKey("ipv6"),
                     "AsDictionary must contain 'ipv6' when IPv6 evidence is supplied.");
             }
@@ -130,10 +135,78 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.FlowElements
                     "NoValueMessage should be populated when no IP evidence is supplied.");
 
                 var dict = data.AsDictionary();
-                Assert.IsFalse(dict.ContainsKey("ip"),
-                    "AsDictionary must NOT contain 'ip' when no IP evidence is supplied.");
-                Assert.IsFalse(dict.ContainsKey("ipv6"),
-                    "AsDictionary must NOT contain 'ipv6' when no IP evidence is supplied.");
+                AssertNoValue(dict, "ip", data.Ip.NoValueMessage);
+                AssertNoValue(dict, "ipv6", data.IpV6.NoValueMessage);
+            }
+        }
+
+        /// <summary>
+        /// The dictionary, which the JSON is made from, has an entry with no
+        /// value and the reason, as for every other property.
+        /// </summary>
+        private static void AssertNoValue(
+            IReadOnlyDictionary<string, object> dictionary,
+            string name,
+            string reason)
+        {
+            Assert.IsTrue(dictionary.TryGetValue(name, out var entry),
+                $"AsDictionary must contain '{name}'.");
+            var value = (IAspectPropertyValue)entry;
+            Assert.IsFalse(value.HasValue);
+            Assert.IsFalse(string.IsNullOrEmpty(value.NoValueMessage));
+            Assert.AreEqual(reason, value.NoValueMessage);
+        }
+
+        [TestMethod]
+        [DataRow("8.8.8.8", "8.8.8.8", null)]
+        [DataRow("2001:4860:4860::8888", null, "2001:4860:4860::8888")]
+        [DataRow("not-an-ip", null, null)]
+        [DataRow(null, null, null)]
+        public void Json_HasBothAddresses(
+            string evidence, string ip, string ipv6)
+        {
+            using (var loggerFactory = new LoggerFactory())
+            using (var json = new JsonBuilderElementBuilder(loggerFactory)
+                .Build())
+            using (var pipeline = new PipelineBuilder(loggerFactory)
+                .AddFlowElement(Wrapper.Engine)
+                .AddFlowElement(json)
+                .SetAutoDisposeElements(false)
+                .Build())
+            using (var flowData = pipeline.CreateFlowData())
+            {
+                // The JSON Builder needs a sequence number.
+                flowData.AddEvidence("query.sequence", 1);
+                if (evidence != null)
+                {
+                    flowData.AddEvidence("server.client-ip", evidence);
+                }
+                flowData.Process();
+
+                var data = flowData.Get<IIpIntelligenceData>();
+                using (var document = JsonDocument.Parse(
+                    flowData.Get<IJsonBuilderElementData>().Json))
+                {
+                    var values = document.RootElement.GetProperty(
+                        Wrapper.Engine.ElementDataKey);
+                    AssertJson(values, "ip", ip, data.Ip.NoValueMessage);
+                    AssertJson(
+                        values, "ipv6", ipv6, data.IpV6.NoValueMessage);
+                }
+            }
+        }
+
+        private static void AssertJson(
+            JsonElement values, string name, string expected, string reason)
+        {
+            Assert.AreEqual(expected, values.GetProperty(name).GetString());
+            var hasReason = values.TryGetProperty(
+                name + "nullreason", out var nullReason);
+            Assert.AreEqual(expected == null, hasReason);
+            if (hasReason)
+            {
+                Assert.IsFalse(string.IsNullOrEmpty(reason));
+                Assert.AreEqual(reason, nullReason.GetString());
             }
         }
 

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -303,6 +303,19 @@ namespace FiftyOne.Pipeline.DerivedProperty.Data
                 {
                     Line = (int)exception.Start.Line
                 };
+            }
+            catch (InvalidOperationException exception)
+            {
+                // YamlDotNet stops reading text it cannot read in other
+                // ways, such as text nested more deeply than it reads, with
+                // this exception, which carries no position.
+                throw new DerivedScriptParseException(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "the text is not valid {0}: {1}",
+                        LooksLikeJson(text) ? "JSON" : "YAML",
+                        exception.Message),
+                    exception);
             }
 
             if (stream.Documents.Count == 0)

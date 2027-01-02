@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -57,7 +57,7 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.Core.FlowElements
         [DynamicData(nameof(ProfilesToTest))]
         public void EvidenceKeys_OnPremise_Core_SameAfterRefresh(PerformanceProfiles profile)
         {
-            TestInitialize(profile);
+            TestInitializeForRefresh(profile);
             EvidenceKeyTests.SameAfterRefresh(Wrapper);
         }
     }

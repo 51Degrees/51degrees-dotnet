@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,6 +28,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Threading;
 
@@ -57,18 +58,35 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
 
         /// <summary>
         /// The time the element believes it is. A test moves this to check
-        /// signatures whose times are fixed, and to age the cache.
+        /// signatures whose times are fixed.
         /// </summary>
         public DateTimeOffset Now { get; set; } =
             DateTimeOffset.FromUnixTimeSeconds(1735689700);
+
+        /// <summary>
+        /// Age what the cache holds, by moving the clock the element
+        /// measures that on.
+        /// </summary>
+        /// <param name="by">How far to move it.</param>
+        public void Age(TimeSpan by) => Interlocked.Add(
+            ref _aged,
+            (long)(by.TotalSeconds * Stopwatch.Frequency));
 
         /// <summary>
         /// The number of key directory fetches the element has started.
         /// </summary>
         public int FetchCount => Element.FetchCount;
 
+        /// <summary>
+        /// How long a request waits for a fetch, and how long a fetch may
+        /// take, where a test sets neither. It is there only to end a hang,
+        /// as the handler answers at once.
+        /// </summary>
+        private static readonly TimeSpan HangGuard = TimeSpan.FromMinutes(1);
+
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHandler;
+        private long _aged;
 
         private ElementHarness(
             FakeHttpHandler handler,
@@ -80,8 +98,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             _httpClient = new HttpClient(handler, false);
             var builder = new AgentSignatureElementBuilder(
                 NullLoggerFactory.Instance)
+                // A fetch runs on the thread pool, so how long it takes
+                // depends on the machine. A request waits for it to finish
+                // unless a test sets a budget of its own.
+                .SetWaitBudget(HangGuard)
+                .SetFetchTimeout(HangGuard)
+                // Enough for every request a test sends at once, however few
+                // processors there are.
+                .SetMaxWaitingRequests(100)
                 .SetHttpClient(_httpClient)
-                .SetClock(() => Now);
+                .SetClock(() => Now)
+                .SetTimestamp(Timestamp);
             configure?.Invoke(builder);
             Element = builder.Build();
             Pipeline = new PipelineBuilder(NullLoggerFactory.Instance)
@@ -132,10 +159,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
         /// Build a harness from a configuration given straight to the
         /// element's constructor, as code that does not use the builder
         /// does. The fake directory serves the public part of the Ed25519
-        /// test key.
+        /// test key. A wait budget or fetch time limit left at its default is
+        /// replaced, so that a request waits for its fetch.
         /// </summary>
         /// <param name="configuration">
-        /// The configuration. Its client and clock are set to the
+        /// The configuration. Its client and clocks are set to the
         /// harness's own.
         /// </param>
         /// <param name="logger">The element's logger, or null for none.</param>
@@ -159,8 +187,17 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
             Handler = handler;
             _ownsHandler = true;
             _httpClient = new HttpClient(handler, false);
+            if (configuration.WaitBudget == Constants.DEFAULT_WAIT_BUDGET)
+            {
+                configuration.WaitBudget = HangGuard;
+            }
+            if (configuration.FetchTimeout == Constants.DEFAULT_FETCH_TIMEOUT)
+            {
+                configuration.FetchTimeout = HangGuard;
+            }
             configuration.HttpClient = _httpClient;
             configuration.Clock = () => Now;
+            configuration.Timestamp = Timestamp;
             Element = new AgentSignatureElement(
                 logger ?? NullLogger<AgentSignatureElement>.Instance,
                 (pipeline, element) => new AgentSignatureData(
@@ -170,6 +207,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Helpers
                 .AddFlowElement(Element)
                 .Build();
         }
+
+        private long Timestamp() =>
+            Stopwatch.GetTimestamp() + Interlocked.Read(ref _aged);
 
         /// <summary>
         /// Run a request that carries no signature at all.

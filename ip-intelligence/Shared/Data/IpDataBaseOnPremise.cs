@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -32,22 +32,42 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Threading;
 
 namespace FiftyOne.IpIntelligence.Shared.Data
 {
     /// <summary>
     /// Base class used for all 51Degrees on-premise results classes.
     /// </summary>
-    public abstract class IpDataBaseOnPremise<TResult> : IpIntelligenceData
+    /// <remarks>
+    /// The values are read from native results when they are asked for, and
+    /// a read changes what those results hold. So an instance is not safe to
+    /// use from several threads at once, and it takes no lock. The caller is
+    /// responsible for thread-safe access. A caller that needs the values on
+    /// several threads reads them on one first, or holds a lock of its own
+    /// for each use.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/thread-safety.md#results-instances">thread safety specification</see>.
+    /// </remarks>
+    public abstract class IpDataBaseOnPremise<TResult> :
+        IpIntelligenceData, IWeightedReader
         where TResult : IDisposable
     {
         /// <summary>
         /// This inner class manages the lifetime and access to the 
         /// swig result sets.
         /// </summary>
+        /// <remarks>
+        /// The results are not safe to use from several threads at once, and
+        /// a read of them takes no lock. The caller is responsible for
+        /// thread-safe access. The one thing done on another thread is the
+        /// engine's own adding of a result when it loads lazily.
+        /// </remarks>
         protected class ResultsManager : IDisposable
         {
             private object _resultsListLock = new object();
+            // A list here is never changed. Adding a result puts a new list
+            // in its place, so an engine that loads lazily can add one while
+            // the caller reads, and the caller gets a whole list, old or new.
             private List<TResult> _resultsList = new List<TResult>();
 
             private bool _disposed = false;
@@ -65,11 +85,8 @@ namespace FiftyOne.IpIntelligence.Shared.Data
             {
                 get
                 {
-                    lock (_resultsListLock)
-                    {
-                        ResultsAccessed = true;
-                        return GetResults();
-                    }
+                    ResultsAccessed = true;
+                    return GetResults();
                 }
             }
 
@@ -89,7 +106,7 @@ namespace FiftyOne.IpIntelligence.Shared.Data
 
             private List<TResult> GetResults()
             {
-                return _resultsList ?? throw new ObjectDisposedException(
+                return Volatile.Read(ref _resultsList) ?? throw new ObjectDisposedException(
                     GetType().Name,
                     Messages.ExceptionResultsDisposed);
             }
@@ -131,7 +148,9 @@ namespace FiftyOne.IpIntelligence.Shared.Data
                             Messages.ExceptionCannotUpdateResults);
                     }
 
-                    _resultsList.Add(result);
+                    Volatile.Write(
+                        ref _resultsList,
+                        new List<TResult>(_resultsList) { result });
                 }
             }
 
@@ -203,15 +222,13 @@ namespace FiftyOne.IpIntelligence.Shared.Data
 
         #region Private Properties
 
-        private object _dataLock = new object();
-        private object _getLock = new object();
-
         /// <summary>
-        /// The lock held for each read of the native results, so that only
-        /// one thread at a time reads from them. A derived class holds it
-        /// for any read of the results it makes itself.
+        /// Nothing here takes this lock. The results are read with no lock,
+        /// and the caller keeps its use of them to one thread at a time.
         /// </summary>
-        protected object ResultsLock => _getLock;
+        [Obsolete("The results are read with no lock. A caller that uses " +
+            "them from several threads needs a lock of its own.")]
+        protected object ResultsLock => this;
 
         private bool _dictionaryPopulated = false;
 
@@ -489,103 +506,97 @@ namespace FiftyOne.IpIntelligence.Shared.Data
         {
             if (_dictionaryPopulated == false)
             {
-                lock (_dataLock)
+                var dict = new Dictionary<string, object>(
+                    StringComparer.InvariantCultureIgnoreCase);
+                foreach (var property in
+                    Pipeline
+                    .ElementAvailableProperties[Engines[0].ElementDataKey]
+                    .Values)
                 {
-                    if (_dictionaryPopulated == false)
+                    if (property.Type == typeof(string))
                     {
-                        var dict = new Dictionary<string, object>(
-                            StringComparer.InvariantCultureIgnoreCase);
-                        foreach (var property in
-                            Pipeline
-                            .ElementAvailableProperties[Engines[0].ElementDataKey]
-                            .Values)
-                        {
-                            if (property.Type == typeof(string))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<string>>(property.Name);
-                            }
-                            else if (property.Type == typeof(WktString))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<WktString>>(property.Name);
-                            }
-                            else if (property.Type == typeof(IReadOnlyList<IWeightedValue<string>>))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<string>>>>(property.Name);
-                            }
-                            else if (property.Type == typeof(double))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<double>>(property.Name);
-                            }
-                            else if (property.Type == typeof(IReadOnlyList<IWeightedValue<double>>))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<double>>>>(property.Name);
-                            }
-                            else if (property.Type == typeof(int))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<int>>(property.Name);
-                            }
-                            else if (property.Type == typeof(IReadOnlyList<IWeightedValue<int>>))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<int>>>>(property.Name);
-                            }
-                            else if (property.Type == typeof(float))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<float>>(property.Name);
-                            }
-                            else if (property.Type == typeof(bool))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<bool>>(property.Name);
-                            }
-                            else if (property.Type == typeof(IReadOnlyList<IWeightedValue<bool>>))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<bool>>>>(property.Name);
-                            }
-                            else if (property.Type == typeof(float))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<float>>(property.Name);
-                            }
-                            else if (property.Type == typeof(IReadOnlyList<IWeightedValue<float>>))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<float>>>>(property.Name);
-                            }
-                            // Use GetValueAsIp directly here (unlike the other type branches above)
-                            // so synthetic Ip / IpV6 echo properties — whose values live in
-                            // IpDataOnPremise._echoIp / _echoIpV6, never in the cache — reach the JSON
-                            // output. Real IPAddress properties (IpRangeStart/End) fall through to the
-                            // native lookup inside the override, so behaviour is unchanged for them.
-                            else if (property.Type == typeof(IPAddress))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetValueAsIp(property.Name);
-                            }
-                            else if (property.Type == typeof(IReadOnlyList<IWeightedValue<IPAddress>>))
-                            {
-                                dict[property.Name.ToLowerInvariant()] =
-                                    GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<IPAddress>>>>(property.Name);
-                            }
-                            else
-                            {
-                                throw new Exception($"Unknown property type in " +
-                                    $"data file. Property {property.Name} has " +
-                                    $"type {property.Type.Name}");
-                            }
-                        };
-                        PopulateFrom(dict);
-                        _dictionaryPopulated = true;
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<string>>(property.Name);
                     }
-                }
+                    else if (property.Type == typeof(WktString))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<WktString>>(property.Name);
+                    }
+                    else if (property.Type == typeof(IReadOnlyList<IWeightedValue<string>>))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<string>>>>(property.Name);
+                    }
+                    else if (property.Type == typeof(double))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<double>>(property.Name);
+                    }
+                    else if (property.Type == typeof(IReadOnlyList<IWeightedValue<double>>))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<double>>>>(property.Name);
+                    }
+                    else if (property.Type == typeof(int))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<int>>(property.Name);
+                    }
+                    else if (property.Type == typeof(IReadOnlyList<IWeightedValue<int>>))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<int>>>>(property.Name);
+                    }
+                    else if (property.Type == typeof(float))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<float>>(property.Name);
+                    }
+                    else if (property.Type == typeof(bool))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<bool>>(property.Name);
+                    }
+                    else if (property.Type == typeof(IReadOnlyList<IWeightedValue<bool>>))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<bool>>>>(property.Name);
+                    }
+                    else if (property.Type == typeof(float))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<float>>(property.Name);
+                    }
+                    else if (property.Type == typeof(IReadOnlyList<IWeightedValue<float>>))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<float>>>>(property.Name);
+                    }
+                    // Use GetValueAsIp directly here (unlike the other type branches above)
+                    // so synthetic Ip / IpV6 echo properties — whose values live in
+                    // IpDataOnPremise._echoIp / _echoIpV6, never in the cache — reach the JSON
+                    // output. Real IPAddress properties (IpRangeStart/End) fall through to the
+                    // native lookup inside the override, so behaviour is unchanged for them.
+                    else if (property.Type == typeof(IPAddress))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetValueAsIp(property.Name);
+                    }
+                    else if (property.Type == typeof(IReadOnlyList<IWeightedValue<IPAddress>>))
+                    {
+                        dict[property.Name.ToLowerInvariant()] =
+                            GetAs<AspectPropertyValue<IReadOnlyList<IWeightedValue<IPAddress>>>>(property.Name);
+                    }
+                    else
+                    {
+                        throw new Exception($"Unknown property type in " +
+                            $"data file. Property {property.Name} has " +
+                            $"type {property.Type.Name}");
+                    }
+                };
+                PopulateFrom(dict);
+                _dictionaryPopulated = true;
             }
             // Now that the base dictionary has been populated, 
             // we can return it.
@@ -675,86 +686,203 @@ namespace FiftyOne.IpIntelligence.Shared.Data
                     {
                         innerType = type.GenericTypeArguments[0];
                     }
-                    lock (_getLock)
+                    if (innerType == typeof(string))
                     {
-                        if (innerType == typeof(string))
-                        {
-                            obj = GetValueAsString(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<IWeightedValue<string>>))
-                        {
-                            obj = GetValuesAsWeightedStringList(key);
-                        }
-                        else if (innerType == typeof(WktString))
-                        {
-                            obj = GetValueAsWktString(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<IWeightedValue<WktString>>))
-                        {
-                            obj = GetValuesAsWeightedStringList(key);
-                        }
-                        else if (innerType == typeof(double))
-                        {
-                            obj = GetValueAsDouble(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<IWeightedValue<double>>))
-                        {
-                            obj = GetValuesAsWeightedDoubleList(key);
-                        }
-                        else if (innerType == typeof(float))
-                        {
-                            obj = GetValueAsFloat(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<IWeightedValue<float>>))
-                        {
-                            obj = GetValuesAsWeightedFloatList(key);
-                        }
-                        else if (innerType == typeof(int))
-                        {
-                            obj = GetValueAsInteger(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<IWeightedValue<int>>))
-                        {
-                            obj = GetValuesAsWeightedIntegerList(key);
-                        }
-                        else if (innerType == typeof(bool))
-                        {
-                            obj = GetValueAsBool(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<IWeightedValue<bool>>))
-                        {
-                            obj = GetValuesAsWeightedBoolList(key);
-                        }
-                        else if (innerType == typeof(IPAddress))
-                        {
-                            obj = GetValueAsIp(key);
-                        }
-                        else if (innerType == typeof(IReadOnlyList<IWeightedValue<IPAddress>>))
-                        {
-                            obj = GetValuesAsWeightedIPList(key);
-                        }
-                        else if (innerType == typeof(object))
-                        {
-                            obj = GetValues(key);
-                        }
-                        obj = RoundCoordinates(key, obj);
+                        obj = GetValueAsString(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<IWeightedValue<string>>))
+                    {
+                        obj = GetValuesAsWeightedStringList(key);
+                    }
+                    else if (innerType == typeof(WktString))
+                    {
+                        obj = GetValueAsWktString(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<IWeightedValue<WktString>>))
+                    {
+                        obj = GetValuesAsWeightedStringList(key);
+                    }
+                    else if (innerType == typeof(double))
+                    {
+                        obj = GetValueAsDouble(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<IWeightedValue<double>>))
+                    {
+                        obj = GetValuesAsWeightedDoubleList(key);
+                    }
+                    else if (innerType == typeof(float))
+                    {
+                        obj = GetValueAsFloat(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<IWeightedValue<float>>))
+                    {
+                        obj = GetValuesAsWeightedFloatList(key);
+                    }
+                    else if (innerType == typeof(int))
+                    {
+                        obj = GetValueAsInteger(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<IWeightedValue<int>>))
+                    {
+                        obj = GetValuesAsWeightedIntegerList(key);
+                    }
+                    else if (innerType == typeof(bool))
+                    {
+                        obj = GetValueAsBool(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<IWeightedValue<bool>>))
+                    {
+                        obj = GetValuesAsWeightedBoolList(key);
+                    }
+                    else if (innerType == typeof(IPAddress))
+                    {
+                        obj = GetValueAsIp(key);
+                    }
+                    else if (innerType == typeof(IReadOnlyList<IWeightedValue<IPAddress>>))
+                    {
+                        obj = GetValuesAsWeightedIPList(key);
+                    }
+                    else if (innerType == typeof(object))
+                    {
+                        obj = GetValues(key);
+                    }
+                    obj = RoundCoordinates(key, obj);
 
-                        try
-                        {
-                            value = (T)obj;
-                        }
-                        catch (InvalidCastException)
-                        {
-                            throw new PipelineException(
-                                $"Expected property '{key}' to be of " +
-                                $"type '{GetPrettyTypeName(typeof(T))}' but it is " +
-                                $"'{GetPrettyTypeName(obj.GetType())}'");
-                        }
+                    try
+                    {
+                        value = (T)obj;
+                    }
+                    catch (InvalidCastException)
+                    {
+                        throw new PipelineException(
+                            $"Expected property '{key}' to be of " +
+                            $"type '{GetPrettyTypeName(typeof(T))}' but it is " +
+                            $"'{GetPrettyTypeName(obj.GetType())}'");
                     }
                 }
                 return result;
             }
             return false;
+        }
+
+        /// <summary>
+        /// The property's values with the weightings the data file gives
+        /// them, read from the results of the engine and not from what has
+        /// been set in this data since.
+        /// </summary>
+        IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>
+            IWeightedReader.ReadWeighted<T>(string propertyName)
+        {
+            if (propertyName == null)
+            {
+                throw new ArgumentNullException(nameof(propertyName));
+            }
+            if (HasInResults(propertyName) == false)
+            {
+                // Waits for lazy loading, and throws with the reason where
+                // the property is missing.
+                var value = GetAs<object>(propertyName);
+                if (HasInResults(propertyName) == false)
+                {
+                    return WeightedValues.ToWeighted<T>(propertyName, value);
+                }
+            }
+            var type = ValueType(GetPropertyType(propertyName));
+            if (type != typeof(object) && type != typeof(T))
+            {
+                throw WeightedValues.NotOfType(propertyName, typeof(T));
+            }
+            return (IAspectPropertyValue<IReadOnlyList<IWeightedValue<T>>>)
+                RoundCoordinates(
+                    propertyName,
+                    ReadWeighted(propertyName, typeof(T)));
+        }
+
+        private bool HasInResults(string propertyName) =>
+            Results.HasResults() && PropertyIsAvailable(propertyName);
+
+        private object ReadWeighted(string propertyName, Type type)
+        {
+            if (type == typeof(string))
+            {
+                return GetValuesAsWeightedStringList(propertyName);
+            }
+            if (type == typeof(WktString))
+            {
+                return Convert(
+                    GetValuesAsWeightedWKTStringList(
+                        propertyName, CoordinateDecimalPlaces),
+                    text => new WktString(text));
+            }
+            if (type == typeof(int))
+            {
+                return GetValuesAsWeightedIntegerList(propertyName);
+            }
+            if (type == typeof(bool))
+            {
+                return GetValuesAsWeightedBoolList(propertyName);
+            }
+            if (type == typeof(float))
+            {
+                return GetValuesAsWeightedFloatList(propertyName);
+            }
+            if (type == typeof(double))
+            {
+                return GetValuesAsWeightedDoubleList(propertyName);
+            }
+            if (type == typeof(IPAddress))
+            {
+                // Ip and IpV6 come from the evidence and not from the data
+                // file, so they have no weighting to read.
+                return IsFromEvidence(propertyName) ?
+                    WeightedValues.ToWeighted<IPAddress>(
+                        propertyName, GetValueAsIp(propertyName)) :
+                    GetValuesAsWeightedIPList(propertyName);
+            }
+            throw WeightedValues.NotOfType(propertyName, type);
+        }
+
+        private static bool IsFromEvidence(string propertyName) =>
+            string.Equals(
+                propertyName, "Ip", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                propertyName, "IpV6", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The type of one value of a property, which is the type itself
+        /// unless the property gives a list.
+        /// </summary>
+        private static Type ValueType(Type type)
+        {
+            if (IsGeneric(type, typeof(IReadOnlyList<>)))
+            {
+                type = type.GenericTypeArguments[0];
+            }
+            return IsGeneric(type, typeof(IWeightedValue<>)) ?
+                type.GenericTypeArguments[0] : type;
+        }
+
+        private static bool IsGeneric(Type type, Type definition) =>
+            type.IsGenericType &&
+            type.GetGenericTypeDefinition() == definition;
+
+        private static IAspectPropertyValue<IReadOnlyList<IWeightedValue<TTo>>>
+            Convert<TFrom, TTo>(
+                IAspectPropertyValue<IReadOnlyList<IWeightedValue<TFrom>>> from,
+                Func<TFrom, TTo> convert)
+        {
+            if (from.HasValue == false)
+            {
+                return new AspectPropertyValue<IReadOnlyList<IWeightedValue<TTo>>>
+                {
+                    NoValueMessage = from.NoValueMessage
+                };
+            }
+            return new AspectPropertyValue<IReadOnlyList<IWeightedValue<TTo>>>(
+                from.Value
+                .Select(v => (IWeightedValue<TTo>)new WeightedValue<TTo>(
+                    v.RawWeighting, convert(v.Value)))
+                .ToList());
         }
         #endregion
 

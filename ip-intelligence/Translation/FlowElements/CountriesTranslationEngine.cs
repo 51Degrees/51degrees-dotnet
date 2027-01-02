@@ -1,6 +1,6 @@
-﻿/* *********************************************************************
+/* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -52,6 +52,12 @@ namespace FiftyOne.IpIntelligence.Translation.FlowElements
     /// Results are stored using the
     /// <see cref="Constants.CountryNamesTranslatedKey"/> key.
     /// </summary>
+    /// <remarks>
+    /// This element reads the Element Data of the elements before it. The
+    /// data of an on-premise Engine is not safe to use from several threads
+    /// at once, so do not put this element in a parallel group with another
+    /// that reads the same Engine's data.
+    /// </remarks>
     public class CountriesTranslationEngine
         : TranslationEngineBase<ICountriesTranslationData>
     {

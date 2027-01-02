@@ -7,6 +7,8 @@
 # enterprise TAC file from the shared daily copy and they run on it. Every
 # test that did not pass is listed in the job summary with its reason.
 param (
+    # The JSON file build-examples-against-published.ps1 wrote the versions to.
+    [string]$VersionsFile = "published-versions.json",
     # The folder under test-results the results files are written to.
     [string]$Name = "published",
     [string]$Configuration = "Release"
@@ -56,7 +58,6 @@ $env:_51DEGREES_IPI_PATH = Join-Path $Data 'ip-intelligence' '51Degrees-LiteV41.
 # sets up for the other runs.
 dotnet dev-certs https
 $env:SE_SKIP_DRIVER_IN_PATH = "true"
-$env:SE_BROWSER_VERSION = "stable"
 try {
     & "$PSScriptRoot/start-chrome-once.ps1"
 } catch {
@@ -73,6 +74,19 @@ $AssemblyFilters = [ordered]@{
     # The other IP Intelligence on-premise tests load the Enterprise file.
     '^FiftyOne\.IpIntelligence\.Example\.Tests\.OnPremise\.dll$' =
         'TestCategory=WithoutSettings|TestCategory=Unit'
+}
+# The tests that need a change not yet released, which the build's log names.
+$versions = Get-Content -Raw -LiteralPath $VersionsFile | ConvertFrom-Json -AsHashtable
+$leftOut = & "$PSScriptRoot/get-left-out-examples.ps1" -Versions $versions |
+    Where-Object { $_.Test } | Group-Object Project
+foreach ($group in $leftOut) {
+    $assembly = [IO.Path]::GetFileNameWithoutExtension($group.Name)
+    $pattern = "^$([regex]::Escape($assembly))\.dll$"
+    $filters = @($group.Group | ForEach-Object { "Name!=$($_.Test)" })
+    if ($AssemblyFilters.Contains($pattern)) {
+        $filters = @("($($AssemblyFilters[$pattern]))") + $filters
+    }
+    $AssemblyFilters[$pattern] = $filters -join '&'
 }
 
 Push-Location (Split-Path $Root -Parent)

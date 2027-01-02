@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -263,6 +263,50 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
+        /// The text of a log entry about an error of any element, with every
+        /// sealed result, transaction, and challenge in the Evidence left
+        /// out, in a Pipeline with no Cloud Request Engine too. The License
+        /// Keys of any the Pipeline has are left out first, and the
+        /// transactions they keep are left out too.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md">Specification</see>
+        /// </summary>
+        /// <param name="exception">The error.</param>
+        /// <param name="text">The text to log.</param>
+        /// <param name="element">The element that reports the error.</param>
+        /// <param name="data">The flow data, or null.</param>
+        /// <returns>
+        /// The text with the values hidden, or null where it has none.
+        /// </returns>
+        protected override string ErrorLogText(
+            Exception exception,
+            string text,
+            IFlowElement element,
+            IFlowData data)
+        {
+            if (data == null)
+            {
+                return null;
+            }
+#pragma warning disable CA1031 // A log entry must not raise an error.
+            try
+            {
+                var hidden = HiddenText.HideAgain(
+                    text,
+                    data.Pipeline == null
+                        ? Array.Empty<string>()
+                        : CloudRequestEngine.LicenseKeysOf(
+                            new[] { data.Pipeline }),
+                    CloudRequestEngine.ValuesOf(data));
+                return hidden == text ? null : hidden;
+            }
+            catch (Exception)
+            {
+                return CloudRequestEngine.UNREADABLE_ERROR;
+            }
+#pragma warning restore CA1031
+        }
+
+        /// <summary>
         /// A value of one of the two Properties with no value, and the
         /// reason, in a Pipeline with no Cloud Request Engine.
         /// </summary>
@@ -276,13 +320,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             IDerivedCloudData aspectData,
-            string json)
+            IReadOnlyDictionary<string, JToken> response)
         {
             if (aspectData == null)
             {
                 throw new ArgumentNullException(nameof(aspectData));
             }
-            var derived = Derived(JObject.Parse(json));
+            var derived = ObjectIn(
+                response, Constants.DERIVED_ELEMENT_DATA_KEY);
             if (derived == null)
             {
                 return;
@@ -371,7 +416,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             JObject response;
             try
             {
-                response = JObject.Parse(json);
+                response = CloudRequestData.Parse(json);
             }
             catch (JsonReaderException)
             {

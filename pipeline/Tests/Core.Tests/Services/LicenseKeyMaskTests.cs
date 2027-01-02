@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,9 @@
 using FiftyOne.Pipeline.Core.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using Moq;
+using Microsoft.Extensions.Logging;
+using System.Text.RegularExpressions;
 using System.Net.Http;
 
 namespace FiftyOne.Pipeline.Core.Tests.Services
@@ -106,6 +109,61 @@ namespace FiftyOne.Pipeline.Core.Tests.Services
             Assert.Contains(Masked, result);
         }
 
+        /// <summary>
+        /// Where the key parameter pattern runs out of time, which a busy
+        /// machine can cause, the text is still returned, with everything
+        /// from the first parameter name onward masked, so no key is shown
+        /// and the caller isn't stopped by the pattern's exception.
+        /// </summary>
+        [TestMethod]
+        public void MaskKeyParameters_PatternTimesOut_MaskedFromTheName()
+        {
+            // A pattern that backtracks without end on this text, given a
+            // millisecond, times out every time.
+            var slow = new Regex(
+                "(?<name>a)(?<value>(a+)+)$",
+                RegexOptions.None,
+                TimeSpan.FromMilliseconds(1));
+            const string start = "https://example.com/update?";
+            var text = start + "LicenseKeys=" + new string('a', 40) + "!";
+
+            var masked = LicenseKeyMask.MaskKeyParameters(text, slow, null);
+
+            Assert.AreEqual(
+                start + new string(
+                    LicenseKeyMask.MaskCharacter, text.Length - start.Length),
+                masked);
+        }
+
+        /// <summary>
+        /// The fallback logs one warning the first time it fires in the
+        /// process, and not again, so a busy machine doesn't fill the log.
+        /// </summary>
+        [TestMethod]
+        public void MaskKeyParameters_PatternTimesOut_LogsOnce()
+        {
+            var slow = new Regex(
+                "(?<name>a)(?<value>(a+)+)$",
+                RegexOptions.None,
+                TimeSpan.FromMilliseconds(1));
+            var text = "https://example.com/update?LicenseKeys=" +
+                new string('a', 40) + "!";
+            var logger = new Mock<ILogger>();
+            LicenseKeyMask.TimeoutLogged = 0;
+
+            LicenseKeyMask.MaskKeyParameters(text, slow, logger.Object);
+            LicenseKeyMask.MaskKeyParameters(text, slow, logger.Object);
+
+            logger.Verify(
+                l => l.Log(
+                    LogLevel.Warning,
+                    It.IsAny<EventId>(),
+                    It.IsAny<It.IsAnyType>(),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
+                Times.Once);
+        }
+
         [TestMethod]
         public void MaskText_NoKey_Unchanged()
         {
@@ -146,6 +204,26 @@ namespace FiftyOne.Pipeline.Core.Tests.Services
             Assert.Contains(typeof(HttpRequestException).FullName, result.Message);
             Assert.IsNotNull(result.InnerException);
             Assert.Contains(Masked, result.InnerException.Message);
+        }
+
+        /// <summary>
+        /// A value that is hidden already stays as it is, and the rest of the
+        /// parameter is masked.
+        /// </summary>
+        [TestMethod]
+        [DataRow("license=(hidden),SECONDKEY", "license=(hidden),*****DKEY")]
+        [DataRow("license=[hidden],SECONDKEY", "license=[hidden],*****DKEY")]
+        [DataRow("license=FIRSTKEY|(hidden)", "license=****TKEY|(hidden)")]
+        [DataRow("license=(hidden).more", "license=*********more")]
+        [DataRow("license=[hidden].more", "license=*********more")]
+        [DataRow("license=(hidden)SECOND", "license=**********COND")]
+        [DataRow("(license=(hidden)), or", "(license=(hidden)), or")]
+        [DataRow("license=(hidden)&a=b", "license=(hidden)&a=b")]
+        [DataRow("license=(hidden), or", "license=(hidden), or")]
+        [DataRow("license=[hidden]. Then", "license=[hidden]. Then")]
+        public void MaskText_ValueHiddenAlready(string text, string expected)
+        {
+            Assert.AreEqual(expected, LicenseKeyMask.MaskText(text));
         }
     }
 }

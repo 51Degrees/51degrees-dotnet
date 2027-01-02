@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -148,7 +148,7 @@ internal static class ExampleWithoutKey
     /// The newest build of the example's assembly that can be run, being one
     /// with its runtime configuration beside it.
     /// </summary>
-    private static string FindBuild(string projectFolder, string assemblyName)
+    public static string FindBuild(string projectFolder, string assemblyName)
     {
         var bin = Path.Combine(RepositoryRoot(),
             projectFolder.Replace('/', Path.DirectorySeparatorChar), "bin");

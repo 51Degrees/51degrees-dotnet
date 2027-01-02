@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -92,6 +92,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         public string CardUrl { get; set; }
 
         /// <summary>
+        /// The key directory's address, where the directory was read and no
+        /// card came with it, so a configured registry may have the card.
+        /// Null otherwise.
+        /// </summary>
+        public string RegistryKeyUrl { get; set; }
+
+        /// <summary>
         /// True once the key directory has been read, which decides what a
         /// missing purpose is explained by.
         /// </summary>
@@ -128,6 +135,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         public static readonly IAspectPropertyValue<string> StatusAbsent =
             new AspectPropertyValue<string>(Constants.STATUS_ABSENT);
 
+        /// <summary>The 'Unverified' status.</summary>
+        public static readonly IAspectPropertyValue<string>
+            StatusUnverified =
+                new AspectPropertyValue<string>(Constants.STATUS_UNVERIFIED);
+
+        /// <summary>The 'ForwardedNotTrusted' reason.</summary>
+        public static readonly IAspectPropertyValue<string>
+            ReasonForwardedNotTrusted = new AspectPropertyValue<string>(
+                Constants.REASON_FORWARDED_NOT_TRUSTED);
+
         /// <summary>The 'NoSignature' reason.</summary>
         public static readonly IAspectPropertyValue<string> ReasonNoSignature =
             new AspectPropertyValue<string>(Constants.REASON_NO_SIGNATURE);
@@ -145,6 +162,19 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </summary>
         public static readonly IAspectPropertyValue<DateTimeOffset>
             AbsentTime = NoTime(Messages.NoValueDetailAbsent);
+
+        /// <summary>
+        /// A text property with no value, because the signature was passed on
+        /// and forwarded evidence is not trusted.
+        /// </summary>
+        public static readonly IAspectPropertyValue<string> PassedOnText =
+            NoText(Messages.NoValueDetailPassedOn);
+
+        /// <summary>
+        /// A time property with no value, for the same reason.
+        /// </summary>
+        public static readonly IAspectPropertyValue<DateTimeOffset>
+            PassedOnTime = NoTime(Messages.NoValueDetailPassedOn);
 
         /// <summary>
         /// The purpose with no value, because the key directory was never

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -83,6 +83,46 @@ public class TranslationEngineTests
 
         Assert.IsNotNull(translation);
         Assert.AreEqual("chien", translation);
+    }
+
+    /// <summary>
+    /// An element accepts only the evidence that can change its results. No
+    /// evidence can where the language is fixed, with a source or without.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md">Specification</see>
+    /// </summary>
+    [DataRow(null, true)]
+    [DataRow("", true)]
+    [DataRow(" ", true)]
+    [DataRow("fr", false)]
+    [DataRow("fr-FR", false)]
+    [DataRow("de", false)]
+    [DataRow("fr_FR", false)]
+    [TestMethod]
+    public void FixedLanguage_AcceptsNoEvidence(
+        string? fixedLanguage,
+        bool accepted)
+    {
+        using var file = CreateFile(
+            "animals.fr_FR.yml",
+            new Dictionary<string, string>() { { "dog", "chien" } });
+        var builder = new TranslationEngineBuilder(_loggerFactory)
+            .AddSource(file.File.FullName)
+            .AddTranslation("Animal", "AnimalTranslated")
+            .SetSourceElementDataKey("copy");
+        if (fixedLanguage != null)
+        {
+            builder.SetFixedLanguage(fixedLanguage);
+        }
+        using var engine = builder.Build();
+
+        foreach (var key in new[] {
+            "query.translation",
+            "query.accept-language",
+            "header.accept-language" })
+        {
+            Assert.AreEqual(
+                accepted, engine.EvidenceKeyFilter.Include(key), key);
+        }
     }
 
     /// <summary>
@@ -563,6 +603,52 @@ public class TranslationEngineTests
         Assert.IsInstanceOfType(translation, typeof(string));
         var value = translation as string;
         Assert.AreEqual("chat", value);
+    }
+
+    /// <summary>
+    /// The language is the fixed one whatever the evidence asks for, given as
+    /// a locale or on its own. A language on its own takes the first of its
+    /// locales, and one with no source leaves the value as it is.
+    /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/translation-engine.md">Specification</see>
+    /// </summary>
+    [TestMethod]
+    [DataRow("fr", "minou")]
+    [DataRow("FR", "minou")]
+    [DataRow("fr-FR", "chat")]
+    [DataRow("fr_fr", "chat")]
+    [DataRow(" fr_FR ", "chat")]
+    [DataRow("fr_CA", "minou")]
+    [DataRow("en", "kitty")]
+    [DataRow("fr_BE", "cat")]
+    [DataRow("de", "cat")]
+    [DataRow("french", "cat")]
+    [DataRow("not a language!", "cat")]
+    [DataRow("", "gato")]
+    [DataRow(null, "gato")]
+    public void FixedLanguage_IsUsedWhateverTheEvidence(
+        string? fixedLanguage,
+        string expected)
+    {
+        var builder = new TranslationEngineBuilder(_loggerFactory)
+            .SetSourceElementDataKey("evidencecopy")
+            .AddSource("animals.fr_FR.yml", "cat: chat")
+            .AddSource("animals.es_ES.yml", "cat: gato")
+            .AddSource("animals.fr_CH.yml", "cat: chat")
+            .AddSource("animals.fr_CA.yml", "cat: minou")
+            .AddSource("animals.en_GB.yml", "cat: kitty")
+            .AddTranslation("Animal", "AnimalTranslated")
+            .SetFixedLanguage(fixedLanguage);
+        using var pipeline = new PipelineBuilder(_loggerFactory)
+            .AddFlowElement(new EvidenceCopyElement(
+                _loggerFactory.CreateLogger<EvidenceCopyElement>()))
+            .AddFlowElement(builder.Build())
+            .Build();
+        using var flowData = pipeline.CreateFlowData();
+        flowData.AddEvidence("Animal", "cat");
+        flowData.AddEvidence("query.translation", "es_ES");
+        flowData.Process();
+        Assert.AreEqual(expected,
+            flowData.Get<ITranslationData>()["AnimalTranslated"]);
     }
 
     /// <summary>

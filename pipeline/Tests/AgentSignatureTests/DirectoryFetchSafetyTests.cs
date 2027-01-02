@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -180,8 +180,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             "address it carries")]
         [DataRow(
             "https://[::ffff:93.184.216.34]/keys",
-            true,
-            "the IPv4 address it carries is a public one")]
+            false,
+            "the registries mark IPv4-mapped addresses as not globally " +
+            "reachable")]
         [DataRow(
             "https://[2606:2800:220:1:248:1893:25c8:1946]/keys",
             true,
@@ -356,7 +357,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
             using (var client = new HttpClient(new PresetHandler(response)))
             {
                 var fetcher = new DirectoryFetcher(
-                    client, null, () => DateTimeOffset.UtcNow, limit);
+                    client, null, limit);
                 var entry = fetcher.FetchAsync(
                     Fixtures.SignatureAgentDirectoryUrl,
                     Constants.AGENT_TYPE_DIRECTORY,

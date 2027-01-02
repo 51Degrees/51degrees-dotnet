@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,10 +21,13 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
 using FiftyOne.Pipeline.JavaScriptBuilder.FlowElement;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
+using FiftyOne.Pipeline.Web.Adapters;
 using FiftyOne.Pipeline.Web.Services;
 using FiftyOne.Pipeline.Web.Shared;
 using FiftyOne.Pipeline.Web.Shared.Services;
@@ -63,7 +66,27 @@ public class ClientsideRevalidationTests
     private const string OtherETag = "W/\"0000000000000000\"";
 
     /// <summary>
-    /// Counts the requests it processes, and fails when told to.
+    /// The ETag of the evidence these requests supply, as made before the
+    /// hash began with a version. Worked out from the definition of the hash.
+    /// </summary>
+    private const string ETagBefore = "W/\"13a97a1ce4f3a84b\"";
+
+    /// <summary>
+    /// Data that a browser must not cache.
+    /// </summary>
+    private sealed class NoCacheData : ElementDataBase, INoCacheData
+    {
+        public NoCacheData(IPipeline pipeline)
+            : base(NullLogger<NoCacheData>.Instance, pipeline)
+        {
+        }
+
+        public bool NoCache => true;
+    }
+
+    /// <summary>
+    /// Counts the requests it processes, fails when told to, and gives data
+    /// that must not be cached when told to.
     /// </summary>
     private sealed class CountingElement
         : FlowElementBase<IElementData, IElementPropertyMetaData>
@@ -77,14 +100,19 @@ public class ClientsideRevalidationTests
 
         public bool Fail { get; set; }
 
+        public bool NoCache { get; set; }
+
+        public bool Loaded { get; set; } = true;
+
         public override string ElementDataKey => "counting";
 
         public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(
                 new List<string>() { UserAgentKey });
 
-        public override IList<IElementPropertyMetaData> Properties { get; } =
-            new List<IElementPropertyMetaData>();
+        public override IList<IElementPropertyMetaData> Properties => Loaded
+            ? new List<IElementPropertyMetaData>()
+            : throw new PropertiesNotYetLoadedException("Not yet.");
 
         protected override void ProcessInternal(IFlowData data)
         {
@@ -92,6 +120,10 @@ public class ClientsideRevalidationTests
             if (Fail)
             {
                 throw new InvalidOperationException("The element failed.");
+            }
+            if (NoCache)
+            {
+                data.GetOrAdd(ElementDataKey, p => new NoCacheData(p));
             }
         }
 
@@ -241,6 +273,70 @@ public class ClientsideRevalidationTests
         Assert.AreEqual(200, failed.Response.StatusCode);
         Assert.AreEqual(NotCached, Header(failed, "Cache-Control"));
         Assert.AreEqual(2, _element.Processed);
+    }
+
+    /// <summary>
+    /// A request with an ETag made before the hash began with a version is
+    /// processed and gets the content.
+    /// </summary>
+    [TestMethod]
+    public void NoCacheData_ETagFromBefore_GetsTheContent()
+    {
+        _element.NoCache = true;
+
+        var context = Send(JavaScriptPath, "GET", ETagBefore);
+
+        AssertNotCached(context);
+        Assert.AreEqual(1, _element.Processed);
+    }
+
+    /// <summary>
+    /// JSON made before every element has loaded its properties isn't cached,
+    /// even if they load before it is sent. JSON made after that is cached.
+    /// </summary>
+    [TestMethod]
+    public void PropertiesNotYetLoaded_JsonNotCached()
+    {
+        // A pipeline keeps the properties that are loaded when it is built.
+        _element.Loaded = false;
+        using var pipeline = new PipelineBuilder(NullLoggerFactory.Instance)
+            .AddFlowElement(_element)
+            .AddFlowElement(
+                new SequenceElementBuilder(NullLoggerFactory.Instance)
+                    .Build())
+            .AddFlowElement(
+                new JsonBuilderElementBuilder(NullLoggerFactory.Instance)
+                    .Build())
+            .Build();
+        var service = new ClientsidePropertyService(
+            pipeline, NullLogger<ClientsidePropertyService>.Instance);
+        HttpContext Serve(bool loadedWhenMade, bool loadedWhenSent)
+        {
+            using var flowData = pipeline.CreateFlowData();
+            flowData.AddEvidence(UserAgentKey, UserAgent);
+            _element.Loaded = loadedWhenMade;
+            flowData.Process();
+            _element.Loaded = loadedWhenSent;
+            var context = new DefaultHttpContext();
+            context.Request.Method = "GET";
+            context.Response.Body = new MemoryStream();
+            service.ServeJson(new ContextAdapter(context), flowData);
+            return context;
+        }
+
+        AssertNotCached(Serve(false, false));
+        AssertNotCached(Serve(false, true));
+        var loaded = Serve(true, true);
+        Assert.AreEqual(Cached, Header(loaded, "Cache-Control"));
+        Assert.AreNotEqual(string.Empty, Header(loaded, "ETag"));
+    }
+
+    private static void AssertNotCached(HttpContext context)
+    {
+        Assert.AreEqual(200, context.Response.StatusCode);
+        Assert.AreEqual(NotCached, Header(context, "Cache-Control"));
+        Assert.AreEqual(string.Empty, Header(context, "ETag"));
+        Assert.IsTrue(context.Response.Body.Length > 0);
     }
 
     /// <summary>

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -35,16 +35,6 @@ namespace FiftyOne.IpIntelligence.TestHelpers
 
         public static string Ipv4Address = "8.8.8.8";
         public static string Ipv6Address = "2001:4860:4860::8888";
-
-        /// <summary>
-        /// Synthetic "echo" properties that the on-premise engine populates
-        /// only when the matching IP family is supplied as evidence. They are
-        /// legitimately absent from the results otherwise, so property
-        /// validators must treat their presence as conditional rather than
-        /// requiring every <c>Available</c> property to appear.
-        /// </summary>
-        public static readonly ISet<string> EchoPropertyNames =
-            new HashSet<string> { "Ip", "IpV6" };
 
         /// <summary>
         /// These profiles hold some or all of the data file in memory, and

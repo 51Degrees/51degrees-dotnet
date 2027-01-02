@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,11 +29,14 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
+using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
 {
@@ -44,7 +47,8 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/device-detection-specification/pipeline-elements/device-detection-on-premise.md">Specification</see>
     /// </summary>
     public class DeviceDetectionHashEngine : 
-        OnPremiseDeviceDetectionEngineBase<IDeviceDataHash>        
+        OnPremiseDeviceDetectionEngineBase<IDeviceDataHash>,
+        IDataFilePublishedDateEngine
     {
         /// <summary>
         /// The underlying native engine used by this .net instance. Set by
@@ -58,6 +62,54 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         /// <see cref="InitEngineMetaData"/> after refresh.
         /// </summary>
         private IEvidenceKeyFilter _evidenceKeyFilter;
+
+        /// <summary>
+        /// The answers <see cref="_evidenceKeyFilter"/> has given, replaced
+        /// with it when a data file loads.
+        /// </summary>
+        private KeyFilterAnswers _keyFilterAnswers;
+
+        /// <summary>
+        /// The answers an evidence key filter has given, per key. The filter
+        /// compares keys as the invariant culture does, which on Linux hashes
+        /// every key through ICU on every lookup. An answer depends only on
+        /// the key, so each one is kept against the exact key, compared
+        /// ordinally, and the filter is asked once per distinct key. The keys
+        /// come from requests, so at most about <see cref="MaxKeys"/> distinct
+        /// keys are kept, and any other key is given to the filter each time.
+        /// Threads adding at once can each add one key past the limit.
+        /// </summary>
+        private sealed class KeyFilterAnswers
+        {
+            internal const int MaxKeys = 1024;
+
+            private readonly ConcurrentDictionary<string, bool> _answers =
+                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+
+            private int _count;
+
+            internal KeyFilterAnswers(IEvidenceKeyFilter filter)
+            {
+                Filter = filter;
+            }
+
+            internal IEvidenceKeyFilter Filter { get; }
+
+            internal bool Include(string key)
+            {
+                if (_answers.TryGetValue(key, out bool include))
+                {
+                    return include;
+                }
+                include = Filter.Include(key);
+                if (Volatile.Read(ref _count) < MaxKeys &&
+                    _answers.TryAdd(key, include))
+                {
+                    Interlocked.Increment(ref _count);
+                }
+                return include;
+            }
+        }
 
         /// <summary>
         /// Caches, per property name, whether that property is present in the
@@ -74,7 +126,51 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                     StringComparer.Ordinal);
 
         /// <summary>
-        /// Properties for the engine. Set in <see cref="InitEngineMetaData"/> 
+        /// The required property index of each property name the engine was
+        /// built with, so that a read through a native value object goes to
+        /// the getter that takes the index. An engine built with no names
+        /// has the names of its first data file. Empty until the native
+        /// engine is created.
+        /// </summary>
+        /// <remarks>
+        /// The index is the place of the name in the native engine's required
+        /// properties, which are fixed when the native engine is created, so
+        /// it names the same property after any refresh. The table is made
+        /// once, when the native engine is created, and never again.
+        /// </remarks>
+        internal IReadOnlyDictionary<string, int> PropertyIndexes
+        {
+            get;
+            set;
+        } = new Dictionary<string, int>();
+
+        /// <summary>
+        /// Maps each name the native engine was built with to its required
+        /// property index. A name given more than once takes its first index,
+        /// as the native code does.
+        /// </summary>
+        private static IReadOnlyDictionary<string, int> GetPropertyIndexes(
+            IEngineSwigWrapper engine)
+        {
+            var indexes = new Dictionary<string, int>(
+                StringComparer.OrdinalIgnoreCase);
+            using (var names = engine.getRequiredProperties())
+            {
+                // An engine that gives no names has no indexes, so every
+                // read goes by name.
+                for (var i = 0; i < (names?.Count ?? 0); i++)
+                {
+                    if (indexes.ContainsKey(names[i]) == false)
+                    {
+                        indexes.Add(names[i], i);
+                    }
+                }
+            }
+            return indexes;
+        }
+
+        /// <summary>
+        /// Properties for the engine. Set in <see cref="InitEngineMetaData"/>
         /// after refresh.
         /// </summary>
         private IList<IFiftyOneAspectPropertyMetaData> _properties;
@@ -341,6 +437,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                 if (_engine == null)
                 {
                     _engine = SwigFactory.CreateEngine(dataFile.DataFilePath, Config, PropertiesConfigSwig);
+                    // The names and their indexes are fixed at build, so the
+                    // table is made here and a refresh keeps it.
+                    PropertyIndexes = GetPropertyIndexes(_engine);
                 }
                 else
                 {
@@ -380,6 +479,9 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                 if (_engine == null)
                 {
                     _engine = SwigFactory.CreateEngine(data, data.Length, Config, PropertiesConfigSwig);
+                    // The names and their indexes are fixed at build, so the
+                    // table is made here and a refresh keeps it.
+                    PropertyIndexes = GetPropertyIndexes(_engine);
                 }
                 else
                 {
@@ -409,11 +511,19 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
             if (data == null) { throw new ArgumentNullException(nameof(data)); }
             if (deviceData == null) { throw new ArgumentNullException(nameof(deviceData)); }
 
+            // The engine's own filter answers from its kept answers. A filter
+            // a derived engine gives in its place is asked every time.
+            var filter = EvidenceKeyFilter;
+            var answers = _keyFilterAnswers;
+            if (answers != null && ReferenceEquals(answers.Filter, filter) == false)
+            {
+                answers = null;
+            }
             using (var relevantEvidence = new EvidenceDeviceDetectionSwig())
             {
                 foreach (var evidenceItem in data.GetEvidence().AsDictionary())
                 {
-                    if (EvidenceKeyFilter.Include(evidenceItem.Key))
+                    if (answers?.Include(evidenceItem.Key) ?? filter.Include(evidenceItem.Key))
                     {
                         relevantEvidence.Add(new KeyValuePair<string, string>(
                             NativeKey(evidenceItem.Key),
@@ -425,7 +535,7 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                 // DeviceDataHash object.
 #pragma warning disable CA2000 // Dispose objects before losing scope
                 (deviceData as DeviceDataHash).SetResults(new ResultsSwigWrapper(
-                    _engine.process(relevantEvidence)));
+                    _engine.process(relevantEvidence)), this);
 #pragma warning restore CA2000 // Dispose objects before losing scope
             }
         }
@@ -531,9 +641,11 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
 
             using (var keys = _engine.getKeys())
             {
-                _evidenceKeyFilter = new EvidenceKeyFilterWhitelist(
+                var filter = new EvidenceKeyFilterWhitelist(
                     new List<string>(keys),
                     StringComparer.InvariantCultureIgnoreCase);
+                _keyFilterAnswers = new KeyFilterAnswers(filter);
+                _evidenceKeyFilter = filter;
             }
             
             // The meta data from before a refresh is not disposed here, as
@@ -666,6 +778,72 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
                 }
             }
             return new DateTime();
+        }
+
+        /// <summary>
+        /// Read the published date from the header of a data file without
+        /// loading it. The data update service loads a watched or downloaded
+        /// file only when this date is later than that of the loaded data.
+        /// </summary>
+        /// <param name="dataFileIdentifier">
+        /// The identifier of the data file the file is for.
+        /// This engine only uses one file so this parameter is ignored.
+        /// </param>
+        /// <param name="filePath">
+        /// The path of the file to read.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC, as
+        /// <see cref="GetDataFilePublishedDate"/> gives for the loaded data.
+        /// </returns>
+        /// <exception cref="ApplicationException">
+        /// The file is missing, is not a data file this engine reads, or its
+        /// header has no valid published date.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The native library is from an earlier release and has no function
+        /// that reads the date.
+        /// </exception>
+        DateTime IDataFilePublishedDateEngine.GetDataFilePublishedDate(
+            string dataFileIdentifier,
+            string filePath) => ReadPublishedDate(filePath);
+
+        /// <summary>
+        /// Read the published date from the header of a data file, for the
+        /// engine and for its builder, which has no engine to ask yet.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(string filePath) =>
+            ReadPublishedDate(filePath, EngineHashSwig.getPublishedTimeFromFile);
+
+        /// <summary>
+        /// Read the published date with the native function given.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(
+            string filePath,
+            Func<string, Date> read)
+        {
+            try
+            {
+                using (var value = read(filePath))
+                {
+                    return new DateTime(
+                        value.getYear(),
+                        value.getMonth(),
+                        value.getDay(),
+                        0,
+                        0,
+                        0,
+                        DateTimeKind.Utc);
+                }
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                throw new InvalidOperationException(
+                    "The native library of the on-premise engine cannot " +
+                    "read the published date of a data file, because it is " +
+                    "from an earlier release than this assembly. Deploy the " +
+                    "native library from the same package version.", ex);
+            }
         }
 
         /// <summary>

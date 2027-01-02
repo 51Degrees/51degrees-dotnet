@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -85,8 +85,38 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         }
 
         /// <summary>
-        /// Processes a mocked request with the query Evidence given and
-        /// returns the rendered script, not minified.
+        /// A parameter that names a part of a request, such as 'host', isn't
+        /// sent back. The host of the callback is still the Host header's.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/advertize-accepted-evidence.md#passing-evidence-on">Specification</see>
+        /// </summary>
+        [TestMethod]
+        [DataRow("query.signature")]
+        [DataRow("query.signature-input")]
+        [DataRow("query.signature-agent")]
+        [DataRow("query.host")]
+        [DataRow("Query.HOST")]
+        [DataRow("query.protocol")]
+        [DataRow("query.request-method")]
+        [DataRow("query.request-path")]
+        [DataRow("query.request-query")]
+        public void ParameterThatNamesARequest_IsNeverWrittenIntoTheScript(
+            string key)
+        {
+            var script = Render(new Dictionary<string, object>
+            {
+                ["query.mark"] = "keptMark42",
+                [key] = "leftOut42",
+            });
+
+            StringAssert.Contains(script, "keptMark42");
+            StringAssert.Contains(script, "localhost/json");
+            Assert.DoesNotContain("leftOut42", script);
+        }
+
+        /// <summary>
+        /// Processes a mocked request with the query Evidence given, all of
+        /// which the pipeline accepts, and returns the rendered script, not
+        /// minified.
         /// </summary>
         private static string Render(Dictionary<string, object> query)
         {
@@ -98,7 +128,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             {
                 [JavaScriptBuilder.Constants.EVIDENCE_HOST_KEY] = "localhost",
             };
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter).Returns(
+                new EvidenceKeyFilterWhitelist(new List<string>(query.Keys)));
             var flowData = new Mock<IFlowData>();
+            flowData.Setup(d => d.Pipeline).Returns(pipeline.Object);
             flowData.Setup(d => d.TryGetEvidence(
                     It.IsAny<string>(), out It.Ref<object>.IsAny))
                 .Returns(new TryGetDelegate((string key, out object value) =>

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -147,6 +147,20 @@ namespace FiftyOne.Pipeline.Core
         /// query.
         /// </remarks>
         public const string EVIDENCE_REQUEST_QUERY_KEY = EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-query";
+
+        /// <summary>
+        /// The complete key to be used when the scheme of the connection
+        /// the request arrived on is passed as evidence, being 'http' or
+        /// 'https'.
+        /// </summary>
+        /// <remarks>
+        /// The value is what the web server gives for the connection and
+        /// never a value from a header, where
+        /// <see cref="EVIDENCE_PROTOCOL"/> can hold what X-Origin-Proto or
+        /// X-Forwarded-Proto says. An integration that supplies the request
+        /// line supplies this key too.
+        /// </remarks>
+        public const string EVIDENCE_REQUEST_SCHEME_KEY = EVIDENCE_SERVER_PREFIX + EVIDENCE_SEPERATOR + "request-scheme";
 
         /// <summary>
         /// The complete key under which a web integration adds the web

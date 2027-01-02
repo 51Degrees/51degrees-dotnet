@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using System;
+using System.Threading.Tasks;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
@@ -77,6 +78,61 @@ namespace FiftyOne.Pipeline.Web.Services
             {
                 ProcessFlowData(flowData);
             }
+        }
+
+        /// <summary>
+        /// Reads the form of the request, where its fields might be evidence,
+        /// so that they are there when the evidence is added. Errors are left
+        /// to the step that adds the evidence.
+        /// </summary>
+        /// <param name="context">The current context.</param>
+        /// <returns>A task that ends once the form is read.</returns>
+        internal async Task ReadFormAsync(HttpContext context)
+        {
+            var request = context.Request;
+            if (_evidenceService is WebRequestEvidenceService &&
+                WebRequestEvidenceService.HasForm(request) &&
+                UsesForm())
+            {
+#pragma warning disable CA1031 // Do not catch general exception types
+                try
+                {
+                    await request.ReadFormAsync().ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // Left to the step that adds the evidence.
+                }
+#pragma warning restore CA1031 // Do not catch general exception types
+            }
+        }
+
+        /// <summary>
+        /// True if an element might accept a form field. False where the
+        /// Pipeline cannot say.
+        /// </summary>
+        private bool UsesForm()
+        {
+            IEvidenceKeyFilter filter;
+#pragma warning disable CA1031 // Do not catch general exception types
+            try
+            {
+                filter = _pipeline.EvidenceKeyFilter;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            try
+            {
+                return filter != null && filter.MightIncludeAny(
+                    WebRequestEvidenceService.QueryPrefix);
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+#pragma warning restore CA1031 // Do not catch general exception types
         }
 
         /// <summary>

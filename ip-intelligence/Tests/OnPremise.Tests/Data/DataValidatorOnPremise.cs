@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -46,17 +46,9 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.Data
             foreach (var property in _engine.Properties
                 .Where(p => p.Available))
             {
-                if (!dict.ContainsKey(property.Name))
-                {
-                    // Echo properties (Ip/IpV6) are only populated when the
-                    // matching IP family is supplied as evidence, so they are
-                    // legitimately absent otherwise. Any other missing
-                    // available property is a genuine failure.
-                    Assert.IsTrue(
-                        TestHelpers.Constants.EchoPropertyNames.Contains(property.Name),
-                        $"Property '{property.Name}' should be in the results.");
-                    continue;
-                }
+                Assert.IsTrue(
+                    dict.ContainsKey(property.Name),
+                    $"Property '{property.Name}' should be in the results.");
                 IAspectPropertyValue value = dict[property.Name] as IAspectPropertyValue;
                 if (validEvidence)
                 {

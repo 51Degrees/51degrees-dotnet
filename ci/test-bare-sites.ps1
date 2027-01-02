@@ -3,9 +3,9 @@ param (
     # published.
     [string]$PackageFolder = "$pwd/package",
     # The job's build, as build-project.ps1 had it. When there is no package
-    # to publish, as on a pull request, the package is packed from the branch
-    # on the Windows x64 msbuild job, the one that builds the .NET Framework
-    # assembly.
+    # to test, as on a pull request, or a nightly or publish that builds no
+    # FiftyOne.Pipeline.Web package, the package is packed from the branch on
+    # the Windows x64 msbuild job, building its two assemblies first.
     [string]$Configuration = "Release",
     [string]$Arch = "x64",
     [string]$BuildMethod = "dotnet",
@@ -27,7 +27,8 @@ $env:_51DEGREES_WARNINGS_AS_ERRORS = "true"
 # once by packages.config. It hosts each site in the ASP.NET runtime and
 # fails unless the site answers an ordinary page and the 51Degrees
 # JavaScript. The package is the one about to be published, or on a pull
-# request the one packed from the branch. The runtime runs ASP.NET's classic
+# request, or a nightly or publish that builds no FiftyOne.Pipeline.Web
+# package, the one packed from the branch. The runtime runs ASP.NET's classic
 # pipeline, where the module the package registers runs as it would under IIS
 # in classic mode. IIS's integrated pipeline is not tested here, and so
 # neither is the system.webServer section the package's Web.config transform
@@ -48,19 +49,47 @@ if (-not $IsWindows) {
 
 # Packs FiftyOne.Pipeline.Web and its FiftyOne dependencies from the branch
 # into a folder, the way build-package.ps1 packs them. The nuspec takes the
-# assemblies build-project.ps1 built, which are the .NET Framework one from
-# msbuild and the net10.0 one from dotnet.
+# net10.0 assembly from pipeline/Web's build folder and the .NET Framework
+# one from pipeline/Web.Framework's. A Test job that downloads the Build
+# job's packages has neither, so both are built here first, the net10.0 one
+# with dotnet and the .NET Framework one with msbuild.
 function New-BranchPackages([string]$Root, [string]$Output, [string]$Configuration, [string]$Nuget) {
     $properties = Get-BranchVersionProperties
     $names = Get-PackageClosure @('FiftyOne.Pipeline.Web')
     foreach ($package in $PackageList | Where-Object { $_.Name -in $names -and -not $_.Nuspec }) {
         Write-Host "::group::Packing $($package.Name) $BranchVersion from the branch"
+        # Platform is named, as build-package.ps1 does, so a project two of
+        # these packages share is built once.
         dotnet pack (Join-Path $Root $package.Project) -c $Configuration -o $Output `
-            -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
+            -p:Platform=AnyCPU -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
             @($properties | ForEach-Object { "-p:$_" })
         Write-Host "::endgroup::"
     }
     $web = $PackageList | Where-Object Name -eq 'FiftyOne.Pipeline.Web'
+    # Each build's exit code is checked below, so a failure stops with its
+    # own message rather than PowerShell's, as Test-Site does.
+    $PSNativeCommandUseErrorActionPreference = $false
+    $project = $web.Projects | Where-Object { $_ -like 'pipeline/Web/*' }
+    Write-Host "::group::Building $project for net10.0"
+    # Platform is named, as build-package.ps1 does, so a project the two
+    # builds share is built once.
+    dotnet build (Join-Path $Root $project) -c $Configuration -f net10.0 -p:Platform=AnyCPU `
+        -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
+        @($properties | ForEach-Object { "-p:$_" })
+    Write-Host "::endgroup::"
+    if ($LASTEXITCODE -ne 0) {
+        throw "$project did not build for net10.0, so FiftyOne.Pipeline.Web can't be packed"
+    }
+    $framework = $web.Projects | Where-Object { $_ -like 'pipeline/Web.Framework/*' }
+    Write-Host "::group::Building $framework with msbuild"
+    msbuild (Join-Path $Root $framework) -t:build -restore -verbosity:minimal `
+        "-p:Configuration=$Configuration" -p:Platform=AnyCPU -p:_51DEGREES_REFERENCES=Project -p:_51DEGREES_BUILT_ON_CI=true `
+        @($properties | ForEach-Object { "-p:$_" })
+    Write-Host "::endgroup::"
+    if ($LASTEXITCODE -ne 0) {
+        throw "$framework did not build, so FiftyOne.Pipeline.Web can't be packed"
+    }
+    $PSNativeCommandUseErrorActionPreference = $true
     & $Nuget pack (Join-Path $Root $web.Nuspec) -NonInteractive -OutputDirectory $Output `
         -Properties ((@("config=$Configuration") + $properties) -join ';') -Version $BranchVersion
 }

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -55,12 +55,14 @@ namespace FiftyOne.Pipeline.Core.Data
         internal DataKey(IList<object> keyValues)
         {
             KeyValues = keyValues;
-            _hashCode = 0;
-            foreach(var entry in KeyValues)
+            unchecked
             {
-                if (entry != null)
+                // Multiply before each value is added, so that the order of
+                // the values counts too.
+                _hashCode = 17;
+                foreach (var entry in KeyValues)
                 {
-                    _hashCode ^= entry.GetHashCode();
+                    _hashCode = _hashCode * 31 + (entry?.GetHashCode() ?? 0);
                 }
             }
         }

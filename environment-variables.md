@@ -29,6 +29,7 @@ and is in neither of the last two tables.
 | Name | What it holds | Default when it is not set |
 | --- | --- | --- |
 | `_51DEGREES_CLOUD_ENDPOINT` | The address of the cloud service to call, ending `/api/v4/` | The public cloud service |
+| `_51DEGREES_CLOUD_TIMEOUT_SECONDS` | How many seconds a Device Detection cloud console example waits for each request, as a whole number above 0. The packages do not read it. | Two seconds |
 | `_51DEGREES_DD_PATH` | The path of a Device Detection data file | The free file in `cxx/data/device-detection` |
 | `_51DEGREES_IPI_PATH` | The path of an IP Intelligence data file | The free file in `cxx/data/ip-intelligence` |
 | `_51DEGREES_EVIDENCE_YAML` | The path of a YAML evidence file for the on-premise example tests | `20000 Evidence Records.yml` for Device Detection and `evidence.yml` for IP Intelligence, found by name under `cxx/data` |
@@ -102,6 +103,7 @@ These are read or set under the name the tool gives them.
 | `CHROME_BIN` | Chrome and the tools that start it |
 | `CHROMEWEBDRIVER` | The GitHub runner images |
 | `DOTNET_CLI_TELEMETRY_OPTOUT` | The .NET SDK |
+| `DOTNET_MultiCoreJitMinNumCpus` | The .NET runtime |
 | `DOTNET_NOLOGO` | The .NET SDK |
 | `GITHUB_ACTIONS` | GitHub Actions |
 | `GITHUB_JOB` | GitHub Actions |
@@ -110,6 +112,6 @@ These are read or set under the name the tool gives them.
 | `ProgramFiles` | Windows |
 | `PSModulePath` | PowerShell |
 | `RUNNER_TEMP` | GitHub Actions |
-| `SE_BROWSER_VERSION` | Selenium |
 | `SE_SKIP_DRIVER_IN_PATH` | Selenium |
 | `windir` | Windows |
+| `XDG_CACHE_HOME` | The XDG Base Directory Specification |

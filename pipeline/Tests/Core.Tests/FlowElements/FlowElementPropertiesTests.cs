@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -125,5 +125,26 @@ public class FlowElementPropertiesTests
 
         Assert.AreSame(before, element.Pipelines);
         Assert.AreEqual(1, before.Count);
+    }
+
+    /// <summary>
+    /// A pipeline can be added while the list is being read.
+    /// </summary>
+    [TestMethod]
+    public void FlowElement_Pipelines_AddedDuringARead()
+    {
+        using var element = new Element();
+        element.AddPipeline(null);
+        element.AddPipeline(null);
+        var read = 0;
+
+        foreach (var _ in element.Pipelines)
+        {
+            element.AddPipeline(null);
+            read++;
+        }
+
+        Assert.AreEqual(2, read);
+        Assert.AreEqual(4, element.Pipelines.Count);
     }
 }

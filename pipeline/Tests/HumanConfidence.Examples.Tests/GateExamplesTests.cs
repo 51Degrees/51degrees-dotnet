@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -77,6 +77,9 @@ public class GateExamplesTests
     {
         "header.user-agent", "header.accept-language", "header.protocol",
         "header.signature", "header.ja4", "header.h2", "header.client-ip",
+        "header.referer", "header.cookie", "header.authorization",
+        "header.proxy-authorization", "header.request-method",
+        "header.request-path", "header.request-query",
         "query.user-agent",
     };
 
@@ -116,6 +119,52 @@ public class GateExamplesTests
             Assert.DoesNotContain("unhandled exception", output.ToLowerInvariant(),
                 "An example wrote an error it did not handle:\n" + output);
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Both gates
+    // ---------------------------------------------------------------------
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Gate_KeepsTheLast10000Sessions(bool ja4)
+    {
+        const int kept = 10000;
+        var (cloud, visit) = ja4
+            ? SetUp(Ja4Folder, Ja4Assembly, Ja4Answer("High"), Ja4Environment,
+                Measured)
+            : SetUp(Step1Folder, Step1Assembly, Redeemed("success", "High"));
+        async Task LetIn()
+        {
+            await visit.Get("/products/1");
+            if (ja4 == false)
+            {
+                await visit.PostSealed(Sealed);
+            }
+        }
+        async Task<HttpStatusCode> Prices() =>
+            (await visit.Get("/api/prices/1")).StatusCode;
+        async Task Others(int count)
+        {
+            using var client = new HttpClient(
+                new HttpClientHandler { UseCookies = false });
+            await Parallel.ForEachAsync(Enumerable.Range(0, count),
+                new ParallelOptions { MaxDegreeOfParallelism = 16 },
+                async (_, stop) =>
+                {
+                    using var response = await client.GetAsync(
+                        _examples.Single().Url + "/api/prices/1", stop);
+                });
+        }
+        await LetIn();
+        await Others(kept - 1);
+        Assert.AreEqual(HttpStatusCode.OK, await Prices());
+        await Others(1);
+        Assert.AreEqual(HttpStatusCode.Forbidden, await Prices());
+        // The visitor is let in again as a new session.
+        await LetIn();
+        Assert.AreEqual(HttpStatusCode.OK, await Prices());
     }
 
     // ---------------------------------------------------------------------
@@ -325,7 +374,14 @@ public class GateExamplesTests
                 ("protocol", "forged"),
                 ("signature", "forged"),
                 ("ja4", "forged"),
-                ("Authorization", "secret"),
+                ("Referer", "https://shop.example/list?page=2"),
+                ("Cookie", "basket=1"),
+                ("Authorization", "Basic dTpw"),
+                ("Proxy-Authorization", "Basic dTpw"),
+                ("Request-Method", "GET"),
+                ("Request-Path", "/"),
+                ("Request-Query", "?page=2"),
+                ("X-Not-Listed", "1"),
                 ("Client-IP", "203.0.113.9"),
             }).ToArray());
         Assert.AreEqual(HttpStatusCode.OK,
@@ -339,7 +395,10 @@ public class GateExamplesTests
         Assert.AreEqual(
             "derived.humanconfidence,derived.humanconfidencesource",
             call.Form["values"]);
-        foreach (var dropped in new[] { "protocol", "signature", "authorization" })
+        Assert.AreEqual("https://shop.example/list", call.Form["referer"]);
+        foreach (var dropped in new[] { "protocol", "signature", "cookie",
+            "authorization", "proxy-authorization", "request-method",
+            "request-path", "request-query", "x-not-listed" })
         {
             Assert.IsNull(call.Form[dropped], dropped);
         }

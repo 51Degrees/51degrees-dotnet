@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -58,7 +58,7 @@ namespace FiftyOne.Pipeline.Web.Tests
         /// of the hash rather than by running it. A process that seeds its
         /// hash at random cannot give it.
         /// </summary>
-        private const string EXPECTED_ETAG = "W/\"b083455b4a776eb1\"";
+        private const string EXPECTED_ETAG = "W/\"fd734a9f0c746451\"";
 
         private const string JS_CONTENT = "JAVASCRIPT CONTENT";
         private const string JSON_CONTENT = "JSON CONTENT";
@@ -476,9 +476,31 @@ namespace FiftyOne.Pipeline.Web.Tests
         }
 
         /// <summary>
+        /// While the pipeline's filter cannot be read, what the response
+        /// should hold is not known, so not even "*" matches and the client
+        /// gets the content, which is not cached.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("GET")]
+        [DataRow("HEAD")]
+        [DataRow("POST")]
+        public void IfNoneMatchStar_FilterThrows_NotMatched(string method)
+        {
+            _pipeline.Setup(p => p.EvidenceKeyFilter)
+                .Throws(new InvalidOperationException("No filter."));
+
+            var context = Serve(true, method, "*");
+
+            Assert.AreEqual(200, context.Response.StatusCode);
+            Assert.AreEqual(JS_CONTENT, Body(context));
+            Assert.IsFalse(context.Response.Headers.ContainsKey("ETag"));
+            Assert.AreEqual(NOT_CACHED, Header(context, "Cache-Control"));
+        }
+
+        /// <summary>
         /// "*" is false only when the origin has no current representation
-        /// (RFC 9110 section 13.1.2), so it matches even when the
-        /// pipeline's filter could not be read and no ETag can be made.
+        /// (RFC 9110 section 13.1.2), so it matches even when the pipeline
+        /// has no filter and no ETag can be made.
         /// </summary>
         [DataTestMethod]
         [DataRow("GET", 304)]
@@ -488,7 +510,7 @@ namespace FiftyOne.Pipeline.Web.Tests
             string method, int status)
         {
             _pipeline.Setup(p => p.EvidenceKeyFilter)
-                .Throws(new InvalidOperationException("No filter."));
+                .Returns((IEvidenceKeyFilter)null);
 
             var context = Serve(true, method, "*");
 

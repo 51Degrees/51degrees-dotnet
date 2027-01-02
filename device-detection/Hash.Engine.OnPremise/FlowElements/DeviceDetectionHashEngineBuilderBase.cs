@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -511,6 +511,21 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.FlowElements
         protected override string GetProductFromFile(string fileName)
         {
             return EngineHashSwig.getProductFromFile(fileName);
+        }
+
+        /// <summary>
+        /// Reads the published date from the header of a Hash data file
+        /// without loading it.
+        /// </summary>
+        /// <param name="fileName">
+        /// The path of the data file.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC.
+        /// </returns>
+        protected override DateTime GetPublishedDateFromFile(string fileName)
+        {
+            return DeviceDetectionHashEngine.ReadPublishedDate(fileName);
         }
         #endregion
 

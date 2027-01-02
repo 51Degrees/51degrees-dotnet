@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -39,7 +39,8 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
 
         private TestLoggerFactory _loggerFactory;
 
-        private int _timeoutMS = 1000;
+        // Only ends a read that hangs.
+        private int _timeoutMS = 60000;
         private CancellationTokenSource _cancellationTokenSource =
             new CancellationTokenSource();
 

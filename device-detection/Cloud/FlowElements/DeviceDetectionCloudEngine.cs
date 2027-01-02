@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,6 +28,7 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,7 +72,7 @@ namespace FiftyOne.DeviceDetection.Cloud.FlowElements
         /// This engine needs no evidence as it works from the response
         /// from the <see cref="ICloudRequestEngine"/>.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>());
 
         private static JsonConverter[] JSON_CONVERTERS = new JsonConverter[]
@@ -93,31 +94,26 @@ namespace FiftyOne.DeviceDetection.Cloud.FlowElements
         /// The <see cref="DeviceDataCloud"/> instance to populate with
         /// values.
         /// </param>
-        /// <param name="json">
-        /// The JSON data from the <see cref="CloudRequestEngine"/> 
-        /// response.
+        /// <param name="response">
+        /// The response from the <see cref="CloudRequestEngine"/>.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown if a required parameter is null
         /// </exception>
-        protected override void ProcessCloudEngine(IFlowData data, DeviceDataCloud aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            DeviceDataCloud aspectData,
+            IReadOnlyDictionary<string, JToken> response)
         {
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
 
-            // Extract data from JSON to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
             // A response with no section for this engine leaves its data
             // without values.
-            if (dictionary.TryGetValue("device", out var section) == false ||
-                section == null)
+            var propertyValues = ReadSection(response, "device", JSON_CONVERTERS);
+            if (propertyValues == null)
             {
                 return;
             }
-            var propertyValues = JsonConvert.DeserializeObject<Dictionary<string, object>>(section.ToString(),
-                new JsonSerializerSettings()
-                {
-                    Converters = JSON_CONVERTERS,
-                });
 
             var device = CreateAPVDictionary(
                 propertyValues, PropertiesForResponse.ToList());

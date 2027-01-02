@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -494,7 +494,7 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.FlowElements
 
         /// <summary>
         /// Assert that the data is what the plain IPv4 address gives, so Ip
-        /// holds the address, IpV6 and its dictionary entry are absent, and
+        /// holds the address, IpV6 and its dictionary entry have no value, and
         /// the IP range is the one the plain address resolves. The range is
         /// compared because the mapped block's own range would also contain
         /// the address, so being inside the range would not show that the
@@ -513,8 +513,9 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.FlowElements
             var dictionary = data.AsDictionary();
             Assert.IsTrue(dictionary.ContainsKey("ip"),
                 "AsDictionary must contain 'ip' for an IPv4-mapped address.");
-            Assert.IsFalse(dictionary.ContainsKey("ipv6"),
-                "AsDictionary must not contain 'ipv6' for an IPv4-mapped " +
+            Assert.IsFalse(
+                ((IAspectPropertyValue)dictionary["ipv6"]).HasValue,
+                "The 'ipv6' entry must have no value for an IPv4-mapped " +
                 "address.");
 
             using (var flowData = Wrapper.Pipeline.CreateFlowData())

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -52,6 +52,18 @@ namespace FiftyOne.Pipeline.Core.Tests.HelperClasses
         public IFlowElement Build()
         {
             return new ListSplitterElement(_delimiters, _maxLength);
+        }
+    }
+
+    /// <summary>
+    /// Builds a <see cref="ListSplitterElement"/> from a list given to the
+    /// Build method.
+    /// </summary>
+    public class ListInBuildElementBuilder
+    {
+        public IFlowElement Build(List<string> delimiters)
+        {
+            return new ListSplitterElement(delimiters, int.MaxValue);
         }
     }
 }

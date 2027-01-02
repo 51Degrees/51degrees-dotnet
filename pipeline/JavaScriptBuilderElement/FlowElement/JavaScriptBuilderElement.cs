@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.JavaScriptBuilder.TemplateData;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Core.Services;
 using Microsoft.Extensions.Logging;
 using NUglify;
 using System;
@@ -42,6 +43,7 @@ using Stubble.Core.Settings;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -254,6 +256,15 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// an entry exists and not what it holds.
         /// </summary>
         private static readonly object _userPromptRemembered = new object();
+
+        /// <summary>
+        /// The flow data of scripts that can lack a parameter, kept until
+        /// the script's own data is there to say so in
+        /// <see cref="JavaScriptBuilderElementData.ParametersIncomplete"/>.
+        /// </summary>
+        private readonly ConditionalWeakTable<IFlowData, object>
+            _parametersIncomplete =
+                new ConditionalWeakTable<IFlowData, object>();
 
         /// <summary>
         /// Key to identify engine.
@@ -525,7 +536,9 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                         {
                             throw;
                         }
-                        Logger.LogError(ex, errorFormat_GetAsFailed, "Promise");
+                        ErrorLog.Write(
+                            Logger, LogLevel.Error, ex, this, data,
+                            errorFormat_GetAsFailed, "Promise");
                     }
                     supportsPromises = promise != null && promise.HasValue && promise.Value == "Full";
                 }
@@ -562,7 +575,9 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                         {
                             throw;
                         }
-                        Logger.LogError(ex, errorFormat_GetAsFailed, "Fetch");
+                        ErrorLog.Write(
+                            Logger, LogLevel.Error, ex, this, data,
+                            errorFormat_GetAsFailed, "Fetch");
                     }
                     supportsFetch = fetch != null && fetch.HasValue && fetch.Value;
                 }
@@ -592,8 +607,16 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// <summary>
         /// Generate any required parameters for the JSON request.
         /// Any query parameters from this request that were ingested by 
-        /// the Pipeline are added to the request URL by the JavaScript.
+        /// the Pipeline are added to the request URL by the JavaScript,
+        /// apart from those in <see cref="ExcludedParameters"/> and the ones
+        /// that name a part of a request, such as 'host'.
         /// </summary>
+        /// <remarks>
+        /// Only a parameter whose Evidence key a Flow Element in the
+        /// Pipeline accepts is included, and never one in
+        /// <see cref="ExcludedParameters"/>.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/javascript-builder.md#process">Specification</see>
+        /// </remarks>
         /// <param name="data"></param>
         /// <returns></returns>
         protected virtual Dictionary<string, string> GetParameters(IFlowData data)
@@ -603,12 +626,15 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 throw new ArgumentException(Messages.ExceptionFlowDataIsNull);
             }
 
-            var parameters = data
+            var query = data
                 .GetEvidence()
                 .AsDictionary()
                 .Where(e => e.Key.StartsWith(Core.Constants.EVIDENCE_QUERY_PREFIX,
                     StringComparison.OrdinalIgnoreCase))
-                .Where(e => ExcludedParameters.Contains(e.Key) == false)
+                .Where(e => ExcludedParameters.Contains(e.Key) == false &&
+                    SentEvidence.IsRequestKey(e.Key) == false);
+
+            var parameters = GetAccepted(data, query)
                 .ToDictionary(k =>
                 {
                     var dotPos = k.Key.IndexOf(Core.Constants.EVIDENCE_SEPERATOR,
@@ -618,6 +644,109 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
 
             return parameters;
         }
+
+        /// <summary>
+        /// Get the Evidence whose keys a Flow Element in the Pipeline
+        /// accepts.
+        /// </summary>
+        /// <remarks>
+        /// With no Pipeline there is no Flow Element to accept a key, so
+        /// there is none. Each element is asked once, as one that cannot say
+        /// what it accepts can make a request each time. That is so for a
+        /// Cloud Request Engine that has not reached the cloud. It accepts
+        /// nothing for now. An <see cref="IPipeline"/> of another type is
+        /// asked for its own filter first, and its elements are asked only
+        /// where that throws.
+        /// </remarks>
+        /// <param name="data">The Flow Data of the request.</param>
+        /// <param name="evidence">The Evidence to choose from.</param>
+        /// <returns>The accepted Evidence.</returns>
+        private List<KeyValuePair<string, object>> GetAccepted(
+            IFlowData data,
+            IEnumerable<KeyValuePair<string, object>> evidence)
+        {
+            var pipeline = data.Pipeline;
+            var candidates = evidence.ToList();
+            if (pipeline == null || candidates.Count == 0)
+            {
+                return new List<KeyValuePair<string, object>>();
+            }
+            var incomplete = false;
+#pragma warning disable CA1031 // Do not catch general exception types
+            if (!(pipeline is Core.FlowElements.Pipeline))
+            {
+                try
+                {
+                    return GetIncluded(pipeline.EvidenceKeyFilter, candidates);
+                }
+                catch (Exception ex)
+                {
+                    incomplete = true;
+                    SetIncomplete(data, ex);
+                }
+            }
+
+            var accepted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var element in GetElements(pipeline))
+            {
+                try
+                {
+                    accepted.UnionWith(
+                        GetIncluded(element.EvidenceKeyFilter, candidates)
+                            .Select(e => e.Key));
+                }
+                catch (Exception ex)
+                {
+                    // Logged once for the script.
+                    if (incomplete == false)
+                    {
+                        incomplete = true;
+                        SetIncomplete(data, ex);
+                    }
+                }
+            }
+#pragma warning restore CA1031 // Do not catch general exception types
+            return candidates.Where(e => accepted.Contains(e.Key)).ToList();
+        }
+
+        /// <summary>
+        /// Log that the script can lack a parameter, and keep that for the
+        /// script's data.
+        /// </summary>
+        private void SetIncomplete(IFlowData data, Exception ex)
+        {
+            _parametersIncomplete.GetValue(data, _ => new object());
+            if (Logger != null)
+            {
+                ErrorLog.Write(
+                    Logger, LogLevel.Warning, ex, this, data,
+                    "A Flow Element cannot say which Evidence keys it " +
+                    "accepts, so the JavaScript has only the " +
+                    "parameters that other elements accept");
+            }
+        }
+
+        /// <summary>
+        /// Get every Flow Element in the Pipeline, with those of a parallel
+        /// group in place of the group. An <see cref="IPipeline"/> of another
+        /// type gives the ones it lists.
+        /// </summary>
+        private static IEnumerable<IFlowElement> GetElements(
+            IPipeline pipeline) =>
+            pipeline is Core.FlowElements.Pipeline built ?
+                built.EveryFlowElement :
+                pipeline.FlowElements ?? Array.Empty<IFlowElement>();
+
+        /// <summary>
+        /// Get the Evidence whose keys the filter includes, which is none
+        /// where there is no filter.
+        /// </summary>
+        private static List<KeyValuePair<string, object>> GetIncluded(
+            IEvidenceKeyFilter filter,
+            List<KeyValuePair<string, object>> evidence) =>
+            evidence
+                .Where(e => filter != null && filter.Include(e.Key))
+                .ToList();
 
         /// <summary>
         /// Get the sequence from the Sequence Element's data.
@@ -1043,6 +1172,11 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             if (data == null) throw new ArgumentNullException(nameof(data));
 
             IJavaScriptBuilderElementData elementData = javascriptBuilderElementDataProvider();
+            if (elementData is JavaScriptBuilderElementData builderData &&
+                _parametersIncomplete.Remove(data))
+            {
+                builderData.ParametersIncomplete = true;
+            }
 
             string objectName = ObjName;
             // Try and get the requested object name from evidence. The name
@@ -1125,14 +1259,18 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                     {
                         StringBuilder errorText = new StringBuilder();
                         errorText.AppendLine("Errors occurred when minifying JavaScript.");
+                        var logged = javaScriptObj.AsDictionary();
+                        logged["_parameters"] = LoggedParameters(parameters);
+                        var loggedContent = _stubble.Render(_template, logged);
                         foreach (var error in ugly.Errors)
                         {
                             errorText.AppendLine($"{error.ErrorCode}: {error.Message}. " +
                                 $"Line(s) {error.StartLine}-{error.EndLine}. " +
                                 $"Column(s) {error.StartColumn}-{error.EndColumn}");
                         }
-                        errorText.AppendLine(content);
-                        Logger.LogError(errorText.ToString());
+                        errorText.AppendLine(loggedContent);
+                        Logger.LogError(ErrorLog.TextOf(
+                            this, errorText.ToString(), data));
                         _lastRequestWasError = true;
 #pragma warning disable CS0618 // Type or member is obsolete
                         // This usage should be replaced with the 
@@ -1149,6 +1287,39 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             }
 
             elementData.JavaScript = minifiedContent;
+        }
+
+        /// <summary>
+        /// The parameters of the script as a log entry shows them, where a
+        /// sealed Human Confidence result, a transaction, and a challenge are
+        /// <see cref="EvidenceLogValue.NotLogged"/>.
+        /// </summary>
+        private static string LoggedParameters(string parameters)
+        {
+            if (string.IsNullOrEmpty(parameters))
+            {
+                return parameters;
+            }
+            try
+            {
+                var logged = JObject.Parse(parameters);
+                foreach (var parameter in logged.Properties())
+                {
+                    if (EvidenceLogValue.Of(
+                        Core.Constants.EVIDENCE_QUERY_PREFIX +
+                            Core.Constants.EVIDENCE_SEPERATOR + parameter.Name,
+                        null) == EvidenceLogValue.NotLogged)
+                    {
+                        parameter.Value = EvidenceLogValue.NotLogged;
+                    }
+                }
+                return logged.ToString(Formatting.None);
+            }
+            catch (JsonException)
+            {
+                // A subclass can give text that is not JSON.
+                return JsonConvert.SerializeObject(EvidenceLogValue.NotLogged);
+            }
         }
 
         /// <summary>

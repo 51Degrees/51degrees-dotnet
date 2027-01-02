@@ -1157,6 +1157,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1651,6 +1656,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -1706,6 +1716,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -1769,6 +1784,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -1830,6 +1850,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -1887,6 +1912,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -1948,6 +1978,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -2005,6 +2040,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2068,6 +2108,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2127,6 +2172,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2190,6 +2240,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -2249,6 +2304,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2304,6 +2364,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2367,6 +2432,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2426,6 +2496,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2489,6 +2564,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2548,6 +2628,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2603,6 +2688,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2666,6 +2756,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2725,6 +2820,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2788,6 +2888,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -2847,6 +2952,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -2902,6 +3012,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -2965,6 +3080,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3024,6 +3144,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3087,6 +3212,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -3146,6 +3276,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3201,6 +3336,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3264,6 +3404,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3323,6 +3468,11 @@ SWIGEXPORT char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3386,6 +3536,11 @@ SWIGEXPORT double SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3445,6 +3600,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -3500,6 +3660,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -3559,6 +3724,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3629,6 +3799,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -3688,6 +3863,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3751,6 +3931,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3821,6 +4006,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::vector< std::string > >(result); 
   return jresult;
@@ -3882,6 +4072,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -3952,6 +4147,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< std::string >(result); 
   return jresult;
@@ -4013,6 +4213,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4083,6 +4288,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< bool >(result); 
   return jresult;
@@ -4144,6 +4354,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4214,6 +4429,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< int >(result); 
   return jresult;
@@ -4275,6 +4495,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4345,6 +4570,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< double >(result); 
   return jresult;
@@ -4406,6 +4636,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4476,6 +4711,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< bool >(result); 
   return jresult;
@@ -4537,6 +4777,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4607,6 +4852,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< int >(result); 
   return jresult;
@@ -4668,6 +4918,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4738,6 +4993,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< double >(result); 
   return jresult;
@@ -4801,6 +5061,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Value< double >(result); 
   return jresult;
@@ -4860,6 +5125,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -4923,6 +5193,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -4984,6 +5259,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5043,6 +5323,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -5100,6 +5385,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5163,6 +5453,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -5222,6 +5517,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5285,6 +5585,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -5344,6 +5649,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5407,6 +5717,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5466,6 +5781,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5529,6 +5849,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5588,6 +5913,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5651,6 +5981,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5710,6 +6045,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -5773,6 +6113,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -5834,6 +6179,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -5893,6 +6243,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -5950,6 +6305,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6013,6 +6373,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new byte(result); 
   return jresult;
@@ -6074,6 +6439,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -6131,6 +6501,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6192,6 +6567,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -6251,6 +6631,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6306,6 +6691,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6373,6 +6763,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -6430,6 +6825,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6493,6 +6893,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -6550,6 +6955,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6613,6 +7023,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -6674,6 +7089,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -6733,6 +7153,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -6797,6 +7222,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -6867,6 +7297,11 @@ SWIGEXPORT unsigned char SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEngine
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -6933,6 +7368,11 @@ SWIGEXPORT unsigned char SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEngine
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7005,6 +7445,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7066,6 +7511,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7139,6 +7589,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -7207,6 +7662,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7279,6 +7739,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7341,6 +7806,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7412,6 +7882,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7480,6 +7955,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -7537,6 +8017,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7606,6 +8091,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -7678,6 +8168,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -7739,6 +8234,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7806,6 +8306,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -7869,6 +8374,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -7936,6 +8446,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -7993,6 +8508,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8064,6 +8584,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -8133,6 +8658,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   
@@ -8196,6 +8726,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -8257,6 +8792,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -8316,6 +8856,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8373,6 +8918,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8436,6 +8986,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -8495,6 +9050,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -8558,6 +9118,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< uint8_t >(result); 
   return jresult;
@@ -8617,6 +9182,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -8672,6 +9242,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8741,6 +9316,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -8804,6 +9384,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -8865,6 +9450,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -8922,6 +9512,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -8989,6 +9584,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9052,6 +9652,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9113,6 +9718,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -9170,6 +9780,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9231,6 +9846,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9296,6 +9916,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9357,6 +9982,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -9414,6 +10044,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -9483,6 +10118,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9546,6 +10186,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9607,6 +10252,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -9666,6 +10316,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -9723,6 +10378,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9786,6 +10446,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9847,6 +10512,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -9906,6 +10576,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -9971,6 +10646,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10032,6 +10712,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10097,6 +10782,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10158,6 +10848,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10223,6 +10918,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10284,6 +10984,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10349,6 +11054,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10412,6 +11122,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10469,6 +11184,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -10535,6 +11255,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10599,6 +11324,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10656,6 +11386,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10717,6 +11452,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -10782,6 +11522,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -10841,6 +11586,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -10898,6 +11648,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -10961,6 +11716,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
   
   
@@ -11020,6 +11780,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11083,6 +11848,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Date(result); 
   return jresult;
@@ -11142,6 +11912,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11205,6 +11980,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -11264,6 +12044,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11327,6 +12112,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -11386,6 +12176,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11449,6 +12244,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -11508,6 +12308,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11571,6 +12376,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -11628,6 +12438,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -11689,6 +12504,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11748,6 +12568,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11805,6 +12630,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -11872,6 +12702,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -11929,6 +12764,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -11992,6 +12832,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -12051,6 +12896,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12114,6 +12964,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -12173,6 +13028,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEngin
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12236,6 +13096,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12293,6 +13158,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -12354,6 +13224,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12411,6 +13286,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12474,6 +13354,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -12535,6 +13420,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -12594,6 +13484,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12649,6 +13544,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12710,6 +13610,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -12765,6 +13670,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -12824,6 +13734,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -12910,6 +13825,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -12973,6 +13893,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -13032,6 +13957,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13089,6 +14019,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13154,6 +14089,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -13215,6 +14155,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -13274,6 +14219,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -13329,6 +14279,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -13388,6 +14343,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13453,6 +14413,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -13512,6 +14477,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13577,6 +14547,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -13636,6 +14611,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13701,6 +14681,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -13760,6 +14745,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13825,6 +14815,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -13884,6 +14879,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -13947,6 +14947,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -14006,6 +15011,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14071,6 +15081,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -14130,6 +15145,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14262,6 +15282,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -14323,6 +15348,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14380,6 +15410,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14441,6 +15476,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14498,6 +15538,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14561,6 +15606,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEngin
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -14622,6 +15672,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -14681,6 +15736,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14736,6 +15796,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -14797,6 +15862,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14852,6 +15922,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -14911,6 +15986,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -14968,6 +16048,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15023,6 +16108,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15084,6 +16174,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15141,6 +16236,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15202,6 +16302,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15259,6 +16364,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15320,6 +16430,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15379,6 +16494,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15436,6 +16556,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -15503,6 +16628,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -15560,6 +16690,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15623,6 +16758,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new CollectionConfig(result); 
   return jresult;
@@ -15682,6 +16822,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15745,6 +16890,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new CollectionConfig(result); 
   return jresult;
@@ -15804,6 +16954,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15867,6 +17022,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new CollectionConfig(result); 
   return jresult;
@@ -15926,6 +17086,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -15989,6 +17154,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -16048,6 +17218,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16111,6 +17286,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -16170,6 +17350,11 @@ SWIGEXPORT unsigned short SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEngin
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16233,6 +17418,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -16292,6 +17482,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16355,6 +17550,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< std::string >(result); 
   return jresult;
@@ -16414,6 +17614,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16469,6 +17674,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16536,6 +17746,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -16593,6 +17808,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16656,6 +17876,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -16713,6 +17938,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -16776,6 +18006,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -16837,6 +18072,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -16896,6 +18136,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -16960,6 +18205,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17030,6 +18280,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (unsigned int)result; 
   return jresult;
@@ -17096,6 +18351,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17168,6 +18428,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17229,6 +18494,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17302,6 +18572,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -17370,6 +18645,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17442,6 +18722,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17504,6 +18789,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17575,6 +18865,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17643,6 +18938,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -17700,6 +19000,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17769,6 +19074,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -17841,6 +19151,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -17902,6 +19217,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -17969,6 +19289,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -18032,6 +19357,11 @@ SWIGEXPORT int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremise
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18099,6 +19429,11 @@ SWIGEXPORT unsigned int SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = result; 
   return jresult;
@@ -18156,6 +19491,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18226,6 +19566,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -18293,6 +19638,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   
@@ -18356,6 +19706,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Date(result); 
   return jresult;
@@ -18415,6 +19770,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18483,6 +19843,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new Date(result); 
   return jresult;
@@ -18549,6 +19914,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -18608,6 +19978,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -18671,6 +20046,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -18728,6 +20108,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18789,6 +20174,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -18848,6 +20238,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }
@@ -18913,6 +20308,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -18974,6 +20374,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19051,6 +20456,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::vector< uint32_t >(result); 
   return jresult;
@@ -19112,6 +20522,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19177,6 +20592,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -19240,6 +20660,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = (void *)result; 
   return jresult;
@@ -19299,6 +20724,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19354,6 +20784,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19415,6 +20850,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19480,6 +20920,11 @@ SWIGEXPORT const char * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginef
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = SWIG_csharp_string_callback((&result)->c_str()); 
   return jresult;
@@ -19539,6 +20984,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
+      };
+    }
   }
 }
 
@@ -19594,6 +21044,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19655,6 +21110,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19725,6 +21185,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::map< std::string,std::string,std::less< std::string > >(result); 
   return jresult;
@@ -19791,6 +21256,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
       };
     }
   }
@@ -19861,6 +21331,11 @@ SWIGEXPORT void * SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPrem
         SWIG_CSharpException(SWIG_ValueError, e.what()); return 0; 
       };
     }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return 0; 
+      };
+    }
   }
   jresult = new std::map< std::string,std::string,std::less< std::string > >(result); 
   return jresult;
@@ -19918,6 +21393,11 @@ SWIGEXPORT void SWIGSTDCALL CSharp_FiftyOnefDeviceDetectionfHashfEnginefOnPremis
     catch(invalid_argument& e) {
       {
         SWIG_CSharpException(SWIG_ValueError, e.what()); return ; 
+      };
+    }
+    catch(std::exception& e) {
+      {
+        SWIG_CSharpException(SWIG_RuntimeError, e.what()); return ; 
       };
     }
   }

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,6 +29,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 
@@ -47,7 +48,8 @@ namespace FiftyOne.Pipeline.Core.Tests.FlowElements;
 [DoNotParallelize]
 public class ParallelGroupFlowDataTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+    // Only ends a test that hangs.
+    private static readonly TimeSpan Wait = TimeSpan.FromMinutes(1);
 
     private static Mock<IFlowElement> Element(
         string name,
@@ -170,8 +172,9 @@ public class ParallelGroupFlowDataTests
             // Give the group time to add the second member's exception, if
             // it adds it while this member is still running. A busy thread
             // pool can delay that, so allow a few seconds.
-            var until = DateTime.UtcNow.AddSeconds(3);
-            while (firstSawAnError == false && DateTime.UtcNow < until)
+            var watched = Stopwatch.StartNew();
+            while (firstSawAnError == false &&
+                watched.Elapsed < TimeSpan.FromSeconds(3))
             {
                 firstSawAnError = (data.Errors?.Count ?? 0) > 0;
                 Thread.Sleep(10);

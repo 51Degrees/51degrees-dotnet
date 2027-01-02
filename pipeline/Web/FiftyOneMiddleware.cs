@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -122,6 +122,11 @@ namespace FiftyOne.Pipeline.Web
         public async Task Invoke(HttpContext context)
         {
             if (context == null) { throw new System.ArgumentNullException(nameof(context)); }
+
+            if (PipelineResultService is Services.PipelineResultService reader)
+            {
+                await reader.ReadFormAsync(context).ConfigureAwait(false);
+            }
 
             // A request for the JavaScript or JSON whose If-None-Match
             // matches the ETag of the evidence it supplies is answered

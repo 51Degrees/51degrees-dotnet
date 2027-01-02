@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -53,7 +53,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Data
 
         /// <summary>
         /// The 'Signature-Agent' member value exactly as the agent sent it,
-        /// for example 'https://chatgpt.com'. Has a value whenever the
+        /// for example https://chatgpt.com. Has a value whenever the
         /// header was present and could be read.
         /// </summary>
         IAspectPropertyValue<string> AgentSignatureAgent { get; }

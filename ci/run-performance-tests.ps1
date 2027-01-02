@@ -59,6 +59,7 @@ if (Test-Path $tacFile) {
     Write-Host "::warning title=No TAC data file::The device detection performance example needs the TAC file, so it was not run."
 }
 
+
 # The IP Intelligence console example, with the Enterprise file.
 $ipiFile = "$RepoPath/cxx/data/ip-intelligence/51Degrees-EnterpriseIpiV41.ipi"
 $ipiEvidence = "$RepoPath/cxx/data/ip-intelligence/evidence.yml"
@@ -95,6 +96,14 @@ $webProject = "$RepoPath/device-detection/performance-tests"
 dotnet build $webProject -c $Configuration "-p:Platform=$Arch" @references
 $userAgents = Join-Path ([IO.Path]::GetTempPath()) "user-agents-$([Guid]::NewGuid()).txt"
 & "$PSScriptRoot/evidence-user-agents.ps1" -EvidencePath $evidence -OutputPath $userAgents
+# Measure the overhead against the Enterprise data file, the one customers
+# run, as the console runs above do. The site reads _51DEGREES_DD_PATH in
+# place of its Lite appsettings default. Without the TAC file (no licence)
+# the variable is left unset and the site keeps the Lite default rather than
+# failing to start.
+if (Test-Path $tacFile) {
+    $env:_51DEGREES_DD_PATH = $tacFile
+}
 try {
     $server = dotnet "$webProject/bin/$Arch/$Configuration/net10.0/performance_tests.dll" &
     $results = ./scripts/httpbench.ps1 -HostPort '127.0.0.1:5000' -Endpoint '/process' -CalibrateEndpoint '/calibrate' -UaFile $userAgents
@@ -102,6 +111,7 @@ try {
     Receive-Job $server
     Stop-Job $server
     Remove-Item -LiteralPath $userAgents -ErrorAction SilentlyContinue
+    Remove-Item Env:_51DEGREES_DD_PATH -ErrorAction SilentlyContinue
 }
 if ($results.overhead_ms -gt 200) {
     throw "Unacceptable request overhead: $($results.overhead_ms) ms"
@@ -113,3 +123,22 @@ ConvertTo-Json @{
     'LowerIsBetter' = @{ 'MsPerDetection' = $results.overhead_ms }
 } | Set-Content "$summary/results_${Name}_web.json"
 Write-Host "::endgroup::"
+
+# The time of each Hash read by name and by position, which the Device
+# Detection on-premise specification's list of reads by name links to. The
+# test finds the TAC file in the data folder and writes the figures to this
+# log. A failure here is a warning, so the job still uploads the figures
+# above.
+if (Test-Path $tacFile) {
+    Write-Host "::group::Device detection read cost"
+    try {
+        dotnet test "$RepoPath/device-detection/Tests/Hash.Tests/FiftyOne.DeviceDetection.Hash.Tests.csproj" -c $runConfiguration "-p:Platform=$Arch" @references --filter "FullyQualifiedName~ReadCostTests" --logger "console;verbosity=detailed"
+    } catch {
+        Write-Host "::warning title=Read cost not recorded::The read cost test failed, so this run holds no read times. $_"
+        # The script that runs this one fails on the exit code dotnet left.
+        $global:LASTEXITCODE = 0
+    }
+    Write-Host "::endgroup::"
+} else {
+    Write-Host "::warning title=No TAC data file::The read cost test needs the TAC file, so it was not run."
+}

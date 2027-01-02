@@ -29,4 +29,9 @@
     </None>
   </ItemGroup>
 
+  <!-- Names the YamlDotNet version the examples use. -->
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+
 </Project>

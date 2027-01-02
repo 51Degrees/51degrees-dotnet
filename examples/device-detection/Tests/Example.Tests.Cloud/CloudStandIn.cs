@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -20,9 +20,11 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.DeviceDetection.Examples;
 using FiftyOne.Example.Tests.Shared;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -110,6 +112,12 @@ public enum StandInAnswer
 /// </summary>
 internal sealed class CloudStandIn : IDisposable
 {
+    /// <summary>
+    /// The seconds a test gives a request to the stand-in. It answers at
+    /// once, so the limit is only there to end a hang.
+    /// </summary>
+    public const int RequestTimeoutSeconds = 60;
+
     /// <summary>
     /// The service's answer for a key without the hardware element, cut
     /// down to one device property.
@@ -265,7 +273,8 @@ internal sealed class CloudStandIn : IDisposable
 
     private int _propertyRequests;
 
-    private volatile bool _stopping;
+    private readonly CancellationTokenSource _stopping =
+        new CancellationTokenSource();
 
     /// <param name="answer">How the stand-in answers.</param>
     public CloudStandIn(StandInAnswer answer = StandInAnswer.NoHardware)
@@ -280,6 +289,20 @@ internal sealed class CloudStandIn : IDisposable
     /// The endpoint to give an example in place of the cloud service's.
     /// </summary>
     public string EndPoint { get; }
+
+    /// <summary>
+    /// The environment an example runs in to call this stand-in with the
+    /// key, and to wait <see cref="RequestTimeoutSeconds"/> for each
+    /// request.
+    /// </summary>
+    public Dictionary<string, string> ExampleEnvironment(string key) =>
+        new Dictionary<string, string>
+        {
+            [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = key,
+            [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = EndPoint,
+            [ExampleUtils.CLOUD_TIMEOUT_ENV_VAR] =
+                RequestTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+        };
 
     /// <summary>
     /// The path of every request received so far.
@@ -299,7 +322,7 @@ internal sealed class CloudStandIn : IDisposable
     {
         // Set first, because closing the listener ends the wait for a
         // request with an exception.
-        _stopping = true;
+        _stopping.Cancel();
         // Close alone, because off Windows a close after a stop binds the
         // port again, which fails if another socket has taken it.
         _listener.Close();
@@ -313,9 +336,12 @@ internal sealed class CloudStandIn : IDisposable
             HttpListenerContext context;
             try
             {
-                context = await _listener.GetContextAsync();
+                // A request asked for while the listener closes can wait
+                // forever, so stopping ends the wait as well.
+                context = await _listener.GetContextAsync()
+                    .WaitAsync(_stopping.Token);
             }
-            catch (Exception) when (_stopping)
+            catch (Exception) when (_stopping.IsCancellationRequested)
             {
                 // Stopping the listener ends the wait for a request.
                 return;

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -70,14 +70,6 @@ namespace FiftyOne.IpIntelligence.TestHelpers.Data
                 var elementData = data.Get(wrapper.GetEngine().ElementDataKey);
                 foreach (var property in wrapper.GetEngine().Properties)
                 {
-                    // Echo properties are only populated when the matching IP
-                    // family is supplied as evidence, so their presence is
-                    // conditional and not tied to the Available flag.
-                    if (Constants.EchoPropertyNames.Contains(property.Name))
-                    {
-                        continue;
-                    }
-
                     var dict = elementData.AsDictionary();
 
                     Assert.AreEqual(property.Available, dict.ContainsKey(property.Name),

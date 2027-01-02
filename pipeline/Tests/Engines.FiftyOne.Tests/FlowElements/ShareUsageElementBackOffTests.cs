@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -44,28 +44,26 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
     /// <summary>
     /// Usage sharing pauses sending after repeated failed sends, keeps
     /// queueing evidence while paused, and drains the queue once a send
-    /// succeeds. The tests measure time, so they do not run alongside
-    /// others.
+    /// succeeds. The tests that depend on how long a pause lasts set the
+    /// clock it is measured with.
     /// </summary>
     [TestClass]
-    [DoNotParallelize]
     public class ShareUsageElementBackOffTests
     {
         /// <summary>
         /// The longest a test waits for something it expects to happen.
         /// </summary>
-        private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan WaitLimit = TimeSpan.FromMinutes(1);
 
         /// <summary>
         /// Answers every request with the status the test sets, and
-        /// records when each request arrived and the client IPs of the
+        /// records how many requests arrived and the client IPs of the
         /// requests it accepted.
         /// </summary>
         private class RecordingHandler : HttpMessageHandler
         {
             private readonly object _lock = new object();
-            private readonly Stopwatch _clock = Stopwatch.StartNew();
-            private readonly List<TimeSpan> _times = new List<TimeSpan>();
+            private int _count;
             private readonly List<string> _accepted = new List<string>();
             private volatile int _status = (int)HttpStatusCode.InternalServerError;
 
@@ -75,14 +73,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 set => _status = (int)value;
             }
 
-            public TimeSpan Now => _clock.Elapsed;
-
-            public int Count { get { lock (_lock) { return _times.Count; } } }
-
-            public TimeSpan[] Times
-            {
-                get { lock (_lock) { return _times.ToArray(); } }
-            }
+            public int Count { get { lock (_lock) { return _count; } } }
 
             public string[] Accepted
             {
@@ -98,7 +89,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                     .ConfigureAwait(false);
                 lock (_lock)
                 {
-                    _times.Add(_clock.Elapsed);
+                    _count++;
                     if (status == HttpStatusCode.OK)
                     {
                         _accepted.AddRange(ClientIps(body));
@@ -127,7 +118,99 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             }
         }
 
+        /// <summary>
+        /// A clock that moves only when a test moves it, and the waits an
+        /// element makes on it. A wait ends when the test ends it or the
+        /// element closes, never because time passed.
+        /// </summary>
+        private class PauseClock
+        {
+            private readonly object _lock = new object();
+            private readonly List<TimeSpan> _waits = new List<TimeSpan>();
+            private TimeSpan _now = TimeSpan.FromHours(1);
+            private TaskCompletionSource<bool> _waiting;
+
+            public TimeSpan Now { get { lock (_lock) { return _now; } } }
+
+            /// <summary>
+            /// How long each wait asked for, oldest first.
+            /// </summary>
+            public TimeSpan[] Waits
+            {
+                get { lock (_lock) { return _waits.ToArray(); } }
+            }
+
+            public Task WaitAsync(TimeSpan delay, CancellationToken cancel)
+            {
+                var waiting = new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+                lock (_lock)
+                {
+                    _waits.Add(delay);
+                    _waiting = waiting;
+                }
+                cancel.Register(() => waiting.TrySetCanceled(cancel));
+                return waiting.Task;
+            }
+
+            /// <summary>
+            /// Moves the clock on and ends the wait in progress.
+            /// </summary>
+            public void Advance(TimeSpan by)
+            {
+                TaskCompletionSource<bool> waiting;
+                lock (_lock)
+                {
+                    _now += by;
+                    waiting = _waiting;
+                }
+                waiting?.TrySetResult(true);
+            }
+        }
+
+        /// <summary>
+        /// The element a user builds, with its pauses on the test's clock.
+        /// Disposal has no time bound, so what it does cannot depend on
+        /// how fast the machine is.
+        /// </summary>
+        private class ClockedElement : ShareUsageElement
+        {
+            private readonly PauseClock _clock;
+
+            public ClockedElement(
+                ILogger<ShareUsageElement> logger,
+                HttpClient httpClient,
+                PauseClock clock,
+                int maximumQueueSize,
+                int failuresToEnterRecovery,
+                double initialDelaySeconds,
+                double maxDelaySeconds)
+                : base(logger, httpClient, 1, 1, maximumQueueSize, 100, 100,
+                      1, false, "http://localhost/usage",
+                      new List<string>(), new List<string>(),
+                      new List<KeyValuePair<string, string>>(),
+                      Engines.Constants.DEFAULT_ASP_COOKIE_NAME, null, false,
+                      failuresToEnterRecovery: failuresToEnterRecovery,
+                      failuresWindowSeconds: 100,
+                      initialRecoveryDelaySeconds: initialDelaySeconds,
+                      maxRecoveryDelaySeconds: maxDelaySeconds,
+                      recoveryMultiplier: 2)
+            {
+                _clock = clock;
+            }
+
+            internal override TimeSpan ClockNow => _clock.Now;
+
+            internal override Task DelayAsync(
+                TimeSpan delay, CancellationToken cancel) =>
+                _clock.WaitAsync(delay, cancel);
+
+            internal override int DisposeTimeoutMilliseconds =>
+                Timeout.Infinite;
+        }
+
         private RecordingHandler _handler;
+        private PauseClock _clock;
         private TestLoggerFactory _loggerFactory;
         private ShareUsageElement _element;
         private int _requests;
@@ -136,14 +219,30 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         public void Init()
         {
             _handler = new RecordingHandler();
+            _clock = new PauseClock();
             _loggerFactory = new TestLoggerFactory();
             _requests = 0;
         }
 
+        /// <summary>
+        /// Closes the element. One that waits for its pause to end fails
+        /// the test, and has the pause ended so that the run goes on.
+        /// </summary>
         [TestCleanup]
         public void Cleanup()
         {
-            _element?.Dispose();
+            if (_element == null)
+            {
+                return;
+            }
+            var close = Task.Factory.StartNew(
+                _element.Dispose, TaskCreationOptions.LongRunning);
+            if (close.Wait(WaitLimit) == false)
+            {
+                _handler.Status = HttpStatusCode.OK;
+                _clock.Advance(TimeSpan.FromDays(1));
+                Assert.Fail("Closing waited for the pause to end.");
+            }
         }
 
         /// <summary>
@@ -157,10 +256,6 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             double maxDelaySeconds,
             int maximumQueueSize = 100)
         {
-            var pipeline = new Mock<IPipeline>();
-            pipeline.Setup(p => p.FlowElements).Returns(
-                new ReadOnlyCollection<IFlowElement>(
-                    new List<IFlowElement>()));
             var element = new ShareUsageBuilder(
                     _loggerFactory,
                     new HttpClient(_handler))
@@ -173,8 +268,51 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 .SetRecoveryMultiplier(2)
                 .SetShareUsageUrl("http://localhost/usage")
                 .Build();
+            return InPipeline(element);
+        }
+
+        /// <summary>
+        /// Builds the same element with its pauses on the test's clock.
+        /// </summary>
+        private ShareUsageElement BuildOnClock(
+            int failuresToEnterRecovery,
+            double initialDelaySeconds,
+            double maxDelaySeconds,
+            int maximumQueueSize = 100)
+        {
+            return InPipeline(new ClockedElement(
+                _loggerFactory.CreateLogger<ShareUsageElement>(),
+                new HttpClient(_handler),
+                _clock,
+                maximumQueueSize,
+                failuresToEnterRecovery,
+                initialDelaySeconds,
+                maxDelaySeconds));
+        }
+
+        private static ShareUsageElement InPipeline(ShareUsageElement element)
+        {
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.FlowElements).Returns(
+                new ReadOnlyCollection<IFlowElement>(
+                    new List<IFlowElement>()));
             element.AddPipeline(pipeline.Object);
             return element;
+        }
+
+        /// <summary>
+        /// Waits until the element has started a number of waits, and
+        /// checks how long the last one is.
+        /// </summary>
+        private void AssertWaits(int count, TimeSpan expected)
+        {
+            WaitFor(() => _clock.Waits.Length >= count,
+                $"The element did not start wait {count}.");
+            var waits = _clock.Waits;
+            Assert.AreEqual(count, waits.Length,
+                "More waits were made than expected.");
+            Assert.AreEqual(expected, waits[count - 1],
+                $"Wait {count} was not as long as expected.");
         }
 
         /// <summary>
@@ -223,8 +361,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         [TestMethod]
         public void ShareUsageElement_BackOff_PausesThenDrainsQueue()
         {
-            const double pauseSeconds = 3;
-            _element = Build(2, pauseSeconds, pauseSeconds);
+            var pause = TimeSpan.FromSeconds(3);
+            var tick = TimeSpan.FromTicks(1);
+            _element = BuildOnClock(2, 3, 3);
 
             Process();
             WaitFor(() => _handler.Count == 1 && _element.IsRunning == false,
@@ -232,25 +371,25 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             Process();
             WaitFor(() => _handler.Count == 2 && _element.IsRunning == false,
                 "The second send was not made.");
-            var pausedAt = _handler.Now;
+            _handler.Status = HttpStatusCode.OK;
 
             var queued = Enumerable.Range(0, 5).Select(i => Process()).ToList();
-            Thread.Sleep(TimeSpan.FromSeconds(1));
+            AssertWaits(1, pause);
+
+            // A wait that ends too soon is followed by one for what is
+            // left of the pause, and not by a send.
+            _clock.Advance(pause - tick);
+            AssertWaits(2, tick);
             Assert.AreEqual(2, _handler.Count,
                 "Sends were made during the pause that two failed sends " +
                 "should have started.");
 
-            _handler.Status = HttpStatusCode.OK;
+            _clock.Advance(tick);
             WaitFor(() => queued.All(ip => _handler.Accepted.Contains(ip)),
                 "The evidence processed during the pause was not all sent " +
-                "once the service answered. Sent: " +
+                "once the pause ended. Sent: " +
                 string.Join(", ", _handler.Accepted));
-            var waited = _handler.Times[2] - pausedAt;
-            Assert.IsTrue(
-                waited >= TimeSpan.FromSeconds(pauseSeconds - 0.5),
-                $"Sending resumed {waited.TotalSeconds:0.00} seconds after " +
-                $"the pause started, before the {pauseSeconds} second " +
-                "pause ended.");
+            AssertWaits(2, tick);
         }
 
         /// <summary>
@@ -298,47 +437,48 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         [TestMethod]
         public void ShareUsageElement_BackOff_DelayGrowsToMaximum()
         {
-            _element = Build(1, 0.5, 1.0);
-            for (int i = 0; i < 40; i++)
+            _element = BuildOnClock(1, 0.5, 2.0);
+            Process();
+            WaitFor(() => _handler.Count == 1 && _element.IsRunning == false,
+                "The first send was not made.");
+            for (int i = 0; i < 10; i++)
             {
                 Process();
             }
 
-            WaitFor(() => _handler.Count >= 4,
-                "Fewer than four sends were made.");
-            var times = _handler.Times;
-            var gaps = Enumerable.Range(1, 3)
-                .Select(i => (times[i] - times[i - 1]).TotalSeconds)
-                .ToArray();
-            var shown = string.Join(", ", gaps.Select(g => g.ToString("0.00")));
-            Assert.IsGreaterThanOrEqualTo(0.4, gaps[0],
-                $"The first pause was not the initial delay. Gaps: {shown}");
-            Assert.IsGreaterThanOrEqualTo(0.9, gaps[1],
-                $"The second pause was not doubled. Gaps: {shown}");
-            Assert.IsTrue(gaps[2] >= 0.9 && gaps[2] < 1.9,
-                $"The third pause was not held at the maximum. Gaps: {shown}");
+            var expected = new[] { 0.5, 1, 2, 2 };
+            for (int i = 0; i < expected.Length; i++)
+            {
+                var pause = TimeSpan.FromSeconds(expected[i]);
+                AssertWaits(i + 1, pause);
+                Assert.AreEqual(i + 1, _handler.Count,
+                    "Each pause should follow one failed send.");
+                _clock.Advance(pause);
+            }
         }
 
         /// <summary>
-        /// Closing while paused returns at once rather than waiting for
-        /// the pause to end, and sends nothing.
+        /// Closing while paused does not wait for the pause to end, and
+        /// sends nothing.
         /// </summary>
         [TestMethod]
         public void ShareUsageElement_BackOff_CloseWhilePausedDoesNotWaitOrSend()
         {
-            _element = Build(1, 60, 60);
+            _element = BuildOnClock(1, 60, 60);
             Process();
             WaitFor(() => _handler.Count == 1 && _element.IsRunning == false,
                 "The first send was not made.");
             Process();
             Process();
+            AssertWaits(1, TimeSpan.FromSeconds(60));
 
-            var timer = Stopwatch.StartNew();
-            _element.Dispose();
-            timer.Stop();
+            // Nothing ends the pause but closing, so an element that
+            // waited for it would not close.
+            var close = new Thread(_element.Dispose) { IsBackground = true };
+            close.Start();
 
-            Assert.IsTrue(timer.Elapsed < TimeSpan.FromSeconds(10),
-                $"Closing took {timer.Elapsed.TotalSeconds:0.0} seconds.");
+            Assert.IsTrue(close.Join(WaitLimit),
+                "Closing waited for the pause to end.");
             Assert.AreEqual(1, _handler.Count,
                 "A send was made during the pause or when closing.");
         }
@@ -351,19 +491,22 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         [TestMethod]
         public void ShareUsageElement_BackOff_FullQueueDropsNewEvidence()
         {
-            _element = Build(1, 2, 2, 4);
+            _element = BuildOnClock(1, 2, 2, 4);
             Process();
             WaitFor(() => _handler.Count == 1 && _element.IsRunning == false,
                 "The first send was not made.");
 
             var kept = Enumerable.Range(0, 4).Select(i => Process()).ToList();
             var dropped = Enumerable.Range(0, 6).Select(i => Process()).ToList();
+            AssertWaits(1, TimeSpan.FromSeconds(2));
             _handler.Status = HttpStatusCode.OK;
+            _clock.Advance(TimeSpan.FromSeconds(2));
 
             WaitFor(() => kept.All(ip => _handler.Accepted.Contains(ip)),
                 "The evidence queued during the pause was not all sent. " +
                 "Sent: " + string.Join(", ", _handler.Accepted));
-            Thread.Sleep(500);
+            WaitFor(() => _element.IsRunning == false,
+                "Sending did not end once the queue was empty.");
             Assert.IsFalse(
                 dropped.Any(ip => _handler.Accepted.Contains(ip)),
                 "Evidence processed when the queue was full was sent.");
@@ -377,7 +520,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         [TestMethod]
         public void ShareUsageElement_FullQueue_LogsWithoutAMessagePerEntry()
         {
-            _element = Build(1, 2, 2, 4);
+            _element = BuildOnClock(1, 2, 2, 4);
             Process();
             WaitFor(() => _handler.Count == 1 && _element.IsRunning == false,
                 "The first send was not made.");

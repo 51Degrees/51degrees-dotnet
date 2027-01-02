@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -64,5 +64,20 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.Data
                 this["result"] = value;
             }
         }
+
+        /// <summary>
+        /// True where the script can lack a parameter, because a Flow
+        /// Element could not say which Evidence keys it accepts when the
+        /// script was built. The web integrations do not cache the response
+        /// to such a request. It is not one of the element's properties, so
+        /// it is not in <see cref="IData.AsDictionary"/>.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="JavaScriptBuilderElement"/> sets it. A builder that
+        /// derives from it, and asks the Pipeline itself, sets it too where
+        /// it gets no answer. Element data of another type has nowhere to
+        /// say so.
+        /// </remarks>
+        public bool ParametersIncomplete { get; set; }
     }
 }

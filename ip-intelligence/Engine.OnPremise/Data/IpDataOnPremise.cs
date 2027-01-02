@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.Services;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -68,8 +69,6 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             IMissingPropertyService missingPropertyService)
             : base(logger, pipeline, engine, missingPropertyService)
         {
-            _engine = engine;
-            _asDict = new Lazy<IReadOnlyDictionary<string, object>>(AsStrippedDictionary);
         }
 
         #endregion
@@ -81,13 +80,13 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
         private FiftyOne.Pipeline.Engines.Data.AspectPropertyValue<System.Net.IPAddress> _echoIpV6 =
             new FiftyOne.Pipeline.Engines.Data.AspectPropertyValue<System.Net.IPAddress>();
 
-        private readonly Lazy<IReadOnlyDictionary<string, object>> _asDict;
-
         /// <summary>
-        /// The engine that made this data, which holds the index of each
-        /// property name it was built with.
+        /// The engine that made the last results added, being the only ones
+        /// where there is one set. It holds the index of each property name
+        /// it was built with. It is not always the engine that made this
+        /// data, because the engines in one pipeline share it.
         /// </summary>
-        private readonly IpiOnPremiseEngine _engine;
+        private IpiOnPremiseEngine _resultsEngine;
 
         /// <summary>
         /// The reason reported for both echo properties when the request did
@@ -149,10 +148,36 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             }
         }
 
-        internal void SetResults(ResultsIpiSwig results)
+        /// <summary>
+        /// Adds the native results of processing.
+        /// </summary>
+        /// <param name="results">
+        /// The native results.
+        /// </param>
+        /// <param name="presentProperties">
+        /// The engine's set of the properties present in results of the data
+        /// file these results came from, or null if it is not known.
+        /// </param>
+        /// <param name="engine">
+        /// The engine that made the results.
+        /// </param>
+        internal void SetResults(
+            ResultsIpiSwig results,
+            ConcurrentDictionary<string, bool> presentProperties,
+            IpiOnPremiseEngine engine)
         {
+            // Results that cannot be added any more throw here, and then the
+            // ones the data has are still the last engine's.
             Results.AddResult(results);
+            _presentProperties = presentProperties;
+            _resultsEngine = engine;
         }
+
+        /// <summary>
+        /// The engine's set of the properties present in results of the data
+        /// file these results came from, or null if it is not known.
+        /// </summary>
+        private ConcurrentDictionary<string, bool> _presentProperties;
 
         /// <summary>
         /// Frees the native results. The results' finalizers free them if
@@ -178,44 +203,19 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>
-        /// Drops the Ip and IpV6 entries when the matching address is not in
-        /// evidence. Direct .NET accessors are unchanged.
-        /// </summary>
-        public override IReadOnlyDictionary<string, object> AsDictionary()
-            => _asDict.Value;
-
-        private IReadOnlyDictionary<string, object> AsStrippedDictionary()
-        {
-            return base.AsDictionary()
-                .Where(x =>
-                {
-                    if (string.Compare(x.Key, "ip", StringComparison.InvariantCultureIgnoreCase) == 0)
-                    {
-                        return _echoIp.HasValue;
-                    }
-                    if (string.Compare(x.Key, "ipv6", StringComparison.InvariantCultureIgnoreCase) == 0)
-                    {
-                        return _echoIpV6.HasValue;
-                    }
-                    return true;
-                }).ToDictionary(
-                    kv => kv.Key, kv => kv.Value,
-                    StringComparer.InvariantCultureIgnoreCase);
-            
-        }
         #endregion
 
         #region Private Methods
 
         /// <summary>
         /// Gets the results to read a property from, with the property's
-        /// required property index when the name is in the engine's table,
-        /// or -1 to read it by name.
+        /// required property index when there is one set of results and the
+        /// engine that made it has an index for the name, or -1 to read it
+        /// by name.
         /// </summary>
         private ResultsIpiSwig GetResults(string propertyName, out int index)
         {
-            var indexes = _engine?.PropertyIndexes;
+            var indexes = _resultsEngine?.PropertyIndexes;
             if (indexes != null &&
                 indexes.TryGetValue(propertyName, out index))
             {
@@ -252,13 +252,31 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             {
                 return true;
             }
-            // Finding whether the results hold the property reads them, so
-            // under the same lock as every other read of them.
-            lock (ResultsLock)
+            // Whether a property is present in the results is constant for the
+            // lifetime of a loaded data file, so a property found present is
+            // kept in the set these results took from the engine, to avoid a
+            // native containsProperty P/Invoke on every read of it. A property
+            // that is not present is still checked each time, as before.
+            var present = _presentProperties;
+            if (present != null && present.ContainsKey(propertyName))
             {
-                return Results.ResultsList
-                    .Any(r => r.containsProperty(propertyName));
+                return true;
             }
+            var available = ResultsContainProperty(propertyName);
+            if (available && present != null)
+            {
+                present[propertyName] = true;
+            }
+            return available;
+        }
+
+        /// <summary>
+        /// Whether any of the results holds the property.
+        /// </summary>
+        private bool ResultsContainProperty(string propertyName)
+        {
+            return Results.ResultsList
+                .Any(r => r.containsProperty(propertyName));
         }
 
         protected override IAspectPropertyValue<IReadOnlyList<IWeightedValue<bool>>> GetValuesAsWeightedBoolList(string propertyName)
@@ -371,16 +389,6 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
         }
 
         public override IAspectPropertyValue<IReadOnlyList<string>> GetValues(string propertyName)
-        {
-            // A public read of the native results, so under the same lock as
-            // every other read of them.
-            lock (ResultsLock)
-            {
-                return ReadValues(propertyName);
-            }
-        }
-
-        private IAspectPropertyValue<IReadOnlyList<string>> ReadValues(string propertyName)
         {
             var result = new AspectPropertyValue<IReadOnlyList<string>>();
             var results = GetResults(propertyName, out var index);

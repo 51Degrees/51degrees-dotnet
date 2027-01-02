@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -868,6 +868,61 @@ namespace FiftyOne.Pipeline.Core.Tests.FlowElements
             };
 
             VerifyListSplitterElementPipeline(opts, SplitOption.Pipe);
+        }
+
+        /// <summary>
+        /// Test that a null value for a set method or a Build method that
+        /// takes a list gives an empty list, as empty text does.
+        /// </summary>
+        [TestMethod]
+        [DataRow("ListSplitterElement", "Delimiters", null)]
+        [DataRow("ListSplitterElement", "Delimiters", "")]
+        [DataRow("ListInBuildElementBuilder", "delimiters", null)]
+        [DataRow("ListInBuildElementBuilder", "delimiters", "")]
+        public void PipelineBuilder_BuildFromConfiguration_ListFromNull(
+            string builderName,
+            string parameter,
+            string value)
+        {
+            var element = new ElementOptions() { BuilderName = builderName };
+            element.BuildParameters.Add(parameter, value);
+            var opts = new PipelineOptions();
+            opts.Elements = new List<ElementOptions> { element };
+
+            using (var pipeline = _builder.BuildFromConfiguration(opts))
+            {
+                var splitter = pipeline.GetElement<ListSplitterElement>();
+                Assert.IsEmpty(splitter.Delimiters);
+            }
+        }
+
+        /// <summary>
+        /// Test that a null value for a set method or a Build method that
+        /// takes a number or an enum is refused with the exception that names the
+        /// method, as empty text is.
+        /// </summary>
+        [TestMethod]
+        [DataRow("ListSplitterElement", "MaxLength", "SetMaxLength", null)]
+        [DataRow("ListSplitterElement", "MaxLength", "SetMaxLength", "")]
+        [DataRow("MultiplyByElementBuilder", "multiple", "Build", null)]
+        [DataRow("MultiplyByElementBuilder", "multiple", "Build", "")]
+        [DataRow("EnumPerfProfile", "PerformanceProfile", "SetPerformanceProfile", null)]
+        [DataRow("EnumPerfProfile", "PerformanceProfile", "SetPerformanceProfile", "")]
+        public void PipelineBuilder_BuildFromConfiguration_NumberFromNull(
+            string builderName,
+            string parameter,
+            string method,
+            string value)
+        {
+            var element = new ElementOptions() { BuilderName = builderName };
+            element.BuildParameters.Add(parameter, value);
+            var opts = new PipelineOptions();
+            opts.Elements = new List<ElementOptions> { element };
+            _maxErrors = 1;
+
+            var exception = Assert.ThrowsExactly<PipelineConfigurationException>(
+                () => _builder.BuildFromConfiguration(opts));
+            Assert.Contains($"'{method}'", exception.ToString());
         }
 
         /// <summary>

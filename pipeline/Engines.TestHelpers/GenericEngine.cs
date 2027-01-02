@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -35,7 +35,7 @@ namespace FiftyOne.Pipeline.Engines.TestHelpers
 
         public override string ElementDataKey { get; }
 
-        public override IEvidenceKeyFilter EvidenceKeyFilter => new EvidenceKeyFilterWhitelist(new List<string>());
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } = new EvidenceKeyFilterWhitelist(new List<string>());
 
         public override IList<IAspectPropertyMetaData> Properties { get; }
 

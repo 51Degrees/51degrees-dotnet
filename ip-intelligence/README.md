@@ -8,6 +8,8 @@
 
 This repository contains the IP intelligence engines for the .NET implementation of the Pipeline API.
 
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
+
 The
 [specification](https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/README.md)
 is also available on GitHub and is recommended reading if you wish to understand
@@ -121,7 +123,7 @@ dotnet pack [Project] -o "[PackagesFolder]" /p:PackageVersion=0.0.0 -c [Configur
 
 ##### ⚠️ Notes on packaging `FiftyOne.IpIntelligence.Engine.OnPremise`
 
-📝 Using `AnyCPU` might prevent the unmanaged (C++) code from being built into `.Native.dll` library. Use `x64`/`arm64` specifically.
+📝 Built as `AnyCPU`, the project compiles the unmanaged (C++) code into a `.Native.dll` library for the machine it is built on. On Windows, name `x64` or `ARM64` to build it for that platform.
 
 📝 If creating cross-platform package from multiple native dlls, put all 4x `FiftyOne.IpIntelligence.Engine.OnPremise.Native.dll` into respective folders:
 

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -547,7 +547,12 @@ console.log(JSON.stringify(result));
             JavaScriptBuilderElement element,
             string requestedName)
         {
+            // The builder is the element that accepts the object name.
+            var pipeline = new Mock<IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter)
+                .Returns(element.EvidenceKeyFilter);
             var flowData = new Mock<IFlowData>();
+            flowData.Setup(d => d.Pipeline).Returns(pipeline.Object);
             var json = new JObject
             {
                 ["device"] = new JObject(new JProperty("ismobile", true))

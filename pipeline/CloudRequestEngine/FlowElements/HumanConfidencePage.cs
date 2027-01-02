@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -70,7 +70,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <param name="cloudEndpoint">
         /// The cloud service's API base, such as
-        /// https://cloud.51degrees.com/api/v4/
+        /// <a href="https://cloud.51degrees.com/api-docs/index.html">https://cloud.51degrees.com/api/v4/</a>
         /// </param>
         /// <param name="resourceKey">The Resource Key of the page.</param>
         /// <returns>The address to load the client script from.</returns>

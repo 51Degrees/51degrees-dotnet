@@ -12,7 +12,9 @@ name: Examples against published packages
 #
 # It runs by hand, nightly, from another workflow once a release is on
 # nuget.org, and on a pull request that changes it. An example that needs a
-# change not yet released fails here until the release.
+# change not yet released fails here until the release, unless
+# ci/unreleased-examples.json lists it. ServerRoutePassThroughTests is left
+# out by its own project in the same way. The job summary names each one.
 
 on:
   workflow_dispatch:
@@ -24,6 +26,8 @@ on:
       - '.github/workflows/examples-published.yml'
       - 'ci/build-examples-against-published.ps1'
       - 'ci/test-examples-against-published.ps1'
+      - 'ci/get-left-out-examples.ps1'
+      - 'ci/unreleased-examples.json'
 
 permissions:
   contents: read
@@ -112,7 +116,7 @@ jobs:
           if (-not $env:_51DEGREES_CLOUD_ENDPOINT) {
             Remove-Item -Path 'Env:_51DEGREES_CLOUD_ENDPOINT' -ErrorAction SilentlyContinue
           }
-          ./ci/test-examples-against-published.ps1
+          ./ci/test-examples-against-published.ps1 -VersionsFile "$env:RUNNER_TEMP/published-versions.json"
 
       - name: Keep the test results
         if: ${{ !cancelled() }}
