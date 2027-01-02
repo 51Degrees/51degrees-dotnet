@@ -245,10 +245,23 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
         /// from an engine that has loaded the file, such as 'V4TAC' for
         /// 'TAC-HashV41.hash'. The update example refuses the free Lite
         /// data file, so the test needs a file the Distributor serves, which
-        /// CI fetches and names in '_51DEGREES_DD_PATH'.
+        /// CI fetches and names in '_51DEGREES_DD_PATH'. The test fails where
+        /// that setting names the Lite file or a file that isn't there. It
+        /// is skipped only where the setting isn't there and the file found
+        /// is the Lite file.
         /// </summary>
         private string DataFileProduct()
         {
+            const string needed =
+                "The update example needs a data file other than the free " +
+                "Lite file, such as 'TAC-HashV41.hash', given in " +
+                $"'{Constants.DEVICE_DETECTION_DATA_FILE_ENV_VAR}'.";
+            var isNamed = ExampleUtils.GetDataFilePathFromEnv() != null;
+            if (isNamed && File.Exists(DataFile) == false)
+            {
+                Assert.Fail(
+                    $"{needed} That setting names a file that wasn't found.");
+            }
             using (var loggerFactory = new LoggerFactory())
             using (var engine = new DeviceDetectionHashEngineBuilder(
                     loggerFactory)
@@ -259,10 +272,15 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
                 .SetDataUpdateOnStartup(false)
                 .Build(DataFile, false))
             {
-                Assert.AreNotEqual("Lite", engine.DataSourceTier,
-                    $"The update example needs a data file other than the " +
-                    $"free Lite file, such as 'TAC-HashV41.hash', given in " +
-                    $"'{Constants.DEVICE_DETECTION_DATA_FILE_ENV_VAR}'.");
+                if (engine.DataSourceTier == "Lite")
+                {
+                    if (isNamed)
+                    {
+                        Assert.Fail(
+                            $"{needed} That setting names the Lite file.");
+                    }
+                    Assert.Inconclusive(needed);
+                }
                 var dataFile = (Pipeline.Engines.Data.AspectEngineDataFile)
                     engine.DataFiles[0];
                 var product = dataFile.DataUpdateProduct;
