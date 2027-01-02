@@ -242,6 +242,13 @@ The library's January release brings these
   a list of one. What the properties themselves give hasn't changed. If another
   element sets one of the values, the on-premise engine's own value is still
   what `GetWeighted` gives, and with the cloud engine it's the one that was set.
+- The JSON of the on-premise IP Intelligence engine always has `ip` and `ipv6`.
+  The one that has no valid address is null, with the reason in `ipnullreason`
+  or `ipv6nullreason`. Before, it was left out. `AsDictionary` and the Flow
+  Data's `GetWhere` have both as well, and `data.Ip` and `data.IpV6` are as they
+  were. This can need action if your code goes by whether `ip` or `ipv6` is
+  there. In the JSON, look for a null instead. In `AsDictionary` and `GetWhere`,
+  check `HasValue` before you read `Value`.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The time a cloud request engine waits after repeated failures, and the time
