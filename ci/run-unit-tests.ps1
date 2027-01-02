@@ -44,6 +44,11 @@ if (-not ($IsLinux -and $Arch -eq 'arm64')) {
     }
 }
 
+if ($IsWindows) {
+    # Windows PowerShell runs on .NET Framework.
+    powershell -NoProfile -File "$PSScriptRoot/newtonsoft-on-net-framework.ps1"
+}
+
 # The SDK-style assemblies run in parallel lanes, which ci/run-test-lanes.ps1
 # describes.
 & "$PSScriptRoot/run-test-lanes.ps1" `
