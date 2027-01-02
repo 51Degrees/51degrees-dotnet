@@ -37,6 +37,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -143,8 +144,8 @@ public class ClientsideCompletenessTests
     }
 
     /// <summary>
-    /// A builder that asks the Pipeline what it accepts while it builds the
-    /// script, and says so where it gets no answer.
+    /// The JavaScript builder, with actions that a test sets for when it
+    /// asks what the Pipeline accepts.
     /// </summary>
     private sealed class AskingBuilder : JavaScriptBuilderElement
     {
@@ -171,14 +172,7 @@ public class ClientsideCompletenessTests
             Building?.Invoke();
             try
             {
-                _ = data.Pipeline.EvidenceKeyFilter;
                 return base.GetParameters(data);
-            }
-            catch (InvalidOperationException)
-            {
-                ((JavaScriptBuilderElementData)GetOrAddToData(data)())
-                    .ParametersIncomplete = true;
-                return new Dictionary<string, string>();
             }
             finally
             {
@@ -212,6 +206,36 @@ public class ClientsideCompletenessTests
         }
     }
 
+    /// <summary>
+    /// An evidence service that adds a dictionary of its own as the view of
+    /// the request, and the values given as the evidence.
+    /// </summary>
+    private sealed class OwnEvidenceService : IWebRequestEvidenceService
+    {
+        private readonly string[] _supplied;
+
+        public OwnEvidenceService(params string[] supplied)
+        {
+            _supplied = supplied;
+        }
+
+        public void AddEvidenceFromRequest(
+            IFlowData flowData, HttpRequest httpRequest)
+        {
+            var values = new Dictionary<string, object>
+            {
+                ["header.user-agent"] = "Mozilla/5.0",
+                ["query.mark"] = "kept",
+            };
+            flowData.AddEvidence("server.http-request",
+                new ReadOnlyDictionary<string, object>(values));
+            foreach (var key in _supplied)
+            {
+                flowData.AddEvidence(key, values[key]);
+            }
+        }
+    }
+
     private ServiceLogger _logger;
     private StubElement _element;
     private AskingBuilder _builder;
@@ -234,13 +258,16 @@ public class ClientsideCompletenessTests
             .AddFlowElement(_builder)
             .Build();
         _accessor = new HttpContextAccessor();
+        UseEvidenceService(new WebRequestEvidenceService(
+            NullLogger<WebRequestEvidenceService>.Instance));
+    }
+
+    private void UseEvidenceService(IWebRequestEvidenceService service)
+    {
         var flowDataProvider = new FlowDataProvider(_accessor);
         _middleware = new FiftyOneMiddleware(
             context => Task.CompletedTask,
-            new PipelineResultService(
-                new WebRequestEvidenceService(
-                    NullLogger<WebRequestEvidenceService>.Instance),
-                _pipeline),
+            new PipelineResultService(service, _pipeline),
             new FiftyOneJSService(
                 new ClientsidePropertyService(
                     _pipeline,
@@ -535,6 +562,34 @@ public class ClientsideCompletenessTests
         Assert.AreEqual(Cached, Header(again, "Cache-Control"));
         Assert.AreEqual(eTag, Header(again, "ETag"));
         Assert.AreEqual(Header(context, "Vary"), Header(again, "Vary"));
+    }
+
+    /// <summary>
+    /// The evidence is checked against any read-only dictionary that is
+    /// added as the view of the request.
+    /// </summary>
+    [TestMethod]
+    [DataRow(JavaScriptPath, true)]
+    [DataRow(JavaScriptPath, false)]
+    [DataRow(JsonPath, true)]
+    [DataRow(JsonPath, false)]
+    public void OwnView_CachedOnlyWithEveryValue(string path, bool complete)
+    {
+        UseEvidenceService(complete ?
+            new OwnEvidenceService("header.user-agent", "query.mark") :
+            new OwnEvidenceService("header.user-agent"));
+
+        var context = Send(path, Query);
+
+        if (complete)
+        {
+            Assert.AreEqual(Cached, Header(context, "Cache-Control"));
+            Assert.AreNotEqual(string.Empty, Header(context, "ETag"));
+        }
+        else
+        {
+            AssertNotCached(context);
+        }
     }
 
     private static InvalidOperationException NotReady() =>
