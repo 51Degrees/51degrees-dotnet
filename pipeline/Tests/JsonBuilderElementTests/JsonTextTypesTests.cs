@@ -74,6 +74,11 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             public int Plain { get; set; } = 2;
 
             public int NotListed { get; set; } = 3;
+
+            [DataMember]
+            private int _private = 5;
+
+            private int _notListed = 6;
         }
 
         public class DerivedContract : Contract
@@ -108,9 +113,9 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         {
             yield return new object[] { new Ignoring(), "{\"Written\":4}" };
             yield return new object[]
-                { new Contract(), "{\"named\":1,\"Plain\":2}" };
+                { new Contract(), "{\"_private\":5,\"named\":1,\"Plain\":2}" };
             yield return new object[]
-                { new DerivedContract(), "{\"named\":1,\"Plain\":2}" };
+                { new DerivedContract(), "{\"_private\":5,\"named\":1,\"Plain\":2}" };
             yield return new object[]
                 { new NotSerialized(), "{\"Shown\":2}" };
             yield return new object[]

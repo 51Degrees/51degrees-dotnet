@@ -56,7 +56,9 @@ These changes can break an application on any platform:
   out a member marked `JsonIgnore`, from either library, or `IgnoreDataMember`.
   It follows `DataContract` and `DataMember` too, apart from `Order` and
   `EmitDefaultValue`. Newtonsoft.Json's other attributes, `ShouldSerialize`
-  methods, and `JsonConvert.DefaultSettings` have no effect now.
+  methods, and `JsonConvert.DefaultSettings` have no effect now. If one of its
+  properties throws, you get the builder's error JSON, and the error is in the
+  Flow Data.
 - A cloud engine's values that are JSON objects are
   `Dictionary<string, object>` where they were Newtonsoft.Json's `JObject`. An
   integer too large for `Int32` is an `Int64`, where it was an error.
@@ -83,6 +85,9 @@ These changes can affect an application on .NET Framework:
   itself. You can remove the redirects for Newtonsoft.Json and
   Newtonsoft.Json.Schema, and the reference to Newtonsoft.Json.Schema, if
   nothing else in the site uses them.
+- `JsonLoader` reads your own class by System.Text.Json's rules, as it does on
+  .NET. It fills public properties and not fields, and a property with the type
+  `object` gets a `JsonElement`.
 - `Request.Browser` gives a value that's a JSON object as JSON on one line, where
   it was indented.
 

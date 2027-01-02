@@ -20,10 +20,12 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.JsonBuilder;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -72,6 +74,20 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             }
         }
 
+        /// <summary>
+        /// Writes text in upper case.
+        /// </summary>
+        private sealed class UpperConverter : JsonConverter<string>
+        {
+            public override string Read(ref Utf8JsonReader reader,
+                Type typeToConvert, JsonSerializerOptions options) =>
+                throw new NotSupportedException();
+
+            public override void Write(Utf8JsonWriter writer, string value,
+                JsonSerializerOptions options) =>
+                writer.WriteStringValue(value.ToUpperInvariant());
+        }
+
         private static string Write(object value, params JsonConverter[] converters)
         {
             var write = typeof(JsonText).GetMethod("Write",
@@ -94,6 +110,24 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 new Dictionary<string, object> { ["Colour"] = Colour.Green },
                 new JsonStringEnumConverter());
             Assert.AreEqual(Lines("{\n  \"colour\": \"Green\"\n}"), json);
+        }
+
+        /// <summary>
+        /// A converter for text is used for an IP address, and not for
+        /// JavaScript.
+        /// </summary>
+        [TestMethod]
+        public void JsonText_TextConverter_UsedForAddressOnly()
+        {
+            var json = Write(
+                new List<object>
+                {
+                    IPAddress.Parse("2001:db8::a"),
+                    new JavaScript("var a;"),
+                },
+                new UpperConverter());
+            Assert.AreEqual(
+                Lines("[\n  \"2001:DB8::A\",\n  \"var a;\"\n]"), json);
         }
 
         /// <summary>

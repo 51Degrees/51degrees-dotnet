@@ -189,19 +189,47 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     }
                 }
                 var contract = IsDataContract(type);
+                // A data contract can list a member that isn't public.
+                var visible = BindingFlags.Public | BindingFlags.Instance |
+                    (contract ? BindingFlags.NonPublic : 0);
                 Fields = Named(
-                    type.GetFields(BindingFlags.Public | BindingFlags.Instance),
+                    type.GetFields(visible).Concat(contract ?
+                        PrivateOfBases(type, t => t.GetFields(Declared)
+                            .Where(f => f.IsPrivate)) :
+                        Enumerable.Empty<FieldInfo>()),
                     contract);
                 // A property that hides one of a base class comes before it,
                 // and is the one written.
                 Properties = Named(
-                    type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    type.GetProperties(visible).Concat(contract ?
+                        PrivateOfBases(type, t => t.GetProperties(Declared)
+                            .Where(p => p.GetGetMethod(true)?.IsPrivate == true)) :
+                        Enumerable.Empty<PropertyInfo>())
                         .Where(p => p.GetIndexParameters().Length == 0 &&
-                            p.GetGetMethod() != null &&
+                            p.GetGetMethod(contract) != null &&
                             IsSpan(p.PropertyType) == false)
                         .GroupBy(p => p.Name)
                         .Select(g => g.First()),
                     contract);
+            }
+
+            private const BindingFlags Declared = BindingFlags.NonPublic |
+                BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+            /// <summary>
+            /// The private members of the types the type derives from, which
+            /// reflection leaves out of the type's own.
+            /// </summary>
+            private static IEnumerable<T> PrivateOfBases<T>(
+                Type type, Func<Type, IEnumerable<T>> members)
+            {
+                for (var t = type.BaseType; t != null; t = t.BaseType)
+                {
+                    foreach (var member in members(t))
+                    {
+                        yield return member;
+                    }
+                }
             }
 
             /// <summary>
@@ -355,10 +383,10 @@ namespace FiftyOne.Pipeline.JsonBuilder
                             WriteValue(apv.HasValue ? apv.Value : null));
                         return;
                     case JavaScript javaScript:
-                        WriteValue(javaScript.ToString());
+                        WriteText(javaScript.ToString());
                         return;
                     case IPAddress address:
-                        WriteString(address.ToString());
+                        WriteValue(address.ToString());
                         return;
                     case IJsonAsSent sent:
                         new Writer(_output, _indented, null, null)
@@ -955,6 +983,18 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 {
                     _output.Write(text);
                     _output.Write(".0");
+                }
+            }
+
+            private void WriteText(string text)
+            {
+                if (text == null)
+                {
+                    _output.Write("null");
+                }
+                else
+                {
+                    WriteString(text);
                 }
             }
 

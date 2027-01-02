@@ -36,7 +36,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// cloud service.
     /// The converter converts integer values to Int32 instead of Int64, an
     /// integer too large for Int32 to Int64, other numbers to double, a JSON
-    /// array of objects to a <![CDATA[List<object>]]> of dictionaries, any other JSON array to a
+    /// array of objects or arrays to a <![CDATA[List<object>]]>, any other JSON array to a
     /// <![CDATA[List<string>]]> of its items' text, and a JSON object to a
     /// <![CDATA[Dictionary<string, object>]]> in the same way.
     /// </summary>

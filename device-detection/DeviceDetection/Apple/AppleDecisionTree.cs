@@ -22,6 +22,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace FiftyOne.DeviceDetection.Apple
@@ -84,7 +85,8 @@ namespace FiftyOne.DeviceDetection.Apple
                     && version.ValueKind != JsonValueKind.Null ?
                     Version.Parse(GetText(version)) : null;
                 tree.PublishDate = GetDate(data.GetProperty("PublishDate"));
-                tree.Root = GetNode(data.GetProperty("Data"), 0);
+                tree.Root = GetNode(
+                    data.GetProperty("Data").EnumerateArray().ToArray(), 0);
             }
 
             return tree;
@@ -97,7 +99,7 @@ namespace FiftyOne.DeviceDetection.Apple
         /// <param name="index"></param>
         /// <returns></returns>
         private static IAppleDecisionTreeNode GetNode(
-            JsonElement data,
+            JsonElement[] data,
             int index)
         {
             IAppleDecisionTreeNode result;
@@ -130,7 +132,7 @@ namespace FiftyOne.DeviceDetection.Apple
             else
             {
                 throw new Exception($"No 'v' or 'r' property for this node " +
-                    $"({data.GetRawText()})");
+                    $"({nodeData.GetRawText()})");
             }
 
             // Populate the common values
@@ -140,7 +142,8 @@ namespace FiftyOne.DeviceDetection.Apple
                 (uint.TryParse(GetText(x), out uint idValue) ? (uint?)idValue : null) : null;
 
             // Populate child nodes
-            if (TryGetProperty(nodeData, "n", out var n))
+            if (TryGetProperty(nodeData, "n", out var n) &&
+                n.ValueKind != JsonValueKind.Null)
             {
                 foreach (var child in n.EnumerateArray())
                 {

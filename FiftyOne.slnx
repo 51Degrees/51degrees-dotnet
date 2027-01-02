@@ -201,6 +201,7 @@
     <Project Path="pipeline/Tests/Did.Examples.Tests/FiftyOne.Did.Examples.Tests.csproj" />
     <Project Path="pipeline/Tests/Did.Tests/FiftyOne.Did.Tests.csproj" />
     <Project Path="pipeline/Tests/AgentSignatureStandardTests/FiftyOne.Pipeline.AgentSignatureStandardTests.csproj" />
+    <Project Path="pipeline/Tests/JsonBuilderStandardTests/FiftyOne.Pipeline.JsonBuilderStandardTests.csproj" />
     <Project Path="pipeline/Tests/AgentSignatureTests/FiftyOne.Pipeline.AgentSignatureTests.csproj" />
     <Project Path="pipeline/Tests/Benchmarks/FiftyOne.Pipeline.Benchmarks.csproj" />
     <Project Path="pipeline/Tests/CloudRequestEngine.Examples.Tests/FiftyOne.Pipeline.CloudRequestEngine.Examples.Tests.csproj" />
