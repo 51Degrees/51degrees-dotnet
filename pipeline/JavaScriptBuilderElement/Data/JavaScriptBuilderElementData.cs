@@ -73,11 +73,10 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.Data
         /// it is not in <see cref="IData.AsDictionary"/>.
         /// </summary>
         /// <remarks>
-        /// An extension point for other builders. A builder that derives
-        /// from <see cref="JavaScriptBuilderElement"/>, and asks the
-        /// Pipeline which keys it accepts while it builds the script, sets
-        /// this where it gets no answer. It is false unless a builder sets
-        /// it.
+        /// <see cref="JavaScriptBuilderElement"/> sets it. A builder that
+        /// derives from it, and asks the Pipeline itself, sets it too where
+        /// it gets no answer. Element data of another type has nowhere to
+        /// say so.
         /// </remarks>
         public bool ParametersIncomplete { get; set; }
     }

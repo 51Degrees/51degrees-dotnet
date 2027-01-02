@@ -258,6 +258,15 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         private static readonly object _userPromptRemembered = new object();
 
         /// <summary>
+        /// The flow data of scripts that can lack a parameter, kept until
+        /// the script's own data is there to say so in
+        /// <see cref="JavaScriptBuilderElementData.ParametersIncomplete"/>.
+        /// </summary>
+        private readonly ConditionalWeakTable<IFlowData, object>
+            _parametersIncomplete =
+                new ConditionalWeakTable<IFlowData, object>();
+
+        /// <summary>
         /// Key to identify engine.
         /// </summary>
         public override string ElementDataKey => DEFAULT_ELEMENT_DATA_KEY;
@@ -642,10 +651,12 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// </summary>
         /// <remarks>
         /// With no Pipeline there is no Flow Element to accept a key, so
-        /// there is none. The Pipeline's filter throws where any element
-        /// cannot say what it accepts, as when a Cloud Request Engine has
-        /// not reached the cloud. That element accepts nothing for now, and
-        /// the others are asked one by one.
+        /// there is none. Each element is asked once, as one that cannot say
+        /// what it accepts can make a request each time. That is so for a
+        /// Cloud Request Engine that has not reached the cloud. It accepts
+        /// nothing for now. An <see cref="IPipeline"/> of another type is
+        /// asked for its own filter first, and its elements are asked only
+        /// where that throws.
         /// </remarks>
         /// <param name="data">The Flow Data of the request.</param>
         /// <param name="evidence">The Evidence to choose from.</param>
@@ -660,20 +671,18 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             {
                 return new List<KeyValuePair<string, object>>();
             }
+            var incomplete = false;
 #pragma warning disable CA1031 // Do not catch general exception types
-            try
+            if (!(pipeline is Core.FlowElements.Pipeline))
             {
-                return GetIncluded(pipeline.EvidenceKeyFilter, candidates);
-            }
-            catch (Exception ex)
-            {
-                if (Logger != null)
+                try
                 {
-                    ErrorLog.Write(
-                        Logger, LogLevel.Warning, ex, this, data,
-                        "A Flow Element cannot say which Evidence keys it " +
-                        "accepts, so the JavaScript has only the " +
-                        "parameters that other elements accept");
+                    return GetIncluded(pipeline.EvidenceKeyFilter, candidates);
+                }
+                catch (Exception ex)
+                {
+                    incomplete = true;
+                    SetIncomplete(data, ex);
                 }
             }
 
@@ -686,13 +695,35 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                         GetIncluded(element.EvidenceKeyFilter, candidates)
                             .Select(e => e.Key));
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // Already logged above, once for the script.
+                    // Logged once for the script.
+                    if (incomplete == false)
+                    {
+                        incomplete = true;
+                        SetIncomplete(data, ex);
+                    }
                 }
             }
 #pragma warning restore CA1031 // Do not catch general exception types
             return candidates.Where(e => accepted.Contains(e.Key)).ToList();
+        }
+
+        /// <summary>
+        /// Log that the script can lack a parameter, and keep that for the
+        /// script's data.
+        /// </summary>
+        private void SetIncomplete(IFlowData data, Exception ex)
+        {
+            _parametersIncomplete.GetValue(data, _ => new object());
+            if (Logger != null)
+            {
+                ErrorLog.Write(
+                    Logger, LogLevel.Warning, ex, this, data,
+                    "A Flow Element cannot say which Evidence keys it " +
+                    "accepts, so the JavaScript has only the " +
+                    "parameters that other elements accept");
+            }
         }
 
         /// <summary>
@@ -1141,6 +1172,11 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             if (data == null) throw new ArgumentNullException(nameof(data));
 
             IJavaScriptBuilderElementData elementData = javascriptBuilderElementDataProvider();
+            if (elementData is JavaScriptBuilderElementData builderData &&
+                _parametersIncomplete.Remove(data))
+            {
+                builderData.ParametersIncomplete = true;
+            }
 
             string objectName = ObjName;
             // Try and get the requested object name from evidence. The name

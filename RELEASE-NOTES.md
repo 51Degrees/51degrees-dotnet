@@ -266,12 +266,14 @@ The library's January release brings these
   not say which evidence it accepts, as when the cloud service has not been
   reached. Where the evidence lacks such a value, or the accepted keys are not
   known, no `If-None-Match` matches, `*` included, and the client gets the
-  content. The evidence is checked against the `RequestEvidenceView` that both
-  web integrations add to it.
-  `JavaScriptBuilderElementData.ParametersIncomplete` is an extension
-  point for other builders. A builder that derives from
-  `JavaScriptBuilderElement` sets it to `true` where its script can lack a
-  parameter for that reason, and the response is then not cached.
+  content. The evidence is checked against the view of the request that both
+  web integrations add to it. An evidence service of your own gets the check if
+  it adds an `IReadOnlyDictionary<string, object>` as `server.http-request`.
+  Put in it only what the service also adds to the evidence.
+  `JavaScriptBuilderElement` sets
+  `JavaScriptBuilderElementData.ParametersIncomplete` to `true` where its script
+  can lack a parameter for that reason, and the response is then not cached. A
+  builder that derives from it can set it too.
 - The built in HumanConfidence derived property script is version 0.10.0.
   HumanConfidence is High, Medium or Low, and never Unknown. With on-premise
   device detection it has no value until the 51Degrees JavaScript has run,
