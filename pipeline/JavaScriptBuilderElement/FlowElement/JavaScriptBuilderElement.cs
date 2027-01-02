@@ -262,7 +262,7 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// the script's own data is there to say so in
         /// <see cref="JavaScriptBuilderElementData.ParametersIncomplete"/>.
         /// </summary>
-        private static readonly ConditionalWeakTable<IFlowData, object>
+        private readonly ConditionalWeakTable<IFlowData, object>
             _parametersIncomplete =
                 new ConditionalWeakTable<IFlowData, object>();
 
