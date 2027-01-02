@@ -183,7 +183,8 @@ public class RequestReadingTests
         .Select(i => (LogLevel)i.Arguments[0]).ToArray();
 
     /// <summary>
-    /// A Pipeline that wants one header and the client's address.
+    /// A Pipeline that wants one header, one parameter, and the client's
+    /// address.
     /// </summary>
     private static IPipeline Build()
     {
@@ -194,7 +195,7 @@ public class RequestReadingTests
         element.SetupGet(e => e.EvidenceKeyFilter).Returns(
             new EvidenceKeyFilterWhitelist(new List<string>
             {
-                "header.wanted", "server.client-ip",
+                "header.wanted", "query.wanted", "server.client-ip",
             }));
         return new PipelineBuilder(Loggers)
             .AddFlowElement(element.Object)

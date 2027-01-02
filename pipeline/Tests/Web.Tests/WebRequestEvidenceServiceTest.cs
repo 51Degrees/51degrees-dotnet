@@ -571,6 +571,23 @@ namespace FiftyOne.Pipeline.Web.Tests
             CheckNotRequired("query");
         }
 
+        /// <summary>
+        /// A form isn't read where nothing wants a 'query' key, which is
+        /// what its parameters are added under.
+        /// </summary>
+        [TestMethod]
+        public void WebRequestEvidenceService_AddFormParam_NoQueryKeyWanted()
+        {
+            SetRequiredKey("header." + REQUIRED_KEY);
+            _request.Invocations.Clear();
+
+            _service.AddEvidenceFromRequest(_flowData.Object, _request.Object);
+
+            _request.VerifyGet(r => r.Form, Times.Never());
+            _flowData.Verify(f => f.AddEvidence(
+                "header." + REQUIRED_KEY, EXPECTED_VALUE), Times.Once);
+        }
+
         [TestMethod]
         public void WebRequestEvidenceService_InvalidForm()
         {

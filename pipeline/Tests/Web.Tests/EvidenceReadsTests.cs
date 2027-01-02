@@ -57,7 +57,8 @@ public class EvidenceReadsTests
         new(Loggers.CreateLogger<WebRequestEvidenceService>());
 
     /// <summary>
-    /// The filter is only asked about names under the prefix that it wants.
+    /// The filter is only asked about names under the prefix that it wants,
+    /// and the form is only read where that is the prefix of its parameters.
     /// </summary>
     [TestMethod]
     [DataRow("header.wanted")]
@@ -73,7 +74,8 @@ public class EvidenceReadsTests
 
         Assert.AreEqual(1, parts.CookieReads, "Cookies");
         Assert.AreEqual(1, parts.QueryReads, "Query string");
-        Assert.AreEqual(1, parts.FormReads, "Form");
+        Assert.AreEqual(
+            key.StartsWith("query.") ? 1 : 0, parts.FormReads, "Form");
         Assert.AreEqual(1, parts.SessionReads, "Session");
         Assert.AreEqual(2, parts.SessionValueReads, "Values of the session");
         Assert.IsTrue(evidence.ContainsKey(key));
@@ -102,15 +104,16 @@ public class EvidenceReadsTests
 
     /// <summary>
     /// Usage sharing shares form parameters that start 51D_ whatever the
-    /// Pipeline wants, so it reads the form once more for each request that
-    /// it considers, and not again for a request that its share leaves out.
+    /// Pipeline wants, so it reads the form for each request that it
+    /// considers, and not for a request that its share leaves out.
     /// </summary>
     [TestMethod]
-    [DataRow(1, 2)]
-    [DataRow(0, 1)]
-    public void UsageSharing_ReadsTheFormOnceMoreForARequestItConsiders(
+    [DataRow(1, 1, 2)]
+    [DataRow(0, 0, 1)]
+    public void UsageSharing_ReadsTheFormForARequestItConsiders(
         double sharePercentage,
-        int formReads)
+        int formReads,
+        int sessionReads)
     {
         using var http = new HttpClient(new Accepted());
         var element = new ShareUsageBuilder(Loggers, http)
@@ -123,11 +126,11 @@ public class EvidenceReadsTests
             using var data = pipeline.CreateFlowData();
 
             _service.AddEvidenceFromRequest(data, parts.Request().Request);
-            Assert.AreEqual(1, parts.FormReads, "Collecting the Evidence");
+            Assert.AreEqual(0, parts.FormReads, "Collecting the Evidence");
             data.Process();
 
             Assert.AreEqual(formReads, parts.FormReads, "Processing");
-            Assert.AreEqual(formReads, parts.SessionReads, "Session");
+            Assert.AreEqual(sessionReads, parts.SessionReads, "Session");
         }
     }
 

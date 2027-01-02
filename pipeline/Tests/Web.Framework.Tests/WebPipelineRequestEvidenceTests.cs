@@ -95,7 +95,14 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
 
             public override bool IsSecure() => _secure;
 
-            public override byte[] GetPreloadedEntityBody() => _body;
+            /// <summary>How many times the body was asked for.</summary>
+            public int BodyReads { get; private set; }
+
+            public override byte[] GetPreloadedEntityBody()
+            {
+                BodyReads++;
+                return _body;
+            }
 
             public override int GetPreloadedEntityBodyLength() =>
                 _body.Length;
@@ -195,6 +202,69 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
 
             data.Received(1).AddEvidence("query.field", "value");
             data.Received(1).AddEvidence("query.bare", string.Empty);
+        }
+
+        /// <summary>
+        /// A form is only read where a 'query' key might be wanted, as that
+        /// is what its parameters are added under.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("header.user-agent", false)]
+        [DataRow("query.field", true)]
+        public void Form_ReadOnlyWhereAQueryKeyIsWanted(
+            string wanted, bool read)
+        {
+            var data = Substitute.For<IFlowData>();
+            data.EvidenceKeyFilter.Returns(
+                new EvidenceKeyFilterWhitelist(new List<string> { wanted }));
+            var worker = new WorkerRequest(
+                verb: "POST",
+                known: new Dictionary<int, string>
+                {
+                    {
+                        HttpWorkerRequest.HeaderContentType,
+                        "application/x-www-form-urlencoded"
+                    },
+                },
+                body: Encoding.UTF8.GetBytes("field=value"));
+
+            WebPipeline.AddEvidenceFromRequest(
+                data, new HttpContext(worker).Request);
+
+            Assert.AreEqual(read, worker.BodyReads > 0);
+            data.Received(read ? 1 : 0).AddEvidence("query.field", "value");
+        }
+
+        /// <summary>
+        /// The view of the request that usage sharing reads has the form's
+        /// parameters, whatever the Pipeline wants.
+        /// </summary>
+        [TestMethod]
+        public void RequestView_HasTheFormThatThePipelineDoesNotWant()
+        {
+            IReadOnlyDictionary<string, object> view = null;
+            var data = Substitute.For<IFlowData>();
+            data.EvidenceKeyFilter.Returns(new EvidenceKeyFilterWhitelist(
+                new List<string> { "header.user-agent" }));
+            data.When(d => d.AddEvidence(
+                "server.http-request", Arg.Any<object>()))
+                .Do(call => view =
+                    (IReadOnlyDictionary<string, object>)call[1]);
+            var request = new HttpContext(new WorkerRequest(
+                verb: "POST",
+                known: new Dictionary<int, string>
+                {
+                    {
+                        HttpWorkerRequest.HeaderContentType,
+                        "application/x-www-form-urlencoded"
+                    },
+                },
+                body: Encoding.UTF8.GetBytes("field=value"))).Request;
+
+            WebPipeline.AddEvidenceFromRequest(data, request);
+
+            data.DidNotReceive().AddEvidence("query.field", "value");
+            Assert.AreEqual("value", view["query.field"]);
         }
 
         /// <summary>

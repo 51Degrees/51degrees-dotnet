@@ -192,17 +192,18 @@ namespace FiftyOne.Pipeline.Web.Services
                         target.Add(key, queryValue.Value.ToString());
                     }
                 }
-                // Add form parameters to the evidence.
-                if (httpRequest.Method == Shared.Constants.METHOD_POST &&
+                // Add form parameters to the evidence, where one of their
+                // keys might be wanted.
+                if (wantsQuery &&
+                    httpRequest.Method == Shared.Constants.METHOD_POST &&
                     FormContentType.IsForm(httpRequest.ContentType))
                 {
                     try
                     {
                         foreach (var formValue in httpRequest.Form)
                         {
-                            if (wantsQuery &&
-                                target.Wants(
-                                    QueryPrefix, formValue.Key, out var key))
+                            if (target.Wants(
+                                QueryPrefix, formValue.Key, out var key))
                             {
                                 target.Add(key, formValue.Value.ToString());
                             }

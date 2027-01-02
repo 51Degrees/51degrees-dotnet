@@ -447,9 +447,11 @@ namespace FiftyOne.Pipeline.Web.Framework
                 filler.AddSessionToEvidence(session);
             }
 
-            // Add form parameters to the evidence.
+            // Add form parameters to the evidence, where one of their keys
+            // might be wanted.
             if (request.HttpMethod == Shared.Constants.METHOD_POST &&
-                FormContentType.IsForm(request.ContentType))
+                FormContentType.IsForm(request.ContentType) &&
+                filler.WantsAny(QueryPrefix))
             {
                 filler.CheckAndAddParameters(QueryPrefix, request.Form);
             }
@@ -554,7 +556,7 @@ namespace FiftyOne.Pipeline.Web.Framework
             /// kept. An error from the filter gives true, so the filter is
             /// asked about each key instead.
             /// </summary>
-            private bool WantsAny(string prefix)
+            internal bool WantsAny(string prefix)
             {
                 if (_values != null)
                 {
