@@ -514,7 +514,7 @@ namespace FiftyOne.Pipeline.Core.FlowElements
                 if (paramType != typeof(string))
                 {
                     paramValue = ParseToType(paramType,
-                        (string)paramValue,
+                        (string)paramValue ?? string.Empty,
                         $"Method 'Build' on builder " +
                         $"'{builderType.FullName}' for " +
                         $"{elementLocation} expects a parameter of type " +
@@ -795,6 +795,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
             // type.
             if (paramType != typeof(string))
             {
+                // A JSON null is read as empty text.
+                paramValue = paramValue ?? string.Empty;
                 var suppliedObjectIsString = paramValue.GetType() == typeof(string);
                 var suppliedObjectIsArray = paramValue.GetType().IsArray;
                 var suppliedObjectIsList = typeof(IList<string>).IsAssignableFrom(paramValue.GetType());

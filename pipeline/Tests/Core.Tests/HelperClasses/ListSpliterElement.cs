@@ -54,6 +54,12 @@ namespace FiftyOne.Pipeline.Core.Tests.HelperClasses
         /// The delimiter(s) to split the string on
         /// </summary>
         private string[] _delimiters;
+
+        /// <summary>
+        /// The delimiter(s) the element was built with
+        /// </summary>
+        public IReadOnlyList<string> Delimiters => _delimiters;
+
         /// <summary>
         /// The maximum length of a resulting string.
         /// If the string is larger than this, it will be split into chunks

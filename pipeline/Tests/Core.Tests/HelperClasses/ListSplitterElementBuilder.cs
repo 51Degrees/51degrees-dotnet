@@ -54,4 +54,16 @@ namespace FiftyOne.Pipeline.Core.Tests.HelperClasses
             return new ListSplitterElement(_delimiters, _maxLength);
         }
     }
+
+    /// <summary>
+    /// Builds a <see cref="ListSplitterElement"/> from a list given to the
+    /// Build method.
+    /// </summary>
+    public class ListInBuildElementBuilder
+    {
+        public IFlowElement Build(List<string> delimiters)
+        {
+            return new ListSplitterElement(delimiters, int.MaxValue);
+        }
+    }
 }
