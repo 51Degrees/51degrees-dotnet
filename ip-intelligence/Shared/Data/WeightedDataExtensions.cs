@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.IpIntelligence.Shared.Data;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Engines;
@@ -90,9 +91,9 @@ namespace FiftyOne.IpIntelligence
             {
                 throw new ArgumentNullException(nameof(propertyName));
             }
-            return data is Shared.IpIntelligenceData known ?
-                known.ReadWeighted<T>(propertyName) :
-                Shared.IpIntelligenceData.ToWeighted<T>(
+            return data is IWeightedReader reader ?
+                reader.ReadWeighted<T>(propertyName) :
+                WeightedValues.ToWeighted<T>(
                     propertyName, data[propertyName]);
         }
     }

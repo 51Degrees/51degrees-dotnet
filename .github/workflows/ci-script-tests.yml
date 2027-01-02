@@ -17,6 +17,8 @@ on:
       - 'Directory.Build.targets'
       - 'device-detection/Hash.Engine.OnPremise/**'
       - 'ip-intelligence/Engine.OnPremise/**'
+      - 'device-detection/Shared/Data/IDeviceData.cs'
+      - 'ip-intelligence/Shared/Data/IIpIntelligenceData.cs'
       - 'cxx'
   push:
     branches:
@@ -28,6 +30,8 @@ on:
       - 'Directory.Build.targets'
       - 'device-detection/Hash.Engine.OnPremise/**'
       - 'ip-intelligence/Engine.OnPremise/**'
+      - 'device-detection/Shared/Data/IDeviceData.cs'
+      - 'ip-intelligence/Shared/Data/IIpIntelligenceData.cs'
       - 'cxx'
   workflow_dispatch:
 
