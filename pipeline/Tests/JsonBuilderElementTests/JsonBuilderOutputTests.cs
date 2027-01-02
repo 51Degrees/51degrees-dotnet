@@ -294,20 +294,33 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             "  },\n" +
             "  \"doubles\": [\n" +
             "    0.0,\n" +
+#if NETFRAMEWORK
+            "    0.0,\n" +
+#else
             "    -0.0,\n" +
+#endif
             "    1.0,\n" +
             "    -1.0,\n" +
             "    0.1,\n" +
             "    0.5,\n" +
             "    1E-07,\n" +
             "    1E+21,\n" +
+#if NETFRAMEWORK
+            "    1E+15,\n" +
+            "    1E+16,\n" +
+#else
             "    1000000000000000.0,\n" +
             "    10000000000000000.0,\n" +
+#endif
             "    123456789012345.0,\n" +
             "    0.0001,\n" +
             "    1E-05,\n" +
             "    18.542741172521133,\n" +
+#if NETFRAMEWORK
+            "    4.94065645841247E-324,\n" +
+#else
             "    5E-324,\n" +
+#endif
             "    1.7976931348623157E+308,\n" +
             "    -1.7976931348623157E+308,\n" +
             "    \"NaN\",\n" +
@@ -320,7 +333,11 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             "    0.1,\n" +
             "    1.0,\n" +
             "    1E+09,\n" +
+#if NETFRAMEWORK
+            "    123456792.0,\n" +
+#else
             "    123456790.0,\n" +
+#endif
             "    3.14159,\n" +
             "    \"NaN\",\n" +
             "    \"Infinity\"\n" +
