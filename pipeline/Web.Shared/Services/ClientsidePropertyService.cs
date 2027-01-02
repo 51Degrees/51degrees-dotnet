@@ -465,7 +465,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// Get the ETag for the request. False, with no ETag, where the
         /// Pipeline cannot say which keys it accepts, or the evidence lacks
         /// a value the request carried. The evidence is compared with the
-        /// <see cref="RequestEvidenceView"/> that a web integration adds.
+        /// view of the request that a web integration adds.
         /// </summary>
         /// <param name="flowData">The flow data of the request.</param>
         /// <param name="log">True to log why there is no ETag.</param>
@@ -520,8 +520,8 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// accepts and the evidence it supplied does not hold the key. That
         /// happens when an element could not say what it accepts while the
         /// web integration added the evidence. The view of the request is
-        /// filled by the code that adds the evidence, so it has no value the
-        /// integration leaves out on purpose. False where there is no view.
+        /// filled by the code that adds the evidence, and is to hold only
+        /// what that code adds as evidence too. False where there is no view.
         /// </summary>
         private static bool LacksRequestValue(
             IFlowData flowData,
@@ -529,7 +529,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         {
             if (flowData.TryGetEvidence(
                 Core.Constants.EVIDENCE_HTTPREQUEST_KEY,
-                out RequestEvidenceView request) == false)
+                out IReadOnlyDictionary<string, object> request) == false)
             {
                 return false;
             }

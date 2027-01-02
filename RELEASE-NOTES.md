@@ -303,6 +303,13 @@ The library's January release brings these
   a list of one. What the properties themselves give hasn't changed. If another
   element sets one of the values, the on-premise engine's own value is still
   what `GetWeighted` gives, and with the cloud engine it's the one that was set.
+- The JSON of the on-premise IP Intelligence engine always has `ip` and `ipv6`.
+  The one that has no valid address is null, with the reason in `ipnullreason`
+  or `ipv6nullreason`. Before, it was left out. `AsDictionary` and the Flow
+  Data's `GetWhere` have both as well, and `data.Ip` and `data.IpV6` are as they
+  were. This can need action if your code goes by whether `ip` or `ipv6` is
+  there. In the JSON, look for a null instead. In `AsDictionary` and `GetWhere`,
+  check `HasValue` before you read `Value`.
 - The on-premise engine projects build the native library for the machine's
   architecture when built as AnyCPU, so they build from any solution.
 - The time a cloud request engine waits after repeated failures, and the time
@@ -327,12 +334,14 @@ The library's January release brings these
   not say which evidence it accepts, as when the cloud service has not been
   reached. Where the evidence lacks such a value, or the accepted keys are not
   known, no `If-None-Match` matches, `*` included, and the client gets the
-  content. The evidence is checked against the `RequestEvidenceView` that both
-  web integrations add to it.
-  `JavaScriptBuilderElementData.ParametersIncomplete` is an extension
-  point for other builders. A builder that derives from
-  `JavaScriptBuilderElement` sets it to `true` where its script can lack a
-  parameter for that reason, and the response is then not cached.
+  content. The evidence is checked against the view of the request that both
+  web integrations add to it. An evidence service of your own gets the check if
+  it adds an `IReadOnlyDictionary<string, object>` as `server.http-request`.
+  Put in it only what the service also adds to the evidence.
+  `JavaScriptBuilderElement` sets
+  `JavaScriptBuilderElementData.ParametersIncomplete` to `true` where its script
+  can lack a parameter for that reason, and the response is then not cached. A
+  builder that derives from it can set it too.
 - The built in HumanConfidence derived property script is version 0.10.0.
   HumanConfidence is High, Medium or Low, and never Unknown. With on-premise
   device detection it has no value until the 51Degrees JavaScript has run,

@@ -470,6 +470,34 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         }
 
         /// <summary>
+        /// An element that cannot say is asked once for a script, as it can
+        /// make a request each time. The script's data says that it can lack
+        /// a parameter, and doesn't where every element answers.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void Script_AsksEachElementOnce(bool throws)
+        {
+            var asked = 0;
+            using var pipeline = BuildPipeline(BuildElement(), () =>
+            {
+                asked++;
+                return throws ? Throws() : Accepts("query.other")();
+            });
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.mark", "markValue42");
+            asked = 0;
+
+            data.Process();
+
+            Assert.AreEqual(1, asked);
+            var script = (JavaScriptBuilderElementData)
+                data.Get<IJavaScriptBuilderElementData>();
+            Assert.AreEqual(throws, script.ParametersIncomplete);
+        }
+
+        /// <summary>
         /// A parallel group on its own, to put in another. The builder makes
         /// groups of elements only, and the type is internal.
         /// </summary>

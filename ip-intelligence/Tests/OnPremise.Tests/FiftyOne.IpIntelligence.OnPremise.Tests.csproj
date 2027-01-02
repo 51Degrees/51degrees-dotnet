@@ -19,6 +19,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <FiftyOneReference Include="FiftyOne.Pipeline.JsonBuilder"
+                       ProjectPath="..\..\..\pipeline\JsonBuilderElement\FiftyOne.Pipeline.JsonBuilder.csproj"
+                       Version="$(_51DEGREES_PIPELINE_JSON_BUILDER_VERSION)" />
     <ProjectReference Include="..\..\Engine.OnPremise\FiftyOne.IpIntelligence.Engine.OnPremise.csproj" />
     <ProjectReference Include="..\..\Shared\FiftyOne.IpIntelligence.Shared.csproj" />
     <ProjectReference Include="..\TestHelpers\FiftyOne.IpIntelligence.TestHelpers.csproj" />
