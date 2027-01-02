@@ -205,8 +205,10 @@ The example tests are integration tests and need the same inputs the examples do
   the variable.
 - **On-premise example tests** require the enterprise IP Intelligence data file
   (located automatically, or via `_51DEGREES_IPI_PATH`) and the **Mixed** examples
-  additionally require a device detection data file. When a required data file is
-  absent, those tests report **inconclusive** rather than failing, so the gap is
-  visible without being masked as a regression. The tests that run an example
-  with no settings need only the free data files, which the examples download
-  when they are missing.
+  additionally require a device detection data file.
+  If a required data file is absent, those tests report **inconclusive**, not
+  failed, so you can see the gap and don't take it for a regression. The ones in
+  `TestExamples.cs` and `LocalMockingTest.cs` are different, they do fail if
+  `_51DEGREES_IPI_PATH` names a file that isn't there. If a test runs an example
+  with no settings, it only needs the free data files, and the example downloads
+  those when they're missing.
