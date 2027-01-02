@@ -161,6 +161,58 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             public int NotFive { get; set; }
         }
 
+        /// <summary>
+        /// Not a data contract, so it lists nothing.
+        /// </summary>
+        public class PlainBase
+        {
+            [DataMember]
+            public int Unlisted { get; set; } = 1;
+
+            [DataMember]
+            private int _unlisted = 2;
+        }
+
+        [DataContract]
+        public class ContractOnPlain : PlainBase
+        {
+            [DataMember(Name = "base")]
+            protected virtual int Both { get; set; } = 3;
+
+            protected virtual int DerivedOnly { get; set; } = 4;
+        }
+
+        [DataContract]
+        public class ContractOverriding : ContractOnPlain
+        {
+            [DataMember(Name = "derived")]
+            protected override int Both { get; set; } = 5;
+
+            [DataMember]
+            protected override int DerivedOnly { get; set; } = 6;
+        }
+
+        [DataContract]
+        public class ContractNumberDefaults
+        {
+            [DataMember(EmitDefaultValue = false), DefaultValue(5)]
+            public long Long { get; set; } = 5;
+
+            [DataMember(EmitDefaultValue = false), DefaultValue(0.5)]
+            public float Float { get; set; } = 0.5F;
+
+            [DataMember(EmitDefaultValue = false), DefaultValue(5)]
+            public double WholeForFraction { get; set; } = 5;
+
+            [DataMember(EmitDefaultValue = false), DefaultValue(5)]
+            public long OtherLong { get; set; } = 6;
+        }
+
+        public class PrivateGetter : IgnoringBase
+        {
+            public new int Value { private get; set; } = 2;
+        }
+
         public class IgnoringBase
         {
             public int Value { get; set; } = 1;
@@ -217,6 +269,17 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 { new ContractDefaults(), "{\"NotFive\":0}" };
             yield return new object[]
                 { new IgnoringDerived(), "{\"Value\":1}" };
+            yield return new object[] { new PrivateGetter(), "{}" };
+            yield return new object[]
+            {
+                new ContractOverriding(),
+                "{\"derived\":5,\"DerivedOnly\":6}"
+            };
+            yield return new object[]
+            {
+                new ContractNumberDefaults(),
+                "{\"WholeForFraction\":5.0,\"OtherLong\":6}"
+            };
             yield return new object[]
                 { new NotSerialized(), "{\"Shown\":2}" };
             yield return new object[]

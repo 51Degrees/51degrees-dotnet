@@ -225,7 +225,9 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     // if another of that name is the one written.
                     .GroupBy(m => m.Name)
                     .SelectMany(sameName => sameName)
-                    .Select(m => new Member(m, contract))
+                    // A base type that isn't a contract itself lists none.
+                    .Select(m => new Member(m, contract,
+                        contract && IsDataContract(m.DeclaringType)))
                     .Where(m => m.IsWritten)
                     .GroupBy(m => m.Name)
                     .Select(MostDerived)
@@ -263,7 +265,8 @@ namespace FiftyOne.Pipeline.JsonBuilder
             /// own. They are the public ones that another hides, and for a
             /// data contract those of the base types that aren't public. One
             /// of these takes the place of another of its name that isn't
-            /// public, so the base type's own is the one written.
+            /// public and doesn't override it, so the base type's own is the
+            /// one written.
             /// </summary>
             private static void AddHiddenOfBases(
                 Type type, bool contract, List<PropertyInfo> properties)
@@ -278,6 +281,8 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     {
                         if (properties.Any(p => p.Name == hidden.Name &&
                             (p.DeclaringType == hidden.DeclaringType ||
+                                (contract == false && IsPublic(p) &&
+                                    Member.IsIgnored(p, false) == false) ||
                                 Overrides(p, hidden))) == false)
                         {
                             properties.Add(hidden);
@@ -290,7 +295,8 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     {
                         properties.Add(hidden);
                     }
-                    else if (IsPublic(properties[index]) == false)
+                    else if (IsPublic(properties[index]) == false &&
+                        Overrides(properties[index], hidden) == false)
                     {
                         properties[index] = hidden;
                     }
@@ -370,10 +376,10 @@ namespace FiftyOne.Pipeline.JsonBuilder
             private readonly bool _leavesOutDefault;
             private readonly object _default;
 
-            public Member(MemberInfo info, bool contract)
+            public Member(MemberInfo info, bool contract, bool lists)
             {
                 Info = info;
-                var listed = contract ? Listed(info) : null;
+                var listed = lists ? Listed(info) : null;
                 IsWritten = IsIgnored(info, contract) == false &&
                     (contract == false || listed != null);
                 Name = listed?.Name ?? info.Name;
@@ -395,7 +401,48 @@ namespace FiftyOne.Pipeline.JsonBuilder
             /// contract says to leave that out.
             /// </summary>
             public bool LeavesOut(object value) =>
-                _leavesOutDefault && Equals(value, _default);
+                _leavesOutDefault && (Equals(value, _default) ||
+                    IsSameNumber(value, _default));
+
+            /// <summary>
+            /// True if both are whole numbers, or both are fractional ones,
+            /// of the same value. The attribute's number can be of another
+            /// type than the member, such as an int for a long.
+            /// </summary>
+            private static bool IsSameNumber(object one, object other)
+            {
+                if (IsWhole(one) && IsWhole(other))
+                {
+                    return Convert.ToDecimal(one, CultureInfo.InvariantCulture)
+                        == Convert.ToDecimal(other, CultureInfo.InvariantCulture);
+                }
+                if (IsFractional(one) && IsFractional(other))
+                {
+                    var a = Convert.ToDouble(one, CultureInfo.InvariantCulture);
+                    var b = Convert.ToDouble(other, CultureInfo.InvariantCulture);
+                    // Allows for the rounding of the last bit.
+                    return a == b || Math.Abs(a - b) <
+                        (Math.Abs(a) + Math.Abs(b) + 10) * DoubleRounding;
+                }
+                return false;
+            }
+
+            /// <summary>
+            /// The gap between 1 and the next double.
+            /// </summary>
+            private const double DoubleRounding = 2.2204460492503131E-16;
+
+            private static bool IsWhole(object value)
+            {
+                var code = Convert.GetTypeCode(value);
+                return code >= TypeCode.SByte && code <= TypeCode.UInt64;
+            }
+
+            private static bool IsFractional(object value)
+            {
+                var code = Convert.GetTypeCode(value);
+                return code >= TypeCode.Single && code <= TypeCode.Decimal;
+            }
 
             /// <summary>
             /// The member's value. An error from a property is a JSON error,
@@ -434,7 +481,7 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     t = t.BaseType)
                 {
                     listed = t.GetProperties(
-                            BindingFlags.Public | BindingFlags.NonPublic |
+                            BindingFlags.Public |
                             BindingFlags.Instance | BindingFlags.DeclaredOnly)
                         .FirstOrDefault(p => p.GetGetMethod(true)?
                             .GetBaseDefinition() == slot)?
@@ -449,7 +496,7 @@ namespace FiftyOne.Pipeline.JsonBuilder
             /// contract. Attributes are compared by name, so no library is
             /// needed to read them.
             /// </summary>
-            private static bool IsIgnored(MemberInfo member, bool contract) =>
+            public static bool IsIgnored(MemberInfo member, bool contract) =>
 #pragma warning disable SYSLIB0050 // Reads the attribute, serializes nothing
                 (member is FieldInfo field && field.IsNotSerialized) ||
 #pragma warning restore SYSLIB0050

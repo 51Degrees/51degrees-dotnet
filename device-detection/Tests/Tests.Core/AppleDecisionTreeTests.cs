@@ -186,7 +186,9 @@ namespace FiftyOne.DeviceDetection.Tests.Core
 			using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
 			var tree = AppleDecisionTree.FromStream(stream);
 
-			Assert.IsNotNull(tree.Root);
+			var node = tree.Root.Children[0].Children[0];
+			Assert.AreEqual(12345U, node.ProfileId);
+			Assert.IsTrue(node.Children == null || node.Children.Count == 0);
 		}
 
 		/// <summary>
