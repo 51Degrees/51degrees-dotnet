@@ -160,11 +160,11 @@ public class ShareUsageDefaultsTests
         using var http = new HttpClient(capture);
         var builder = new ShareUsageBuilder(_loggerFactory, http);
         builder.SetSharePercentage(1).SetMinimumEntriesPerMessage(1);
-        var pipeline = new PipelineBuilder(_loggerFactory)
+        var shareUsage = configure(builder).Build();
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
             .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
-            .AddFlowElement(configure(builder).Build())
-            .Build();
-        try
+            .AddFlowElement(shareUsage)
+            .Build())
         {
             foreach (var evidence in calls)
             {
@@ -175,12 +175,8 @@ public class ShareUsageDefaultsTests
                     data.AddEvidence(key, value);
                 }
                 data.Process();
+                shareUsage.WaitUntilSent();
             }
-        }
-        finally
-        {
-            // Disposing sends every record still queued.
-            pipeline.Dispose();
         }
         return string.Concat(capture.Xml);
     }

@@ -170,12 +170,11 @@ public class ShareUsageHeaderRulesTests
     /// web request a web integration adds, and returns every message sent.
     /// </summary>
     private List<XElement> Share(
-        IFlowElement shareUsage,
+        ShareUsageBase shareUsage,
         string accepted,
         bool inRequest,
         params (string Key, object Value)[][] requests)
     {
-        // Disposing the Pipeline sends every record in the queue.
         using (var pipeline = new PipelineBuilder(_loggerFactory)
             .AddFlowElement(new ReadingElement(_loggerFactory, accepted))
             .AddFlowElement(shareUsage)
@@ -194,6 +193,7 @@ public class ShareUsageHeaderRulesTests
                     data.AddEvidence(values);
                 }
                 data.Process();
+                shareUsage.WaitUntilSent();
             }
         }
         return _capture.Xml

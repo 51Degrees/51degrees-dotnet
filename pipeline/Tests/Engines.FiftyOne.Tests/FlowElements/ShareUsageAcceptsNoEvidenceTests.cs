@@ -56,8 +56,6 @@ public class ShareUsageAcceptsNoEvidenceTests
 
     private const string BlockedHeader = "x-blocked";
 
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
-
     private readonly LoggerFactory _loggerFactory = new LoggerFactory();
     private UsageMessageCapture _capture;
     private HttpClient _http;
@@ -140,8 +138,7 @@ public class ShareUsageAcceptsNoEvidenceTests
                 }));
 
         data.Process();
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
 
         var xml = string.Concat(_capture.Xml);
         Assert.Contains(
@@ -184,7 +181,7 @@ public class ShareUsageAcceptsNoEvidenceTests
                         { "header.x-test", value },
                     }));
             data.Process();
-            shareUsage.SendDataTask?.Wait(Wait);
+            shareUsage.WaitUntilSent();
         }
 
         Share("first");
@@ -229,8 +226,7 @@ public class ShareUsageAcceptsNoEvidenceTests
                 }));
 
         data.Process();
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
 
         var xml = string.Concat(_capture.Xml);
         Assert.Contains(
