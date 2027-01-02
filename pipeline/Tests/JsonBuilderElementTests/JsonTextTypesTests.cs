@@ -206,6 +206,9 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
             [DataMember(EmitDefaultValue = false), DefaultValue(5)]
             public long OtherLong { get; set; } = 6;
+
+            [DataMember(EmitDefaultValue = false)]
+            public double NearZero { get; set; } = 1E-15;
         }
 
         public class PrivateGetter : IgnoringBase
@@ -278,7 +281,8 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             yield return new object[]
             {
                 new ContractNumberDefaults(),
-                "{\"WholeForFraction\":5.0,\"OtherLong\":6}"
+                "{\"WholeForFraction\":5.0,\"OtherLong\":6," +
+                "\"NearZero\":1E-15}"
             };
             yield return new object[]
                 { new NotSerialized(), "{\"Shown\":2}" };

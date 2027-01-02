@@ -37,7 +37,7 @@ These changes can break an application on .NET 8 or .NET 9:
 The packages, examples, and tests no longer use Newtonsoft.Json. They read and
 write JSON with System.Text.Json, which is part of .NET 10 and comes as a
 package for the .NET Standard builds. The text the JSON and JavaScript builders
-write is the same as before.
+write is the same as before, apart from what's said below about your own classes.
 
 These changes can break an application on any platform:
 
@@ -55,8 +55,9 @@ These changes can break an application on any platform:
 - Where one of your own classes is a property's value, the JSON builder leaves
   out a member marked `JsonIgnore`, from either library, or `IgnoreDataMember`.
   It follows `DataContract` and `DataMember` too, and a data contract lists
-  what's written, so `IgnoreDataMember` has no effect in one. If it gives two
-  members the same name, the first is written, where that was an error.
+  what's written, so `IgnoreDataMember` has no effect in one. If one class gives
+  two members the same name, the first is written, where that was an error. If
+  your class hides a property of its base class, the order can differ.
   Newtonsoft.Json's other attributes, `ShouldSerialize` methods, and
   `JsonConvert.DefaultSettings` have no effect now. If one of its properties
   throws, you get the builder's error JSON, and the error is in the Flow Data.

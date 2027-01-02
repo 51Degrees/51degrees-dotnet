@@ -405,12 +405,17 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     IsSameNumber(value, _default));
 
             /// <summary>
-            /// True if both are whole numbers, or both are fractional ones,
-            /// of the same value. The attribute's number can be of another
-            /// type than the member, such as an int for a long.
+            /// True if the two are of different number types, such as an int
+            /// for a long, and are the same whole number or as good as the
+            /// same fractional one.
             /// </summary>
             private static bool IsSameNumber(object one, object other)
             {
+                if (one == null || other == null ||
+                    one.GetType() == other.GetType())
+                {
+                    return false;
+                }
                 if (IsWhole(one) && IsWhole(other))
                 {
                     return Convert.ToDecimal(one, CultureInfo.InvariantCulture)
@@ -420,7 +425,7 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 {
                     var a = Convert.ToDouble(one, CultureInfo.InvariantCulture);
                     var b = Convert.ToDouble(other, CultureInfo.InvariantCulture);
-                    // Allows for the rounding of the last bit.
+                    // Allows for what rounding to another type can change.
                     return a == b || Math.Abs(a - b) <
                         (Math.Abs(a) + Math.Abs(b) + 10) * DoubleRounding;
                 }
