@@ -11,12 +11,12 @@ param (
     [string]$Depth
 )
 
-# The two old-style .NET Framework test projects. Their binding redirects are
-# only honoured by vstest, so they run with it, on Windows, where msbuild
-# built them. Every other test project is SDK-style and runs with dotnet
-# test, whose host also honours the redirects an SDK project generates for
-# its net462 build, which the x64 vstest host does not.
-# The shared step runs the first, and the second is run below.
+# The two old-style .NET Framework test projects run with vstest, on Windows,
+# where msbuild built them. Every other test project is SDK-style and runs
+# with dotnet test, whose host also honours the redirects an SDK project
+# generates for its net462 build, which the x64 vstest host does not.
+# The shared step runs FiftyOne.Pipeline.Web.Framework.Tests, and
+# FiftyOne.DeviceDetection.Tests.Framework is run below.
 $OldStyle = "^FiftyOne\.Pipeline\.Web\.Framework\.Tests\.dll$"
 
 # The library test assemblies. The example tests are integration tests, and
@@ -58,7 +58,14 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-if ($BuildMethod -eq "msbuild" -and -not $TestFilter) {
+if ($BuildMethod -eq "msbuild" -and -not $env:_51DEGREES_TEST_FILTER) {
+    # The shared step passes when it finds no assembly to run.
+    $pipeline = @(Get-ChildItem -Path $RepoName -Recurse -File -Filter '*.dll' |
+        Where-Object { $_.Name -match $OldStyle -and $_.FullName -match '[\\/]bin[\\/]' })
+    if ($pipeline.Count -eq 0) {
+        Write-Host "::error::No build of FiftyOne.Pipeline.Web.Framework.Tests.dll was found."
+        exit 1
+    }
     ./dotnet/run-unit-tests.ps1 `
         -RepoName $RepoName `
         -Name $Name `
@@ -99,5 +106,9 @@ if ($BuildMethod -eq "msbuild" -and -not $TestFilter) {
     }
 }
 
+# A run narrowed to some assemblies may have no unit tests among them.
+if ($env:_51DEGREES_TEST_FILTER) {
+    exit 0
+}
 & "$PSScriptRoot/check-tests-ran.ps1" -Folder "$RepoName/test-results/unit/$Name"
 exit $LASTEXITCODE
