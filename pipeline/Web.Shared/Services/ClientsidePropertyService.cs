@@ -106,8 +106,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
 
         /// <summary>
         /// The cache control value for a response to a request whose
-        /// processing recorded errors, or that is built from data a browser
-        /// must not cache. A browser may keep the response but
+        /// processing recorded errors, that can lack something the request
+        /// carried, or that is built from data a browser must not cache. A
+        /// browser may keep the response but
         /// must ask again before using it, and the response carries no ETag,
         /// so the next request gets a full response rather than a 304.
         /// </summary>
@@ -264,35 +265,21 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             context.Response.ClearHeaders();
 
             // A response to a request whose processing recorded errors is
-            // not cached and carries no ETag.
+            // not cached and carries no ETag. Nor is one where a value of
+            // the request is missing, or the keys the Pipeline accepts are
+            // not known.
             bool hadFailures = flowData.Errors?.Count > 0;
 
             // A response built from data a browser must not cache is not
             // cached and carries no ETag.
             bool noCache = HasNoCacheData(flowData);
 
-            IEvidenceKeyFilter pipelineEvidenceKeyFilter = null;
-            try
-            {
-                pipelineEvidenceKeyFilter = _pipeline.EvidenceKeyFilter;
-            }
-            catch (Exception ex)
-            {
-                if (_logger != null)
-                {
-                    ErrorLog.Write(
-                        _logger, LogLevel.Error, ex, null, flowData,
-                        $"Failed to get {nameof(_pipeline.EvidenceKeyFilter)} from {nameof(_pipeline)}");
-                }
-                hadFailures = true;
-            }
+            bool evidenceComplete = TryGetETag(flowData, true, out var eTag);
 
-            string eTag = null;
-            if (pipelineEvidenceKeyFilter != null) {
-                eTag = GetETag(flowData, pipelineEvidenceKeyFilter);
-            }
-
-            bool matched = IfNoneMatchMatches(
+            // Where the evidence lacks a value of the request, or the keys
+            // the Pipeline accepts are not known, no If-None-Match matches,
+            // "*" included, and the client gets the content.
+            bool matched = evidenceComplete && IfNoneMatchMatches(
                 context.Request.GetHeaderValue("If-None-Match"), eTag);
 
             if (matched)
@@ -362,6 +349,15 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                         break;
                 }
 
+                // What the Pipeline accepts can have changed since it was
+                // asked above, so it is asked again as the headers are set.
+                if (evidenceComplete == false ||
+                    TryGetETag(flowData, true, out eTag) == false ||
+                    ParametersIncomplete(flowData))
+                {
+                    hadFailures = true;
+                }
+
                 int length = 0;
                 if (content != null && content.Length > 0)
                 {
@@ -408,8 +404,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// specification says the endpoint "MUST NOT process a request whose
         /// 'If-None-Match' header matches". Returns false, having written
         /// nothing, when the request has no If-None-Match, it does not match,
-        /// or the Pipeline's evidence key filter cannot be read, and the
-        /// caller then processes the request.
+        /// the Pipeline's evidence key filter cannot be read, or the
+        /// evidence lacks a value the request carried, and the caller then
+        /// processes the request.
         /// </summary>
         internal bool ServeNotModified(
             IContextAdapter context,
@@ -423,18 +420,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             {
                 return false;
             }
-            IEvidenceKeyFilter filter;
-            try
-            {
-                filter = _pipeline.EvidenceKeyFilter;
-            }
-            catch (Exception)
-            {
-                // Processing meets the same failure and reports it.
-                return false;
-            }
-            var eTag = GetETag(flowData, filter);
-            if (IfNoneMatchMatches(ifNoneMatch, eTag) == false)
+            // Where there is no ETag, serving the response reports why.
+            if (TryGetETag(flowData, false, out var eTag) == false ||
+                IfNoneMatchMatches(ifNoneMatch, eTag) == false)
             {
                 return false;
             }
@@ -450,10 +438,11 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// records no errors (RFC 9110 section 15.4.5), whether or not
         /// processing is failing, so a browser holding a good response keeps
         /// it with its ETag and max-age. With no ETag, as when "*" matched a
-        /// Pipeline whose evidence key filter could not be read, the 304 is
-        /// not cached. Neither is it when the request was processed and gave
-        /// data a browser must not cache, as a 200 would not be. Any other
-        /// method gets a 412 (RFC 9110 section 13.1.2).
+        /// Pipeline that has no evidence key filter, the 304 is not cached.
+        /// Neither is it when the request was processed and gave data a
+        /// browser must not cache, as a 200 would not be. Any other method
+        /// gets a 412 (RFC 9110 section 13.1.2). Only called where
+        /// <see cref="TryGetETag"/> gives true.
         /// </summary>
         private void WriteMatched(
             IContextAdapter context,
@@ -469,6 +458,110 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             {
                 context.Response.StatusCode = 412;
                 SetAllowOriginHeader(context);
+            }
+        }
+
+        /// <summary>
+        /// Get the ETag for the request. False, with no ETag, where the
+        /// Pipeline cannot say which keys it accepts, or the evidence lacks
+        /// a value the request carried. The evidence is compared with the
+        /// <see cref="RequestEvidenceView"/> that a web integration adds.
+        /// </summary>
+        /// <param name="flowData">The flow data of the request.</param>
+        /// <param name="log">True to log why there is no ETag.</param>
+        /// <param name="eTag">
+        /// The ETag, or null. It is also null, with a true result, where the
+        /// Pipeline has no filter.
+        /// </param>
+        /// <returns>
+        /// True if the keys the Pipeline accepts are known and no value of
+        /// the request was found to be missing.
+        /// </returns>
+        private bool TryGetETag(
+            IFlowData flowData,
+            bool log,
+            out string eTag)
+        {
+            eTag = null;
+            var logger = log ? _logger : null;
+            try
+            {
+                var filter = _pipeline.EvidenceKeyFilter;
+                if (filter == null)
+                {
+                    return true;
+                }
+                if (LacksRequestValue(flowData, filter))
+                {
+                    logger?.LogWarning("The evidence lacks a value of the " +
+                        "request that the Pipeline accepts, so the response " +
+                        "is not cached");
+                    return false;
+                }
+                eTag = GetETag(flowData, filter);
+                return true;
+            }
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception ex)
+#pragma warning restore CA1031 // Do not catch general exception types
+            {
+                if (logger != null)
+                {
+                    ErrorLog.Write(
+                        logger, LogLevel.Error, ex, null, flowData,
+                        $"Failed to get {nameof(_pipeline.EvidenceKeyFilter)} from {nameof(_pipeline)}");
+                }
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// True where the request carried a value whose key the filter
+        /// accepts and the evidence it supplied does not hold the key. That
+        /// happens when an element could not say what it accepts while the
+        /// web integration added the evidence. The view of the request is
+        /// filled by the code that adds the evidence, so it has no value the
+        /// integration leaves out on purpose. False where there is no view.
+        /// </summary>
+        private static bool LacksRequestValue(
+            IFlowData flowData,
+            IEvidenceKeyFilter filter)
+        {
+            if (flowData.TryGetEvidence(
+                Core.Constants.EVIDENCE_HTTPREQUEST_KEY,
+                out RequestEvidenceView request) == false)
+            {
+                return false;
+            }
+            var supplied = GetSuppliedEvidence(flowData);
+            return request.Any(entry =>
+                entry.Value != null &&
+                supplied.ContainsKey(entry.Key) == false &&
+                filter.Include(entry.Key));
+        }
+
+        /// <summary>
+        /// True where the JavaScript builder says that the script can lack a
+        /// parameter.
+        /// </summary>
+        private static bool ParametersIncomplete(IFlowData flowData)
+        {
+            try
+            {
+                var element = flowData.Pipeline
+                    .GetElement<JavaScriptBuilderElement>();
+                return element != null &&
+                    flowData.GetFromElement(element) is
+                        JavaScriptBuilderElementData data &&
+                    data.ParametersIncomplete;
+            }
+#pragma warning disable CA1031 // Do not catch general exception types
+            catch (Exception)
+#pragma warning restore CA1031 // Do not catch general exception types
+            {
+                // There is no script in the flow data. Where it was asked
+                // for, that has been reported already.
+                return false;
             }
         }
 
@@ -583,7 +676,8 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// (RFC 9110 sections 8.8.3.2 and 13.1.2). A field that is neither
         /// is not a valid If-None-Match, so the condition is true and the
         /// response is the full one (section 13.1.2, and section 13.2.2
-        /// step 3).
+        /// step 3). Only called where <see cref="TryGetETag"/> gives true,
+        /// as nothing matches otherwise.
         /// </summary>
         private static bool IfNoneMatchMatches(string ifNoneMatch, string eTag)
         {
@@ -595,7 +689,8 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             if (field == "*")
             {
                 // The condition is false while the origin has a current
-                // representation, whether or not an ETag can be made.
+                // representation, also where the Pipeline has no filter to
+                // make an ETag with.
                 return true;
             }
             if (eTag == null)
