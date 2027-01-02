@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.AgentSignature.FlowElement;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
@@ -219,7 +220,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// the 'Signature-Agent' header is the same for all so the first
         /// is kept.
         /// </summary>
-        private static SignedRequest Merge(params SignedRequest[] signed)
+        internal static SignedRequest Merge(params SignedRequest[] signed)
         {
             return new SignedRequest
             {
@@ -236,7 +237,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         /// Flip one bit of a signature so the signature no longer checks
         /// out against the key.
         /// </summary>
-        private static SignedRequest Corrupt(SignedRequest signed)
+        internal static SignedRequest Corrupt(SignedRequest signed)
         {
             var first = signed.Signature.IndexOf(':');
             var last = signed.Signature.LastIndexOf(':');

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -299,7 +299,10 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// <summary>
         /// The <see cref="DataUpdateService"/> has the ability to watch a
         /// data file on disk and automatically refresh the engine as soon 
-        /// as the file is updated.
+        /// as the file is updated. An engine that can read the published date
+        /// from a file's header, as an <see cref="IDataFilePublishedDateEngine"/>
+        /// does, is refreshed only when that date is later than that of the
+        /// loaded data.
         /// This setting enables/disables that feature.
         /// </summary>
         /// <remarks>
@@ -466,7 +469,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// update service, it will immediately try to download the latest
         /// copy of the file. 
         /// This action will block execution until the download is complete 
-        /// and the engine has loaded the new file.
+        /// and the engine has loaded the new file. Where the published date
+        /// can be read from a file's header, the download is used only when it
+        /// is later than that of the file on disk.
         /// </param>
         /// <returns>This builder</returns>
         [DefaultValue(Constants.DATA_FILE_DEFAULT_UPDATE_ON_STARTUP)]

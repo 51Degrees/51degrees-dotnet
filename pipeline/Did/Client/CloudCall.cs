@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -22,13 +22,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -37,10 +34,12 @@ namespace FiftyOne.Did.Client
     /// <summary>
     /// The transport and the error handling the clients in this package,
     /// <see cref="DidClient"/> and <see cref="HumanConfidenceClient"/>,
-    /// share for their calls to the cloud. An error message holds no
-    /// License Key, sealed result or transaction: each value the call
-    /// knows is hidden whole, in every form the cloud may repeat it in,
-    /// longest first, before the text is cut short.
+    /// share for their calls to the cloud. The License Key, the sealed
+    /// result, and the transaction are hidden in the message of an error the
+    /// clients make: each value the call knows is hidden whole,
+    /// as written or escaped, before the text is cut short. They are
+    /// also hidden in the message of an exception from the caller's own
+    /// transport, which stays the same object. Nothing else on it is changed.
     /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
     /// </summary>
     internal static class CloudCall
@@ -51,46 +50,122 @@ namespace FiftyOne.Did.Client
         internal const string HiddenText = "[hidden]";
 
         /// <summary>
-        /// The characters other than letters and digits that a JSON writer
-        /// may leave as they are. Every other character is also written as
-        /// a <c>\u</c> escape by some writer.
-        /// </summary>
-        private const string JsonPlain = " !#$%()*,-./:;=?@[]^_{|}~";
-
-        private static readonly JsonSerializerOptions RelaxedJson =
-            new JsonSerializerOptions
-            {
-                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            };
-
-        /// <summary>
         /// The text with each value given replaced whole by
-        /// <see cref="HiddenText"/>, as it is and in each form the cloud
-        /// may repeat it in (URL encoded, percent encoded with either case
-        /// of escape, and JSON escaped), longest first, so no part of a
-        /// longer form is left behind by a shorter one.
+        /// <see cref="HiddenText"/>, whichever of its characters are URL
+        /// encoded, percent encoded, or JSON escaped, and in any letter case,
+        /// as <see cref="TextReading"/> finds it. Each is looked for in the
+        /// text as it came. The License Keys' places are found first, and a
+        /// match of another value that overlaps one is left out.
         /// </summary>
         /// <param name="text">The text, or null.</param>
-        /// <param name="values">The values to hide. Empty ones are skipped.</param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="others">The other values to hide, or null.</param>
         /// <returns>The text with the values hidden.</returns>
-        internal static string Hide(string? text, IEnumerable<string?> values)
+        internal static string Hide(
+            string? text,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others = null)
         {
             if (string.IsNullOrEmpty(text))
             {
                 return string.Empty;
             }
-            var forms = values
-                .Where(v => string.IsNullOrEmpty(v) == false)
-                .SelectMany(v => FormsOf(v!))
-                .Where(f => f.Length > 0)
-                .Distinct(StringComparer.Ordinal)
-                .OrderByDescending(f => f.Length);
-            foreach (var form in forms)
-            {
-                text = text.Replace(form, HiddenText, StringComparison.Ordinal);
-            }
-            return text;
+            return TextReading.Replace(text, keys, others, HiddenText);
         }
+
+        /// <summary>
+        /// The answer to a call that worked, with each License Key replaced
+        /// by <see cref="HiddenText"/> in every string in it, member names
+        /// included, and a number that is a key replaced by
+        /// <see cref="HiddenText"/> as a string. An answer without a key is
+        /// returned as it came.
+        /// </summary>
+        /// <param name="json">The body of the answer.</param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="inReasons">
+        /// The other values the call sent, hidden only in a null reason, or
+        /// null.
+        /// </param>
+        /// <returns>The body with the values hidden.</returns>
+        internal static string HideInJson(
+            string? json,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? inReasons = null) =>
+            string.IsNullOrEmpty(json)
+                ? string.Empty
+                : TextReading.ReplaceInJson(json, keys, HiddenText, inReasons);
+
+        /// <summary>
+        /// Hides each value in text that can hold <see cref="HiddenText"/> in
+        /// place of a value already, which is not searched again.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="others">The other values to hide, or null.</param>
+        /// <returns>The text with the values replaced.</returns>
+        internal static string HideAgain(
+            string text,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others) =>
+            TextReading.Replace(
+                text, keys.Concat(new[] { HiddenText }).ToList(), others, HiddenText);
+
+        /// <summary>
+        /// Hides each value in the message of an exception that did not come
+        /// from this package, in place, so the caller gets the same object.
+        /// Nothing else on it is read or changed. An exception whose message
+        /// cannot be set is left as it is.
+        /// </summary>
+        /// <param name="exception">The exception.</param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="others">The other values to hide, or null.</param>
+        internal static void HideIn(
+            Exception exception,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others)
+        {
+#pragma warning disable CA1031 // The caller's exception is the one to see.
+            try
+            {
+                if (MessageField?.GetValue(exception) is string message)
+                {
+                    // One exception can come from many calls.
+                    var hidden = HideAgain(message, keys, others);
+                    if (hidden != message)
+                    {
+                        MessageField.SetValue(exception, hidden);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // The message stays as it is.
+            }
+#pragma warning restore CA1031
+        }
+
+        /// <summary>
+        /// The message an exception was made with, which
+        /// <see cref="Exception.Message"/> has no way to set.
+        /// </summary>
+        private static readonly FieldInfo? MessageField =
+            typeof(Exception).GetField(
+                "_message", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        /// <summary>
+        /// The values to hide for a License Key setting, being the whole
+        /// setting and, where it has several keys joined with a comma, a
+        /// vertical bar, or a semicolon, each key.
+        /// </summary>
+        /// <param name="setting">The setting, or null.</param>
+        /// <returns>The values, none of them empty.</returns>
+        internal static IReadOnlyList<string> LicenseKeys(string? setting) =>
+            new[] { setting ?? string.Empty }
+                .Concat((setting ?? string.Empty).Split(',', '|', ';')
+                    .Select(k => k.Trim()))
+                .Where(k => k.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
 
         /// <summary>
         /// Text from an answer for an error message: the values hidden
@@ -98,10 +173,14 @@ namespace FiftyOne.Did.Client
         /// leaves part of a value behind.
         /// </summary>
         /// <param name="text">The text, or null.</param>
-        /// <param name="values">The values to hide.</param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="others">The other values to hide, or null.</param>
         /// <returns>The text for the message.</returns>
-        internal static string ForMessage(string? text, IEnumerable<string?> values)
-            => DidClient.Truncate(Hide(text, values));
+        internal static string ForMessage(
+            string? text,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others = null)
+            => DidClient.Truncate(Hide(text, keys, others));
 
         /// <summary>
         /// The error for an answer with a status the call does not expect,
@@ -114,16 +193,18 @@ namespace FiftyOne.Did.Client
         /// </param>
         /// <param name="status">The status code.</param>
         /// <param name="body">The body of the answer.</param>
-        /// <param name="values">The values to hide.</param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="others">The other values to hide, or null.</param>
         /// <returns>The error to throw.</returns>
         internal static HttpRequestException Unexpected(
             string endpoint,
             HttpStatusCode status,
             string body,
-            IEnumerable<string?> values)
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others = null)
             => new HttpRequestException(
                 $"The {endpoint} endpoint answered {(int)status} "
-                + $"({status}): {ForMessage(body, values)}",
+                + $"({status}): {ForMessage(body, keys, others)}",
                 null,
                 status);
 
@@ -175,8 +256,10 @@ namespace FiftyOne.Did.Client
         /// <param name="endpointBase">
         /// The API base the request was made under, for an error.
         /// </param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="others">The other values to hide, or null.</param>
         /// <param name="cancellationToken">Cancels the call.</param>
-        /// <returns>The status code and the body.</returns>
+        /// <returns>The status code and the body as it came.</returns>
         /// <exception cref="HttpRequestException">
         /// Thrown when the answer is a redirect.
         /// </exception>
@@ -185,11 +268,14 @@ namespace FiftyOne.Did.Client
             HttpRequestMessage request,
             string endpoint,
             string endpointBase,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others,
             CancellationToken cancellationToken)
         {
             using (request)
-            using (var response = await http
-                .SendAsync(request, cancellationToken).ConfigureAwait(false))
+            using (var response = await SendAsync(
+                http, request, keys, others, cancellationToken)
+                .ConfigureAwait(false))
             {
                 var status = (int)response.StatusCode;
                 if (status >= 300 && status <= 399)
@@ -201,9 +287,54 @@ namespace FiftyOne.Did.Client
                         null,
                         response.StatusCode);
                 }
-                var body = await response.Content
-                    .ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var body = await ReadAsync(
+                    response, keys, others, cancellationToken).ConfigureAwait(false);
                 return (response.StatusCode, body);
+            }
+        }
+
+        /// <summary>
+        /// Sends the request through a transport the caller may have given,
+        /// with the values hidden in the message of an exception from it.
+        /// </summary>
+        internal static async Task<HttpResponseMessage> SendAsync(
+            HttpClient http,
+            HttpRequestMessage request,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await http.SendAsync(request, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                HideIn(exception, keys, others);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Reads the body of an answer, with the values hidden in the message
+        /// of an exception from the transport.
+        /// </summary>
+        internal static async Task<string> ReadAsync(
+            HttpResponseMessage response,
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?>? others,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await response.Content.ReadAsStringAsync(
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                HideIn(exception, keys, others);
+                throw;
             }
         }
 
@@ -221,7 +352,8 @@ namespace FiftyOne.Did.Client
         /// <param name="endpoint">The endpoint's name for a message.</param>
         /// <param name="notOffered">The message for a 404.</param>
         /// <param name="paramName">The argument a 400 names.</param>
-        /// <param name="values">The values to hide.</param>
+        /// <param name="keys">The License Keys to hide.</param>
+        /// <param name="others">The other values to hide, or null.</param>
         /// <exception cref="ArgumentException">On a 400.</exception>
         /// <exception cref="NotSupportedException">On a 404.</exception>
         /// <exception cref="HttpRequestException">
@@ -233,7 +365,8 @@ namespace FiftyOne.Did.Client
             string endpoint,
             string notOffered,
             string paramName,
-            IEnumerable<string?> values)
+            IReadOnlyList<string> keys,
+            IReadOnlyList<string?> others)
         {
             switch (status)
             {
@@ -242,112 +375,14 @@ namespace FiftyOne.Did.Client
                     return;
                 case HttpStatusCode.BadRequest:
                     throw new ArgumentException(
-                        ForMessage(DidClient.ReadErrors(body) ?? body, values),
+                        ForMessage(
+                            DidClient.ReadErrors(body) ?? body, keys, others),
                         paramName);
                 case HttpStatusCode.NotFound:
                     throw new NotSupportedException(notOffered);
                 default:
-                    throw Unexpected(endpoint, status, body, values);
+                    throw Unexpected(endpoint, status, body, keys, others);
             }
-        }
-
-        /// <summary>
-        /// The forms a value may take in an answer.
-        /// </summary>
-        private static IEnumerable<string> FormsOf(string value)
-        {
-            yield return value;
-            foreach (var url in new[]
-            {
-                Uri.EscapeDataString(value),
-                WebUtility.UrlEncode(value),
-            })
-            {
-                yield return url;
-                yield return LowerCaseEscapes(url);
-            }
-            foreach (var json in new[]
-            {
-                Unquote(JsonSerializer.Serialize(value)),
-                Unquote(JsonSerializer.Serialize(value, RelaxedJson)),
-                JsonEscaped(value, true),
-                JsonEscaped(value, false),
-            })
-            {
-                yield return json;
-                yield return json.Replace("/", "\\/", StringComparison.Ordinal);
-                yield return LowerCaseJsonEscapes(json);
-            }
-        }
-
-        private static string Unquote(string quoted)
-            => quoted.Length >= 2 ? quoted.Substring(1, quoted.Length - 2) : quoted;
-
-        /// <summary>
-        /// URL encoded text with each <c>%</c> escape in lower case.
-        /// </summary>
-        private static string LowerCaseEscapes(string encoded)
-        {
-            var result = new StringBuilder(encoded.Length);
-            for (var i = 0; i < encoded.Length; i++)
-            {
-                result.Append(encoded[i]);
-                if (encoded[i] == '%' && i + 2 < encoded.Length)
-                {
-                    result.Append(char.ToLowerInvariant(encoded[i + 1]));
-                    result.Append(char.ToLowerInvariant(encoded[i + 2]));
-                    i += 2;
-                }
-            }
-            return result.ToString();
-        }
-
-        /// <summary>
-        /// JSON text with each <c>\u</c> escape in lower case.
-        /// </summary>
-        private static string LowerCaseJsonEscapes(string json)
-        {
-            var result = new StringBuilder(json.Length);
-            for (var i = 0; i < json.Length; i++)
-            {
-                result.Append(json[i]);
-                if (json[i] == '\\' && i + 1 < json.Length)
-                {
-                    result.Append(json[i + 1]);
-                    if (json[i + 1] == 'u' && i + 5 < json.Length)
-                    {
-                        result.Append(json.Substring(i + 2, 4)
-                            .ToLowerInvariant());
-                        i += 4;
-                    }
-                    i += 1;
-                }
-            }
-            return result.ToString();
-        }
-
-        /// <summary>
-        /// The value with every character other than a letter, a digit or
-        /// one of <see cref="JsonPlain"/> written as a <c>\u</c> escape.
-        /// </summary>
-        private static string JsonEscaped(string value, bool upperCase)
-        {
-            var result = new StringBuilder(value.Length);
-            foreach (var c in value)
-            {
-                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                    (c >= '0' && c <= '9') || JsonPlain.IndexOf(c) >= 0)
-                {
-                    result.Append(c);
-                }
-                else
-                {
-                    result.Append("\\u").Append(((int)c).ToString(
-                        upperCase ? "X4" : "x4",
-                        CultureInfo.InvariantCulture));
-                }
-            }
-            return result.ToString();
         }
     }
 }

@@ -1,6 +1,6 @@
-﻿/* *********************************************************************
+/* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -70,12 +70,6 @@ namespace FiftyOne.Did.Cloud.FlowElements
         /// for the life of the process.
         /// </remarks>
         private readonly List<IAspectPropertyMetaData> _propertyTypes;
-
-        private static readonly JsonSerializerOptions JsonOptions =
-            new JsonSerializerOptions
-            {
-                Converters = { new CloudJsonConverter() },
-            };
         private ComponentMetaDataDefault _componentMetaData;
 
         /// <summary>
@@ -106,25 +100,26 @@ namespace FiftyOne.Did.Cloud.FlowElements
 
 
         /// <inheritdoc/>
-        protected override void ProcessCloudEngine(IFlowData data, I51DidData aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            I51DidData aspectData,
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
+            if (response == null) throw new ArgumentNullException(nameof(response));
 
-            // Extract data from JSON to the aspectData instance.
-            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
-                json, JsonOptions);
-            var fodidEntry = dictionary
+            var fodidEntry = response
                 .FirstOrDefault(kvp => 0 == string.Compare(
                     ElementDataKey, kvp.Key,
                     StringComparison.OrdinalIgnoreCase));
-            if (fodidEntry.Value is null)
+            // Upstream cloud service omitted the fodid block (e.g.
+            // id.usage evidence was not provided), so there is nothing to
+            // populate.
+            var propertyValues = ReadValues(fodidEntry.Value);
+            if (propertyValues == null)
             {
-                // Upstream cloud service omitted the fodid block
-                // (e.g. id.usage evidence was not provided), so
-                // there is nothing to populate.
                 return;
             }
-            var propertyValues = (Dictionary<string, object>)fodidEntry.Value;
 
             var device = CreateAPVDictionary(propertyValues, _propertyTypes);
             aspectData.PopulateFrom(device);

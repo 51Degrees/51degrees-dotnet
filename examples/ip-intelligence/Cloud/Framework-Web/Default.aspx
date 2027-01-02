@@ -146,7 +146,7 @@
                         // In a production scenario, you will probably want to handle these scenarios
                         // differently. Feel free to copy these helpers if they are useful though.
                 %>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Registered Name:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.RegisteredName.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Registered Name:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.RegisteredName.GetHumanReadable()) %></td></tr>
                 <%
                     }
                     // Get the engine that is used to make requests to the cloud service.
@@ -156,11 +156,12 @@
             </table>
 
             <%-- Town and the other properties beyond the country need a paid
-                resource key. When the key in use lacks them, say how to get
-                them. --%>
-            <% if (ExampleUtils.LacksPaidProperties(flowData.Pipeline)) { %>
+                Resource Key. When the key in use lacks them, say which key
+                the missing ones need. --%>
+            <% var missingPaidProperties = ExampleUtils.MissingPaidProperties(flowData.Pipeline); %>
+            <% if (missingPaidProperties.Count > 0) { %>
             <div class="c-eg-message" id="paid-properties">
-                <p class="c-eg-message__text"><%= ExampleUtils.PaidKeyMessageHtml("examples-cloud-framework-web-default.aspx") %></p>
+                <p class="c-eg-message__text"><%= ExampleUtils.PaidKeyMessageHtml("examples-cloud-framework-web-default.aspx", missingPaidProperties) %></p>
             </div>
             <% } %>
 
@@ -182,9 +183,9 @@
                     </thead>
                     <tbody>
                     <% foreach (var evidence in flowData.GetEvidence().AsDictionary()) { %>
-                        <tr class="c-eg-table__row <%= engine.EvidenceKeyFilter.Include(evidence.Key) ? "c-eg-table__row--used" : "c-eg-table__row--present" %>">
-                            <td class="c-eg-table__cell c-eg-table__cell--key"><%= evidence.Key %></td>
-                            <td class="c-eg-table__cell"><%= evidence.Value %></td>
+                        <tr class="c-eg-table__row <%: engine.EvidenceKeyFilter.Include(evidence.Key) ? "c-eg-table__row--used" : "c-eg-table__row--present" %>">
+                            <td class="c-eg-table__cell c-eg-table__cell--key"><%: evidence.Key %></td>
+                            <td class="c-eg-table__cell"><%: evidence.Value %></td>
                         </tr>
                     <% } %>
                     </tbody>
@@ -203,8 +204,8 @@
                     <tbody>
                     <% foreach (var key in Response.Headers.AllKeys) { %>
                         <tr class="c-eg-table__row c-eg-table__row--present">
-                            <td class="c-eg-table__cell c-eg-table__cell--key"><%= key %></td>
-                            <td class="c-eg-table__cell"><%= string.Join(", ", Response.Headers.GetValues(key)) %></td>
+                            <td class="c-eg-table__cell c-eg-table__cell--key"><%: key %></td>
+                            <td class="c-eg-table__cell"><%: string.Join(", ", Response.Headers.GetValues(key)) %></td>
                         </tr>
                     <% } %>
                     </tbody>

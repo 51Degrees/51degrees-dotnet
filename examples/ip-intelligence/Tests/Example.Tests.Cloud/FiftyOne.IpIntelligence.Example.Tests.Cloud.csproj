@@ -36,4 +36,9 @@
     <ProjectReference Include="..\..\Cloud\Mixed\GettingStarted-Web\GettingStarted-Web.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\..\device-detection\Tests\Shared\LoopbackHttpListener.cs" Link="LoopbackHttpListener.cs" />
+    <Compile Include="..\..\..\device-detection\Tests\Shared\StandInShutdown.cs" Link="StandInShutdown.cs" />
+  </ItemGroup>
+
 </Project>

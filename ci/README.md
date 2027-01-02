@@ -4,10 +4,13 @@ The scripts here are what the shared 51Degrees workflows call, in the order
 the [common-ci](https://github.com/51Degrees/common-ci) README describes.
 [`packages.json`](packages.json) lists the NuGet packages, with their
 folders, the packages each depends on and the property holding each one's
-version. [`families.json`](families.json) lists the folders that came from
-separate repositories, with the solutions each builds. `packages.ps1` reads
-both and holds the rest of what is particular to this repository, which is
-the native engines and the examples.
+version. A package packed from a nuspec names it in `Nuspec`. Its
+`NotDeclared` lists the third party packages its projects reference that the
+nuspec leaves out on purpose, with the reason, as `{"<id>": "<reason>"}`.
+[`families.json`](families.json) lists the folders that came from separate
+repositories, with the solutions each builds. `packages.ps1` reads both and
+holds the rest of what is particular to this repository, which is the native
+engines and the examples.
 
 ## Versions
 
@@ -43,7 +46,7 @@ which the patch numbers follow it.
 Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 ```
 
-[`.github/workflows/ci-script-tests.yml`](../.github/workflows/ci-script-tests.yml) runs every `ci/*.Tests.ps1` this way on Linux and Windows, for a pull request that changes `ci` and for a push to `rc` or `main`.
+`bare-sites.Tests.ps1` tests the functions `test-bare-sites.ps1` uses, which don't need the .NET Framework. [`.github/workflows/ci-script-tests.yml`](../.github/workflows/ci-script-tests.yml) runs every `ci/*.Tests.ps1` this way on Linux and Windows, for a pull request that changes `ci` and a push to `rc` or `main`.
 
 ## What runs where
 
@@ -51,8 +54,9 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | --- | --- | --- |
 | `fetch-assets.ps1` | Data files into the `cxx` data submodules | Same |
 | `setup-environment.ps1` | The data file paths, the https certificate and the browser driver settings | Same |
-| `build-project.ps1` | Every family and the examples, Project mode, and on the x64 msbuild job the pages of the .NET Framework sites | |
+| `build-project.ps1` | Every family and the examples, Project mode, and on the x64 msbuild job the pages of the .NET Framework sites. That job first checks that every nuspec declares what its projects reference | |
 | `run-unit-tests.ps1` | The library tests | |
+| `check-tests-ran.ps1` | Called by `run-unit-tests.ps1`, fails when a results file has no tests | |
 | `get-next-package-version.ps1` | | Prints the plan, each package's last and next version and why it is or is not released |
 | `release-plan-filter.ps1` | | Called by the plan, leaves out a project file or nuspec whose only changes are to package metadata |
 | `package-update-required.ps1` | | Whether the plan releases any package |
@@ -61,13 +65,14 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | `build-package.ps1` | | Packs the packages the plan releases, signs once |
 | `install-package.ps1` | | Rebuilds the examples against the packages |
 | `run-integration-tests.ps1` | The example tests and the Selenium contract | Same, against the packages |
+| `test-bare-sites.ps1` | Called by `run-integration-tests.ps1` on the Windows x64 msbuild job. Packs FiftyOne.Pipeline.Web and its FiftyOne dependencies from the branch, then tests it as a publish would. A nightly or publish that builds no FiftyOne.Pipeline.Web package packs it from the branch in the same way | Called by `run-integration-tests.ps1` on Windows. Installs FiftyOne.Pipeline.Web into bare .NET Framework sites by PackageReference and by packages.config, and fails unless each serves a page and the 51Degrees JavaScript |
 | `run-performance-tests.ps1` | The console examples, and the web overhead with the User-Agents `evidence-user-agents.ps1` writes from the YAML evidence | Same |
 | `publish-package.ps1` | | Pushes, tags each package in one push, opens the versions pull request |
 
 [`.github/workflows/examples-published.yml`](../.github/workflows/examples-published.yml)
 tests the examples against the packages a customer installs today. It runs
 nightly, by hand, from another workflow through `workflow_call`, and on a pull
-request that changes it or its two scripts.
+request that changes it, its scripts, or `unreleased-examples.json`.
 `build-examples-against-published.ps1` asks nuget.org for the newest listed
 version of every package in `packages.json`, changes the references of the
 pipeline and location examples and their tests from the package projects to
@@ -78,6 +83,10 @@ package project was built. `test-examples-against-published.ps1` fails when a
 key or free data file the tests read is missing, runs the example tests as
 `run-integration-tests.ps1` does on the free data files, and lists every test
 that did not pass in the job summary.
+An example or test that needs a change not yet released goes in
+`unreleased-examples.json`, with the last version that doesn't have the change.
+`get-left-out-examples.ps1` leaves it out until a later version is published, and
+the job summary names it.
 
 `select-options.ps1` chooses the entries a pull request runs. The standard set
 is `Ubuntu_x64_Release`, with the Selenium contract, and `Windows_x64_Release`,

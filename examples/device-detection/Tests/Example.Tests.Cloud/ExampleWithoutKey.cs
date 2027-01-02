@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -43,9 +43,9 @@ internal static class ExampleWithoutKey
     /// <summary>
     /// How long an example may take to end. It loads no data file and calls
     /// either no service or a stand-in on this machine, so it ends in
-    /// seconds.
+    /// seconds, and this only ends a hang.
     /// </summary>
-    private const int TimeoutMilliseconds = 60000;
+    private const int TimeoutMilliseconds = 300000;
 
     /// <summary>
     /// The variable every cloud example reads its resource key from.

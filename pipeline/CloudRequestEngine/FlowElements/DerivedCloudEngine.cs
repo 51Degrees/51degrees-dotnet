@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -262,6 +262,50 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
+        /// The text of a log entry about an error of any element, with every
+        /// sealed result, transaction, and challenge in the Evidence left
+        /// out, in a Pipeline with no Cloud Request Engine too. The License
+        /// Keys of any the Pipeline has are left out first, and the
+        /// transactions they keep are left out too.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md">Specification</see>
+        /// </summary>
+        /// <param name="exception">The error.</param>
+        /// <param name="text">The text to log.</param>
+        /// <param name="element">The element that reports the error.</param>
+        /// <param name="data">The flow data, or null.</param>
+        /// <returns>
+        /// The text with the values hidden, or null where it has none.
+        /// </returns>
+        protected override string ErrorLogText(
+            Exception exception,
+            string text,
+            IFlowElement element,
+            IFlowData data)
+        {
+            if (data == null)
+            {
+                return null;
+            }
+#pragma warning disable CA1031 // A log entry must not raise an error.
+            try
+            {
+                var hidden = HiddenText.HideAgain(
+                    text,
+                    data.Pipeline == null
+                        ? Array.Empty<string>()
+                        : CloudRequestEngine.LicenseKeysOf(
+                            new[] { data.Pipeline }),
+                    CloudRequestEngine.ValuesOf(data));
+                return hidden == text ? null : hidden;
+            }
+            catch (Exception)
+            {
+                return CloudRequestEngine.UNREADABLE_ERROR;
+            }
+#pragma warning restore CA1031
+        }
+
+        /// <summary>
         /// A value of one of the two Properties with no value, and the
         /// reason, in a Pipeline with no Cloud Request Engine.
         /// </summary>
@@ -275,33 +319,30 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         protected override void ProcessCloudEngine(
             IFlowData data,
             IDerivedCloudData aspectData,
-            string json)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null)
             {
                 throw new ArgumentNullException(nameof(aspectData));
             }
-            Dictionary<string, object> values;
-            using (var document = ParseObject(json))
+            var derived = ObjectIn(
+                response, Constants.DERIVED_ELEMENT_DATA_KEY);
+            if (derived == null)
             {
-                var derived = Derived(document.RootElement);
-                if (derived == null)
-                {
-                    return;
-                }
-                // Only the two Properties, with the reason beside each where
-                // the cloud service gives it as null.
-                values = derived.Value.EnumerateObject()
-                    .Where(p => _propertyTypes.Any(t =>
-                        p.Name.StartsWith(t.Name, StringComparison.OrdinalIgnoreCase) &&
-                        (p.Name.Length == t.Name.Length ||
-                        p.Name.Substring(t.Name.Length).Equals(
-                            "nullreason", StringComparison.OrdinalIgnoreCase))))
-                    .ToDictionary(
-                        p => p.Name,
-                        p => (object)CloudPassThroughEngine.ValueText(p.Value),
-                        StringComparer.OrdinalIgnoreCase);
+                return;
             }
+            // Only the two Properties, with the reason beside each where
+            // the cloud service gives it as null.
+            var values = derived
+                .Where(p => _propertyTypes.Any(t =>
+                    p.Key.StartsWith(t.Name, StringComparison.OrdinalIgnoreCase) &&
+                    (p.Key.Length == t.Name.Length ||
+                    p.Key.Substring(t.Name.Length).Equals(
+                        "nullreason", StringComparison.OrdinalIgnoreCase))))
+                .ToDictionary(
+                    p => p.Key,
+                    p => (object)JsonValueText.Of(p.Value),
+                    StringComparer.OrdinalIgnoreCase);
             // HumanConfidence is only ever one of its own values, so other
             // text reads as a missing value.
             var notAValue =
@@ -369,56 +410,48 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 return NotRedeemed(FailureReason(data, failure));
             }
-            JsonDocument document;
+            IReadOnlyDictionary<string, JsonElement> response;
             try
             {
-                document = ParseObject(json);
+                response = CloudRequestData.Parse(json);
             }
             catch (JsonException)
             {
                 return NotRedeemed(NOT_REDEEMED_REQUEST_FAILED);
             }
-            string text;
-            string sourceText;
-            using (document)
+            var derived = ObjectIn(
+                response, Constants.DERIVED_ELEMENT_DATA_KEY);
+            if (derived == null)
             {
-                var derived = Derived(document.RootElement);
-                if (derived == null)
-                {
-                    return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
-                }
-                var hasSource = CloudPassThroughEngine.TryGetMember(
-                    derived.Value,
-                    Constants.HUMAN_CONFIDENCE_SOURCE,
-                    out var source);
-                if (hasSource && source.ValueKind == JsonValueKind.Null)
-                {
-                    // The remote server's reason names the redemption's
-                    // status, and is given unchanged. Without one, the cases
-                    // below are taken in order.
-                    CloudPassThroughEngine.TryGetMember(
-                        derived.Value,
-                        Constants.HUMAN_CONFIDENCE_SOURCE + "nullreason",
-                        out var reason);
-                    if (string.IsNullOrEmpty(Text(reason)) == false)
-                    {
-                        return NotRedeemed(Text(reason));
-                    }
-                }
-                if (CloudPassThroughEngine.TryGetMember(
-                    derived.Value,
-                    Constants.HUMAN_CONFIDENCE,
-                    out var value) == false)
-                {
-                    return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
-                }
-                text = Text(value);
-                sourceText = Text(source);
+                return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
             }
+            var source = CloudRequestData.ValueIn(
+                derived, Constants.HUMAN_CONFIDENCE_SOURCE);
+            if (source.ValueKind == JsonValueKind.Null)
+            {
+                // The remote server's reason names the redemption's
+                // status, and is given unchanged. Without one, the cases
+                // below are taken in order.
+                var reason = Text(CloudRequestData.ValueIn(
+                    derived,
+                    Constants.HUMAN_CONFIDENCE_SOURCE + "nullreason"));
+                if (string.IsNullOrEmpty(reason) == false)
+                {
+                    return NotRedeemed(reason);
+                }
+            }
+            var value = CloudRequestData.ValueIn(
+                derived, Constants.HUMAN_CONFIDENCE);
+            if (value.ValueKind == JsonValueKind.Undefined)
+            {
+                return NotRedeemed(NOT_REDEEMED_NO_DERIVED);
+            }
+            var text = Text(value);
             if (REDEEMED_VALUES.Contains(text, StringComparer.Ordinal) == false)
             {
                 return NotRedeemed(NOT_REDEEMED_NOT_A_VALUE);
             }
+            var sourceText = Text(source);
             if (SOURCE_VALUES.Contains(sourceText, StringComparer.Ordinal) == false)
             {
                 return NotRedeemed(NOT_REDEEMED_NOT_A_SOURCE);
@@ -550,37 +583,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 failure = ex;
             }
             return false;
-        }
-
-        /// <summary>
-        /// The <c>derived</c> member of a response, in any letter case, or
-        /// null where there is none.
-        /// </summary>
-        private static JsonElement? Derived(JsonElement response) =>
-            CloudPassThroughEngine.TryGetMember(
-                response,
-                Constants.DERIVED_ELEMENT_DATA_KEY,
-                out var derived) &&
-            derived.ValueKind == JsonValueKind.Object
-                ? derived
-                : (JsonElement?)null;
-
-        /// <summary>
-        /// Parses a response that must be a JSON object.
-        /// </summary>
-        /// <exception cref="JsonException">
-        /// The response is not JSON, or not a JSON object.
-        /// </exception>
-        private static JsonDocument ParseObject(string json)
-        {
-            var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                document.Dispose();
-                throw new JsonException(
-                    "The cloud response is not a JSON object.");
-            }
-            return document;
         }
     }
 }

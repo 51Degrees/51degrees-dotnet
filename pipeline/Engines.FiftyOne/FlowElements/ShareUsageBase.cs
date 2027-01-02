@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -105,6 +105,14 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             /// </summary>
             public Dictionary<string, Dictionary<string, string>> EvidenceData { get; private set; } =
                 new Dictionary<string, Dictionary<string, string>>();
+
+            /// <summary>
+            /// The first part and the rest of the key of each evidence value
+            /// in <see cref="EvidenceData"/> that was cut to the longest
+            /// that is shared.
+            /// </summary>
+            internal HashSet<(string Category, string Field)> Truncated { get; } =
+                new HashSet<(string, string)>();
         }
 
         /// <summary>
@@ -573,6 +581,20 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         internal virtual TimeSpan ClockNow => ShareUsageBackOff.Now;
 
         /// <summary>
+        /// Waits out a pause, or a part of one, whose end is measured on
+        /// <see cref="ClockNow"/>.
+        /// </summary>
+        /// <param name="delay">
+        /// How long to wait.
+        /// </param>
+        /// <param name="cancel">
+        /// Ends the wait at once when canceled.
+        /// </param>
+        internal virtual Task DelayAsync(
+            TimeSpan delay, CancellationToken cancel) =>
+            Task.Delay(delay, cancel);
+
+        /// <summary>
         /// The longest in milliseconds that a send waits for the address of
         /// this machine.
         /// </summary>
@@ -628,6 +650,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             get => _sendDataTask;
             private set => _sendDataTask = value;
         }
+
+        /// <summary>
+        /// The sending that disposal started, which can still be running
+        /// once disposal has given up on it. Null until disposal starts.
+        /// </summary>
+        internal Task DisposeTask { get; private set; }
 
 
         /// <summary>
@@ -866,9 +894,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// <see cref="IFlowData"/> instance should be shared or not.
         /// </param>
         /// <param name="shareAllEvidence">
-        /// If true, all evidence will be shared and
-        /// the blockedHttpHeaders and includedQueryStringParameters
-        /// parameters will be ignored.
+        /// If true, all evidence but what is never shared will be shared
+        /// and the blockedHttpHeaders and includedQueryStringParameters
+        /// parameters will be ignored. The Authorization and
+        /// Proxy-Authorization headers are never shared, and Referer is
+        /// shared without its query string.
         /// </param>
         /// <param name="failHandler">
         /// Obsolete. This parameter is no longer used.
@@ -978,9 +1008,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// <see cref="IFlowData"/> instance should be shared or not.
         /// </param>
         /// <param name="shareAllEvidence">
-        /// If true, all evidence will be shared and
-        /// the blockedHttpHeaders and includedQueryStringParameters
-        /// parameters will be ignored.
+        /// If true, all evidence but what is never shared will be shared
+        /// and the blockedHttpHeaders and includedQueryStringParameters
+        /// parameters will be ignored. The Authorization and
+        /// Proxy-Authorization headers are never shared, and Referer is
+        /// shared without its query string.
         /// </param>
         /// <param name="failuresToEnterRecovery">
         /// The number of failed sends within the failures window that
@@ -1089,10 +1121,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             }
             else
             {
-                // Create evidence filters what will allow all evidence to
-                // be shared. No cookie but the 51D_ ones is shared, so the
-                // tracker is told the session cookie, as it is when only
-                // some evidence is shared.
+                // Create evidence filters that will allow all evidence but
+                // what is never shared. No cookie but the 51D_ ones is
+                // shared, so the tracker is told the session cookie, as it
+                // is when only some evidence is shared.
                 _sharedEvidenceFilter = new EvidenceKeyFilterShareUsage();
                 _trackerEvidenceFilter = new EvidenceKeyFilterShareUsageTracker(
                     trackSession,
@@ -1201,8 +1233,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                     while (EvidenceCollection.Count > 0 &&
                         stop.IsCancellationRequested == false)
                     {
-                        if (_backOff.Remaining(ShareUsageBackOff.Now) >
-                            TimeSpan.Zero)
+                        if (_backOff.Remaining(ClockNow) > TimeSpan.Zero)
                         {
                             Logger.LogInformation(string.Format(
                                 CultureInfo.InvariantCulture,
@@ -1215,6 +1246,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                         SendOnceAsync().GetAwaiter().GetResult();
                     }
                 });
+                DisposeTask = flush;
                 if (flush.Wait(DisposeTimeoutMilliseconds) == false)
                 {
                     stop.Cancel();
@@ -1396,13 +1428,15 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                         }
 
                         // Get the evidence value.
-                        string evidenceValue = entry.Value.ToString();
+                        string evidenceValue = SentEvidence.Value(
+                            entry.Key, entry.Value).ToString();
                         // If the value is longer than the permitted length 
                         // then truncate it.
-                        if (evidenceValue.Length > Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH)
+                        var end = EndOfSharedValue(evidenceValue);
+                        if (end < evidenceValue.Length)
                         {
-                            evidenceValue = "[TRUNCATED BY USAGE SHARING] " +
-                                evidenceValue.Remove(Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH);
+                            evidenceValue = evidenceValue.Remove(end);
+                            data.Truncated.Add((category, field));
                         }
 
                         // Add the evidence to the dictionary.
@@ -1418,6 +1452,29 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             }
 
             return data;
+        }
+
+        /// <summary>
+        /// Where a value is cut to the longest that is shared, which is its
+        /// own length when it is no longer than that. The limit counts
+        /// Unicode code points, so a surrogate pair is one and is never
+        /// split.
+        /// </summary>
+        private static int EndOfSharedValue(string value)
+        {
+            if (value.Length <= Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH)
+            {
+                return value.Length;
+            }
+            var end = 0;
+            for (var count = 0;
+                count < Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH &&
+                    end < value.Length;
+                count++)
+            {
+                end += char.IsSurrogatePair(value, end) ? 2 : 1;
+            }
+            return end;
         }
 
         /// <summary>
@@ -1470,10 +1527,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                 do
                 {
                     TimeSpan pause;
-                    while ((pause = _backOff.Remaining(ShareUsageBackOff.Now)) >
+                    while ((pause = _backOff.Remaining(ClockNow)) >
                         TimeSpan.Zero)
                     {
-                        await Task.Delay(
+                        await DelayAsync(
                             pause < LongestWait ? pause : LongestWait,
                             closing).ConfigureAwait(false);
                     }
@@ -1518,7 +1575,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
 
             if (_sendFailed)
             {
-                var pause = _backOff.Failed(ShareUsageBackOff.Now);
+                var pause = _backOff.Failed(ClockNow);
                 if (pause > TimeSpan.Zero)
                 {
                     Logger.LogWarning(string.Format(
@@ -1588,14 +1645,14 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                 throw new ArgumentNullException(nameof(data));
             }
 
-            // Used to record whether the evidence within a flow data contains invalid XML
-            // characters such as control characters.
-            var flagBadSchema = false;
+            // Whether anything in the record has a character that XML does not
+            // allow, which the BadSchema element says.
+            var anyEscaped = false;
 
             // The identifier of this element, the same in every record
             writer.WriteElementString("ProcessId", _processId);
             // The SessionID used to track a series of requests
-            writer.WriteElementString("SessionId", data.SessionId);
+            writer.WriteElementString("SessionId", Encode(data.SessionId, ref anyEscaped));
             // The sequence number of the request in a series of requests.
             writer.WriteElementString("Sequence", data.Sequence.ToString(
                 CultureInfo.InvariantCulture));
@@ -1604,7 +1661,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                 "yyyy-MM-ddTHH:mm:ss", 
                 CultureInfo.InvariantCulture));
             // The client IP of the request
-            writer.WriteElementString("ClientIP", data.ClientIP);
+            writer.WriteElementString("ClientIP", Encode(data.ClientIP, ref anyEscaped));
             // The values that do not change while the element lives, in the
             // first record, once an hour, and once the address of this
             // machine is known when they were written without it
@@ -1619,12 +1676,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             {
                 foreach (var entry in category.Value)
                 {
+                    var escaped = false;
+                    var value = EncodeInvalidXMLChars(entry.Value, ref escaped);
                     if (category.Key.Length > 0)
                     {
                         writer.WriteStartElement(category.Key);
-                        writer.WriteAttributeString("Name", EncodeInvalidXMLChars(entry.Key, ref flagBadSchema));
-                        writer.WriteCData(EncodeInvalidXMLChars(entry.Value, ref flagBadSchema));
-                        writer.WriteEndElement();
                     }
                     else
                     {
@@ -1637,19 +1693,41 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
                             entry.Key.Substring(
                                 Core.Constants.EVIDENCE_SEPERATOR.Length) :
                             entry.Key;
-                        writer.WriteElementString(
-                            EncodeInvalidXMLChars(name, ref flagBadSchema),
-                            EncodeInvalidXMLChars(
-                                entry.Value, ref flagBadSchema));
+                        writer.WriteStartElement(Encode(name, ref anyEscaped));
                     }
+                    // Say how the value differs from the evidence.
+                    if (escaped)
+                    {
+                        anyEscaped = true;
+                        writer.WriteAttributeString("escaped", "true");
+                    }
+                    if (data.Truncated.Contains((category.Key, entry.Key)))
+                    {
+                        writer.WriteAttributeString("truncated", "true");
+                    }
+                    if (category.Key.Length > 0)
+                    {
+                        writer.WriteAttributeString(
+                            "Name", Encode(entry.Key, ref anyEscaped));
+                    }
+                    writer.WriteString(value);
+                    writer.WriteEndElement();
                 }
             }
-            // If any written value contained invalid characters, add the 'BadSchema' element.
-            if (flagBadSchema)
+            // Kept for a reader that looks for it. The escaped attribute
+            // replaces it, and the next minor version leaves it out.
+            if (anyEscaped)
             {
                 writer.WriteElementString("BadSchema", "true");
             }
         }
+
+        /// <summary>
+        /// The text with each character XML does not allow replaced, or null
+        /// for null. The flag is set where one was.
+        /// </summary>
+        private string Encode(string text, ref bool escaped) =>
+            text == null ? null : EncodeInvalidXMLChars(text, ref escaped);
 
         /// <summary>
         /// The invariant values for the record being written, or null when
@@ -1785,8 +1863,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
         /// The text to encode
         /// </param>
         /// <param name="flagBadSchema">
-        /// A flag storing whether this usage message inculdes any invalid characters 
-        /// that we have had to encod.
+        /// Set to true if the text has a character that is replaced, and
+        /// left as it is if not.
         /// </param>
         /// <returns>
         /// The encoded version of <paramref name="text"/>
@@ -1802,8 +1880,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.FlowElements
             }
 
             // Validate characters in string. If not valid check chars 
-            // individually and build new string with encoded chars. Set _flag 
-            // to add "bad schema" element into usage data.
+            // individually and build new string with encoded chars.
 
             try
             {

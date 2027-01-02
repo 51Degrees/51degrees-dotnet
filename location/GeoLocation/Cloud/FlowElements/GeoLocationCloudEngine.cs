@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -59,7 +59,7 @@ namespace FiftyOne.GeoLocation.Cloud
         /// This engine needs no evidence as it works from the response
         /// from the <see cref="ICloudRequestEngine"/>.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>());
 
         /// <summary>
@@ -67,12 +67,6 @@ namespace FiftyOne.GeoLocation.Cloud
         /// this engine.
         /// </summary>
         public string DataProviderPrefix { get; private set; }
-
-        private static readonly JsonSerializerOptions JSON_OPTIONS =
-            new JsonSerializerOptions()
-            {
-                Converters = { new CloudJsonConverter() },
-            };
 
         /// <summary>
         /// Constructor
@@ -132,9 +126,8 @@ namespace FiftyOne.GeoLocation.Cloud
         /// <param name="aspectData">
         /// The <see cref="IGeoData"/> instance to populate with values.
         /// </param>
-        /// <param name="json">
-        /// The JSON data from the <see cref="CloudRequestEngine"/> 
-        /// response.
+        /// <param name="response">
+        /// The response from the <see cref="CloudRequestEngine"/>.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown if a required parameter is null
@@ -143,21 +136,21 @@ namespace FiftyOne.GeoLocation.Cloud
         /// Thrown if the current pipeline configuration does not allow this
         /// engine to perform processing.
         /// </exception>
-        protected override void ProcessCloudEngine(IFlowData data, IGeoData aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            IGeoData aspectData,
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null) throw new ArgumentNullException(nameof(aspectData));
             
-            // Extract data from JSON to the aspectData instance.
-            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
-                json, JSON_OPTIONS);
             // A response with no section for this engine leaves its data
             // without values.
-            if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
-                section == null)
+            var propertyValues = ReadSection(
+                response, ElementDataKey);
+            if (propertyValues == null)
             {
                 return;
             }
-            var propertyValues = (Dictionary<string, object>)section;
 
             var location = CreateAPVDictionary(
                 propertyValues, PropertiesForResponse.ToList());

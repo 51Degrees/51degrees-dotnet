@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -80,7 +80,7 @@ namespace Examples.ClientSideEvidence.Shared
         public override string ElementDataKey => "starsign";
 
         // The only item of evidence needed is "date-of-birth".
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>() { "cookie.date-of-birth" });
 
         public override IList<IElementPropertyMetaData> Properties =>
@@ -107,8 +107,9 @@ namespace Examples.ClientSideEvidence.Shared
                 string[] dateSections = dateString.Split('/');
                 try
                 {
+                    // Any leap year, so that 29 February is a date.
                     monthAndDay = new DateTime(
-                        1,
+                        2000,
                         int.Parse(dateSections[1]),
                         int.Parse(dateSections[0]));
                     validDateOfBirth = true;
@@ -123,8 +124,7 @@ namespace Examples.ClientSideEvidence.Shared
                 // "date-of-birth" is valid, so set the star sign.
                 foreach (var starSign in _starSigns)
                 {
-                    if (monthAndDay > starSign.Start &&
-                        monthAndDay < starSign.End)
+                    if (starSign.Contains(monthAndDay))
                     {
                         // The star sign has been found, so set it in the
                         // results.

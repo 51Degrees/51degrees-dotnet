@@ -12,7 +12,12 @@ $IisExpress = Join-Path $env:ProgramFiles "IIS Express/iisexpress.exe"
 $FirstPort = 8181
 $RequestTimeoutSeconds = 300
 $UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 " +
+    "(<1> & more)"
+# The Device Detection on-premise page lists the User-Agent in its evidence, and
+# shows the end of it as it is, so its HTML has the characters escaped. IP
+# Intelligence takes no User-Agent, so its page doesn't list one.
+$Evidence = @("(&lt;1&gt; &amp; more)")
 $NoKey = @(
     "_51DEGREES_RESOURCE_KEY",
     "51degrees.com/configure/",
@@ -32,7 +37,8 @@ $FreeFiles = [ordered]@{
 $Sites = @(
     @{
         Path = "examples/device-detection/OnPremise/Framework-Web"
-        Expect = @("Detection results", "The paid data file adds") + $FindOutMore
+        Expect = @("Detection results", "The paid data file adds") +
+            $FindOutMore + $Evidence
     },
     @{
         Path = "examples/ip-intelligence/OnPremise/Framework-Web"
@@ -50,23 +56,24 @@ $Sites = @(
     }
 )
 
-# IIS Express takes a moment to start listening, so the page is asked for
-# once the port accepts a connection, rather than retried.
+# Windows accepts connections on the port as soon as IIS Express registers its
+# address, and answers 503 itself until IIS Express is ready. So the page is
+# asked for once IIS Express says that it is running.
 $StartTimeoutSeconds = 60
-function Wait-ForPort([int]$Port) {
+$RunningMessage = "IIS Express is running"
+function Wait-ForSite([Diagnostics.Process]$Server, [string]$Output) {
     $deadline = (Get-Date).AddSeconds($StartTimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
-        $client = [Net.Sockets.TcpClient]::new()
-        try {
-            $client.Connect("localhost", $Port)
+        if (Select-String -Path $Output -SimpleMatch $RunningMessage `
+            -Quiet -ErrorAction SilentlyContinue) {
             return
-        } catch {
-            Start-Sleep -Milliseconds 250
-        } finally {
-            $client.Dispose()
         }
+        if ($Server.HasExited) {
+            throw "IIS Express stopped before it was running"
+        }
+        Start-Sleep -Milliseconds 250
     }
-    throw "IIS Express did not listen on port $Port within $StartTimeoutSeconds seconds"
+    throw "IIS Express was not running within $StartTimeoutSeconds seconds"
 }
 
 if (-not (Test-Path $IisExpress)) {
@@ -117,7 +124,7 @@ try {
         $problems = @()
         $watch = [Diagnostics.Stopwatch]::StartNew()
         try {
-            Wait-ForPort $port
+            Wait-ForSite $server $output
             $response = Invoke-WebRequest "http://localhost:$port/" `
                 -SkipHttpErrorCheck `
                 -TimeoutSec $RequestTimeoutSeconds `

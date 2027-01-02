@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -33,8 +34,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
     /// Custom JsonConverter for use when deserialising data from 51Degrees
     /// cloud service.
     /// The converter converts integer values to Int32 instead of Int64, an
-    /// integer too large for Int32 to Int64, other numbers to double, a JSON array of objects to a
-    /// <![CDATA[List<object>]]> of dictionaries, any other JSON array to a
+    /// integer too large for Int32 to Int64, other numbers to double, a JSON
+    /// array of objects to a <![CDATA[List<object>]]> of dictionaries, any other JSON array to a
     /// <![CDATA[List<string>]]> of its items' text, and a JSON object to a
     /// <![CDATA[Dictionary<string, object>]]> in the same way.
     /// </summary>
@@ -62,7 +63,16 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
         {
             using (var document = JsonDocument.ParseValue(ref reader))
             {
-                return ReadObject(document.RootElement);
+                var text = document.RootElement.GetRawText();
+                var readable = JsonSurrogates.Replace(text);
+                if (ReferenceEquals(text, readable))
+                {
+                    return ReadObject(document.RootElement);
+                }
+                using (var replaced = JsonDocument.Parse(readable))
+                {
+                    return ReadObject(replaced.RootElement);
+                }
             }
         }
 
@@ -89,7 +99,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
             throw new NotSupportedException();
         }
 
-        private static Dictionary<string, object> ReadObject(JsonElement element)
+        /// <summary>
+        /// The values of a JSON object by name. Where a name is there more
+        /// than once, the last one counts.
+        /// </summary>
+        internal static Dictionary<string, object> ReadObject(
+            JsonElement element)
         {
             if (element.ValueKind != JsonValueKind.Object)
             {
@@ -101,7 +116,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
             var result = new Dictionary<string, object>();
             foreach (var property in element.EnumerateObject())
             {
-                result.Add(property.Name, ReadValue(property.Value));
+                result[property.Name] = ReadValue(property.Value);
             }
             return result;
         }
@@ -115,8 +130,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
                     var nonString = false;
                     foreach (var item in element.EnumerateArray())
                     {
-                        if (item.ValueKind == JsonValueKind.Object ||
-                            item.ValueKind == JsonValueKind.Array)
+                        if (item.ValueKind == JsonValueKind.Object)
+                        {
+                            list.Add(ReadObject(item));
+                            nonString = true;
+                        }
+                        else if (item.ValueKind == JsonValueKind.Array)
                         {
                             list.Add(ReadValue(item));
                             nonString = true;
@@ -145,7 +164,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
                 case JsonValueKind.False:
                     return false;
                 case JsonValueKind.Object:
-                    return ReadObject(element);
+                    return new CloudJsonObject(element, ReadObject(element));
                 default:
                     return null;
             }

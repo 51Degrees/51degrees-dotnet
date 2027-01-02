@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -32,6 +32,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
     /// </summary>
     internal sealed class SignatureAgentEntry
     {
+        private const string DataPrefix = "data:";
+
         /// <summary>
         /// The label of the member, which the covered component
         /// '"signature-agent";key="&lt;label&gt;"' names. The bare quoted
@@ -95,6 +97,43 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             bool allowLegacyForm,
             out IList<SignatureAgentEntry> entries)
         {
+            return TryParse(
+                header,
+                allowLegacyForm,
+                StringComparer.Ordinal,
+                out entries,
+                out _);
+        }
+
+        /// <summary>
+        /// Parse the 'Signature-Agent' header.
+        /// </summary>
+        /// <param name="header">The header value.</param>
+        /// <param name="allowLegacyForm">
+        /// True when the bare quoted string form, which carries no label, is
+        /// accepted.
+        /// </param>
+        /// <param name="comparer">
+        /// What compares the keys of members and parameters, which is
+        /// ordinal.
+        /// </param>
+        /// <param name="entries">The members parsed.</param>
+        /// <param name="dictionary">
+        /// The header as the dictionary it is, or null for the bare quoted
+        /// string form.
+        /// </param>
+        /// <returns>
+        /// False when the header could not be read, which the element
+        /// reports as Malformed.
+        /// </returns>
+        public static bool TryParse(
+            string header,
+            bool allowLegacyForm,
+            IEqualityComparer<string> comparer,
+            out IList<SignatureAgentEntry> entries,
+            out SfDictionary dictionary)
+        {
+            dictionary = null;
             entries = null;
             if (header == null)
             {
@@ -102,7 +141,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             }
 
             var result = new List<SignatureAgentEntry>();
-            var trimmed = header.Trim();
+            var trimmed = header.Trim(' ', '\t');
             if (trimmed.Length > 0 && trimmed[0] == '"')
             {
                 // The bare quoted string form that the earlier drafts used.
@@ -126,7 +165,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             }
 
             if (StructuredFieldParser.TryParseDictionary(
-                header, out var dictionary) == false)
+                header, comparer, out dictionary) == false)
             {
                 return false;
             }
@@ -159,8 +198,12 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 return false;
             }
 
-            var type = item.GetStringParameter("type") ??
-                Constants.AGENT_TYPE_DIRECTORY;
+            // Only a member with no type is of type directory by default. A
+            // type that is neither a String nor a Token gives null here,
+            // which is none of the three types.
+            var type = item.TryGetParameter("type", out _)
+                ? item.GetStringParameter("type")
+                : Constants.AGENT_TYPE_DIRECTORY;
             if (string.Equals(
                     type, Constants.AGENT_TYPE_DIRECTORY,
                     StringComparison.Ordinal) == false &&
@@ -174,15 +217,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 return false;
             }
 
-            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) == false)
-            {
-                return false;
-            }
-
             // A directory may be carried inline in a 'data:' URI, which
             // needs no fetch at all.
-            if (string.Equals(
-                uri.Scheme, "data", StringComparison.OrdinalIgnoreCase))
+            if (value.StartsWith(
+                DataPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 if (string.Equals(
                         type, Constants.AGENT_TYPE_DIRECTORY,
@@ -199,9 +237,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             // A key fetched over plain HTTP proves nothing about the agent,
             // so this element requires HTTPS even though the draft allows
             // HTTP.
-            if (string.Equals(
-                uri.Scheme, Uri.UriSchemeHttps,
-                StringComparison.OrdinalIgnoreCase) == false)
+            if (AgentAddress.TryParse(value, out var address) == false)
             {
                 return false;
             }
@@ -217,14 +253,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
                 // by joining text, so a member ending in '#' or '?' would
                 // turn the well known path into a fragment or a query and
                 // let the sender choose the whole address fetched.
-                if (uri.PathAndQuery != "/" ||
-                    string.IsNullOrEmpty(uri.Fragment) == false ||
-                    string.IsNullOrEmpty(uri.UserInfo) == false)
+                if (address.IsOrigin == false)
                 {
                     return false;
                 }
-                keyUrl = uri.GetLeftPart(UriPartial.Authority) +
-                    Constants.DIRECTORY_PATH;
+                keyUrl = address.Origin + Constants.DIRECTORY_PATH;
             }
             else
             {
@@ -243,7 +276,8 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             {
                 return false;
             }
-            var metadata = value.Substring(5, comma - 5);
+            var metadata = value.Substring(
+                DataPrefix.Length, comma - DataPrefix.Length);
             var payload = value.Substring(comma + 1);
             var isBase64 = metadata.EndsWith(
                 ";base64", StringComparison.OrdinalIgnoreCase);
@@ -254,10 +288,18 @@ namespace FiftyOne.Pipeline.AgentSignature.Parsing
             }
             // An empty media type means 'text/plain', which is not a key
             // directory, so the media type has to be stated and has to be
-            // the directory one.
+            // the directory one, with nothing after it but parameters.
             if (metadata.StartsWith(
                 Constants.DIRECTORY_MEDIA_TYPE,
-                StringComparison.OrdinalIgnoreCase) == false)
+                StringComparison.OrdinalIgnoreCase) == false ||
+                (metadata.Length > Constants.DIRECTORY_MEDIA_TYPE.Length &&
+                metadata[Constants.DIRECTORY_MEDIA_TYPE.Length] != ';'))
+            {
+                return false;
+            }
+            // White space is not part of base64. A string field value has
+            // none but the space.
+            if (isBase64 && payload.IndexOf(' ') >= 0)
             {
                 return false;
             }

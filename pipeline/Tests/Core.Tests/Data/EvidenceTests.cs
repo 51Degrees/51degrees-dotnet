@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -89,6 +89,39 @@ namespace FiftyOne.Pipeline.Core.Tests.Data
             var first = map.First();
             evidence[first.Key] = newValue;
             Assert.AreEqual(newValue, evidence[first.Key]);
+        }
+
+        /// <summary>
+        /// The debug entry about Evidence that is replaced shows neither
+        /// value of a sealed result, a transaction, or a challenge, and shows
+        /// both of any other.
+        /// </summary>
+        [TestMethod]
+        [DataRow("query.humanconfidence", false)]
+        [DataRow("query.Transaction", false)]
+        [DataRow("cookie.challenge", false)]
+        [DataRow("query.other", true)]
+        public void Evidence_Replaced_LogEntry(string key, bool shown)
+        {
+            var entries = new List<string>();
+            _logger.Setup(l => l.IsEnabled(It.IsAny<LogLevel>())).Returns(true);
+            _logger.Setup(l => l.Log(
+                It.IsAny<LogLevel>(),
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception, string>>()))
+                .Callback(new InvocationAction(
+                    i => entries.Add(i.Arguments[2].ToString())));
+            var evidence = new Evidence(_logger.Object);
+
+            evidence[key] = "first-value";
+            evidence[key] = "second-value";
+
+            var entry = entries.Single();
+            StringAssert.Contains(entry, "overwriting existing value");
+            Assert.AreEqual(shown, entry.Contains("first-value"));
+            Assert.AreEqual(shown, entry.Contains("second-value"));
         }
 
         /// <summary>

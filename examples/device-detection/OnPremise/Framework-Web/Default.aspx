@@ -74,7 +74,7 @@
                 which is new for version 4. In order to provide easier migration for sites using
                 version 3 of this API, you can also access some properties from the
                 HttpBrowserCapabilities object. For example, is this site being accessed with
-                a mobile device? <strong><%= Request.Browser.IsMobileDevice ? "Yes" : "No" %></strong></p>
+                a mobile device? <strong><%: Request.Browser.IsMobileDevice ? "Yes" : "No" %></strong></p>
             <table class="c-eg-table">
                 <thead class="c-eg-table__head">
                     <tr class="c-eg-table__row">
@@ -100,20 +100,20 @@
                     // In a production scenario, you will probably want to handle these scenarios
                     // differently. Feel free to copy these helpers if they are useful though.
                 %>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Vendor:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.HardwareVendor.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Name:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.HardwareName.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Device Type:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.DeviceType.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Vendor:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.PlatformVendor.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Name:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.PlatformName.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Version:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.PlatformVersion.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Vendor:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.BrowserVendor.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Name:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.BrowserName.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Version:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.BrowserVersion.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Screen width (pixels):</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.ScreenPixelsWidth.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Screen height (pixels):</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.ScreenPixelsHeight.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Headless browser:</td><td class="c-eg-table__cell"> <%= deviceData.GetHumanReadableByName("IsHeadless") %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Has web driver:</td><td class="c-eg-table__cell"> <%= deviceData.GetHumanReadableByName("HasWebDriver") %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Window visible:</td><td class="c-eg-table__cell"> <%= deviceData.GetHumanReadableByName("IsVisible") %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Vendor:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.HardwareVendor.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Name:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.HardwareName.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Device Type:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.DeviceType.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Vendor:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.PlatformVendor.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Name:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.PlatformName.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Version:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.PlatformVersion.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Vendor:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.BrowserVendor.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Name:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.BrowserName.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Version:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.BrowserVersion.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Screen width (pixels):</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.ScreenPixelsWidth.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Screen height (pixels):</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.ScreenPixelsHeight.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Headless browser:</td><td class="c-eg-table__cell"> <%: deviceData.GetHumanReadableByName("IsHeadless") %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Has web driver:</td><td class="c-eg-table__cell"> <%: deviceData.GetHumanReadableByName("HasWebDriver") %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Window visible:</td><td class="c-eg-table__cell"> <%: deviceData.GetHumanReadableByName("IsVisible") %></td></tr>
                 </tbody>
             </table>
 
@@ -135,9 +135,9 @@
                     </thead>
                     <tbody>
                     <% foreach (var evidence in flowData.GetEvidence().AsDictionary()) { %>
-                        <tr class="c-eg-table__row <%= engine.EvidenceKeyFilter.Include(evidence.Key) ? "c-eg-table__row--used" : "c-eg-table__row--present" %>">
-                            <td class="c-eg-table__cell c-eg-table__cell--key"><%= evidence.Key %></td>
-                            <td class="c-eg-table__cell"><%= evidence.Value %></td>
+                        <tr class="c-eg-table__row <%: engine.EvidenceKeyFilter.Include(evidence.Key) ? "c-eg-table__row--used" : "c-eg-table__row--present" %>">
+                            <td class="c-eg-table__cell c-eg-table__cell--key"><%: evidence.Key %></td>
+                            <td class="c-eg-table__cell"><%: evidence.Value %></td>
                         </tr>
                     <% } %>
                     </tbody>
@@ -156,8 +156,8 @@
                     <tbody>
                     <% foreach (var key in Response.Headers.AllKeys) { %>
                         <tr class="c-eg-table__row c-eg-table__row--present">
-                            <td class="c-eg-table__cell c-eg-table__cell--key"><%= key %></td>
-                            <td class="c-eg-table__cell"><%= string.Join(", ", Response.Headers.GetValues(key)) %></td>
+                            <td class="c-eg-table__cell c-eg-table__cell--key"><%: key %></td>
+                            <td class="c-eg-table__cell"><%: string.Join(", ", Response.Headers.GetValues(key)) %></td>
                         </tr>
                     <% } %>
                     </tbody>

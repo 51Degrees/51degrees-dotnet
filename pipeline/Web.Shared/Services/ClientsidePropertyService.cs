@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -106,7 +106,8 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
 
         /// <summary>
         /// The cache control value for a response to a request whose
-        /// processing recorded errors. A browser may keep the response but
+        /// processing recorded errors, or that is built from data a browser
+        /// must not cache. A browser may keep the response but
         /// must ask again before using it, and the response carries no ETag,
         /// so the next request gets a full response rather than a 304.
         /// </summary>
@@ -127,6 +128,13 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// </summary>
         private const ulong FnvOffsetBasis = 14695981039346656037;
         private const ulong FnvPrime = 1099511628211;
+
+        /// <summary>
+        /// The first byte hashed for every ETag. Raise it when the rules for
+        /// which responses are cached change, so that no ETag made under the
+        /// earlier rules matches.
+        /// </summary>
+        private const byte ETagVersion = 2;
 
         /// <summary>
         /// Create a new ClientsidePropertyService
@@ -151,16 +159,29 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             var headersAffectingJavaScript = new List<string>();
             gotExceptions = false;
 
-            foreach (var flowElement in _pipeline.FlowElements)
+            // FlowElements leaves out an element whose type isn't public, or is
+            // nested in another, if the Pipeline has elements that run in
+            // parallel.
+            foreach (var flowElement in _pipeline.AllFlowElements())
             {
                 IEvidenceKeyFilter filter;
+                var names = new List<string>();
                 try
                 {
                     filter = flowElement.EvidenceKeyFilter;
+                    // A filter can name headers that aren't in a list.
+                    if ((filter as IVaryHeaders)?.VaryHeaders is
+                        IEnumerable<string> named)
+                    {
+                        names.AddRange(named);
+                    }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, $"Failed to get {nameof(flowElement.EvidenceKeyFilter)} from {{flowElementType}}", flowElement.GetType().Name);
+                    ErrorLog.Write(
+                        _logger, LogLevel.Error, ex, flowElement, null,
+                        $"Failed to get {nameof(flowElement.EvidenceKeyFilter)} from {{flowElementType}}",
+                        flowElement.GetType().Name);
                     gotExceptions = true;
                     continue;
                 }
@@ -172,22 +193,27 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                 var inclusionList = filter as EvidenceKeyFilterWhitelist;
                 if (inclusionList != null)
                 {
-                    headersAffectingJavaScript.AddRange(inclusionList.Whitelist
+                    names.InsertRange(0, inclusionList.Whitelist
                         .Where(entry => entry.Key.StartsWith(
                             Core.Constants.EVIDENCE_HTTPHEADER_PREFIX + 
                             Core.Constants.EVIDENCE_SEPERATOR, 
-                            StringComparison.OrdinalIgnoreCase) &&
-                            // Exclude any header names that contain
-                            // control characters.
-                            entry.Key.Any(c => char.IsControl(c)) == false)
+                            StringComparison.OrdinalIgnoreCase))
                         .Select(entry => entry.Key.Substring(entry.Key.IndexOf(
                             Core.Constants.EVIDENCE_SEPERATOR, 
-                            StringComparison.OrdinalIgnoreCase) + 1))
-                        // Only include headers that are not already in
-                        // the list.
-                        .Where(entry => headersAffectingJavaScript.Contains(
-                            entry, StringComparer.OrdinalIgnoreCase) == false)
-                        .Distinct(StringComparer.OrdinalIgnoreCase));
+                            StringComparison.OrdinalIgnoreCase) + 1)));
+                }
+
+                // Exclude any header names that contain control characters,
+                // and only include headers that are not already in the list.
+                foreach (var name in names)
+                {
+                    if (string.IsNullOrEmpty(name) == false &&
+                        name.Any(c => char.IsControl(c)) == false &&
+                        headersAffectingJavaScript.Contains(
+                            name, StringComparer.OrdinalIgnoreCase) == false)
+                    {
+                        headersAffectingJavaScript.Add(name);
+                    }
                 }
             }
             headers = new StringValues(headersAffectingJavaScript.ToArray());
@@ -241,6 +267,10 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             // not cached and carries no ETag.
             bool hadFailures = flowData.Errors?.Count > 0;
 
+            // A response built from data a browser must not cache is not
+            // cached and carries no ETag.
+            bool noCache = HasNoCacheData(flowData);
+
             IEvidenceKeyFilter pipelineEvidenceKeyFilter = null;
             try
             {
@@ -248,7 +278,12 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, $"Failed to get {nameof(_pipeline.EvidenceKeyFilter)} from {nameof(_pipeline)}");
+                if (_logger != null)
+                {
+                    ErrorLog.Write(
+                        _logger, LogLevel.Error, ex, null, flowData,
+                        $"Failed to get {nameof(_pipeline.EvidenceKeyFilter)} from {nameof(_pipeline)}");
+                }
                 hadFailures = true;
             }
 
@@ -262,7 +297,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
 
             if (matched)
             {
-                WriteMatched(context, eTag);
+                WriteMatched(context, eTag, noCache == false);
             }
             else
             {
@@ -284,6 +319,9 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                     catch (Exception ex)
                     {
                         _logger?.LogError(ex, "Failed to get data from {flowElementType}", jsonElement.GetType().Name);
+                    }
+                    if (jsonData?.Json == null)
+                    {
                         jsonData = jsonElement.GetFallbackResponse(flowData);
                         hadFailures = true;
                     }
@@ -337,11 +375,30 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                     eTag,
                     length,
                     contentType == ContentType.JavaScript ? "x-javascript" : "json",
-                    !hadFailures);
+                    !hadFailures && !noCache);
 
                 context.Response.Write(content);
             }
 
+        }
+
+        /// <summary>
+        /// Whether any Element Data says a browser must not cache a response
+        /// built from it. Data that cannot say is not cached either.
+        /// </summary>
+        private bool HasNoCacheData(IFlowData flowData)
+        {
+            try
+            {
+                return flowData.ElementDataAsEnumerable()
+                    .OfType<FiftyOne.Pipeline.Engines.Data.INoCacheData>()
+                    .Any(d => d.NoCache);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Failed to find whether the response can be cached");
+                return true;
+            }
         }
 
         /// <summary>
@@ -383,7 +440,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
             }
             context.Response.Clear();
             context.Response.ClearHeaders();
-            WriteMatched(context, eTag);
+            WriteMatched(context, eTag, true);
             return true;
         }
 
@@ -394,14 +451,19 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
         /// processing is failing, so a browser holding a good response keeps
         /// it with its ETag and max-age. With no ETag, as when "*" matched a
         /// Pipeline whose evidence key filter could not be read, the 304 is
-        /// not cached. Any other method gets a 412 (RFC 9110 section 13.1.2).
+        /// not cached. Neither is it when the request was processed and gave
+        /// data a browser must not cache, as a 200 would not be. Any other
+        /// method gets a 412 (RFC 9110 section 13.1.2).
         /// </summary>
-        private void WriteMatched(IContextAdapter context, string eTag)
+        private void WriteMatched(
+            IContextAdapter context,
+            string eTag,
+            bool shouldCache)
         {
             if (IsGetOrHead(context.Request))
             {
                 context.Response.StatusCode = 304;
-                SetCachingHeaders(context, eTag, eTag != null);
+                SetCachingHeaders(context, eTag, shouldCache && eTag != null);
             }
             else
             {
@@ -412,9 +474,10 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
 
         /// <summary>
         /// The ETag for the evidence the filter takes from the request,
-        /// being a weak entity tag holding a 64 bit FNV-1a hash of each
-        /// evidence name, in lower case, and value, in the order of the
-        /// names. The hash has no per-process seed, unlike
+        /// being a weak entity tag holding a 64 bit FNV-1a hash of
+        /// <see cref="ETagVersion"/>, then each evidence name, in lower
+        /// case, and value, in the order of the names.
+        /// The hash has no per-process seed, unlike
         /// <see cref="string.GetHashCode()"/>, so the same evidence gives the
         /// same ETag in every process running the same build.
         /// </summary>
@@ -439,7 +502,7 @@ namespace FiftyOne.Pipeline.Web.Shared.Services
                     StringComparer.Ordinal.Compare(a.Key, b.Key);
             });
 
-            var hash = FnvOffsetBasis;
+            var hash = AddByte(FnvOffsetBasis, ETagVersion);
             foreach (var entry in entries)
             {
                 hash = AddText(hash, entry.Key, true);

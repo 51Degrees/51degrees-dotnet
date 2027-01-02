@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -113,10 +113,6 @@ namespace FiftyOne.Pipeline.JsonBuilder
         }
 
         /// <summary>
-        /// Writes one value, keeping the objects it is inside to leave out a
-        /// value that refers back to one of them.
-        /// </summary>
-        /// <summary>
         /// What the writer needs to know of a type, found once for each type.
         /// </summary>
         private sealed class Shape
@@ -189,6 +185,10 @@ namespace FiftyOne.Pipeline.JsonBuilder
             public override string ConvertName(string name) => _names(name);
         }
 
+        /// <summary>
+        /// Writes one value, keeping the objects it is inside to leave out a
+        /// value that refers back to one of them.
+        /// </summary>
         private sealed class Writer
         {
             private readonly TextWriter _output;
@@ -232,6 +232,12 @@ namespace FiftyOne.Pipeline.JsonBuilder
                         return;
                     case IPAddress address:
                         WriteString(address.ToString());
+                        return;
+                    case IJsonAsSent sent:
+                        new Writer(_output, _indented, null, null)
+                        {
+                            _depth = _depth,
+                        }.WriteValue(sent.AsSent);
                         return;
                 }
                 var type = value.GetType();

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -397,7 +397,8 @@ namespace FiftyOne.Pipeline.Core.Data
                 {
                     logMessage = logMessage + $" of {flowElement.GetType().Name}";
                 }
-                _logger.LogError(ex, logMessage);
+                ErrorLog.Write(
+                    _logger, LogLevel.Error, ex, flowElement, this, logMessage);
             }
         }
 
@@ -606,7 +607,8 @@ namespace FiftyOne.Pipeline.Core.Data
         /// be included in the results
         /// </param>
         /// <returns>
-        /// All the element data AspectPropertyValues that match the predicate
+        /// All the element data AspectPropertyValues that match the predicate.
+        /// An element whose properties haven't loaded yet adds none.
         /// </returns>
         /// <exception cref="PipelineException">
         /// Thrown if this FlowData instance has not been processed yet.
@@ -622,10 +624,23 @@ namespace FiftyOne.Pipeline.Core.Data
                 var elementData = data[element.ElementDataKey] as IElementData;
                 if (elementData != null)
                 {
+                    IList<IElementPropertyMetaData> properties;
+                    try
+                    {
+                        properties = element.Properties;
+                    }
+                    catch (Exception e)
+                    when (e is PropertiesNotYetLoadedException || e is PipelineTemporarilyUnavailableException)
+                    {
+                        // The pipeline leaves such an element out of its
+                        // available properties in the same way.
+                        continue;
+                    }
+
                     var elementDataDictionary = elementData.AsDictionary();
 
                     foreach (var property in
-                        element.Properties.Where(predicate).Where(i =>
+                        properties.Where(predicate).Where(i =>
                             i.Available &&
                             // Check if the property is actually present in
                             // the element data before trying to access it.
@@ -1148,7 +1163,8 @@ namespace FiftyOne.Pipeline.Core.Data
         /// The key holds each included evidence key's name, in lower case,
         /// followed by its value, so requests that hold the same values
         /// under different keys get different keys, and key names that
-        /// differ only in letter case give the same key.
+        /// differ only in letter case give the same key. Where the filter's
+        /// element uses only part of a value, the key holds that part.
         /// </summary>
         /// <param name="filter">
         /// An <see cref="IEvidenceKeyFilter"/> instance that defines the 
@@ -1174,6 +1190,7 @@ namespace FiftyOne.Pipeline.Core.Data
             // compare equal keep the order they were found in.
             var evidence = _evidence.AsDictionary();
             var entries = new List<KeyEntry>(evidence.Count);
+            var valueFilter = filter as IEvidenceValueFilter;
             foreach (var entry in evidence)
             {
                 if (filter.Include(entry.Key))
@@ -1181,7 +1198,9 @@ namespace FiftyOne.Pipeline.Core.Data
                     entries.Add(new KeyEntry(
                         filter.Order(entry.Key),
                         entry.Key.ToLowerInvariant(),
-                        entry.Value,
+                        valueFilter == null ?
+                            entry.Value :
+                            valueFilter.UsedValue(entry.Key, entry.Value),
                         entries.Count));
                 }
             }

@@ -144,4 +144,7 @@
   <data name="MessageJavaScriptCachingError" xml:space="preserve">
     <value>Problem setting response headers for 51Degrees.core.js</value>
   </data>
+  <data name="MessagePrefixError" xml:space="preserve">
+    <value>A Flow Element's Evidence filter could not say whether it might accept keys with a prefix. It is asked about each key instead.</value>
+  </data>
 </root>

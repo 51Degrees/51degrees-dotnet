@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,6 +25,7 @@ using FiftyOne.Pipeline.JavaScriptBuilder.TemplateData;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Core.Services;
 using Microsoft.Extensions.Logging;
 using NUglify;
 using System;
@@ -43,6 +44,7 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines;
 using FiftyOne.Pipeline.JsonBuilder;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -525,7 +527,9 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                         {
                             throw;
                         }
-                        Logger.LogError(ex, errorFormat_GetAsFailed, "Promise");
+                        ErrorLog.Write(
+                            Logger, LogLevel.Error, ex, this, data,
+                            errorFormat_GetAsFailed, "Promise");
                     }
                     supportsPromises = promise != null && promise.HasValue && promise.Value == "Full";
                 }
@@ -562,7 +566,9 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                         {
                             throw;
                         }
-                        Logger.LogError(ex, errorFormat_GetAsFailed, "Fetch");
+                        ErrorLog.Write(
+                            Logger, LogLevel.Error, ex, this, data,
+                            errorFormat_GetAsFailed, "Fetch");
                     }
                     supportsFetch = fetch != null && fetch.HasValue && fetch.Value;
                 }
@@ -592,7 +598,9 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
         /// <summary>
         /// Generate any required parameters for the JSON request.
         /// Any query parameters from this request that were ingested by 
-        /// the Pipeline are added to the request URL by the JavaScript.
+        /// the Pipeline are added to the request URL by the JavaScript,
+        /// apart from those in <see cref="ExcludedParameters"/> and the ones
+        /// that name a part of a request, such as 'host'.
         /// </summary>
         /// <param name="data"></param>
         /// <returns></returns>
@@ -608,7 +616,8 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                 .AsDictionary()
                 .Where(e => e.Key.StartsWith(Core.Constants.EVIDENCE_QUERY_PREFIX,
                     StringComparison.OrdinalIgnoreCase))
-                .Where(e => ExcludedParameters.Contains(e.Key) == false)
+                .Where(e => ExcludedParameters.Contains(e.Key) == false &&
+                    SentEvidence.IsRequestKey(e.Key) == false)
                 .ToDictionary(k =>
                 {
                     var dotPos = k.Key.IndexOf(Core.Constants.EVIDENCE_SEPERATOR,
@@ -1125,14 +1134,18 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
                     {
                         StringBuilder errorText = new StringBuilder();
                         errorText.AppendLine("Errors occurred when minifying JavaScript.");
+                        var logged = javaScriptObj.AsDictionary();
+                        logged["_parameters"] = LoggedParameters(parameters);
+                        var loggedContent = _stubble.Render(_template, logged);
                         foreach (var error in ugly.Errors)
                         {
                             errorText.AppendLine($"{error.ErrorCode}: {error.Message}. " +
                                 $"Line(s) {error.StartLine}-{error.EndLine}. " +
                                 $"Column(s) {error.StartColumn}-{error.EndColumn}");
                         }
-                        errorText.AppendLine(content);
-                        Logger.LogError(errorText.ToString());
+                        errorText.AppendLine(loggedContent);
+                        Logger.LogError(ErrorLog.TextOf(
+                            this, errorText.ToString(), data));
                         _lastRequestWasError = true;
 #pragma warning disable CS0618 // Type or member is obsolete
                         // This usage should be replaced with the 
@@ -1149,6 +1162,41 @@ namespace FiftyOne.Pipeline.JavaScriptBuilder.FlowElement
             }
 
             elementData.JavaScript = minifiedContent;
+        }
+
+        /// <summary>
+        /// The parameters of the script as a log entry shows them, where a
+        /// sealed Human Confidence result, a transaction, and a challenge are
+        /// <see cref="EvidenceLogValue.NotLogged"/>.
+        /// </summary>
+        private static string LoggedParameters(string parameters)
+        {
+            if (string.IsNullOrEmpty(parameters))
+            {
+                return parameters;
+            }
+            try
+            {
+                var logged = JsonSerializer
+                    .Deserialize<Dictionary<string, JsonElement>>(parameters);
+                if (logged != null)
+                {
+                    return JsonText.Serialize(logged.ToDictionary(
+                        p => p.Key,
+                        p => EvidenceLogValue.Of(
+                            Core.Constants.EVIDENCE_QUERY_PREFIX +
+                                Core.Constants.EVIDENCE_SEPERATOR + p.Key,
+                            null) == EvidenceLogValue.NotLogged ?
+                            EvidenceLogValue.NotLogged :
+                            JsonAsSent.ValueOf(p.Value)));
+                }
+            }
+            catch (Exception e) when (e is JsonException ||
+                e is ArgumentException || e is InvalidOperationException)
+            {
+                // A subclass can give text that is not JSON.
+            }
+            return JsonText.Serialize(EvidenceLogValue.NotLogged);
         }
 
         /// <summary>

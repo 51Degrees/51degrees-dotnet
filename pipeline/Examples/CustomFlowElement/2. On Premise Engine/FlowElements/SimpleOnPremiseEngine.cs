@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -84,7 +84,7 @@ namespace Examples.OnPremiseEngine.FlowElements
         public override string ElementDataKey => "starsign";
 
         // The only item of evidence needed is "date-of-birth".
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>() { "date-of-birth" });
 
         public override IList<IAspectPropertyMetaData> Properties => new List<IAspectPropertyMetaData>() {
@@ -116,11 +116,9 @@ namespace Examples.OnPremiseEngine.FlowElements
             if (data.TryGetEvidence("date-of-birth", out DateTime dateOfBirth))
             {
                 // "date-of-birth" is there, so set the star sign.
-                var monthAndDay = new DateTime(1, dateOfBirth.Month, dateOfBirth.Day);
                 foreach (var starSign in _starSigns)
                 {
-                    if (monthAndDay > starSign.Start &&
-                        monthAndDay < starSign.End)
+                    if (starSign.Contains(dateOfBirth))
                     {
                         // The star sign has been found, so set it in the
                         // results.

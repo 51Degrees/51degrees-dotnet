@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -357,6 +357,16 @@ public class ConfigurationCheckTests
     [DataRow("not an address", "not an address")]
     [DataRow("https://user:se cret@registry/agents.txt?token=secret",
         "https://registry/agents.txt")]
+    [DataRow("https://user@corp.example:a?b@registry.example/agents.txt",
+        "https://...")]
+    [DataRow("https://user@corp.example:a#b@registry.example/agents.txt",
+        "https://...")]
+    [DataRow("http://registry.example/@agents.txt?token=secret",
+        "http://registry.example/@agents.txt")]
+    [DataRow("user:a@registry.example/agents.txt", "...")]
+    [DataRow("a_b:c://d@registry.example/agents.txt", "...")]
+    [DataRow("ftp://registry.example/agents.txt?token=secret",
+        "ftp://registry.example/agents.txt")]
     public void Element_UnsafeRegistry_IgnoredWithOneWarning(
         string url, string shown)
     {
@@ -432,7 +442,6 @@ public class ConfigurationCheckTests
         var fetcher = new DirectoryFetcher(
             client,
             NullLogger.Instance,
-            () => DateTimeOffset.UtcNow,
             Constants.DEFAULT_MAX_RESPONSE_BYTES);
 
         var cards = await fetcher.FetchRegistryAsync(

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -73,8 +73,13 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             var token = clientServerTokenSource.Token;
             // We need the context of a page to be able to test the JavaScript 
             // correctly so create a simple HttpListener which serves some 
-            // static HTML.
-            _clientServer = TestHttpListener.SimpleListener(ClientServerUrl, token);
+            // static HTML. The listener is started on a free loopback port,
+            // and on another if that one is taken before it starts.
+            _clientServer = LoopbackPorts.Start(port =>
+            {
+                ClientServerUrl = $"http://localhost:{port}/";
+                return TestHttpListener.SimpleListener(ClientServerUrl, token);
+            });
 
             // Navigate to the client site.
             Driver.Navigate().GoToUrl(ClientServerUrl);
@@ -482,14 +487,10 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
         {
             await base.Cleanup();
 
-            // Stop the client server.
+            // Stop the client server. Close alone, because off Windows a
+            // close after a stop binds the port again, which fails if
+            // another socket has taken it.
             clientServerTokenSource.Cancel();
-            while (_clientServer.IsListening)
-            {
-                _clientServer.Stop();
-                Thread.Sleep(1000);
-            }
-            // Close the listener
             _clientServer.Close();
         }
     }

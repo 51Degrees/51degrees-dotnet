@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -20,19 +20,20 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Example.Tests.Shared;
 using System;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace FiftyOne.GeoLocation.Example.Tests;
 
 /// <summary>
 /// A stand-in for the cloud service on this machine that answers as it
-/// does for a free resource key, which includes Country, Town and IsMobile
-/// and not Road. Every lookup gets the same answer, and anything else gets
-/// 404.
+/// does for a free Resource Key, which includes Country and IsMobile and
+/// not Town or Road. Every lookup gets the same answer, and anything else
+/// gets 404.
 /// </summary>
 internal sealed class FreeKeyStandIn : IDisposable
 {
@@ -43,8 +44,6 @@ internal sealed class FreeKeyStandIn : IDisposable
         "{\"Products\":{" +
         "\"location\":{\"DataTier\":\"CloudV5Basic\",\"Properties\":[" +
         "{\"Name\":\"Country\",\"Type\":\"String\"," +
-        "\"Category\":\"Location\",\"DelayExecution\":false}," +
-        "{\"Name\":\"Town\",\"Type\":\"String\"," +
         "\"Category\":\"Location\",\"DelayExecution\":false}]}," +
         "\"device\":{\"DataTier\":\"CloudV5Basic\",\"Properties\":[" +
         "{\"Name\":\"IsMobile\",\"Type\":\"Boolean\"," +
@@ -54,7 +53,7 @@ internal sealed class FreeKeyStandIn : IDisposable
     /// The service's answer to every lookup.
     /// </summary>
     private const string Lookup =
-        "{\"location\":{\"country\":\"United Kingdom\",\"town\":\"Reading\"}," +
+        "{\"location\":{\"country\":\"United Kingdom\"}," +
         "\"device\":{\"ismobile\":true}}";
 
     /// <summary>
@@ -64,18 +63,17 @@ internal sealed class FreeKeyStandIn : IDisposable
         "[\"query.51D_Pos_latitude\",\"query.51D_Pos_longitude\"," +
         "\"header.user-agent\"]";
 
-    private readonly HttpListener _listener = new HttpListener();
+    private readonly HttpListener _listener;
 
     private readonly Task _serving;
 
-    private volatile bool _stopping;
+    private readonly CancellationTokenSource _stopping =
+        new CancellationTokenSource();
 
     public FreeKeyStandIn()
     {
-        var port = FreePort();
-        EndPoint = $"http://localhost:{port}/api/v4/";
-        _listener.Prefixes.Add($"http://localhost:{port}/");
-        _listener.Start();
+        _listener = LoopbackHttpListener.Start(out var port);
+        EndPoint = LoopbackHttpListener.Url(port) + "api/v4/";
         _serving = Task.Run(Serve);
     }
 
@@ -86,10 +84,11 @@ internal sealed class FreeKeyStandIn : IDisposable
 
     public void Dispose()
     {
-        // Set first, because stopping the listener can end the wait for a
-        // request before the listener reports it has stopped.
-        _stopping = true;
-        _listener.Stop();
+        // Set first, because closing the listener ends the wait for a
+        // request with an exception.
+        _stopping.Cancel();
+        // Close alone, because off Windows a close after a stop binds the
+        // port again, which fails if another socket has taken it.
         _listener.Close();
         _serving.Wait();
     }
@@ -101,9 +100,12 @@ internal sealed class FreeKeyStandIn : IDisposable
             HttpListenerContext context;
             try
             {
-                context = await _listener.GetContextAsync();
+                // A request asked for while the listener closes can wait
+                // forever, so stopping ends the wait as well.
+                context = await _listener.GetContextAsync()
+                    .WaitAsync(_stopping.Token);
             }
-            catch (Exception) when (_stopping)
+            catch (Exception) when (_stopping.IsCancellationRequested)
             {
                 return;
             }
@@ -138,14 +140,5 @@ internal sealed class FreeKeyStandIn : IDisposable
                 // only this answer.
             }
         }
-    }
-
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

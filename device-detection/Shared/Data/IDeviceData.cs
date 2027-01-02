@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -34,6 +34,12 @@ namespace FiftyOne.DeviceDetection
 	/// well as crawler details if the request actually came from a
 	/// bot or other automated system.
 	/// </summary>
+	/// <remarks>
+	/// Where an on-premise engine provides the data, the values are
+	/// read from native results when they are asked for, so an instance is not
+	/// safe to use from several threads at once, and it takes no lock. The caller
+	/// is responsible for thread-safe access.
+	/// </remarks>
 	public interface IDeviceData : IAspectData
 	{
 		/// <summary>
@@ -157,7 +163,7 @@ namespace FiftyOne.DeviceDetection
 		/// </remarks>
 		IAspectPropertyValue<string> BrowserVendor { get; }
 		/// <summary>
-		/// Indicates the version or subversion of the browser.
+		/// Indicates the version or subversion of the browser or app. Where the publicly known version of the browser cannot be determined from the evidence, the build number from the evidence will be used. Unknown is returned where it is not possible to determine a browser version from the evidence or where the browser is seen in low volumes.
 		/// </summary>
 		/// <remarks>
 		/// <para>
@@ -234,6 +240,10 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		IAspectPropertyValue<double> CPUMaximumFrequency { get; }
 		/// <summary>
+		/// A list of logos associated with the Crawler. The string contains the caption, followed by the full image URL separated with a tab character.
+		/// </summary>
+		IAspectPropertyValue<IReadOnlyList<string>> CrawlerLogos { get; }
+		/// <summary>
 		/// Indicates the crawler name when applicable. Returns NotCrawler when the device is not a crawler.
 		/// </summary>
 		IAspectPropertyValue<string> CrawlerName { get; }
@@ -290,7 +300,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/css3/css3_multiple_columns.asp">http://www.w3schools.com/css3/css3_multiple_columns.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/css/css3_multiple_columns.asp">https://www.w3schools.com/css/css3_multiple_columns.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<bool> CssColumn { get; }
@@ -384,7 +394,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/css3/css3_transitions.asp">http://www.w3schools.com/css3/css3_transitions.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/css/css3_transitions.asp">https://www.w3schools.com/css/css3_transitions.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<bool> CssTransitions { get; }
@@ -689,7 +699,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/html5/html5_audio.asp">http://www.w3schools.com/html5/html5_audio.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/html/html5_audio.asp">https://www.w3schools.com/html/html5_audio.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<IReadOnlyList<string>> Html5Audio { get; }
@@ -698,7 +708,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/html5/html5_video.asp">http://www.w3schools.com/html5/html5_video.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/html/html5_video.asp">https://www.w3schools.com/html/html5_video.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<IReadOnlyList<string>> Html5Video { get; }
@@ -707,7 +717,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://www.w3schools.com/w3c/w3c_html.asp">http://www.w3schools.com/w3c/w3c_html.asp</see> for more information.
+		/// See <see href="https://www.w3schools.com/html/html_intro.asp">https://www.w3schools.com/html/html_intro.asp</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<double> HtmlVersion { get; }
@@ -746,7 +756,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		IAspectPropertyValue<bool> InVRMode { get; }
 		/// <summary>
-		/// Indicates whether the crawler operates for an AI related purpose, as defined by the values in the CrawlerUsage property. This is based on our judgement of information available from the crawler controller or other trusted research.
+		/// Indicates whether the crawler operates for at least one AI related purpose, as defined by the values in the CrawlerUsage property. This is based on our judgement of information available from the crawler controller or other trusted research.
 		/// </summary>
 		IAspectPropertyValue<string> IsArtificialIntelligence { get; }
 		/// <summary>
@@ -925,7 +935,7 @@ namespace FiftyOne.DeviceDetection
 		/// </summary>
 		/// <remarks>
 		/// <para>
-		/// See <see href="http://es5.github.com/x15.12.html">http://es5.github.com/x15.12.html</see> for more information.
+		/// See <see href="https://262.ecma-international.org/5.1/#sec-15.12">https://262.ecma-international.org/5.1/#sec-15.12</see> for more information.
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<bool> Json { get; }
@@ -1299,6 +1309,15 @@ namespace FiftyOne.DeviceDetection
 		/// </para>
 		/// </remarks>
 		IAspectPropertyValue<bool> Selector { get; }
+		/// <summary>
+		/// Indicates if the browser supports service workers, scripts that run in the background separately from any web page. A browser that supports them can still refuse one in a private window.
+		/// </summary>
+		/// <remarks>
+		/// <para>
+		/// See <see href="https://www.w3.org/TR/service-workers/">https://www.w3.org/TR/service-workers/</see> for more information.
+		/// </para>
+		/// </remarks>
+		IAspectPropertyValue<bool> ServiceWorkers { get; }
 		/// <summary>
 		/// Contains the Accept-CH HTTP header values to add to the HTTP response for the browser component. UACH values Sec-CH-UA, and Sec-CH-UA-Full-Version are relevant. The default value is Unknown if the browser does not fully support UACH.
 		/// </summary>

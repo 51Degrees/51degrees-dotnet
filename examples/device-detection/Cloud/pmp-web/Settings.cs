@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -102,8 +102,8 @@ namespace FiftyOne.Examples.Cloud.PmpWeb
         /// </summary>
         public const string No51DidMessage =
             "The resource key does not include the 51Did properties, so " +
-            "the pages will get no 51Did. Add them to the key on the " +
-            "configuration page at " +
+            "the pages will get no 51Did. Create a Resource Key that " +
+            "includes them at " +
             "https://51degrees.com/configure?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-pmp-web-settings.cs&utm_term=51did-not-in-key" +
             ", or contact us about them at " +
             "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-pmp-web-settings.cs&utm_term=51did-not-in-key";

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -90,9 +90,11 @@ namespace FiftyOne.IpIntelligence.Examples.Cloud.GettingStartedConsole
                     // Only a key that lacks the paid properties gets the
                     // message. A value that is empty for some evidence, or a
                     // property list that could not be fetched, does not.
-                    if (ExampleUtils.LacksPaidProperties(pipeline))
+                    var missing = ExampleUtils.MissingPaidProperties(pipeline);
+                    if (missing.Count > 0)
                     {
-                        ExampleUtils.WritePaidKeyNote(output, ContentSlug);
+                        ExampleUtils.WritePaidKeyNote(
+                            output, ContentSlug, missing);
                     }
                 }
             }

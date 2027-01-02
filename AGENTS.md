@@ -170,10 +170,16 @@ dotnet run --project examples/device-detection/Cloud/GettingStarted-Console
 
 In PowerShell, set `$env:_51DEGREES_RESOURCE_KEY = '<key>'` first. The output
 has the same `Input values:` and `Results:` blocks for seven properties.
-`Hardware Vendor` and `Hardware Name` need a paid resource key, so a free key
-shows them as `not in the resource key in use`, and the example ends by saying
-that a paid key has them and how to add them or ask for one. The IP
-Intelligence cloud example reads its key from
+`Mobile Device` is in a free Resource Key. `Platform Name`, `Platform Version`,
+`Browser Name`, `Browser Version`, `Hardware Vendor`, and `Hardware Name` need a
+paid Resource Key, so a free key shows them as `not in the resource key in
+use`, and the example ends by saying they need a paid Resource Key, with links
+to create one that includes them and to contact us about which key is needed.
+A Resource Key's properties are chosen when it's created and can't be
+changed afterwards, so no example or page says to add properties to the key
+in use. Properties only a Pro or Bespoke Resource Key has, such as PriceBand,
+RegisteredName, Region, Road, and HumanConfidence, are named as needing one of
+those. The IP Intelligence cloud example reads its key from
 `_51DEGREES_RESOURCE_KEY` instead (`examples/ip-intelligence/README.md`).
 
 ### Pitfalls
@@ -188,8 +194,8 @@ Intelligence cloud example reads its key from
   download of the repository has no submodules, so clone with Git.
 - **Project references.** `-p:_51DEGREES_REFERENCES=Project`, which CI uses,
   builds the native engines from `cxx`. That needs CMake 3.24 or later, a
-  C++17 compiler, PowerShell 7 and a platform such as `-p:Platform=x64`, as
-  the README says. It is not needed to run the examples.
+  C++17 compiler, and PowerShell 7. The README says which platform the
+  library is for. It is not needed to run the examples.
 - **Platforms the packages cover.** The published
   `FiftyOne.DeviceDetection.Hash.Engine.OnPremise` 4.5.179 has native
   libraries for Windows x64 and x86, Linux x64 and arm64, and macOS x64 and
@@ -265,14 +271,10 @@ configure arguments `ci/cmake-warning-args.ps1` writes for the installed
 CMake. Each CI script that builds sets the variable, and every MSBuild
 project's `TreatWarningsAsErrors` depends on it too (the root
 `Directory.Build.targets`). Without it, as in a build from a clone, warnings
-in this repository's code are shown and do not stop the build. The cxx the
-submodule pins sets `CMAKE_COMPILE_WARNING_AS_ERROR` itself, whatever the
-variable says, so each engine turns the wrapper's `COMPILE_WARNING_AS_ERROR`
-off again when the variable is not `true`, and the cxx libraries still stop on
-a warning. The engine also sets cxx's CMake option
-`_51DEGREES_WARNINGS_AS_ERRORS` to `ON` or `OFF` from the same test before it
-includes cxx, which a cxx that reads the option follows and the pinned cxx
-ignores. Fix a warning where it comes from, and a warning in `cxx/` in the
+in this repository's code and in cxx are shown and do not stop the build. The
+engine sets cxx's CMake option `_51DEGREES_WARNINGS_AS_ERRORS` to `ON` or
+`OFF` from the same test before it includes cxx, and cxx makes its own
+warnings errors only when that's `ON`. Fix a warning where it comes from, and a warning in `cxx/` in the
 cxx repository. Never turn one off.
 `ci/native-warnings.Tests.ps1` checks this, and fails when a CI script or
 workflow builds without the variable.
@@ -349,7 +351,27 @@ any other branch.
 ## Tests that fail on timing
 
 A test that fails on a time limit, a performance threshold or a timeout is
-fixed, not run again until it passes. Either the limit is set to fit the
-slowest runner the test runs on, with each runner's measurement behind it, or
-the reason it takes too long is found and fixed. A failure that comes and goes
-costs everyone who meets it the time to look into it.
+fixed, not run again until it passes. A failure that comes and goes costs
+everyone who meets it the time to look into it.
+
+A test does not assert on how long something took by the clock on the wall,
+because other work on the machine changes that. It uses one of these instead:
+
+- The processor time of the work, for a performance limit. It does not
+  show a wait, such as a sleep, so a test of its own checks for those.
+- A count of how often the thread waited, for work that must not wait. The
+  tests can read one on Linux only.
+- A clock the test sets, for a period that has to pass.
+- A clock that only moves forward, such as `Stopwatch`, for a deadline.
+- A count of operations, for work that must not be repeated.
+
+To show that a call does not wait for something, the test holds that
+something and checks that the call returns while it is held.
+
+A larger number for a time limit is not a fix, and a limit is not set to fit
+the slowest runner. A long limit that only ends a hang can stay, if it is many
+times longer than the work.
+
+A fix comes with two runs. The old test fails under load, and the new test
+still fails when the code it covers is made slow or wrong. Where no such test
+can be written, the pull request says so and gives the measurement.

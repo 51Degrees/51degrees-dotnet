@@ -13,7 +13,7 @@
 
   <ItemGroup>
     <!-- Reads the YAML evidence file, as the examples do. -->
-    <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>

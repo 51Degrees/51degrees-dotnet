@@ -19,6 +19,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Examples\Cloud\GettingStarted\Getting Started.csproj" />
     <ProjectReference Include="..\..\Examples\CombiningServices\CombiningServices.csproj" />
+    <ProjectReference Include="..\..\Examples\Cloud\AspNetCore\Web Integration - AspNetCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\examples\device-detection\Tests\Shared\LoopbackHttpListener.cs" Link="LoopbackHttpListener.cs" />
+    <Compile Include="..\..\..\examples\device-detection\Tests\Shared\StandInShutdown.cs" Link="StandInShutdown.cs" />
   </ItemGroup>
 
   <ItemGroup>

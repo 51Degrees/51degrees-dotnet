@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -156,24 +156,20 @@ public class ShareUsagePackagesTests
     {
         var capture = new UsageMessageCapture();
         using var http = new HttpClient(capture);
-        var pipeline = new PipelineBuilder(_loggerFactory)
+        var shareUsage = new ShareUsageBuilder(_loggerFactory, http)
+            .SetSharePercentage(1)
+            .SetMinimumEntriesPerMessage(1)
+            .Build();
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
             .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
             .AddFlowElement(new EmptyEngineBuilder(_loggerFactory).Build())
-            .AddFlowElement(new ShareUsageBuilder(_loggerFactory, http)
-                .SetSharePercentage(1)
-                .SetMinimumEntriesPerMessage(1)
-                .Build())
-            .Build();
-        try
+            .AddFlowElement(shareUsage)
+            .Build())
         {
             using var data = pipeline.CreateFlowData();
             data.AddEvidence("header.user-agent", "Mozilla/5.0 (packages)");
             data.Process();
-        }
-        finally
-        {
-            // Disposing sends every record still queued.
-            pipeline.Dispose();
+            shareUsage.WaitUntilSent();
         }
 
         xml = string.Concat(capture.Xml);

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -208,9 +208,10 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const string STATUS_UNVERIFIED = "Unverified";
 
         /// <summary>
-        /// The key directory was still being fetched when the wait budget
-        /// ran out. The fetch continues, so a later request from the same
-        /// agent finds the result.
+        /// The keys had not been fetched when the request stopped waiting for
+        /// them, or no fetch of them could start yet. A fetch that is running
+        /// continues, and where none is, a later request from the same agent
+        /// can start one. This is not evidence against the agent.
         /// </summary>
         public const string STATUS_TIMEOUT = "Timeout";
 
@@ -272,7 +273,8 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The key directory was still being fetched when the wait budget
-        /// ran out.
+        /// ran out, or the element was already running as many fetches, or
+        /// had as many requests waiting, as its settings allow.
         /// </summary>
         public const string REASON_DIRECTORY_PENDING = "DirectoryPending";
 
@@ -302,9 +304,24 @@ namespace FiftyOne.Pipeline.AgentSignature
 
         /// <summary>
         /// The signature did not check out against the key the agent
-        /// publishes.
+        /// publishes, or names an RSA key outside the limits
+        /// <see cref="MAX_RSA_MODULUS_BITS"/> gives.
         /// </summary>
         public const string REASON_SIGNATURE_MISMATCH = "SignatureMismatch";
+
+        /// <summary>
+        /// The request had no signature headers, and its query parameters
+        /// had a signature that another server passed on. The element only
+        /// checks one of those where forwarded evidence is trusted.
+        /// </summary>
+        public const string REASON_FORWARDED_NOT_TRUSTED =
+            "ForwardedNotTrusted";
+
+        /// <summary>
+        /// The signature base would be longer than
+        /// <see cref="MAX_SIGNATURE_BASE_BYTES"/>.
+        /// </summary>
+        public const string REASON_BASE_TOO_LARGE = "BaseTooLarge";
 
         /// <summary>
         /// The signature covers nothing that ties it to the request it
@@ -416,6 +433,12 @@ namespace FiftyOne.Pipeline.AgentSignature
         public const int DEFAULT_CACHE_SIZE = 1000;
 
         /// <summary>
+        /// The default number of key directory fetches the element runs at
+        /// once.
+        /// </summary>
+        public const int DEFAULT_MAX_CONCURRENT_FETCHES = 32;
+
+        /// <summary>
         /// The default period a fetched key directory is reused for, which
         /// is the 'max-age' the drafts recommend a directory is served
         /// with.
@@ -438,7 +461,7 @@ namespace FiftyOne.Pipeline.AgentSignature
             TimeSpan.FromMilliseconds(350);
 
         /// <summary>
-        /// The default time limit on a single key directory fetch.
+        /// The default time limit on a single fetch.
         /// </summary>
         public static readonly TimeSpan DEFAULT_FETCH_TIMEOUT =
             TimeSpan.FromSeconds(5);
@@ -489,6 +512,51 @@ namespace FiftyOne.Pipeline.AgentSignature
         /// whoever sent the request, so the size has to be held down.
         /// </summary>
         public const int DEFAULT_MAX_RESPONSE_BYTES = 256 * 1024;
+
+        /// <summary>
+        /// The most bytes a signature base may hold, counted as the UTF-8
+        /// bytes of every line including the '@signature-params' line. A
+        /// signature whose base would be longer reads Unverified with the
+        /// BaseTooLarge reason.
+        /// </summary>
+        public const int MAX_SIGNATURE_BASE_BYTES = 64 * 1024;
+
+        /// <summary>
+        /// The smallest RSA key, as the number of bits in its modulus, that
+        /// a signature is checked with. The specification counts a shorter
+        /// key as one the element cannot read.
+        /// <see cref="MAX_RSA_MODULUS_BITS"/> says what happens to a
+        /// signature that names a key outside the limits.
+        /// </summary>
+        public const int MIN_RSA_MODULUS_BITS = 2048;
+
+        /// <summary>
+        /// The largest RSA key, as the number of bits in its modulus, that
+        /// a signature is checked with. A key shorter than
+        /// <see cref="MIN_RSA_MODULUS_BITS"/>, or whose exponent is not one to
+        /// <see cref="MAX_RSA_EXPONENT_BYTES"/> bytes with an odd value from 3
+        /// to 2^31 - 1, <see cref="MAX_RSA_EXPONENT_BITS"/> bits, is not used
+        /// either. A request signature that names such a key reads Invalid
+        /// with the SignatureMismatch reason. A key directory whose response is
+        /// signed with such a key is not used, so a request that names
+        /// that directory reads Unverified with the DirectoryUnavailable
+        /// reason, whichever of its keys the request names.
+        /// </summary>
+        public const int MAX_RSA_MODULUS_BITS = 8192;
+
+        /// <summary>
+        /// The longest RSA exponent, in bytes, of a key a signature is
+        /// checked with. <see cref="MAX_RSA_MODULUS_BITS"/> says what
+        /// happens to a signature that names a key outside the limits.
+        /// </summary>
+        public const int MAX_RSA_EXPONENT_BYTES = 4;
+
+        /// <summary>
+        /// The most bits an RSA exponent's value may have, so the largest
+        /// value is 2^31 - 1. <see cref="MAX_RSA_MODULUS_BITS"/> says what
+        /// happens to a signature that names a key outside the limits.
+        /// </summary>
+        public const int MAX_RSA_EXPONENT_BITS = 31;
 
         /// <summary>
         /// The longest period any of the builder's period settings may be

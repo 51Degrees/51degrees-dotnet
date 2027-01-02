@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -133,8 +133,10 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
                     // See the property dictionary at
                     // https://51degrees.com/developers/property-dictionary?utm_source=code&utm_medium=example&utm_campaign=51degrees-dotnet&utm_content=examples-cloud-gettingstarted-console-program.cs&utm_term=run
                     // for details of all available properties.
-                    // HardwareVendor and HardwareName need a paid resource
-                    // key, so a free one leaves them out.
+                    // A free Resource Key has IsMobile. PlatformName,
+                    // PlatformVersion, BrowserName, BrowserVersion,
+                    // HardwareVendor, and HardwareName need a paid one, so a
+                    // free key leaves them out.
                     OutputValue("Mobile Device", () => device.IsMobile, message);
                     OutputValue("Platform Name", () => device.PlatformName, message);
                     OutputValue("Platform Version", () => device.PlatformVersion, message);
@@ -262,6 +264,8 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole
             {
                 options.SetResourceKey(resourceKey);
             }
+            // Wait as long for each cloud request as the environment says, if it does.
+            options.SetCloudTimeout(ExampleUtils.GetCloudTimeoutFromEnv());
 
             new Example().Run(options, Console.Out);
 

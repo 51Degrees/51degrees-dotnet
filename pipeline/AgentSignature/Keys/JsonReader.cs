@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -71,6 +71,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
             }
             catch (ArgumentException)
             {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                // A string is not valid Unicode text.
                 return false;
             }
         }
@@ -174,7 +179,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
                 if (value is double fraction)
                 {
-                    return (long)fraction;
+                    // A number past the range of a long is read as the
+                    // nearest long.
+                    return fraction >= long.MaxValue ? long.MaxValue :
+                        fraction <= long.MinValue ? long.MinValue :
+                        (long)fraction;
                 }
                 if (value is string text &&
                     long.TryParse(

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -20,13 +20,11 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
-using FiftyOne.Pipeline.CloudRequestEngine.Data;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -53,17 +51,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// A filter object that indicates the evidence keys that can be
         /// used by this engine.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             // This engine needs no evidence. 
             // It works from the cloud request data.
             new EvidenceKeyFilterWhitelist(new List<string>());
         
-        private static readonly JsonSerializerOptions JSON_OPTIONS =
-            new JsonSerializerOptions()
-            {
-                Converters = { new CloudJsonConverter() },
-            };
-
         /// <summary>
         /// Constructor
         /// </summary>
@@ -82,40 +74,46 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// Retrieve the raw JSON response from the 
-        /// <see cref="CloudRequestEngine"/> in this pipeline, extract 
-        /// the data for this specific engine and populate the 
-        /// <code>TData</code> instance accordingly.
+        /// Take the response from the <see cref="CloudRequestEngine"/> in
+        /// this pipeline, extract the data for this specific engine and
+        /// populate the <code>TData</code> instance accordingly.
         /// </summary>
         /// <param name="data">
-        /// The <see cref="IFlowData"/> to get the raw JSON data from.
+        /// The <see cref="IFlowData"/> being processed.
         /// </param>
         /// <param name="aspectData">
         /// The <code>TData</code> instance to populate with values.
         /// </param>
-        /// <param name="json">
-        /// The JsonResponse populated by the CloudRequestEngine.
+        /// <param name="response">
+        /// The response populated by the CloudRequestEngine.
         /// </param>
-        protected override void ProcessCloudEngine(IFlowData data, TData aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            TData aspectData,
+            IReadOnlyDictionary<string, JsonElement> response)
         {
-            // Extract data from json to the aspectData instance.
-            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
-                json, JSON_OPTIONS);
+            if (response == null)
+            {
+                throw new ArgumentNullException(nameof(response));
+            }
             // A response with no section for this engine leaves its data
             // without values.
-            if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
-                section == null)
+            if (response.TryGetValue(ElementDataKey, out var section) == false ||
+                section.ValueKind == JsonValueKind.Null)
             {
                 return;
             }
-            // Access the data relating to this engine.
-            var propertyKeyed = (Dictionary<string, object>)section;
             // Access the 'Profiles' property
-            foreach(var entry in (IEnumerable)propertyKeyed["profiles"])
+            var profiles = section.GetProperty("profiles");
+            if (profiles.ValueKind == JsonValueKind.Null)
             {
-                // Iterate through the devices, adding each one to the
-                // result.
-                var propertyValues = (Dictionary<string, object>)entry;
+                return;
+            }
+            foreach (var entry in profiles.EnumerateArray())
+            {
+                // Iterate through the devices, reading each one and
+                // adding it to the result.
+                var propertyValues = ReadValues(entry);
                 var device = CreateProfileData();
                 // Get the meta-data for properties on device instances,
                 // which is empty while the property list cannot be read.

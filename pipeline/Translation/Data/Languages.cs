@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -119,6 +119,50 @@ namespace FiftyOne.Pipeline.Translation.Data
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Gets the locale to use for a fixed language. "fr" gives the first
+        /// French locale in alphabetical order, and "fr-FR" gives "fr_FR".
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/translation-engine.md">Specification</see>
+        /// </summary>
+        /// <param name="language">
+        /// A locale, or a language on its own, in any letter case.
+        /// </param>
+        /// <returns>
+        /// The locale that has a translator, or the language as given, with
+        /// an underscore for each hyphen, where none has.
+        /// </returns>
+        internal string GetFixedLocale(string language)
+        {
+            var name = language.Trim().Replace('-', '_');
+            var ordered = _translators.Keys
+                .OrderBy(k => k, StringComparer.OrdinalIgnoreCase);
+            return ordered.FirstOrDefault(k =>
+                    k.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? ordered.FirstOrDefault(k =>
+                    k.StartsWith(name + "_",
+                        StringComparison.OrdinalIgnoreCase))
+                ?? name;
+        }
+
+        /// <summary>
+        /// Gets the translator whose locale is exactly the one given, in any
+        /// letter case.
+        /// </summary>
+        /// <param name="locale">
+        /// A locale from <see cref="GetFixedLocale(string)"/>.
+        /// </param>
+        /// <param name="translator">
+        /// The translator, or null if there is none.
+        /// </param>
+        /// <returns>
+        /// True if there is one, otherwise false.
+        /// </returns>
+        internal bool TryGetFixedTranslator(
+            string locale, out Translator translator)
+        {
+            return _translators.TryGetValue(locale, out translator);
         }
 
         /// <summary>

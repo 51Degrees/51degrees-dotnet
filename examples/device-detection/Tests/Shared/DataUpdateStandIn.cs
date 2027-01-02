@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -27,10 +27,10 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace FiftyOne.Example.Tests.Shared;
@@ -75,7 +75,7 @@ internal sealed class DataUpdateStandIn : IDisposable
         "There are multiple products associated with this license key. " +
         "Please use the URI returned in the Location header.";
 
-    private readonly HttpListener _listener = new HttpListener();
+    private readonly HttpListener _listener;
 
     private readonly List<DataUpdateRequest> _requests =
         new List<DataUpdateRequest>();
@@ -92,7 +92,8 @@ internal sealed class DataUpdateStandIn : IDisposable
 
     private readonly int? _refuseWith;
 
-    private volatile bool _stopping;
+    private readonly CancellationTokenSource _stopping =
+        new CancellationTokenSource();
 
     /// <param name="products">
     /// The products the license key holds, in the order the Distributor
@@ -134,10 +135,8 @@ internal sealed class DataUpdateStandIn : IDisposable
             }
 #pragma warning restore CA5351 // Do Not Use Broken Cryptographic Algorithms
         }
-        var port = FreePort();
-        Url = $"http://localhost:{port}/api/v2/download";
-        _listener.Prefixes.Add($"http://localhost:{port}/");
-        _listener.Start();
+        _listener = LoopbackHttpListener.Start(out var port);
+        Url = LoopbackHttpListener.Url(port) + "api/v2/download";
         _serving = Task.Run(Serve);
     }
 
@@ -193,10 +192,11 @@ internal sealed class DataUpdateStandIn : IDisposable
 
     public void Dispose()
     {
-        // Set first, because stopping the listener can end the wait for a
-        // request before the listener reports it has stopped.
-        _stopping = true;
-        _listener.Stop();
+        // Set first, because closing the listener ends the wait for a
+        // request with an exception.
+        _stopping.Cancel();
+        // Close alone, because off Windows a close after a stop binds the
+        // port again, which fails if another socket has taken it.
         _listener.Close();
         _serving.Wait();
         if (_compressed != null)
@@ -212,9 +212,12 @@ internal sealed class DataUpdateStandIn : IDisposable
             HttpListenerContext context;
             try
             {
-                context = await _listener.GetContextAsync();
+                // A request asked for while the listener closes can wait
+                // forever, so stopping ends the wait as well.
+                context = await _listener.GetContextAsync()
+                    .WaitAsync(_stopping.Token);
             }
-            catch (Exception) when (_stopping)
+            catch (Exception) when (_stopping.IsCancellationRequested)
             {
                 // Stopping the listener ends the wait for a request.
                 return;
@@ -351,14 +354,5 @@ internal sealed class DataUpdateStandIn : IDisposable
         response.ContentType = "application/json";
         response.ContentLength64 = bytes.Length;
         await response.OutputStream.WriteAsync(bytes);
-    }
-
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 }

@@ -1,4 +1,4 @@
-# 51Degrees Pipeline API
+# 51Degrees Pipeline for .NET
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-dotnet/main/.github/images/logo-160.png "Data rewards the curious") **Pipeline API**
 
@@ -67,7 +67,7 @@ Rather than wait, the Stubble source is vendored under [`vendor/Stubble/`](https
   - *FiftyOne.Pipeline.Web.Minify* - FlowElement which takes the JavaScript function from the JavaScriptBundler element and minifies it.
   - *FiftyOne.Pipeline.Web.Shared* - Shared code that is used by both Core and Framework ASP.NET integrations.
 - **FiftyOne.Pipeline.Elements** - Projects for various common Flow Elements that are used by multiple other solutions.
-  - *FiftyOne.Pipeline.AgentSignature* - An element that checks the request signature an automated agent sends under the IETF Web Bot Auth protocol and reports which agent signed the request.
+  - *FiftyOne.Pipeline.AgentSignature* - An element that checks the request signature an automated agent sends under the IETF Web Bot Auth protocol and reports which agent signed the request. Where a gateway takes HTTPS and calls the site over HTTP, set the scheme the signatures are checked with, using `SetFixedScheme("https")` on its builder. A fetch of an agent's keys ends at the fetch timeout, which `SetFetchTimeout` sets and which is 5 seconds by default. Within it the element's own client tries the host's addresses in turn, at most the first 8 that may be fetched from. An agent card registry, which `SetRegistry` adds, is kept for an hour with the cards it lists, and is read again when the next signature that names a key directory or a `jwks_uri` arrives.
   - *FiftyOne.Pipeline.DerivedProperty* - An element that computes a new property from properties other elements have already put into the flow data, following a script written in YAML or JSON.
   - *FiftyOne.Pipeline.JavaScriptBuilder* - An element that packages values from all 'JavaScript' properties from all engines into a single JavaScript function.
   - *FiftyOne.Pipeline.JsonBuilder* - An element that serializes all properties from all engines into JSON format.
@@ -111,10 +111,12 @@ If you want examples that demonstrate how to use 51Degrees products such as devi
 | UsageSharing                              | Shows how to share usage with 51Degrees. This helps us to keep our products up to date and accurate. |
 | Did\\CreatorContextWeb                     | A demo web server for the 51Did creator context flow, run the way production does, with the browser verifying and the server redeeming. See Examples\\Did\\README.md. |
 | HumanConfidence\\HumanConfidenceWeb        | A demo web server for Human Confidence: the passive level from the request, the browser tests, and the sealed active level redeemed by the server. See Examples\\HumanConfidence\\README.md. |
+| HumanConfidence\\HumanConfidenceGate       | A Human Confidence gate in front of product pages and a price API, in one file. A holding page gets the sealed value and the server redeems it. See Examples\\HumanConfidence\\README.md. |
+| HumanConfidence\\HumanConfidenceJa4Gate    | A Human Confidence gate for a host whose TLS terminator reports the visitor's JA4 and HTTP/2 settings, in one file. There is no holding page. See Examples\\HumanConfidence\\README.md. |
 
 The CloudRequestEngine\\GettingStarted and CustomFlowElement\\4. Cloud Engine examples require a Resource Key. Each reads the `_51DEGREES_RESOURCE_KEY` environment variable. A resource key with the free properties used by the examples can be created at https://51degrees.com/configure/Wkqxf3Bs?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.pipeline&utm_term=pipeline-examples.
 
-Every example that calls the 51Degrees cloud (CloudRequestEngine\\GettingStarted, CustomFlowElement\\4. Cloud Engine, Did\\CreatorContextWeb, and HumanConfidence\\HumanConfidenceWeb) reads the service to call from the `_51DEGREES_CLOUD_ENDPOINT` environment variable, which is the API base including the `/api/v4/` segment and defaults to `https://cloud.51degrees.com/api/v4/`. This is the same variable the `CloudRequestEngineBuilder` honours when no endpoint is set. A host other than `cloud.51degrees.com` would be used to (a) use an on premise web server, or (b) use a privately hosted version of the 51Degrees cloud for performance reasons. This is the private hosting option of the cloud service. Both run the same service, so the examples work unchanged against either. The 51Degrees cloud offers no star sign product, so the CustomFlowElement\\4. Cloud Engine example says so rather than giving a star sign.
+Every example that calls the 51Degrees cloud (CloudRequestEngine\\GettingStarted, CustomFlowElement\\4. Cloud Engine, Did\\CreatorContextWeb, HumanConfidence\\HumanConfidenceWeb, HumanConfidence\\HumanConfidenceGate, and HumanConfidence\\HumanConfidenceJa4Gate) reads the service to call from the `_51DEGREES_CLOUD_ENDPOINT` environment variable, which is the API base including the `/api/v4/` segment and defaults to `https://cloud.51degrees.com/api/v4/`. This is the same variable the `CloudRequestEngineBuilder` honours when no endpoint is set. A host other than `cloud.51degrees.com` would be used to (a) use an on premise web server, or (b) use a privately hosted version of the 51Degrees cloud for performance reasons. This is the private hosting option of the cloud service. Both run the same service, so the examples work unchanged against either. The 51Degrees cloud offers no star sign product, so the CustomFlowElement\\4. Cloud Engine example says so rather than giving a star sign.
 
 ## Web integration
 
@@ -136,6 +138,12 @@ is disposed of when the request ends, so work that outlives the request must
 not keep it either. A Flow Data is not safe to use from several threads at
 once, and an application that shares one across threads is responsible for
 any locking.
+
+The values of an on-premise Engine, such as Device Detection or IP
+Intelligence, are read from native memory when they are asked for, and no lock
+is taken. So the Engine's Element Data is not safe to use from several threads
+at once either, a read included. A Flow Element in a parallel group that reads
+such values is responsible for that too.
 
 This controller, based on the NetCore example, hands values to another task.
 
@@ -183,6 +191,45 @@ processing stops automatically when the client disconnects.
 
 An element with long-running work can check `flowData.GetStopToken()` itself
 to stop sooner; elements that don't are simply skipped once the token is cancelled.
+
+## Errors and log entries
+
+The Cloud Request Engine leaves the License Key, the sealed Human Confidence
+result, and the transaction out of its own error messages.
+
+An exception that your own `HttpClient` or handler throws is given back as the
+same object. The License Key, the sealed result, and the transaction are hidden
+in its message where that can be set, and nothing else on it is changed.
+
+A log entry about an error of the Cloud Request Engine holds the text of the
+error and not the exception. The License Key, the sealed result, and the
+transaction are left out of that text. The same goes for an entry about another
+element that throws the engine's exception again, on its own or as a cause. An
+entry about any other error in the Pipeline leaves them out too. The
+transaction is the one kept for the page, sent or not, and any `transaction` or
+`challenge` in the Evidence. The License Key of every Cloud Request Engine in
+the Pipeline is left out. In a Pipeline with a `DerivedCloudEngine` and no Cloud
+Request Engine, the values in the Evidence are left out.
+
+The message of the error that `Process` throws, which is an `AggregateException`
+or a type derived from it, and the `errors` the JSON Builder writes, leave the
+same values out. `IFlowData.Errors` and
+`InnerExceptions` hold the exceptions themselves.
+
+In `JsonResponse` of `CloudRequestData`, `(hidden)` takes the place of the
+License Key. In the reason a Property has no value it takes the place of the
+sealed result, the transaction, the challenge, and the page id of the request
+too. A number equal to the License Key becomes the string `"(hidden)"`.
+Everything else is as the service sent it.
+
+A request with a value named `humanconfidence`, `humanconfidencepage`,
+`transaction`, or `challenge`, under any prefix, is not cached. It is neither
+served from the results cache nor stored in it. A blank value isn't counted.
+
+An element of your own can do the same for its values. Override `ErrorLogText`
+of `FlowElementBase`, which is given the error, its text, and the element that
+reports it, and returns the text to log. Where no element returns any, the log
+entry holds the exception.
 
 ## Tracing
 

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,12 +21,14 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Keys;
+using FiftyOne.Pipeline.Core.Exceptions;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 {
@@ -70,8 +72,44 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Constants.DEFAULT_WAIT_BUDGET;
 
         /// <summary>
-        /// The time limit on a single key directory fetch.
-        /// Timeout.InfiniteTimeSpan sets no limit.
+        /// The number of key directory fetches the element runs at once. A
+        /// request that needs another reports the Timeout status at once and
+        /// starts none. A value below one counts as one.
+        /// </summary>
+        /// <remarks>
+        /// A fetch counts until it has ended. With the element's own client
+        /// it also counts until the lookup of its host name has ended, which
+        /// can go on after FetchTimeout. Where FetchTimeout
+        /// is Timeout.InfiniteTimeSpan, one that never ends always counts,
+        /// and so does one whose HttpClient does not end a request when it is
+        /// canceled. Fetches that refresh a directory the cache holds are
+        /// counted on their own, up to the same number. Reads of the
+        /// registries are not counted.
+        /// </remarks>
+        public int MaxConcurrentFetches { get; set; } =
+            Constants.DEFAULT_MAX_CONCURRENT_FETCHES;
+
+        /// <summary>
+        /// The number of requests that wait at once for a key directory
+        /// fetch, or for a card from a registry. Each holds its thread while
+        /// it waits. Any other request goes on without waiting, as though its
+        /// WaitBudget had run out, and the fetch keeps running. The default
+        /// is half the number of processors, and at least two. A value below
+        /// one counts as one.
+        /// </summary>
+        public int MaxWaitingRequests { get; set; } =
+            WaitPlaces.DefaultCount;
+
+        /// <summary>
+        /// The time limit on a single fetch. Each key directory has the
+        /// whole of it, as does each registry and each agent card a registry
+        /// lists. An agent card that a request names shares it with the key
+        /// set the card names. Within it the element's own client tries at
+        /// most 8 of a host's addresses. Requests wait for a card from a
+        /// registry only within this time from the start of its read.
+        /// Timeout.InfiniteTimeSpan sets no limit, and then a request can use
+        /// its whole WaitBudget as long as the read goes on. A registry whose
+        /// fetch never ends is then not read again.
         /// </summary>
         public TimeSpan FetchTimeout { get; set; } =
             Constants.DEFAULT_FETCH_TIMEOUT;
@@ -121,9 +159,35 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// because forwarded evidence and a typed query string are
         /// indistinguishable once they arrive.
         /// </para>
+        /// <para>
+        /// With it on, the scheme a gateway gives in the Forwarded,
+        /// X-Origin-Proto or X-Forwarded-Proto header also counts, unless
+        /// <see cref="FixedScheme"/> is set. Turn it on only where the
+        /// gateway sets each of the three on every request, or removes the
+        /// one the sender wrote. With it off, or where no header gives a
+        /// scheme, the scheme is that of the connection the request arrived
+        /// on, which a web integration gives as
+        /// <see cref="Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY"/>.
+        /// </para>
         /// </remarks>
         public bool TrustForwardedEvidence { get; set; } =
             Constants.DEFAULT_TRUST_FORWARDED_EVIDENCE;
+
+        /// <summary>
+        /// The scheme every request to the site is taken to have when a
+        /// signature is checked, exactly 'http' or 'https'. Null, the
+        /// default, means it is worked out for each request. The element is
+        /// not built with any other value.
+        /// </summary>
+        /// <remarks>
+        /// Set it where a gateway takes HTTPS and calls the site over HTTP,
+        /// so that no header has to be trusted for the scheme. With it set,
+        /// the element does not accept the scheme of the connection or the
+        /// three headers a gateway can give the scheme in, because they
+        /// cannot change the result. A signature that was forwarded is
+        /// checked with the protocol that was forwarded with it.
+        /// </remarks>
+        public string FixedScheme { get; set; }
 
         /// <summary>
         /// The address of a key directory to fetch once at start up, so
@@ -159,7 +223,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// The registries of agent cards to read, each being a text
-        /// document listing agent card URLs.
+        /// document listing agent card URLs. Each is kept for an hour and is
+        /// then read again, as
+        /// <see cref="AgentSignatureElementBuilder.SetRegistry"/> says.
         /// </summary>
         public IList<string> Registries { get; } = new List<string>();
 
@@ -169,12 +235,46 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         public int Concurrency { get; set; } = Environment.ProcessorCount;
 
         /// <summary>
-        /// The source of the current time. The tests replace it so that the
-        /// signatures in the standard's test vectors, whose times are fixed,
-        /// can be checked whatever today's date is.
+        /// The source of the current time, which 'created' and 'expires' are
+        /// compared with. The tests replace it so that the signatures in the
+        /// standard's test vectors, whose times are fixed, can be checked
+        /// whatever today's date is.
         /// </summary>
         internal Func<DateTimeOffset> Clock { get; set; } =
             () => DateTimeOffset.UtcNow;
+
+        /// <summary>
+        /// The clock that how long a key directory, an agent card, or a
+        /// failed fetch is kept, and the limits on warnings, are measured
+        /// on, as <see cref="WarnedItems"/> takes it. The tests replace it,
+        /// on its own, so that they can move it without the current time.
+        /// </summary>
+        internal Func<long> Timestamp { get; set; }
+
+        /// <summary>
+        /// Makes the connections of a client the element makes for itself.
+        /// The tests replace it, to answer the name lookups.
+        /// </summary>
+        internal CheckedConnector Connector { get; set; } =
+            CheckedConnector.Default;
+
+        /// <summary>
+        /// Makes what ends a fetch of a registry or of a card it lists. The
+        /// tests replace it, to have a limit run out when they say so.
+        /// </summary>
+        internal Func<TimeSpan, CancellationTokenSource> MakeLimit
+        {
+            get;
+            set;
+        } = time => new CancellationTokenSource(time);
+
+        /// <summary>
+        /// Starts the time that a fetch of a registry, or of a card it
+        /// lists, has to end after its limit before the read ends there. The
+        /// tests replace it, to have the time run out when they say so.
+        /// </summary>
+        internal Func<Task> FetchGrace { get; set; } =
+            () => Task.Delay(TimeSpan.FromSeconds(1));
 
         /// <summary>
         /// Refuses a period the element cannot work with, being a negative
@@ -205,11 +305,36 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
+        /// Refuses a fixed scheme that is not exactly 'http' or 'https'.
+        /// </summary>
+        /// <param name="scheme">The scheme, or null for none.</param>
+        /// <returns>The scheme.</returns>
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown when the scheme is anything else.
+        /// </exception>
+        internal static string CheckFixedScheme(string scheme)
+        {
+            if (scheme != null &&
+                string.Equals(
+                    scheme, "http", StringComparison.Ordinal) == false &&
+                string.Equals(
+                    scheme, "https", StringComparison.Ordinal) == false)
+            {
+                throw new PipelineConfigurationException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    Messages.ExceptionFixedSchemeInvalid,
+                    scheme));
+            }
+            return scheme;
+        }
+
+        /// <summary>
         /// The registry addresses the element reads, being every one that
         /// is HTTPS, carries no user information and is not written as a
         /// private address, as every address the element fetches must be.
         /// Any other is ignored with one warning, so that an element given
-        /// one is still built and works as it does with no registry.
+        /// one is still built and works as it does with no registry. An
+        /// address that is there twice is read once.
         /// </summary>
         /// <param name="logger">The logger to warn through.</param>
         /// <returns>The addresses to read, in the order given.</returns>
@@ -220,7 +345,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 if (DirectoryFetcher.IsSafeUrl(registry))
                 {
-                    result.Add(registry);
+                    if (result.Contains(registry) == false)
+                    {
+                        result.Add(registry);
+                    }
                 }
                 else
                 {
@@ -245,26 +373,24 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 return string.Empty;
             }
-            if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp ||
+                    uri.Scheme == Uri.UriSchemeHttps))
             {
                 return uri.GetComponents(
                     UriComponents.SchemeAndServer | UriComponents.Path,
                     UriFormat.UriEscaped);
             }
-            // Text that is not an address is cut the same way, at the last
-            // '@' of the authority and at the first '?' or '#'.
-            var end = url.IndexOfAny(new[] { '?', '#' });
-            var shown = end < 0 ? url : url.Substring(0, end);
-            var authority = shown.IndexOf("://", StringComparison.Ordinal);
-            var start = authority < 0 ? 0 : authority + 3;
-            var path = shown.IndexOf('/', start);
-            var at = shown.LastIndexOf(
-                '@', path < 0 ? shown.Length - 1 : path);
-            if (at >= start)
+            // Any other text is cut at the first '?' or '#'.
+            // With an '@' in it, only the scheme is shown.
+            if (url.IndexOf('@') >= 0)
             {
-                shown = shown.Substring(0, start) + shown.Substring(at + 1);
+                var end = url.IndexOf("://", StringComparison.Ordinal);
+                return end > 0 && Uri.CheckSchemeName(url.Substring(0, end))
+                    ? url.Substring(0, end) + "://..."
+                    : "...";
             }
-            return shown;
+            return DirectoryFetcher.WithoutQuery(url);
         }
 
         /// <summary>

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,7 +23,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenQA.Selenium.Chrome;
 using OpenQA.Selenium;
-using FiftyOne.Pipeline.Engines.TestHelpers;
 using FiftyOne.Pipeline.Core.Data;
 using Moq;
 using FiftyOne.Pipeline.JsonBuilder.FlowElement;
@@ -34,7 +33,11 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 {
     public class JavaScriptBuilderElementTestsBase
     {
-        public string ClientServerUrl { get; private set; }
+        /// <summary>
+        /// The address of the client server, set by the test class that
+        /// starts it.
+        /// </summary>
+        public string ClientServerUrl { get; protected set; }
 
         public static ChromeDriver Driver { get; private set; }
 
@@ -73,7 +76,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
             // pipe exists before Chrome starts, so there is no connect.
             chromeOptions.AddArgument("--remote-debugging-pipe");
 
-            var driver = new ChromeDriver(chromeOptions);
+            var driver = BrowserTimes.Start(chromeOptions);
             // Bound a stuck navigation so GoToUrl throws quickly instead of
             // blocking until the runner's hang-dump aborts the thread and
             // crashes the tab.
@@ -139,8 +142,7 @@ namespace FiftyOne.Pipeline.JavaScript.Tests
 
         public virtual Task Init() {
             EnsureDriverAlive();
-            ClientServerUrl = $"http://localhost:{TestHttpListener.GetRandomUnusedPort()}/";
-            
+
             _mockjsonBuilderElement = new Mock<IJsonBuilderElement>();
 
             _elementPropertyMetaDatas = new List<IElementPropertyMetaData>() {

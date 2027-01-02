@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -51,12 +51,6 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
     public class CloudCountriesTranslationEngine
         : CloudAspectEngineBase<CloudCountriesTranslationData>
     {
-        private static readonly JsonSerializerOptions JSON_OPTIONS =
-            new JsonSerializerOptions()
-            {
-                Converters = { new CloudJsonConverter() },
-            };
-
         /// <summary>
         /// Constructor
         /// </summary>
@@ -88,7 +82,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// The filter that defines the evidence that is used by
         /// this engine.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>());
 
         /// <summary>
@@ -109,32 +103,33 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// <param name="aspectData">
         /// The <see cref="CloudCountriesTranslationData"/> instance to populate.
         /// </param>
-        /// <param name="json">
-        /// The JSON response from the <see cref="CloudRequestEngine"/>.
+        /// <param name="response">
+        /// The response from the <see cref="CloudRequestEngine"/>.
         /// </param>
         protected override void ProcessCloudEngine(
-            IFlowData data, CloudCountriesTranslationData aspectData, string json)
+            IFlowData data,
+            CloudCountriesTranslationData aspectData,
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null) { throw new ArgumentNullException(nameof(aspectData)); }
 
-            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
-                json, JSON_OPTIONS);
             // A response with no section for this engine leaves its data
             // without values.
-            if (dictionary.TryGetValue(Constants.CountryNamesTranslatedKey, out var section) == false ||
-                section == null)
+            var propertyValues = ReadSection(
+                response, Constants.CountryNamesTranslatedKey);
+            if (propertyValues == null)
             {
                 return;
             }
-            var propertyValues = (Dictionary<string, object>)section;
 
             var properties = PropertiesForResponse.ToList();
-            // With no meta-data yet every value would be logged as having
-            // none, on every response.
+            propertyValues = ReadDates(propertyValues, properties);
             var translated = CloudDataHelper.CreateAPVDictionary(
                 propertyValues,
                 properties,
                 null,
+                // With no meta-data yet every value would be logged as
+                // having none, on every response.
                 properties.Count > 0 ? Logger : null,
                 GetType().Name);
             aspectData.PopulateFrom(translated);

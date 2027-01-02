@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -31,6 +31,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Did.Cloud.Tests;
 
@@ -57,7 +60,11 @@ public class DidCloudEngineProcessingTests
     {
         public new void ProcessCloudEngine(
             IFlowData data, I51DidData aspectData, string json)
-            => base.ProcessCloudEngine(data, aspectData, json);
+            => base.ProcessCloudEngine(
+                data,
+                aspectData,
+                JsonSerializer.Deserialize<
+                    Dictionary<string, JsonElement>>(json)!);
 
         public new bool CanCache(I51DidData aspectData)
             => base.CanCache(aspectData);

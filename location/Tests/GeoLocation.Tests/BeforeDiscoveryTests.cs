@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -65,6 +65,19 @@ public class BeforeDiscoveryTests
         Assert.AreEqual("United Kingdom",
             Value(data.GetFromElement(engine).AsDictionary(), "country"),
             "The engine's data holds the value from the response.");
+    }
+
+    /// <summary>
+    /// The filter is asked for several times on each request, so the engine
+    /// keeps one.
+    /// </summary>
+    [TestMethod]
+    public void GeoLocationEngine_KeepsItsEvidenceKeyFilter()
+    {
+        var engine = new GeoLocationCloudEngineBuilder(
+            Loggers).Build(GeoLocationProvider.FiftyOneDegrees);
+
+        Assert.AreSame(engine.EvidenceKeyFilter, engine.EvidenceKeyFilter);
     }
 
     /// <summary>

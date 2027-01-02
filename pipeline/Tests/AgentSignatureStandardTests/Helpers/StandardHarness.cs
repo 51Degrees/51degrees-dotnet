@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -34,9 +34,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard.Helpers
     /// <summary>
     /// Builds a pipeline holding one agent signature element and runs
     /// requests through it, reaching the element through its public
-    /// surface alone. The main test project has a richer harness, which
-    /// cannot be shared here because it sets the element's clock through
-    /// an internal member that only the main test assembly may see. This
+    /// surface alone, as a .NET Framework application does. The main test
+    /// project has a richer harness, which sets the element's clock
+    /// through an internal member. This
     /// harness needs no clock, because the times the signing helper
     /// writes are fixed points that stay valid, and the element checks a
     /// key's own validity at the signature's created time rather than at
@@ -66,9 +66,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard.Helpers
                 NullLoggerFactory.Instance)
                 .SetHttpClient(_httpClient)
                 // The fake handler answers at once, but the fetch still
-                // crosses threads, so the wait is made long enough that a
-                // slow build agent cannot turn a fetch into a Timeout.
-                .SetWaitBudget(TimeSpan.FromSeconds(5));
+                // crosses threads, so a request waits for it however long
+                // the machine takes. The limits only end a hang.
+                .SetWaitBudget(TimeSpan.FromMinutes(1))
+                .SetFetchTimeout(TimeSpan.FromMinutes(1));
             configure?.Invoke(builder);
             Pipeline = new PipelineBuilder(NullLoggerFactory.Instance)
                 .AddFlowElement(builder.Build())

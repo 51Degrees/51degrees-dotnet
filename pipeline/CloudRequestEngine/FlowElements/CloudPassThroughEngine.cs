@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.CloudRequestEngine.Data;
+using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
@@ -28,9 +29,7 @@ using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
@@ -130,16 +129,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         /// <param name="data">The Flow Data being processed.</param>
         /// <param name="aspectData">The Element Data to populate.</param>
-        /// <param name="json">The cloud response.</param>
+        /// <param name="response">The cloud response.</param>
         protected override void ProcessCloudEngine(
             IFlowData data,
             ICloudPassThroughData aspectData,
-            string json)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null)
             {
                 throw new ArgumentNullException(nameof(aspectData));
             }
+            var element = ObjectIn(response, _elementDataKey);
             // PropertiesForResponse, as every other cloud engine uses, gives
             // an empty list where the accessible Properties are not loaded
             // yet, so no type is known, the values pass through untyped and
@@ -149,87 +149,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 .ToList();
             var values = new Dictionary<string, object>(
                 StringComparer.OrdinalIgnoreCase);
-            using (var document = JsonDocument.Parse(json))
+            if (element != null)
             {
-                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                foreach (var property in element)
                 {
-                    throw new JsonException(
-                        "The cloud response is not a JSON object.");
-                }
-                if (TryGetMember(
-                    document.RootElement,
-                    _elementDataKey,
-                    out var element) &&
-                    element.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (var property in element.EnumerateObject())
-                    {
-                        values[property.Name] = ValueText(property.Value);
-                    }
+                    values[property.Key] = JsonValueText.Of(property.Value);
                 }
             }
             var result = CreateAPVDictionary(values, metaData);
             aspectData.PopulateFrom(result);
         }
-
-        /// <summary>
-        /// The member of a JSON object with the name, matched exactly where
-        /// it can be and otherwise in any letter case.
-        /// </summary>
-        internal static bool TryGetMember(
-            JsonElement obj,
-            string name,
-            out JsonElement value)
-        {
-            if (obj.TryGetProperty(name, out value))
-            {
-                return true;
-            }
-            foreach (var property in obj.EnumerateObject())
-            {
-                if (string.Equals(
-                    property.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    value = property.Value;
-                    return true;
-                }
-            }
-            value = default;
-            return false;
-        }
-
-        /// <summary>
-        /// A value as text: null for null, a string as it is, a number or
-        /// true or false in the current culture, and an object or array as
-        /// indented JSON.
-        /// </summary>
-        internal static string ValueText(JsonElement value)
-        {
-            switch (value.ValueKind)
-            {
-                case JsonValueKind.Null:
-                    return null;
-                case JsonValueKind.String:
-                    return value.GetString();
-                case JsonValueKind.Number:
-                    return value.TryGetInt64(out var integer) ?
-                        integer.ToString(CultureInfo.CurrentCulture) :
-                        value.GetDouble().ToString(
-                            CultureInfo.CurrentCulture);
-                case JsonValueKind.True:
-                    return bool.TrueString;
-                case JsonValueKind.False:
-                    return bool.FalseString;
-                default:
-                    return JsonSerializer.Serialize(value, IndentedOptions);
-            }
-        }
-
-        private static readonly JsonSerializerOptions IndentedOptions =
-            new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            };
     }
 }

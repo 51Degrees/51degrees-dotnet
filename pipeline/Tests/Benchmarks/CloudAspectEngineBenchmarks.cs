@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -177,11 +177,6 @@ public class CloudAspectEngineBenchmarks
     /// </summary>
     public class CannedEngine : CloudAspectEngineBase<CannedData>
     {
-        private static readonly JsonSerializerOptions Options =
-            new JsonSerializerOptions()
-            {
-                Converters = { new CloudJsonConverter() },
-            };
 
         private readonly IEvidenceKeyFilter _filter =
             new EvidenceKeyFilterWhitelist(new List<string>());
@@ -202,11 +197,9 @@ public class CloudAspectEngineBenchmarks
         protected override void ProcessCloudEngine(
             IFlowData data,
             CannedData aspectData,
-            string json)
+            IReadOnlyDictionary<string, JsonElement> response)
         {
-            var answer = JsonSerializer
-                .Deserialize<Dictionary<string, object>>(json, Options);
-            var values = (Dictionary<string, object>)answer[ElementKey];
+            var values = ReadSection(response, ElementKey);
             aspectData.PopulateFrom(
                 CreateAPVDictionary(values, Properties.ToList()));
         }

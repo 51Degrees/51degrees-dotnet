@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -64,7 +64,7 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.Core.Data
                 return;
             }
             Task.Delay(TEST_DELAY_MS, TestContext.CancellationToken).Wait();
-            TestInitialize(profile);
+            TestInitializeForRefresh(profile);
             var test = new MetaDataTests();
             test.Reload(Wrapper, new MetaDataHasher(), profile);
         }

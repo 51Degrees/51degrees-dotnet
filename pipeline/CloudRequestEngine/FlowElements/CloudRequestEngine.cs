@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -32,10 +32,12 @@ using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -76,6 +78,90 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </summary>
         private static readonly char[] EVIDENCE_SEPARATOR_CHAR_ARRAY = 
             Core.Constants.EVIDENCE_SEPERATOR.ToCharArray();
+
+        /// <summary>
+        /// The Evidence keys that usage sharing never shares, besides the
+        /// headers <see cref="SentEvidence"/> names, matched as the whole
+        /// key or after a separator, so the request never carries them
+        /// either.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
+        /// </summary>
+        private static readonly string[] NEVER_SHARED_EVIDENCE =
+        {
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "cookie",
+            "request-query",
+            "request-path",
+        };
+
+        /// <summary>
+        /// Each key in <see cref="NEVER_SHARED_EVIDENCE"/> after a
+        /// separator, in the same order.
+        /// </summary>
+        private static readonly string[] NEVER_SHARED_EVIDENCE_SUFFIXES =
+            NEVER_SHARED_EVIDENCE
+                .Select(k => Core.Constants.EVIDENCE_SEPERATOR + k)
+                .ToArray();
+
+        /// <summary>
+        /// The Evidence keys the request carries only when a Flow Element
+        /// in the Pipeline accepts the key, matched as the whole key or
+        /// after a separator. The cloud needs them to create a 51Did from
+        /// a hashed email.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing">Specification</see>
+        /// </summary>
+        private static readonly string[] ACCEPTED_ONLY_EVIDENCE =
+        {
+            "id.email",
+            "id.salt",
+        };
+
+        /// <summary>
+        /// Each key in <see cref="ACCEPTED_ONLY_EVIDENCE"/> after a
+        /// separator, in the same order.
+        /// </summary>
+        private static readonly string[] ACCEPTED_ONLY_EVIDENCE_SUFFIXES =
+            ACCEPTED_ONLY_EVIDENCE
+                .Select(k => Core.Constants.EVIDENCE_SEPERATOR + k)
+                .ToArray();
+
+        /// <summary>
+        /// The Evidence keys the request carries only where the cloud
+        /// service lists the key, whether or not another Flow Element in
+        /// the Pipeline accepts it. The agent signature element accepts
+        /// them to work out the scheme of the request on this server.
+        /// </summary>
+        private static readonly string[] LISTED_ONLY_EVIDENCE =
+        {
+            Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "forwarded",
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "x-origin-proto",
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+                Core.Constants.EVIDENCE_SEPERATOR + "x-forwarded-proto",
+        };
+
+        /// <summary>
+        /// The prefix of every cookie's Evidence key, with its separator.
+        /// </summary>
+        private static readonly string COOKIE_KEY_PREFIX =
+            Core.Constants.EVIDENCE_COOKIE_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
+        /// The prefix of every query Evidence key, with its separator.
+        /// </summary>
+        private static readonly string QUERY_KEY_PREFIX =
+            Core.Constants.EVIDENCE_QUERY_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR;
+
+        /// <summary>
+        /// The Evidence key of a header that would be sent under the name of
+        /// the request line's method.
+        /// </summary>
+        private const string REQUEST_METHOD_HEADER_KEY =
+            "header.request-method";
 
         /// <summary>
         /// The fully qualified names of HumanConfidence and
@@ -188,6 +274,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
         private readonly EndpointsAndKeys _endpointsAndKeys;
 
+        /// <summary>
+        /// The License Key setting and each key in it, which are hidden in
+        /// results, in the engine's errors, and in log entries.
+        /// </summary>
+        private readonly IReadOnlyList<string> _licenseKeys;
+
         private bool HasRequestedProperties =>
             _endpointsAndKeys.RequestedProperties != null &&
             _endpointsAndKeys.RequestedProperties.Count > 0;
@@ -222,6 +314,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// as <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
         /// does, because one that follows them has done so before the
         /// engine sees the answer.
+        /// An exception it throws is given back as the same object, with the
+        /// License Key, the sealed result, and the transaction hidden in its
+        /// message where that can be set. Nothing else on it is changed.
         /// </param>
         /// <param name="licenseKey">
         /// The license key to use when making requests.
@@ -310,6 +405,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// as <c>new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })</c>
         /// does, because one that follows them has done so before the
         /// engine sees the answer.
+        /// An exception it throws is given back as the same object, with the
+        /// License Key, the sealed result, and the transaction hidden in its
+        /// message where that can be set. Nothing else on it is changed.
         /// </param>
         /// <param name="endpointsAndKeys">
         /// Raw string properties that describe
@@ -350,6 +448,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 throw new ArgumentNullException(nameof(failHandler));
 
             _endpointsAndKeys = endpointsAndKeys;
+            _licenseKeys = HiddenText.LicenseKeys(
+                endpointsAndKeys.LicenseKey);
 
             try
             {
@@ -396,7 +496,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
             catch (Exception ex)
             {
-                Logger?.LogCritical(ex, $"Error creating {this.GetType().Name}");
+                Logger?.LogCritical(
+                    "Error creating {EngineType}. {Error}",
+                    GetType().Name, ErrorText(ex));
                 throw;
             }
         }
@@ -571,10 +673,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 {
                     ExceptionDispatchInfo.Capture(definitive).Throw();
                 }
-                Logger?.LogWarning(ex,
+                Logger?.LogWarning(
                     "Failed to warm up the cloud request engine due to a " +
                     "transient error. The engine will retry the discovery " +
-                    "requests when it is first used.");
+                    "requests when it is first used. {Error}",
+                    string.Join(Environment.NewLine,
+                        ex.Flatten().InnerExceptions.Select(ErrorText)));
             }
         }
 
@@ -783,8 +887,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
             aspectData.ProcessStarted = true;
 
+            try
+            {
+                Request(data, aspectData);
+            }
+            catch (Exception ex)
+            {
+                KeptFor(data).Failures.Enqueue(ex);
+                throw;
+            }
+        }
 
+        /// <summary>
+        /// Makes the request for the evidence and keeps the JSON result.
+        /// </summary>
+        private void Request(IFlowData data, CloudRequestData aspectData)
+        {
             string jsonResult = string.Empty;
+            var kept = KeptFor(data);
+
+            // Kept for the log entries before the call takes it.
+            kept.Hide(HumanConfidenceCall.TransactionKept(data, _transactions));
 
             // A sealed result that could not be redeemed whether or not a
             // call is made gives the first reason that applies, no License
@@ -795,6 +918,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     data,
                     _endpointsAndKeys.LicenseKey,
                     _transactions);
+            IReadOnlyDictionary<string, JsonElement> parsed = null;
             ThrowIfStillRecovering();
 
             var call = HumanConfidenceCall.For(
@@ -803,6 +927,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 _transactions);
             aspectData.SealedResultSent = call.SealedResult != null;
             aspectData.SealedResultNotSentReason = call.NotSentReason;
+
+            foreach (var value in call.Hidden)
+            {
+                kept.Hide(value);
+            }
+            call.AlsoHide(ValuesOf(data));
 
             using (var content = GetContent(data, call))
             using (var requestMessage =
@@ -818,6 +948,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 jsonResult = AmendSendAndProcess(
                     requestMessage,
                     checkForErrorMessages: true,
+                    out parsed,
                     call);
             }
 
@@ -826,7 +957,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 ReportPropertiesNotCovered(jsonResult);
             }
 
-            aspectData.JsonResponse = jsonResult;
+            // The parse made to check the response for errors is kept, so
+            // the cloud engines that read the response do not parse it
+            // again.
+            aspectData.SetResponse(jsonResult, parsed);
         }
 
         /// <summary>
@@ -917,6 +1051,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         private string AmendSendAndProcess(
             HttpRequestMessage request,
             bool checkForErrorMessages,
+            out IReadOnlyDictionary<string, JsonElement> parsed,
             HumanConfidenceCall call = null)
         {
             try
@@ -927,8 +1062,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     {
                         return ProcessResponse(
                             AddCommonHeadersAndSend(
-                                request),
+                                request, call),
                             checkForErrorMessages,
+                            out parsed,
                             call);
                     }
                     catch (Exception ex)
@@ -1003,6 +1139,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Set to false if the response will never contain error message
         /// text.
         /// </param>
+        /// <param name="parsed">
+        /// The response parsed to check it for errors, or null where it was
+        /// not checked, or where the text returned is not the text parsed.
+        /// </param>
         /// <param name="call">
         /// What the request carried for Human Confidence, or null.
         /// </param>
@@ -1012,66 +1152,67 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// </exception>
         private string ProcessResponse(
             HttpResponseMessage response, 
-            bool checkForErrorMessages = true,
+            bool checkForErrorMessages,
+            out IReadOnlyDictionary<string, JsonElement> parsed,
             HumanConfidenceCall call = null)
         {
+            parsed = null;
             // HttpClient reads the whole body into memory before SendAsync's
             // task completes, so this task has already completed.
-            var jsonResult = response.Content.ReadAsStringAsync().Result;
+            string jsonResult;
+            try
+            {
+                jsonResult = response.Content.ReadAsStringAsync().Result;
+            }
+            catch (AggregateException ex)
+            {
+                HideIn(ex, call);
+                throw;
+            }
             var hasData = string.IsNullOrEmpty(jsonResult) == false;
             List<string> messages = new List<string>();
 
             Func<Dictionary<string, string>> GetHeaders = () =>
             {
-                // Get the response headers. 
-                return response.Headers.ToDictionary(
-                    kvp => kvp.Key,
-                    kvp => string.Join(", ", kvp.Value));
+                // Get the response headers, with the License Key hidden. The
+                // values of names that are then the same are joined.
+                return response.Headers
+                    .GroupBy(kvp => Mask(kvp.Key, null))
+                    .ToDictionary(
+                        g => g.Key,
+                        g => Mask(string.Join(
+                            ", ", g.SelectMany(kvp => kvp.Value)), null));
             };
 
             if (hasData && checkForErrorMessages)
             {
-                JsonDocument document;
                 try
                 {
-                    document = JsonDocument.Parse(jsonResult);
+                    parsed = CloudRequestData.Parse(jsonResult);
                 }
-                catch (JsonException ex)
+                catch (JsonException)
                 {
                     throw new CloudRequestException(
                         "Failed to parse server's response as JSON", 
-                        (int)response.StatusCode, GetHeaders(), ex);
+                        (int)response.StatusCode, GetHeaders(),
+                        ParseFailure(Mask(jsonResult, call)));
                 }
-                using (document)
+                var hasErrors = parsed.TryGetValue("errors", out var errors);
+                hasData = parsed.Count > (hasErrors ? 1 : 0);
+
+                if (hasErrors)
                 {
-                    var root = document.RootElement;
-                    if (root.ValueKind != JsonValueKind.Object)
-                    {
-                        throw new CloudRequestException(
-                            "Failed to parse server's response as JSON",
-                            (int)response.StatusCode, GetHeaders(),
-                            new JsonException(
-                                "The response is not a JSON object."));
-                    }
-                    var hasErrors = root.TryGetProperty(
-                        "errors", out var errors);
-                    var members = root.EnumerateObject().Count();
-                    hasData = hasErrors ? members > 1 : members > 0;
+                    messages.AddRange(ReadTexts(errors)
+                        .Select(t => Mask(t, call)));
+                }
 
-                    if (hasErrors)
+                // Log any warnings that were returned.
+                if (parsed.TryGetValue("warnings", out var warnings))
+                {
+                    foreach (var warning in ReadTexts(warnings)
+                        .Select(t => Mask(t, call)))
                     {
-                        messages.AddRange(ValueTexts(errors).Select(t =>
-                            Mask(t, call)));
-                    }
-
-                    // Log any warnings that were returned.
-                    if (root.TryGetProperty("warnings", out var warnings))
-                    {
-                        foreach (var warning in ValueTexts(warnings)
-                            .Select(t => Mask(t, call)))
-                        {
-                            Logger?.LogWarning(warning);
-                        }
+                        Logger?.LogWarning(warning);
                     }
                 }
             }
@@ -1122,21 +1263,30 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     (int)response.StatusCode, GetHeaders());
             }
 
-            return jsonResult;
+            var shown = HideKey(jsonResult, call);
+            // The cloud engines read what JsonResponse gives, so an answer
+            // that had something hidden is parsed again from that text.
+            if (string.Equals(shown, jsonResult, StringComparison.Ordinal) ==
+                false)
+            {
+                parsed = null;
+            }
+            return shown;
         }
 
         /// <summary>
         /// Sets the results cache, which never serves or stores the answer
         /// to a request carrying a session id, a sequence, a JA4 or HTTP/2
-        /// settings, because that answer is made for one visitor, or a
-        /// <c>51D_</c> query or cookie value the cloud service does not
-        /// list, whose name changes each time the page script is served. A
-        /// Pipeline with the sequence element, which the web integration
-        /// adds by default, gives every request a session id and a
-        /// sequence, so there every request goes to the cloud service. See
+        /// settings, because that answer is made for one visitor, or a value
+        /// whose name the cloud service lists, or starts <c>51D_</c>, under a
+        /// key the service does not list. A Pipeline with the sequence
+        /// element, which the web integration adds by default, gives every
+        /// request a session id and a sequence, so there every request goes to
+        /// the cloud service. See
         /// <see cref="PageIterationAwareCache"/>. Nor does it store or serve
         /// the result of a request that carries a sealed Human Confidence
-        /// result to redeem, as <see cref="SealedResultFlowCache"/> decides.
+        /// result, a transaction, a challenge, or a page id, as
+        /// <see cref="SealedResultFlowCache"/> decides.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/caching.md#values-created-for-one-request">Specification</see>
         /// </summary>
         /// <param name="cache">The cache.</param>
@@ -1145,18 +1295,29 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             base.SetCache(new PageIterationAwareCache(
                 new SealedResultFlowCache(
                     cache ?? throw new ArgumentNullException(nameof(cache)),
-                    HumanConfidenceCall.IsForOneRequest),
-                IsListed));
+                    HasValueOfItsOwn),
+                SkipsCacheFor));
         }
 
         /// <summary>
-        /// True when the cloud service listed the evidence key.
+        /// True for a request with a value of its own, which does not use the
+        /// results cache.
+        /// </summary>
+        private static bool HasValueOfItsOwn(IFlowData data) =>
+            HumanConfidenceCall.IsForOneRequest(data) ||
+            ValuesOf(data).Count > 0;
+
+        /// <summary>
+        /// True when the cloud service did not list the evidence key, and
+        /// listed its name under another prefix or the name starts
+        /// <c>51D_</c>.
         /// </summary>
         /// <param name="key">The evidence key.</param>
-        /// <returns>True for a listed key.</returns>
-        private bool IsListed(string key)
-            => EvidenceKeyFilter is CloudEvidenceKeyFilter cloud &&
-                cloud.Listed.Include(key);
+        /// <returns>True for such a key.</returns>
+        private bool SkipsCacheFor(string key)
+            => EvidenceKeyFilter is CloudEvidenceKeyFilter cloud
+                ? cloud.Listed.Include(key) == false && cloud.HasListedName(key)
+                : CloudEvidenceKeyFilter.IsStoredValue(key);
 
         /// <summary>
         /// A response made for one visitor is never stored in the results
@@ -1459,41 +1620,6 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// The text of each string, number, true or false in a JSON array,
-        /// such as the errors or warnings in a response. A number is in the
-        /// invariant culture, and true or false is True or False. Anything
-        /// else is left out.
-        /// </summary>
-        private static IEnumerable<string> ValueTexts(JsonElement array)
-        {
-            if (array.ValueKind != JsonValueKind.Array)
-            {
-                yield break;
-            }
-            foreach (var item in array.EnumerateArray())
-            {
-                switch (item.ValueKind)
-                {
-                    case JsonValueKind.String:
-                        yield return item.GetString();
-                        break;
-                    case JsonValueKind.Number:
-                        yield return item.TryGetInt64(out var integer) ?
-                            integer.ToString(CultureInfo.InvariantCulture) :
-                            item.GetDouble().ToString(
-                                CultureInfo.InvariantCulture);
-                        break;
-                    case JsonValueKind.True:
-                        yield return bool.TrueString;
-                        break;
-                    case JsonValueKind.False:
-                        yield return bool.FalseString;
-                        break;
-                }
-            }
-        }
-
-        /// <summary>
         /// True for a string that is not blank.
         /// </summary>
         private static bool IsText(JsonElement value) =>
@@ -1527,31 +1653,380 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             _transactions.Issue();
 
         /// <summary>
-        /// Text from an answer, made safe for a log entry or an error
-        /// message. The cloud service can repeat what it was sent. The
-        /// configured License Key, and the values the call holds for Human
-        /// Confidence, are replaced whole, longest first, on every call.
-        /// Any other key in a license parameter is then masked as
-        /// <see cref="LicenseKeyMask"/> masks it. The key is sent in the
-        /// body of the request and not in a URL, so the messages of the
-        /// HTTP library hold no key.
+        /// Text from an answer, for a log entry or an error message. The
+        /// License Key of every Cloud Request Engine in the Pipeline, each
+        /// key of several joined in it, and the values the call holds for
+        /// Human Confidence, are replaced whole on every call. The License
+        /// Key's places are found first, and a match of another value that
+        /// overlaps one is left out. Any other key in a license parameter is
+        /// masked as <see cref="LicenseKeyMask"/> masks it.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md">Specification</see>
+        /// </summary>
+        private string Mask(string text, HumanConfidenceCall call)
+        {
+            var keys = LicenseKeysFor(null);
+            var hidden = HiddenText.Hide(text, keys);
+            var masked = LicenseKeyMask.MaskText(hidden);
+            // Another key in a license parameter is masked first, and then
+            // the values of the call are hidden in the masked text.
+            return masked == hidden
+                ? HiddenText.Hide(text, keys, call?.Hidden)
+                : HiddenText.Hide(
+                    masked, new[] { HiddenText.HIDDEN }, call?.Hidden);
+        }
+
+        /// <summary>
+        /// Hides the License Key of every Cloud Request Engine in the
+        /// Pipeline, and the values the call holds for Human Confidence, in
+        /// the message of each exception a task failed with. Each stays the
+        /// same object, and nothing else on it is read or changed.
+        /// See <see cref="HiddenText.HideIn"/>.
+        /// </summary>
+        private void HideIn(
+            AggregateException failure, HumanConfidenceCall call)
+        {
+            var keys = LicenseKeysFor(null);
+            foreach (var exception in failure.InnerExceptions)
+            {
+                HiddenText.HideIn(exception, keys, call?.Hidden);
+            }
+        }
+
+        /// <summary>
+        /// The values of the calls this engine made for one flow data, and the
+        /// errors it raised, to make the text of a log entry from.
+        /// </summary>
+        private sealed class Kept
+        {
+            public ConcurrentQueue<string> Values { get; } =
+                new ConcurrentQueue<string>();
+
+            public void Hide(string value)
+            {
+                if (value != null)
+                {
+                    Values.Enqueue(value);
+                }
+            }
+
+            public ConcurrentQueue<Exception> Failures { get; } =
+                new ConcurrentQueue<Exception>();
+        }
+
+        /// <summary>
+        /// What is kept for each flow data, for as long as the flow data is
+        /// held, and no longer.
+        /// </summary>
+        private readonly ConditionalWeakTable<IFlowData, Kept> _kept =
+            new ConditionalWeakTable<IFlowData, Kept>();
+
+        private Kept KeptFor(IFlowData data) =>
+            _kept.GetValue(data, _ => new Kept());
+
+        /// <summary>
+        /// The text for an error that cannot be read.
+        /// </summary>
+        internal const string UNREADABLE_ERROR = "The error cannot be read.";
+
+        /// <summary>
+        /// The text of a log entry about an error, with the License Key of each
+        /// Cloud Request Engine in the Pipeline, the sealed result, and the
+        /// transaction left out, whichever element of the Pipeline reports
+        /// it. The transaction kept for the page the request names is left
+        /// out whether or not it is sent, and so is one the request came
+        /// with. An error of this engine is always given as
+        /// text, being one it reports, or one it raised that another element
+        /// reports, on its own or as a cause. An error of the recovery period
+        /// is given without the earlier failure that caused it, which has an
+        /// entry of its own.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md">Specification</see>
+        /// </summary>
+        /// <param name="exception">The error.</param>
+        /// <param name="text">The text to log.</param>
+        /// <param name="element">The element that reports the error.</param>
+        /// <param name="data">The flow data, or null.</param>
+        /// <returns>
+        /// The text with the values hidden, or null where the error is not
+        /// this engine's own and the text has none of them.
+        /// </returns>
+        protected override string ErrorLogText(
+            Exception exception,
+            string text,
+            IFlowElement element,
+            IFlowData data)
+        {
+#pragma warning disable CA1031 // A log entry must not raise an error.
+            try
+            {
+                return TextFor(exception, text, element, data);
+            }
+            catch (Exception)
+            {
+                return UNREADABLE_ERROR;
+            }
+#pragma warning restore CA1031
+        }
+
+        private string TextFor(
+            Exception exception,
+            string text,
+            IFlowElement element,
+            IFlowData data)
+        {
+            var keys = LicenseKeysFor(data);
+            Kept kept = null;
+            var values = new List<string>();
+            if (data != null)
+            {
+                _kept.TryGetValue(data, out kept);
+                values.AddRange(ValuesOf(data));
+            }
+            if (element != this && IsOwn(exception, kept) == false)
+            {
+                var hidden = HiddenText.HideAgain(text, keys, values);
+                return hidden == text ? null : hidden;
+            }
+            // The text can hold what replaced a value already, and that is
+            // not searched again.
+            return HiddenText.Hide(
+                LicenseKeyMask.MaskText(HiddenText.Hide(
+                    WithoutEarlierFailure(exception, text), keys)),
+                new[] { HiddenText.HIDDEN },
+                values);
+        }
+
+        /// <summary>
+        /// The License Keys of every Cloud Request Engine in the Pipelines,
+        /// those in a parallel group included. An entry leaves out all of
+        /// them before any value of the request, whichever engine makes its
+        /// text.
+        /// </summary>
+        internal static IReadOnlyList<string> LicenseKeysOf(
+            IEnumerable<IPipeline> pipelines) =>
+            pipelines
+                .SelectMany(EnginesOf)
+                .SelectMany(e => e._licenseKeys)
+                .Distinct()
+                .ToList();
+
+        /// <summary>
+        /// Every Cloud Request Engine in the Pipeline.
+        /// </summary>
+        private static IEnumerable<CloudRequestEngine> EnginesOf(
+            IPipeline pipeline) =>
+            ((pipeline as Core.FlowElements.Pipeline)?.EveryFlowElement ??
+                pipeline?.FlowElements ?? Enumerable.Empty<IFlowElement>())
+                .OfType<CloudRequestEngine>();
+
+        /// <summary>
+        /// The values of the request to hide in entries and messages, being
+        /// those in the Evidence, and the values of every Cloud Request Engine
+        /// in the Pipeline, each of which has its own transactions.
+        /// </summary>
+        internal static IReadOnlyList<string> ValuesOf(IFlowData data) =>
+            HumanConfidenceCall.ValuesSent(data)
+                .Concat(EnginesOf(data.Pipeline)
+                    .SelectMany(e => e.ValuesKept(data)))
+                .ToList();
+
+        /// <summary>
+        /// The transaction this engine keeps for the page the request names,
+        /// which stays kept, and the values of the calls it made.
+        /// </summary>
+        private List<string> ValuesKept(IFlowData data)
+        {
+            var values = new List<string>();
+            // Read before the values kept, which have it once a call has
+            // taken it.
+            var transaction = HumanConfidenceCall.TransactionKept(
+                data, _transactions);
+            if (transaction != null)
+            {
+                values.Add(transaction);
+            }
+            if (_kept.TryGetValue(data, out var kept))
+            {
+                values.AddRange(kept.Values);
+            }
+            return values;
+        }
+
+        /// <summary>
+        /// This engine's License Key, and that of every Cloud Request Engine
+        /// in the Pipeline of the flow data, or, with no flow data, in the
+        /// Pipelines this engine is in.
+        /// </summary>
+        private List<string> LicenseKeysFor(IFlowData data) =>
+            LicenseKeysOf(
+                data?.Pipeline == null ? Pipelines : new[] { data.Pipeline })
+                .Concat(_licenseKeys)
+                .ToList();
+
+        /// <summary>
+        /// True where the exception, or a cause of it, is of a type only a
+        /// Cloud Request Engine raises, or is the same object as one this
+        /// engine raised for the flow data, or a cause of that.
+        /// </summary>
+        private static bool IsOwn(Exception exception, Kept kept)
+        {
+            if (Causes(exception).Any(one => one is CloudRequestException ||
+                one is CloudRequestEngineTemporarilyUnavailableException))
+            {
+                return true;
+            }
+            if (kept == null || kept.Failures.IsEmpty)
+            {
+                return false;
+            }
+            var raised = kept.Failures.SelectMany(Causes).ToList();
+            return Causes(exception).Any(
+                one => raised.Any(r => ReferenceEquals(r, one)));
+        }
+
+        /// <summary>
+        /// The text of an error, or of the recovery period's own part of it
+        /// where the error is one of the recovery period and the text has its
+        /// cause.
+        /// </summary>
+        private static string WithoutEarlierFailure(
+            Exception exception, string text)
+        {
+            const string cause = " ---> ";
+            var recovering = Causes(exception)
+                .OfType<CloudRequestEngineTemporarilyUnavailableException>()
+                .FirstOrDefault();
+            if (recovering == null || text.Contains(cause) == false)
+            {
+                return text;
+            }
+            var own = $"{recovering.GetType()}: {recovering.Message}";
+            return recovering.InnerException is
+                    PipelineTemporarilyUnavailableException since
+                ? $"{own}{cause}{since.GetType()}: {since.Message}"
+                : own;
+        }
+
+        /// <summary>
+        /// An exception and all its causes.
+        /// </summary>
+        private static IEnumerable<Exception> Causes(Exception exception)
+        {
+            var next = new Stack<Exception>();
+            next.Push(exception);
+            while (next.Count > 0)
+            {
+                var one = next.Pop();
+                yield return one;
+                if (one is AggregateException several)
+                {
+                    foreach (var inner in several.InnerExceptions)
+                    {
+                        next.Push(inner);
+                    }
+                }
+                else if (one.InnerException != null)
+                {
+                    next.Push(one.InnerException);
+                }
+            }
+        }
+
+        /// <summary>
+        /// All an error outside a request prints, as a log entry holds it.
+        /// </summary>
+        internal string ErrorText(Exception exception)
+        {
+#pragma warning disable CA1031 // A log entry must not raise an error.
+            try
+            {
+                return TextFor(
+                    exception, exception.ToString(), this, null);
+            }
+            catch (Exception)
+            {
+                return UNREADABLE_ERROR;
+            }
+#pragma warning restore CA1031
+        }
+
+        /// <summary>
+        /// The response with the License Key, and each key of several joined
+        /// in it, left out of every string, member name, and number in it, at
+        /// any depth and in any letter case. The reason a Property has no
+        /// value leaves out the values a log entry of the request does, and
+        /// nothing else in the response is changed.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
         /// </summary>
-        private string Mask(string text, HumanConfidenceCall call) =>
-            LicenseKeyMask.MaskText(HiddenText.Hide(
-                text,
-                (call?.Hidden ?? Array.Empty<string>()).Concat(
-                    new[] { _endpointsAndKeys.LicenseKey })));
+        /// <param name="json">The response.</param>
+        /// <param name="call">The call it answers, or null.</param>
+        /// <returns>The response with the values hidden.</returns>
+        private string HideKey(string json, HumanConfidenceCall call) =>
+            HiddenText.HideInJson(
+                json, _licenseKeys, call?.Hidden, LicenseKeysFor(null));
+
+        /// <summary>
+        /// The entries of a list in an answer, as text. A number and a date
+        /// are as they were sent, and a null is empty. A text in place of the
+        /// list is its only entry.
+        /// </summary>
+        private static IEnumerable<string> ReadTexts(JsonElement list)
+        {
+            if (list.ValueKind == JsonValueKind.String)
+            {
+                yield return list.GetString();
+            }
+            if (list.ValueKind != JsonValueKind.Array)
+            {
+                yield break;
+            }
+            foreach (var item in list.EnumerateArray())
+            {
+                switch (item.ValueKind)
+                {
+                    case JsonValueKind.Object:
+                    case JsonValueKind.Array:
+                        break;
+                    case JsonValueKind.Number:
+                        yield return item.GetRawText();
+                        break;
+                    default:
+                        // A null is empty, and true or false is True or
+                        // False.
+                        yield return item.ToString();
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The error of reading a text that is not JSON, or null where it can
+        /// be read.
+        /// </summary>
+        private static Exception ParseFailure(string text)
+        {
+            try
+            {
+                CloudRequestData.Parse(text);
+                return null;
+            }
+            catch (JsonException ex)
+            {
+                return ex;
+            }
+        }
 
         /// <summary>
         /// Generate the Content to send in the POST request. Each Evidence
-        /// value is sent under its key with the prefix removed. Keys ignore
-        /// letter case, so one name under two prefixes is one field, sent
-        /// with the name and value of the key that wins by the precedence
-        /// in evidence.md, being query, header, cookie, server, fiftyone
-        /// and location, then any other prefix alphabetically. The groups
-        /// are added lowest precedence first, so a later key replaces an
-        /// earlier one, and a replacement by a key other than a query key
+        /// value but those <see cref="IsNeverShared"/> and
+        /// <see cref="IsLeftOutUnlessListed"/> leave out is sent
+        /// under its key with the prefix removed, and Referer is sent
+        /// without its query string (<see cref="SentEvidence"/>). Keys
+        /// ignore letter case, so one name under two prefixes is one field,
+        /// sent with the name and value of the key that wins by the
+        /// precedence in evidence.md, being query, header, cookie, server,
+        /// fiftyone and location, then any other prefix alphabetically. The
+        /// groups are added lowest precedence first, so a later key replaces
+        /// an earlier one, and a replacement by a key other than a query key
         /// is logged as a warning.
         /// </summary>
         /// <param name="data"></param>
@@ -1601,7 +2076,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 queryData.Add("values", string.Join(",", values));
             }
 
-            var evidence = data.GetEvidence().AsDictionary();
+            // The request carries no Evidence that usage sharing never
+            // shares, and each value as usage sharing shares it.
+            // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-request-engine.md#processing
+            var evidence = data.GetEvidence().AsDictionary()
+                .Where(e => IsNeverShared(e.Key, data.Pipeline) == false)
+                .Where(e => IsLeftOutUnlessListed(e.Key) == false)
+                .ToDictionary(
+                    e => e.Key,
+                    e => SentEvidence.Value(e.Key, e.Value));
 
             // A transaction or challenge from the request is left out only
             // where the request carries a sealed result, or a value named
@@ -1619,7 +2102,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             // fiftyone and server, leaving out the web request a web
             // integration adds for usage sharing, which is an object rather
             // than a value to send.
-            AddQueryData(queryData, evidence, dropTransactions, evidence
+            AddQueryData(data, call, queryData, evidence, dropTransactions, evidence
                 .Where(e =>
                     KeyHasPrefix(e, Core.Constants.EVIDENCE_QUERY_PREFIX) == false &&
                     KeyHasPrefix(e, Core.Constants.EVIDENCE_HTTPHEADER_PREFIX) == false &&
@@ -1632,13 +2115,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 .ThenByDescending(e => e.Key.ToLowerInvariant(),
                     StringComparer.Ordinal));
             // Add cookie evidence.
-            AddQueryData(queryData, evidence, dropTransactions, evidence
+            AddQueryData(data, call, queryData, evidence, dropTransactions, evidence
                 .Where(e => KeyHasPrefix(e, Core.Constants.EVIDENCE_COOKIE_PREFIX)));
             // Add header evidence.
-            AddQueryData(queryData, evidence, dropTransactions, evidence
+            AddQueryData(data, call, queryData, evidence, dropTransactions, evidence
                 .Where(e => KeyHasPrefix(e, Core.Constants.EVIDENCE_HTTPHEADER_PREFIX)));
             // Add query evidence.
-            AddQueryData(queryData, evidence, dropTransactions, evidence
+            AddQueryData(data, call, queryData, evidence, dropTransactions, evidence
                 .Where(e => KeyHasPrefix(e, Core.Constants.EVIDENCE_QUERY_PREFIX)));
 
             // The sealed result and the transaction come from the engine
@@ -1660,6 +2143,104 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             return content;
         }
         
+        /// <summary>
+        /// True for Evidence that usage sharing never shares, whatever its
+        /// configuration, which the request never carries either. That is
+        /// a header that <see cref="SentEvidence.IsNeverSent"/> names, a
+        /// query key that <see cref="SentEvidence.IsRequestKey"/> names, a key
+        /// in <see cref="NEVER_SHARED_EVIDENCE"/>, a key in
+        /// <see cref="ACCEPTED_ONLY_EVIDENCE"/> that no Flow Element in the
+        /// Pipeline accepts, a cookie whose name does not start 51D_, and a
+        /// query key whose name does not start 51D_ and that no Flow
+        /// Element in the Pipeline accepts. A header called Request-Method
+        /// is left out as well, because 'request-method' in the request is
+        /// always the method of the request line. Every other header but
+        /// Cookie, Authorization, and Proxy-Authorization is sent, whether
+        /// or not the cloud service lists it, except the three that
+        /// <see cref="IsLeftOutUnlessListed"/> leaves out. Letter case is
+        /// ignored.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#what-is-never-shared">Specification</see>
+        /// </summary>
+        /// <param name="key">The Evidence key.</param>
+        /// <param name="pipeline">
+        /// The Pipeline whose Flow Elements decide which query keys are
+        /// sent, or null.
+        /// </param>
+        /// <returns>True if the request must not carry the key.</returns>
+        private static bool IsNeverShared(string key, IPipeline pipeline)
+        {
+            if (SentEvidence.IsNeverSent(key) ||
+                SentEvidence.IsRequestKey(key) ||
+                key.Equals(REQUEST_METHOD_HEADER_KEY,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            for (int i = 0; i < NEVER_SHARED_EVIDENCE.Length; i++)
+            {
+                if (key.Equals(NEVER_SHARED_EVIDENCE[i],
+                        StringComparison.OrdinalIgnoreCase) ||
+                    key.EndsWith(NEVER_SHARED_EVIDENCE_SUFFIXES[i],
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            for (int i = 0; i < ACCEPTED_ONLY_EVIDENCE.Length; i++)
+            {
+                if ((key.Equals(ACCEPTED_ONLY_EVIDENCE[i],
+                        StringComparison.OrdinalIgnoreCase) ||
+                    key.EndsWith(ACCEPTED_ONLY_EVIDENCE_SUFFIXES[i],
+                        StringComparison.OrdinalIgnoreCase)) &&
+                    pipeline?.EvidenceKeyFilter.Include(key) != true)
+                {
+                    return true;
+                }
+            }
+            if (key.StartsWith(COOKIE_KEY_PREFIX,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return IsStoredValueName(key, COOKIE_KEY_PREFIX) == false;
+            }
+            if (key.StartsWith(QUERY_KEY_PREFIX,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return IsStoredValueName(key, QUERY_KEY_PREFIX) == false &&
+                    pipeline?.EvidenceKeyFilter.Include(key) != true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// True for a key in <see cref="LISTED_ONLY_EVIDENCE"/> that the
+        /// cloud service does not list, or while its list is not there.
+        /// Letter case is ignored. This reads the list only where it has
+        /// been fetched, so it never makes a request and never throws. The
+        /// getter of <see cref="EvidenceKeyFilter"/> can do both.
+        /// </summary>
+        /// <param name="key">The Evidence key.</param>
+        /// <returns>True if the request must not carry the key.</returns>
+        private bool IsLeftOutUnlessListed(string key) =>
+            LISTED_ONLY_EVIDENCE.Contains(
+                key, StringComparer.OrdinalIgnoreCase) &&
+            (_lazyEvidenceKeyFilter.IsValueCreated &&
+            _lazyEvidenceKeyFilter.Value is CloudEvidenceKeyFilter cloud &&
+            cloud.Listed.Include(key)) == false;
+
+        /// <summary>
+        /// True when the name after the prefix starts 51D_. Letter case is
+        /// ignored.
+        /// </summary>
+        /// <param name="key">The Evidence key.</param>
+        /// <param name="prefix">The key's prefix, with its separator.</param>
+        /// <returns>True if the name starts 51D_.</returns>
+        private static bool IsStoredValueName(string key, string prefix) =>
+            string.Compare(
+                key, prefix.Length,
+                CloudEvidenceKeyFilter.StoredValuePrefix, 0,
+                CloudEvidenceKeyFilter.StoredValuePrefix.Length,
+                StringComparison.OrdinalIgnoreCase) == 0;
+
         /// <summary>
         /// The prefix of an Evidence key, being the part before its first
         /// separator, or the whole key where it has none.
@@ -1769,6 +2350,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <summary>
         /// Add query data to the evidence.
         /// </summary>
+        /// <param name="data">
+        /// The flow data.
+        /// </param>
+        /// <param name="call">
+        /// The call, whose values a warning leaves out.
+        /// </param>
         /// <param name="queryData">
         /// The destination dictionary to add query data to.
         /// </param>
@@ -1784,6 +2371,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Evidence to add to the query Data.
         /// </param>
         private void AddQueryData(
+            IFlowData data,
+            HumanConfidenceCall call,
             Dictionary<string, string> queryData,
             IReadOnlyDictionary<string, object> allEvidence,
             bool dropTransactions,
@@ -1824,18 +2413,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                         StringComparison.InvariantCultureIgnoreCase) == false)
                     {
                         // A conflict is another key whose whole name after
-                        // its prefix is the same, and a value that must not
-                        // be logged is shown as not logged.
+                        // its prefix is the same. The warning gives the keys.
                         var conflicts = allEvidence
                             .Where(e => e.Key != item.Key)
                             .Where(e => NameOf(e.Key).Equals(suffix,
                                 StringComparison.OrdinalIgnoreCase))
-                            .Select(e => $"{e.Key}={EvidenceLogValue.Of(e.Key, e.Value)}");
+                            .Select(e => e.Key);
 
-                        Logger?.LogWarning(
-                            $"'{item.Key}={EvidenceLogValue.Of(item.Key, item.Value)}' " +
-                            "evidence conflicts " +
-                            $"with '{string.Join("', '", conflicts)}'");
+                        Logger?.LogWarning(HiddenText.Hide(
+                            $"'{item.Key}' evidence conflicts " +
+                            $"with '{string.Join("', '", conflicts)}'",
+                            LicenseKeysFor(data),
+                            call.Hidden));
                     }
                     // Replace the existing field, name and value, so the
                     // name sent is the winning key's.
@@ -1908,11 +2497,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 {
                     jsonResult = AmendSendAndProcess(
                         requestMessage,
-                        checkForErrorMessages: true);
+                        checkForErrorMessages: true,
+                        out _);
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    Logger?.LogError(ErrorMessage(), ex);
+                    Logger?.LogError(ErrorMessage());
                     throw;
                 }
             }
@@ -1953,11 +2543,12 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                     // as it is a flat JSON array.
                     jsonResult = AmendSendAndProcess(
                         requestMessage,
-                        checkForErrorMessages: false);
+                        checkForErrorMessages: false,
+                        out _);
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    Logger?.LogError(ErrorMessage(), ex);
+                    Logger?.LogError(ErrorMessage());
                     throw;
                 }
             }
@@ -1981,11 +2572,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <param name="request">
         /// The request to send
         /// </param>
+        /// <param name="call">
+        /// What the request carries for Human Confidence, or null.
+        /// </param>
         /// <returns>
         /// The response
         /// </returns>
         private HttpResponseMessage AddCommonHeadersAndSend(
-            HttpRequestMessage request)
+            HttpRequestMessage request,
+            HumanConfidenceCall call)
         {
             ThrowIfStillRecovering();
             if (string.IsNullOrEmpty(_endpointsAndKeys.CloudRequestOrigin) == false &&
@@ -1995,7 +2590,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             {
                 request.Headers.Add(Constants.ORIGIN_HEADER_NAME, _endpointsAndKeys.CloudRequestOrigin);
             }
-            return Send(request);
+            return Send(request, call);
         }
 
         /// <summary>
@@ -2011,6 +2606,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <param name="request">
         /// The request to send
         /// </param>
+        /// <param name="call">
+        /// What the request carries for Human Confidence, or null.
+        /// </param>
         /// <returns>
         /// The response
         /// </returns>
@@ -2018,7 +2616,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// Thrown where the request does not complete, or the answer is a
         /// redirect.
         /// </exception>
-        private HttpResponseMessage Send(HttpRequestMessage request)
+        private HttpResponseMessage Send(
+            HttpRequestMessage request,
+            HumanConfidenceCall call)
         {
             HttpResponseMessage response;
             Task<HttpResponseMessage> task;
@@ -2041,6 +2641,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
             catch (AggregateException httpException)
             {
+                HideIn(httpException, call);
                 throw new CloudRequestException(
                     Messages.ExceptionCloudResponseFailure,
                     httpException);

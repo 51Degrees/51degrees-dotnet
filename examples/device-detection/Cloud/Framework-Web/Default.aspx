@@ -146,17 +146,17 @@
                         // In a production scenario, you will probably want to handle these scenarios
                         // differently. Feel free to copy these helpers if they are useful though.
                 %>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Vendor:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.HardwareVendor.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Name:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.HardwareName.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Device Type:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.DeviceType.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Vendor:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.PlatformVendor.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Name:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.PlatformName.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Version:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.PlatformVersion.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Vendor:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.BrowserVendor.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Name:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.BrowserName.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Version:</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.BrowserVersion.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Screen width (pixels):</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.ScreenPixelsWidth.GetHumanReadable()) %></td></tr>
-                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Screen height (pixels):</td><td class="c-eg-table__cell"> <%= deviceData.TryGetValue(d => d.ScreenPixelsHeight.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Vendor:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.HardwareVendor.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Hardware Name:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.HardwareName.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Device Type:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.DeviceType.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Vendor:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.PlatformVendor.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Name:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.PlatformName.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Platform Version:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.PlatformVersion.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Vendor:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.BrowserVendor.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Name:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.BrowserName.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Browser Version:</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.BrowserVersion.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row"><td class="c-eg-table__cell c-eg-table__cell--key">Screen width (pixels):</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.ScreenPixelsWidth.GetHumanReadable()) %></td></tr>
+                <tr class="c-eg-table__row c-eg-table__row--alt"><td class="c-eg-table__cell c-eg-table__cell--key">Screen height (pixels):</td><td class="c-eg-table__cell"> <%: deviceData.TryGetValue(d => d.ScreenPixelsHeight.GetHumanReadable()) %></td></tr>
                 <%
                     }
                     // Get the engine that is used to make requests to the cloud service.
@@ -165,8 +165,10 @@
                 </tbody>
             </table>
 
-            <%-- HardwareVendor and HardwareName need a paid resource key. When
-                the key in use lacks them, say how to get them. --%>
+            <%-- The hardware, platform, and browser properties need a paid
+                Resource Key. Of those shown, a free key has only Device Type
+                and the screen size. When the key in use lacks them, say how
+                to get them. --%>
             <% if (ExampleUtils.LacksPaidProperties(flowData.Pipeline)) { %>
             <div class="c-eg-message" id="paid-properties">
                 <p class="c-eg-message__text"><%= ExampleUtils.PaidKeyMessageHtml("examples-cloud-framework-web-default.aspx") %></p>
@@ -191,9 +193,9 @@
                     </thead>
                     <tbody>
                     <% foreach (var evidence in flowData.GetEvidence().AsDictionary()) { %>
-                        <tr class="c-eg-table__row <%= engine.EvidenceKeyFilter.Include(evidence.Key) ? "c-eg-table__row--used" : "c-eg-table__row--present" %>">
-                            <td class="c-eg-table__cell c-eg-table__cell--key"><%= evidence.Key %></td>
-                            <td class="c-eg-table__cell"><%= evidence.Value %></td>
+                        <tr class="c-eg-table__row <%: engine.EvidenceKeyFilter.Include(evidence.Key) ? "c-eg-table__row--used" : "c-eg-table__row--present" %>">
+                            <td class="c-eg-table__cell c-eg-table__cell--key"><%: evidence.Key %></td>
+                            <td class="c-eg-table__cell"><%: evidence.Value %></td>
                         </tr>
                     <% } %>
                     </tbody>
@@ -212,8 +214,8 @@
                     <tbody>
                     <% foreach (var key in Response.Headers.AllKeys) { %>
                         <tr class="c-eg-table__row c-eg-table__row--present">
-                            <td class="c-eg-table__cell c-eg-table__cell--key"><%= key %></td>
-                            <td class="c-eg-table__cell"><%= string.Join(", ", Response.Headers.GetValues(key)) %></td>
+                            <td class="c-eg-table__cell c-eg-table__cell--key"><%: key %></td>
+                            <td class="c-eg-table__cell"><%: string.Join(", ", Response.Headers.GetValues(key)) %></td>
                         </tr>
                     <% } %>
                     </tbody>

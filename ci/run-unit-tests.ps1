@@ -11,14 +11,13 @@ param (
     [string]$Depth
 )
 
-# The two old-style .NET Framework test projects. They run with vstest, on
-# Windows, where msbuild built them, as only vstest honors the binding
-# redirects of an old-style project, which the device detection one has.
-# The web one has none, as BindingFallback stands in for them. Every other
-# test project is SDK-style and runs with dotnet test, whose host also
-# honors the redirects an SDK project generates for its net462 build, which
-# the x64 vstest host does not.
-$OldStyle = "^FiftyOne\.(Pipeline\.Web\.Framework\.Tests|DeviceDetection\.Tests\.Framework)\.dll$"
+# The two old-style .NET Framework test projects run with vstest, on Windows,
+# where msbuild built them. Every other test project is SDK-style and runs
+# with dotnet test, whose host also honours the redirects an SDK project
+# generates for its net462 build, which the x64 vstest host does not.
+# The shared step runs FiftyOne.Pipeline.Web.Framework.Tests, and
+# FiftyOne.DeviceDetection.Tests.Framework is run below.
+$OldStyle = "^FiftyOne\.Pipeline\.Web\.Framework\.Tests\.dll$"
 
 # The library test assemblies. The example tests are integration tests, and
 # the test helper packages are not tests. A native library is loaded by a
@@ -59,7 +58,14 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-if ($BuildMethod -eq "msbuild" -and -not $TestFilter) {
+if ($BuildMethod -eq "msbuild" -and -not $env:_51DEGREES_TEST_FILTER) {
+    # The shared step passes when it finds no assembly to run.
+    $pipeline = @(Get-ChildItem -Path $RepoName -Recurse -File -Filter '*.dll' |
+        Where-Object { $_.Name -match $OldStyle -and $_.FullName -match '[\\/]bin[\\/]' })
+    if ($pipeline.Count -eq 0) {
+        Write-Host "::error::No build of FiftyOne.Pipeline.Web.Framework.Tests.dll was found."
+        exit 1
+    }
     ./dotnet/run-unit-tests.ps1 `
         -RepoName $RepoName `
         -Name $Name `
@@ -72,11 +78,37 @@ if ($BuildMethod -eq "msbuild" -and -not $TestFilter) {
         exit $LASTEXITCODE
     }
 
+    # vstest runs an x64 .NET Framework assembly in its own process unless it
+    # is told not to. These tests didn't find version 8.0.0.0 of
+    # Microsoft.Extensions.Logging.Abstractions there, and they do in a test
+    # host of their own. ci/setup-environment.ps1 has put vstest on the path.
+    $framework = @(Get-ChildItem -Path $RepoName -Recurse -File `
+        -Filter 'FiftyOne.DeviceDetection.Tests.Framework.dll' |
+        Where-Object { $_.FullName -match "[\\/]bin[\\/]$Arch[\\/]$Configuration[\\/]" })
+    if ($framework.Count -ne 1) {
+        Write-Host "::error::$($framework.Count) builds of FiftyOne.DeviceDetection.Tests.Framework.dll were found, not 1."
+        exit 1
+    }
+    vstest.console.exe $framework[0].FullName /InIsolation /Logger:trx `
+        "/ResultsDirectory:$RepoName/test-results/unit/$Name"
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+
     # The .NET Framework example sites are hosted with IIS Express and asked
     # for their pages with no settings. The x86 job is left out, as it is
     # when ci/build-project.ps1 compiles their pages.
     if ($Arch -eq "x64") {
         & "$PSScriptRoot/test-framework-sites.ps1" -RepoName $RepoName
+        if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+        }
     }
 }
+
+# A run narrowed to some assemblies may have no unit tests among them.
+if ($env:_51DEGREES_TEST_FILTER) {
+    exit 0
+}
+& "$PSScriptRoot/check-tests-ran.ps1" -Folder "$RepoName/test-results/unit/$Name"
 exit $LASTEXITCODE

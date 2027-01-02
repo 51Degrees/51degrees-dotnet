@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -449,6 +449,87 @@ namespace FiftyOne.Did.Examples.Tests
             StringAssert.Contains(
                 Parse(answer).GetProperty("errors")[0].GetString(),
                 "not a valid Base64-encoded 51Did");
+        }
+
+        /// <summary>
+        /// The sealed Human Confidence value is redeemed at hc/redeem with
+        /// the session's transaction, and a success gives its Value.
+        /// </summary>
+        [TestMethod]
+        [DataRow("High")]
+        [DataRow("Medium")]
+        [DataRow("Low")]
+        public async Task HumanConfidence_Success_GivesTheValue(string value)
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"humanConfidence\":\"" + value + "\",\"status\":\"success\","
+                + "\"humanConfidenceSource\":\"Active\"}");
+
+            var result = await RedeemRoute.HumanConfidenceAsync(
+                hc, "sealed-hc", "abc");
+
+            Assert.AreEqual(value, result);
+            Assert.AreEqual(1, _handler.Requests.Count);
+            Assert.AreEqual(Endpoint + "hc/redeem",
+                _handler.Requests[0].Uri.ToString());
+            StringAssert.Contains(_handler.Requests[0].Body, "sealedResult=sealed-hc");
+            StringAssert.Contains(_handler.Requests[0].Body, "transaction=abc");
+        }
+
+        /// <summary>
+        /// Any status other than success counts as Medium, whatever Value
+        /// the answer carries.
+        /// </summary>
+        [TestMethod]
+        [DataRow("expired")]
+        [DataRow("replayed")]
+        [DataRow("unreadable")]
+        public async Task HumanConfidence_NotSuccess_IsMedium(string status)
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+            _handler.Enqueue(HttpStatusCode.OK,
+                "{\"humanConfidence\":\"High\",\"status\":\"" + status + "\"}");
+
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                hc, "sealed-hc", "abc"));
+        }
+
+        /// <summary>
+        /// No answer from the cloud counts as Medium.
+        /// </summary>
+        [TestMethod]
+        public async Task HumanConfidence_NoAnswer_IsMedium()
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+            _handler.EnqueueFailure(new HttpRequestException("no route"));
+
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                hc, "sealed-hc", "abc"));
+        }
+
+        /// <summary>
+        /// Without a License Key or a sealed value nothing is redeemed, and
+        /// the session counts as Medium.
+        /// </summary>
+        [TestMethod]
+        public async Task HumanConfidence_NothingToRedeem_IsMedium()
+        {
+            using var hc = new HumanConfidenceClient(
+                "licence-key", Endpoint,
+                new HttpClient(_handler, disposeHandler: false));
+
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                null, "sealed-hc", "abc"));
+            Assert.AreEqual("Medium", await RedeemRoute.HumanConfidenceAsync(
+                hc, "", "abc"));
+            Assert.AreEqual(0, _handler.Requests.Count);
         }
 
         /// <summary>

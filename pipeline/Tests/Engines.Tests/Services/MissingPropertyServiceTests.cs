@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,6 +28,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.Engines.Tests.Services
 {
@@ -60,6 +61,58 @@ namespace FiftyOne.Pipeline.Engines.Tests.Services
 
             // Assert
             Assert.AreEqual(MissingPropertyReason.DataFileUpgradeRequired, result.Reason);
+        }
+
+        /// <summary>
+        /// Where the engine gives the tier by the name its properties use,
+        /// that is compared and not its data source tier.
+        /// </summary>
+        [TestMethod]
+        [DataRow("premium", "lite",
+            MissingPropertyReason.PropertyExcludedFromEngineConfiguration)]
+        [DataRow("Premium", "lite",
+            MissingPropertyReason.PropertyExcludedFromEngineConfiguration)]
+        [DataRow("lite", "premium",
+            MissingPropertyReason.DataFileUpgradeRequired)]
+        public void MissingPropertyService_GetReason_NamedTier(
+            string dataTier,
+            string dataSourceTier,
+            MissingPropertyReason expected)
+        {
+            Mock<IAspectEngine> engine = new Mock<IAspectEngine>();
+            engine.Setup(e => e.DataSourceTier).Returns(dataSourceTier);
+            engine.As<IDataTierEngine>()
+                .Setup(e => e.DataTier).Returns(dataTier);
+            engine.Setup(e => e.HasLoadedProperties).Returns(true);
+            ConfigureProperty(engine, false);
+
+            var result = _service.GetMissingPropertyReason(
+                "testProperty", engine.Object);
+
+            Assert.AreEqual(expected, result.Reason);
+        }
+
+        /// <summary>
+        /// Check that the reasons are right where many threads ask for them,
+        /// for property names that haven't been looked up before.
+        /// </summary>
+        [TestMethod]
+        public void MissingPropertyService_GetReason_ManyThreads()
+        {
+            var engine = new GenericEngine<ITestData>(
+                new Mock<ILogger<GenericEngine<ITestData>>>().Object,
+                "lite", "test", new List<IAspectPropertyMetaData>());
+
+            Parallel.For(0, 2000, i =>
+            {
+                Assert.AreEqual(
+                    i % 2 == 0
+                        ? MissingPropertyReason.DataFileUpgradeRequired
+                        : MissingPropertyReason.Unknown,
+                    _service.GetMissingPropertyReason(
+                        i % 2 == 0 ? "TestProperty" : "other" + i,
+                        engine).Reason);
+            });
         }
 
         public interface ITestData : IAspectData

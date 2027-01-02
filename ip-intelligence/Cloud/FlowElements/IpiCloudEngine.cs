@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -43,12 +43,6 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
     /// </summary>
     public class IpiCloudEngine : CloudAspectEngineBase<IpDataCloud>
     {
-        private static readonly JsonSerializerOptions JSON_OPTIONS =
-            new JsonSerializerOptions()
-            {
-                Converters = { new CloudJsonConverter() },
-            };
-
         /// <summary>
         /// Constructor
         /// </summary>
@@ -78,7 +72,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// This engine needs no evidence as it works from the response
         /// from the <see cref="ICloudRequestEngine"/>.
         /// </summary>
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             new EvidenceKeyFilterWhitelist(new List<string>());
 
         /// <summary>
@@ -100,28 +94,29 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// The <see cref="IpDataCloud"/> instance to populate with
         /// values.
         /// </param>
-        /// <param name="json">
-        /// The JSON response from the <see cref="CloudRequestEngine"/>.
+        /// <param name="response">
+        /// The response from the <see cref="CloudRequestEngine"/>.
         /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown if a required parameter is null
         /// </exception>
-        protected override void ProcessCloudEngine(IFlowData data, IpDataCloud aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            IpDataCloud aspectData,
+            IReadOnlyDictionary<string, JsonElement> response)
         {
             if (aspectData == null) { throw new ArgumentNullException(nameof(aspectData)); }
 
-            var dictionary = JsonSerializer.Deserialize<Dictionary<string, object>>(
-                json, JSON_OPTIONS);
             // A response with no section for this engine leaves its data
             // without values.
-            if (dictionary.TryGetValue("ip", out var section) == false ||
-                section == null)
+            var propertyValues = ReadSection(response, "ip");
+            if (propertyValues == null)
             {
                 return;
             }
-            var propertyValues = (Dictionary<string, object>)section;
 
             var properties = PropertiesForResponse.ToList();
+            propertyValues = ReadDates(propertyValues, properties);
             var ip = CloudDataHelper.CreateAPVDictionary(
                 propertyValues,
                 properties,

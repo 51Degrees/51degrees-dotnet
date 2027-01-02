@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -40,6 +40,7 @@ using Moq;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 
 namespace FiftyOne.Did.Cloud.Tests;
 
@@ -352,7 +353,21 @@ public class DidCloudEngineEntitlementTests
                 .GetMethod(
                     "ProcessCloudEngine",
                     System.Reflection.BindingFlags.Instance |
-                    System.Reflection.BindingFlags.NonPublic)!
-                .Invoke(_engine, new object[] { data, aspectData, json });
+                    System.Reflection.BindingFlags.NonPublic,
+                    null,
+                    new[]
+                    {
+                        typeof(IFlowData),
+                        typeof(I51DidData),
+                        typeof(IReadOnlyDictionary<string, JsonElement>),
+                    },
+                    null)!
+                .Invoke(_engine, new object[]
+                {
+                    data,
+                    aspectData,
+                    JsonSerializer.Deserialize<
+                        Dictionary<string, JsonElement>>(json)!,
+                });
     }
 }
