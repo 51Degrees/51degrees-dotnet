@@ -68,9 +68,9 @@ namespace FiftyOne.Pipeline.JsonBuilder
     /// version or a date without a time, as that text.</item>
     /// <item>Any other object as an object of its public fields and then its
     /// public properties. One with a <c>JsonIgnore</c> or
-    /// <c>IgnoreDataMember</c> attribute is left out, and so is one that a
-    /// data contract doesn't list. A data contract's own name for a member
-    /// is used.</item>
+    /// <c>IgnoreDataMember</c> attribute is left out. A data contract has the
+    /// members it lists instead, whatever their access, with the names and
+    /// the order it gives them.</item>
     /// <item>Indented text uses two spaces for each level, <c>": "</c>
     /// after a name, and the platform's line ending.</item>
     /// </list>
@@ -138,8 +138,7 @@ namespace FiftyOne.Pipeline.JsonBuilder
             public readonly PropertyInfo WeightedValue;
             public readonly PropertyInfo PairKey;
             public readonly PropertyInfo PairValue;
-            public readonly KeyValuePair<string, FieldInfo>[] Fields;
-            public readonly KeyValuePair<string, PropertyInfo>[] Properties;
+            public readonly Member[] Members;
             public readonly TypeConverter Text;
             public readonly PropertyInfo TokenValue;
             public readonly bool IsToken;
@@ -188,47 +187,134 @@ namespace FiftyOne.Pipeline.JsonBuilder
                         TokenValue = t.GetProperty("Value");
                     }
                 }
-                var contract = IsDataContract(type);
-                // A data contract can list a member that isn't public.
-                var visible = BindingFlags.Public | BindingFlags.Instance |
-                    (contract ? BindingFlags.NonPublic : 0);
-                Fields = Named(
-                    type.GetFields(visible).Concat(contract ?
-                        PrivateOfBases(type, t => t.GetFields(Declared)
-                            .Where(f => f.IsPrivate)) :
-                        Enumerable.Empty<FieldInfo>()),
-                    contract);
-                // A property that hides one of a base class comes before it,
-                // and is the one written.
-                Properties = Named(
-                    type.GetProperties(visible).Concat(contract ?
-                        PrivateOfBases(type, t => t.GetProperties(Declared)
-                            .Where(p => p.GetGetMethod(true)?.IsPrivate == true)) :
-                        Enumerable.Empty<PropertyInfo>())
-                        .Where(p => p.GetIndexParameters().Length == 0 &&
-                            p.GetGetMethod(contract) != null &&
-                            IsSpan(p.PropertyType) == false)
-                        .GroupBy(p => p.Name)
-                        .Select(g => g.First()),
-                    contract);
+                Members = GetMembers(type, IsDataContract(type));
             }
 
             private const BindingFlags Declared = BindingFlags.NonPublic |
-                BindingFlags.Instance | BindingFlags.DeclaredOnly;
+                BindingFlags.Instance | BindingFlags.Static |
+                BindingFlags.DeclaredOnly;
 
             /// <summary>
-            /// The private members of the types the type derives from, which
-            /// reflection leaves out of the type's own.
+            /// The members to write, in order. They are the public instance
+            /// fields and then the properties, or every member that a data
+            /// contract lists, whatever its access.
             /// </summary>
-            private static IEnumerable<T> PrivateOfBases<T>(
-                Type type, Func<Type, IEnumerable<T>> members)
+            private static Member[] GetMembers(Type type, bool contract)
+            {
+                var visible = BindingFlags.Public | BindingFlags.Instance |
+                    (contract ?
+                        BindingFlags.NonPublic | BindingFlags.Static : 0);
+                IEnumerable<FieldInfo> fields = type.GetFields(visible);
+                var properties = type.GetProperties(visible)
+                    .Select(AsDeclared).ToList();
+                if (contract)
+                {
+                    fields = fields.Concat(Bases(type).SelectMany(t =>
+                        t.GetFields(Declared).Where(f => f.IsPrivate)));
+                }
+                AddHiddenOfBases(type, contract, properties);
+                return fields
+                    .Cast<MemberInfo>()
+                    .Concat(properties.Where(p =>
+                        p.GetIndexParameters().Length == 0 &&
+                        p.GetGetMethod(contract) != null &&
+                        IsSpan(p.PropertyType) == false))
+                    .Where(m => m.IsDefined(
+                        typeof(CompilerGeneratedAttribute), true) == false)
+                    // Keeps the place of the first member of each name, even
+                    // if another of that name is the one written.
+                    .GroupBy(m => m.Name)
+                    .SelectMany(sameName => sameName)
+                    .Select(m => new Member(m, contract))
+                    .Where(m => m.IsWritten)
+                    .GroupBy(m => m.Name)
+                    .Select(MostDerived)
+                    .OrderBy(m => m.Order)
+                    .ToArray();
+            }
+
+            /// <summary>
+            /// The member of the most derived type, which hides the others of
+            /// its name.
+            /// </summary>
+            private static Member MostDerived(IEnumerable<Member> members) =>
+                members.Aggregate((kept, next) =>
+                    next.Info.DeclaringType.IsSubclassOf(
+                        kept.Info.DeclaringType) ? next : kept);
+
+            /// <summary>
+            /// The property as the type that declares it has it. Through a
+            /// derived type, a private accessor can't be seen.
+            /// </summary>
+            private static PropertyInfo AsDeclared(PropertyInfo property) =>
+                property.DeclaringType == property.ReflectedType ||
+                property.GetIndexParameters().Length > 0 ?
+                    property :
+                    property.DeclaringType.GetProperty(
+                        property.Name,
+                        Declared | BindingFlags.Public,
+                        null,
+                        property.PropertyType,
+                        Type.EmptyTypes,
+                        null) ?? property;
+
+            /// <summary>
+            /// Add the properties that reflection leaves out of the type's
+            /// own. They are the public ones that another hides, and for a
+            /// data contract those of the base types that aren't public. One
+            /// of these takes the place of another of its name that isn't
+            /// public, so the base type's own is the one written.
+            /// </summary>
+            private static void AddHiddenOfBases(
+                Type type, bool contract, List<PropertyInfo> properties)
+            {
+                foreach (var hidden in Bases(type).SelectMany(t =>
+                    t.GetProperties(
+                        BindingFlags.Public | BindingFlags.Instance |
+                        BindingFlags.DeclaredOnly |
+                        (contract ? Declared : 0))))
+                {
+                    if (IsPublic(hidden))
+                    {
+                        if (properties.Any(p => p.Name == hidden.Name &&
+                            (p.DeclaringType == hidden.DeclaringType ||
+                                Overrides(p, hidden))) == false)
+                        {
+                            properties.Add(hidden);
+                        }
+                        continue;
+                    }
+                    var index = properties.FindIndex(
+                        p => p.Name == hidden.Name);
+                    if (index < 0)
+                    {
+                        properties.Add(hidden);
+                    }
+                    else if (IsPublic(properties[index]) == false)
+                    {
+                        properties[index] = hidden;
+                    }
+                }
+            }
+
+            private static bool IsPublic(PropertyInfo property) =>
+                property.GetAccessors(true).Any(a => a.IsPublic);
+
+            private static bool Overrides(PropertyInfo one, PropertyInfo other)
+            {
+                var accessor = one.GetAccessors(true)[0].GetBaseDefinition();
+                return other.GetAccessors(true).Any(
+                    a => a.GetBaseDefinition() == accessor);
+            }
+
+            /// <summary>
+            /// The types the type derives from, the nearest first.
+            /// </summary>
+            private static IEnumerable<Type> Bases(Type type)
             {
                 for (var t = type.BaseType; t != null; t = t.BaseType)
                 {
-                    foreach (var member in members(t))
-                    {
-                        yield return member;
-                    }
+                    yield return t;
                 }
             }
 
@@ -246,29 +332,6 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     }
                 }
                 return false;
-            }
-
-            /// <summary>
-            /// The members to write, each with the name to write it under.
-            /// </summary>
-            private static KeyValuePair<string, T>[] Named<T>(
-                IEnumerable<T> members, bool contract)
-                where T : MemberInfo
-            {
-                var named = new List<KeyValuePair<string, T>>();
-                foreach (var member in members)
-                {
-                    var listed = contract ?
-                        member.GetCustomAttribute<DataMemberAttribute>(true) :
-                        null;
-                    if (IsIgnored(member) || (contract && listed == null))
-                    {
-                        continue;
-                    }
-                    named.Add(new KeyValuePair<string, T>(
-                        listed?.Name ?? member.Name, member));
-                }
-                return named.ToArray();
             }
 
             /// <summary>
@@ -293,19 +356,107 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 type.IsByRef || type.IsPointer ||
                 type.GetCustomAttributes(false).Any(a => a.GetType().FullName ==
                     "System.Runtime.CompilerServices.IsByRefLikeAttribute");
+        }
+
+        /// <summary>
+        /// A field or a property of an object, and how it is written.
+        /// </summary>
+        private sealed class Member
+        {
+            public readonly MemberInfo Info;
+            public readonly string Name;
+            public readonly int Order;
+            public readonly bool IsWritten;
+            private readonly bool _leavesOutDefault;
+            private readonly object _default;
+
+            public Member(MemberInfo info, bool contract)
+            {
+                Info = info;
+                var listed = contract ? Listed(info) : null;
+                IsWritten = IsIgnored(info, contract) == false &&
+                    (contract == false || listed != null);
+                Name = listed?.Name ?? info.Name;
+                // Any without an order has -1, so is before those with one.
+                Order = listed?.Order ?? -1;
+                _leavesOutDefault = listed?.EmitDefaultValue == false;
+                if (_leavesOutDefault)
+                {
+                    var type = (info as FieldInfo)?.FieldType ??
+                        ((PropertyInfo)info).PropertyType;
+                    var given = info.GetCustomAttribute<DefaultValueAttribute>();
+                    _default = given != null ? given.Value :
+                        type.IsValueType ? Activator.CreateInstance(type) : null;
+                }
+            }
 
             /// <summary>
-            /// True if an attribute of any JSON library, or of data
-            /// contracts, says to leave the member out. Attributes are
-            /// compared by name, so no library is needed to read them.
+            /// True if the value is the member's default, and the data
+            /// contract says to leave that out.
             /// </summary>
-            private static bool IsIgnored(MemberInfo member) =>
+            public bool LeavesOut(object value) =>
+                _leavesOutDefault && Equals(value, _default);
+
+            /// <summary>
+            /// The member's value. An error from a property is a JSON error,
+            /// so that the builder reports it as one.
+            /// </summary>
+            public object Read(object value)
+            {
+                if (Info is FieldInfo field)
+                {
+                    return field.GetValue(value);
+                }
+                try
+                {
+                    return ((PropertyInfo)Info).GetValue(value);
+                }
+                catch (TargetInvocationException ex)
+                {
+                    throw new JsonException(
+                        $"Error getting value from '{Info.Name}' on " +
+                        $"'{value.GetType()}'.",
+                        ex.InnerException);
+                }
+            }
+
+            /// <summary>
+            /// The attribute that lists the member in a data contract, which
+            /// a property that overrides another takes from it.
+            /// </summary>
+            private static DataMemberAttribute Listed(MemberInfo member)
+            {
+                var listed = member.GetCustomAttribute<DataMemberAttribute>();
+                var slot = (member as PropertyInfo)?
+                    .GetGetMethod(true)?.GetBaseDefinition();
+                for (var t = member.DeclaringType.BaseType;
+                    listed == null && slot != null && t != null;
+                    t = t.BaseType)
+                {
+                    listed = t.GetProperties(
+                            BindingFlags.Public | BindingFlags.NonPublic |
+                            BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                        .FirstOrDefault(p => p.GetGetMethod(true)?
+                            .GetBaseDefinition() == slot)?
+                        .GetCustomAttribute<DataMemberAttribute>();
+                }
+                return listed;
+            }
+
+            /// <summary>
+            /// True if an attribute of any JSON library says to leave the
+            /// member out, or one of data contracts where the type isn't a
+            /// contract. Attributes are compared by name, so no library is
+            /// needed to read them.
+            /// </summary>
+            private static bool IsIgnored(MemberInfo member, bool contract) =>
 #pragma warning disable SYSLIB0050 // Reads the attribute, serializes nothing
                 (member is FieldInfo field && field.IsNotSerialized) ||
 #pragma warning restore SYSLIB0050
-                member.GetCustomAttributes(true).Any(a =>
+                Attribute.GetCustomAttributes(member, true).Any(a =>
                     a.GetType().Name == "JsonIgnoreAttribute" ||
-                    a.GetType().Name == "IgnoreDataMemberAttribute");
+                    (contract == false &&
+                        a.GetType().Name == "IgnoreDataMemberAttribute"));
         }
 
         private static readonly ConcurrentDictionary<Type, Shape> Shapes =
@@ -542,38 +693,18 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 new KeyValuePair<string, object>(name, value);
 
             /// <summary>
-            /// The public instance fields and then the readable public
-            /// instance properties, with their values.
+            /// The object's members, with their values.
             /// </summary>
             private static IEnumerable<KeyValuePair<string, object>> Members(
                 object value, Shape shape)
             {
-                foreach (var field in shape.Fields)
+                foreach (var member in shape.Members)
                 {
-                    yield return Entry(field.Key, field.Value.GetValue(value));
-                }
-                foreach (var property in shape.Properties)
-                {
-                    yield return Entry(property.Key, Read(property.Value, value));
-                }
-            }
-
-            /// <summary>
-            /// The property's value. An error from the property is a JSON
-            /// error, so that the builder reports it as one.
-            /// </summary>
-            private static object Read(PropertyInfo property, object value)
-            {
-                try
-                {
-                    return property.GetValue(value);
-                }
-                catch (TargetInvocationException ex)
-                {
-                    throw new JsonException(
-                        $"Error getting value from '{property.Name}' on " +
-                        $"'{value.GetType()}'.",
-                        ex.InnerException);
+                    var read = member.Read(value);
+                    if (member.LeavesOut(read) == false)
+                    {
+                        yield return Entry(member.Name, read);
+                    }
                 }
             }
 

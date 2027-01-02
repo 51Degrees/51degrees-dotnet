@@ -174,6 +174,22 @@ namespace FiftyOne.DeviceDetection.Tests.Core
 		}
 
 		/// <summary>
+		/// A node whose list of children is null has none.
+		/// </summary>
+		[TestMethod]
+		public void AppleDecisionTreeNullChildrenTest()
+		{
+			var json = JSON_TEST_TREE.Replace(
+				"\"x\": 12345,", "\"x\": 12345, \"n\": null,");
+			Assert.AreNotEqual(JSON_TEST_TREE, json);
+
+			using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+			var tree = AppleDecisionTree.FromStream(stream);
+
+			Assert.IsNotNull(tree.Root);
+		}
+
+		/// <summary>
 		/// Verify that a node other than the root with neither a 'v' nor an
 		/// 'r' property is rejected.
 		/// </summary>

@@ -24,6 +24,7 @@ using FiftyOne.Pipeline.JsonBuilder;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.Serialization;
 using System.Text.Json;
@@ -86,6 +87,91 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             public int Own { get; set; } = 4;
         }
 
+        /// <summary>
+        /// Members of every kind that a data contract can list.
+        /// </summary>
+        [DataContract]
+        public class ContractBase
+        {
+            [DataMember]
+            private int _same = 1;
+
+            [DataMember]
+            private int Hidden { get; set; } = 2;
+
+            [DataMember]
+            public int PrivateGetter { private get; set; } = 3;
+
+            [DataMember]
+            public virtual int Overridden { get; set; } = 4;
+
+            [DataMember]
+            public int Unlisted { get; set; } = 5;
+        }
+
+        [DataContract]
+        public class ContractDerived : ContractBase
+        {
+            [DataMember]
+            private int _same = 6;
+
+            [DataMember]
+            private int Hidden { get; set; } = 7;
+
+            public override int Overridden { get; set; } = 8;
+
+            public new string Unlisted { get; set; } = "not listed";
+
+            [field: DataMember]
+            public int BackingField { get; set; } = 9;
+
+            [DataMember]
+            private static int Static = 10;
+
+            [DataMember, IgnoreDataMember]
+            public int Both { get; set; } = 11;
+        }
+
+        [DataContract]
+        public class ContractOrder
+        {
+            [DataMember(Order = 2)]
+            public int Third { get; set; } = 3;
+
+            [DataMember(Order = 1)]
+            public int Second { get; set; } = 2;
+
+            [DataMember]
+            public int First { get; set; } = 1;
+        }
+
+        [DataContract]
+        public class ContractDefaults
+        {
+            [DataMember(EmitDefaultValue = false)]
+            public int Zero { get; set; }
+
+            [DataMember(EmitDefaultValue = false)]
+            public string Null { get; set; }
+
+            [DataMember(EmitDefaultValue = false), DefaultValue(5)]
+            public int Five { get; set; } = 5;
+
+            [DataMember(EmitDefaultValue = false), DefaultValue(5)]
+            public int NotFive { get; set; }
+        }
+
+        public class IgnoringBase
+        {
+            public int Value { get; set; } = 1;
+        }
+
+        public class IgnoringDerived : IgnoringBase
+        {
+            [JsonIgnore]
+            public new int Value { get; set; } = 2;
+        }
+
         public class NotSerialized
         {
             [NonSerialized]
@@ -116,6 +202,21 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
                 { new Contract(), "{\"_private\":5,\"named\":1,\"Plain\":2}" };
             yield return new object[]
                 { new DerivedContract(), "{\"_private\":5,\"named\":1,\"Plain\":2}" };
+            yield return new object[]
+            {
+                new ContractDerived(),
+                "{\"_same\":6,\"Static\":10,\"Hidden\":2,\"Overridden\":8," +
+                "\"Unlisted\":5,\"Both\":11,\"PrivateGetter\":3}"
+            };
+            yield return new object[]
+            {
+                new ContractOrder(),
+                "{\"First\":1,\"Second\":2,\"Third\":3}"
+            };
+            yield return new object[]
+                { new ContractDefaults(), "{\"NotFive\":0}" };
+            yield return new object[]
+                { new IgnoringDerived(), "{\"Value\":1}" };
             yield return new object[]
                 { new NotSerialized(), "{\"Shown\":2}" };
             yield return new object[]
