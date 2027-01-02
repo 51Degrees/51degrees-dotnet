@@ -32,12 +32,6 @@ namespace FiftyOne.IpIntelligence
 	/// Represents a data object containing values relating to an IP.
 	/// This includes the network, and location.
 	/// </summary>
-	/// <remarks>
-	/// Where an on-premise engine provides the data, the values are
-	/// read from native results when they are asked for, so an instance is not
-	/// safe to use from several threads at once, and it takes no lock. The caller
-	/// is responsible for thread-safe access.
-	/// </remarks>
 	public interface IIpIntelligenceData : IAspectData
 	{
 		/// <summary>

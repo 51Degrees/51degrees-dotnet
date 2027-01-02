@@ -34,12 +34,6 @@ namespace FiftyOne.DeviceDetection
 	/// well as crawler details if the request actually came from a
 	/// bot or other automated system.
 	/// </summary>
-	/// <remarks>
-	/// Where an on-premise engine provides the data, the values are
-	/// read from native results when they are asked for, so an instance is not
-	/// safe to use from several threads at once, and it takes no lock. The caller
-	/// is responsible for thread-safe access.
-	/// </remarks>
 	public interface IDeviceData : IAspectData
 	{
 		/// <summary>
