@@ -69,9 +69,6 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             IMissingPropertyService missingPropertyService)
             : base(logger, pipeline, engine, missingPropertyService)
         {
-            // Made with no lock, as every other read of the results is.
-            _asDict = new Lazy<IReadOnlyDictionary<string, object>>(
-                AsStrippedDictionary, false);
         }
 
         #endregion
@@ -82,8 +79,6 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             new FiftyOne.Pipeline.Engines.Data.AspectPropertyValue<System.Net.IPAddress>();
         private FiftyOne.Pipeline.Engines.Data.AspectPropertyValue<System.Net.IPAddress> _echoIpV6 =
             new FiftyOne.Pipeline.Engines.Data.AspectPropertyValue<System.Net.IPAddress>();
-
-        private readonly Lazy<IReadOnlyDictionary<string, object>> _asDict;
 
         /// <summary>
         /// The engine that made the last results added, being the only ones
@@ -208,32 +203,6 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.Data
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>
-        /// Drops the Ip and IpV6 entries when the matching address is not in
-        /// evidence. Direct .NET accessors are unchanged.
-        /// </summary>
-        public override IReadOnlyDictionary<string, object> AsDictionary()
-            => _asDict.Value;
-
-        private IReadOnlyDictionary<string, object> AsStrippedDictionary()
-        {
-            return base.AsDictionary()
-                .Where(x =>
-                {
-                    if (string.Compare(x.Key, "ip", StringComparison.InvariantCultureIgnoreCase) == 0)
-                    {
-                        return _echoIp.HasValue;
-                    }
-                    if (string.Compare(x.Key, "ipv6", StringComparison.InvariantCultureIgnoreCase) == 0)
-                    {
-                        return _echoIpV6.HasValue;
-                    }
-                    return true;
-                }).ToDictionary(
-                    kv => kv.Key, kv => kv.Value,
-                    StringComparer.InvariantCultureIgnoreCase);
-            
-        }
         #endregion
 
         #region Private Methods

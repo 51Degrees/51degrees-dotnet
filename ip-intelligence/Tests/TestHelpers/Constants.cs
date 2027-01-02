@@ -37,16 +37,6 @@ namespace FiftyOne.IpIntelligence.TestHelpers
         public static string Ipv6Address = "2001:4860:4860::8888";
 
         /// <summary>
-        /// Synthetic "echo" properties that the on-premise engine populates
-        /// only when the matching IP family is supplied as evidence. They are
-        /// legitimately absent from the results otherwise, so property
-        /// validators must treat their presence as conditional rather than
-        /// requiring every <c>Available</c> property to appear.
-        /// </summary>
-        public static readonly ISet<string> EchoPropertyNames =
-            new HashSet<string> { "Ip", "IpV6" };
-
-        /// <summary>
         /// These profiles hold some or all of the data file in memory, and
         /// the macOS runners report less RAM available than the data file is
         /// big, so every test using one spends its time thrashing rather
