@@ -106,17 +106,30 @@ public class TestExamples
     }
 
     /// <summary>
-    /// Fail with an explanatory message if the data file required by every
-    /// integration test in this class could not be located.
+    /// Checks that the data file every integration test in this class needs
+    /// is there. The test fails where '_51DEGREES_IPI_PATH' names a file that
+    /// isn't there. It is skipped only where that setting isn't there and no
+    /// data file was found.
     /// </summary>
     private void VerifyDataFileAvailable()
     {
-        Assert.IsFalse(
-            string.IsNullOrWhiteSpace(DataFile) || File.Exists(DataFile) == false,
-            $"This test requires an on-premise IP Intelligence data file. Place a " +
-            $"'{Constants.ENTERPRISE_IPI_DATA_FILE_NAME}' file in the repository or " +
-            $"set the '{Constants.IPI_PATH_ENV_VAR}' environment " +
-            $"variable to its path.");
+        if (string.IsNullOrWhiteSpace(DataFile) == false &&
+            File.Exists(DataFile))
+        {
+            return;
+        }
+        const string needed =
+            "This test requires an on-premise IP Intelligence data file. " +
+            $"Place a '{Constants.ENTERPRISE_IPI_DATA_FILE_NAME}' file in " +
+            $"the repository or set the '{Constants.IPI_PATH_ENV_VAR}' " +
+            "environment variable to its path.";
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(
+            Constants.IPI_PATH_ENV_VAR)) == false)
+        {
+            Assert.Fail(
+                $"{needed} That setting names a file that wasn't found.");
+        }
+        Assert.Inconclusive(needed);
     }
 
     /// <summary>
