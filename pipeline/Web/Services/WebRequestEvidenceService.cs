@@ -72,7 +72,7 @@ namespace FiftyOne.Pipeline.Web.Services
         /// The start of the evidence key of each query string or form
         /// parameter.
         /// </summary>
-        private const string QueryPrefix =
+        internal const string QueryPrefix =
             Core.Constants.EVIDENCE_QUERY_PREFIX +
             Core.Constants.EVIDENCE_SEPERATOR;
 
@@ -149,6 +149,13 @@ namespace FiftyOne.Pipeline.Web.Services
         }
 
         /// <summary>
+        /// True if the request has a form whose fields can be evidence.
+        /// </summary>
+        internal static bool HasForm(HttpRequest httpRequest) =>
+            httpRequest.Method == Shared.Constants.METHOD_POST &&
+            FormContentType.IsForm(httpRequest.ContentType);
+
+        /// <summary>
         /// Add the values of the request to the target, being the evidence
         /// the pipeline accepts or every value for a
         /// <see cref="RequestView"/>. A key is only built where a value for
@@ -194,9 +201,7 @@ namespace FiftyOne.Pipeline.Web.Services
                 }
                 // Add form parameters to the evidence, where one of their
                 // keys might be wanted.
-                if (wantsQuery &&
-                    httpRequest.Method == Shared.Constants.METHOD_POST &&
-                    FormContentType.IsForm(httpRequest.ContentType))
+                if (wantsQuery && HasForm(httpRequest))
                 {
                     try
                     {

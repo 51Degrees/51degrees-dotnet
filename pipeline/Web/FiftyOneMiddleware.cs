@@ -123,6 +123,11 @@ namespace FiftyOne.Pipeline.Web
         {
             if (context == null) { throw new System.ArgumentNullException(nameof(context)); }
 
+            if (PipelineResultService is Services.PipelineResultService reader)
+            {
+                await reader.ReadFormAsync(context).ConfigureAwait(false);
+            }
+
             // A request for the JavaScript or JSON whose If-None-Match
             // matches the ETag of the evidence it supplies is answered
             // without processing it (RFC 9110 sections 13.1.2 and 13.2.1).
