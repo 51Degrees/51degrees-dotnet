@@ -984,7 +984,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             JsonDocument document;
             try
             {
-                document = JsonDocument.Parse(json);
+                document = JsonDocument.Parse(
+                    JsonSurrogates.Replace(json));
             }
             catch (JsonException)
             {
@@ -1410,7 +1411,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             JsonDocument document;
             try
             {
-                document = JsonDocument.Parse(json);
+                document = JsonDocument.Parse(
+                    JsonSurrogates.Replace(json));
             }
             catch (JsonException)
             {

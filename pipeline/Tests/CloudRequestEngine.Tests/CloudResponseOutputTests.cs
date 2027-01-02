@@ -142,6 +142,18 @@ public class CloudResponseOutputTests
                 .Replace("\r\n", "\n"));
     }
 
+    /// <summary>
+    /// Whether a response can be cached is decided in the same way where a
+    /// value in it has half of a character.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{\"device\":{\"a\":\"\\ud83d\"},\"fodid\":{}}", true)]
+    [DataRow("{\"derived\":{\"humanconfidence\":\"\\ud83d\"}}", true)]
+    [DataRow("{\"browserderived\":{\"\\ud83d\":\"\"}}", false)]
+    public void Cache_HalfOfACharacter_Decided(string json, bool expected) =>
+        Assert.AreEqual(
+            expected, FlowElements.CloudRequestEngine.MadeForOneVisitor(json));
+
     private static IFlowData Process(IPipeline pipeline)
     {
         var data = pipeline.CreateFlowData();
