@@ -186,6 +186,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
+        /// A whole number in an array keeps all its digits, whatever its
+        /// size.
+        /// </summary>
+        [TestMethod]
+        public void Test_ArrayItemLargeNumber()
+        {
+            var output = Read(@"{ ""list"": [ 12345678901234567890 ] }");
+
+            CollectionAssert.AreEqual(
+                new[] { "12345678901234567890" },
+                (List<string>)output["list"]);
+        }
+
+        /// <summary>
         /// An empty array is an empty list of strings.
         /// </summary>
         [TestMethod]

@@ -54,15 +54,19 @@ These changes can break an application on any platform:
   it for any type it converts, and copies the JSON it writes into its own text.
 - Where one of your own classes is a property's value, the JSON builder leaves
   out a member marked `JsonIgnore`, from either library, or `IgnoreDataMember`.
-  It follows `DataContract` and `DataMember` too. Newtonsoft.Json's other
-  attributes, and `ShouldSerialize` methods, have no effect now.
+  It follows `DataContract` and `DataMember` too, apart from `Order` and
+  `EmitDefaultValue`. Newtonsoft.Json's other attributes, `ShouldSerialize`
+  methods, and `JsonConvert.DefaultSettings` have no effect now.
 - A cloud engine's values that are JSON objects are
   `Dictionary<string, object>` where they were Newtonsoft.Json's `JObject`. An
   integer too large for `Int32` is an `Int64`, where it was an error.
 - A response from the cloud service, or a configuration file, that isn't valid
   JSON throws System.Text.Json's `JsonException` where it threw
-  Newtonsoft.Json's `JsonReaderException`. JSON with single quotes or comments
-  isn't valid in a response.
+  Newtonsoft.Json's `JsonReaderException`. JSON with single quotes, names with
+  no quotes, comments, or trailing commas isn't valid in a response.
+- A number in a list from the cloud service is given with a decimal point in
+  every culture.
+- The Device Detection package no longer brings `Microsoft.CSharp`.
 - An application that used Newtonsoft.Json only because these packages brought
   it has to reference it itself.
 
@@ -79,6 +83,8 @@ These changes can affect an application on .NET Framework:
   itself. You can remove the redirects for Newtonsoft.Json and
   Newtonsoft.Json.Schema, and the reference to Newtonsoft.Json.Schema, if
   nothing else in the site uses them.
+- `Request.Browser` gives a value that's a JSON object as JSON on one line, where
+  it was indented.
 
 ### Data files are loaded by published date
 
@@ -533,7 +539,8 @@ text again. The values they give are the same, except for these:
 - Text that looks like a date, such as `2026-11-30T09:00:00Z`, is now given as it
   was sent. Until now it was read as a date, so a `String` Property gave an error
   and the text in a list was changed. If your own engine gives a Property the type
-  `DateTime`, it still gets a date, but one with the type `Object` gets the text.
+  `DateTime`, it still gets a date from the usual ISO 8601 forms, but one with
+  the type `Object` gets the text.
 - The date, number, and depth settings in your application's
   `JsonConvert.DefaultSettings` don't change how the response is read any more.
 

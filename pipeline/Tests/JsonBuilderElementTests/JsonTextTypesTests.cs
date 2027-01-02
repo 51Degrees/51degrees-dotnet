@@ -26,7 +26,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.Serialization;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using Newtonsoft.Json.Linq;
 
 namespace FiftyOne.Pipeline.JsonBuilderElementTests
 {
@@ -74,6 +76,24 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             public int NotListed { get; set; } = 3;
         }
 
+        public class DerivedContract : Contract
+        {
+            public int Own { get; set; } = 4;
+        }
+
+        public class NotSerialized
+        {
+            [NonSerialized]
+            public int Hidden = 1;
+
+            public int Shown = 2;
+        }
+
+        public class Throwing
+        {
+            public int Value => throw new InvalidOperationException("No value");
+        }
+
         public class Parent
         {
             public int Value { get; set; } = 1;
@@ -90,29 +110,53 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
             yield return new object[]
                 { new Contract(), "{\"named\":1,\"Plain\":2}" };
             yield return new object[]
+                { new DerivedContract(), "{\"named\":1,\"Plain\":2}" };
+            yield return new object[]
+                { new NotSerialized(), "{\"Shown\":2}" };
+            yield return new object[]
+            {
+                new JObject(
+                    new JProperty("Name", new JValue("x")),
+                    new JProperty("List", new JArray(
+                        new JValue(1.0), new JValue(null),
+                        new JRaw("{\"raw\": 1}")))),
+                "{\"Name\":\"x\",\"List\":[1.0,null,{\"raw\": 1}]}"
+            };
+            yield return new object[]
                 { new Hiding(), "{\"Value\":\"child\"}" };
-            yield return new object[]
-                { new DateOnly(2027, 1, 2), "\"2027-01-02\"" };
-            yield return new object[]
-                { new TimeOnly(1, 2, 3), "\"01:02:03\"" };
-            yield return new object[]
-                { new TimeOnly(1, 2, 3, 40), "\"01:02:03.04\"" };
-            yield return new object[] { new Version(1, 2, 3), "\"1.2.3\"" };
-            yield return new object[]
-                { CultureInfo.GetCultureInfo("en-GB"), "\"en-GB\"" };
-            yield return new object[] { (Half)1.5, "\"1.5\"" };
             yield return new object[]
                 { new[,] { { 1, 2 }, { 3, 4 } }, "[[1,2],[3,4]]" };
             yield return new object[] { new int[0, 2], "[]" };
             yield return new object[]
             {
+                new Dictionary<double, int> { [1.5] = 1 }, "{\"1.5\":1}"
+            };
+            yield return new object[]
+                { CultureInfo.GetCultureInfo("en-GB"), "\"en-GB\"" };
+#if NET
+            yield return new object[] { new Version(1, 2, 3), "\"1.2.3\"" };
+            yield return new object[]
+                { new DateOnly(2027, 1, 2), "\"2027-01-02\"" };
+            yield return new object[]
+                { DateOnly.MinValue, "\"0001-01-01\"" };
+            yield return new object[]
+                { TimeOnly.MinValue, "\"00:00:00\"" };
+            yield return new object[]
+            {
+                new Dictionary<TimeOnly, int> { [new TimeOnly(1, 2, 3)] = 1 },
+                "{\"01:02:03\":1}"
+            };
+            yield return new object[]
+                { new TimeOnly(1, 2, 3), "\"01:02:03\"" };
+            yield return new object[]
+                { new TimeOnly(1, 2, 3, 40), "\"01:02:03.04\"" };
+            yield return new object[] { (Half)1.5, "\"1.5\"" };
+            yield return new object[]
+            {
                 new Dictionary<DateOnly, int> { [new DateOnly(2027, 1, 2)] = 1 },
                 "{\"2027-01-02\":1}"
             };
-            yield return new object[]
-            {
-                new Dictionary<double, int> { [1.5] = 1 }, "{\"1.5\":1}"
-            };
+#endif
         }
 
         /// <summary>
@@ -124,6 +168,21 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         public void JsonText_OwnTypes_Unchanged(object value, string expected)
         {
             Assert.AreEqual(expected, JsonText.Serialize(value));
+        }
+
+        /// <summary>
+        /// An error from a property is a JSON error, with the property's own
+        /// error inside it.
+        /// </summary>
+        [TestMethod]
+        public void JsonText_PropertyThrows_JsonException()
+        {
+            var error = Assert.ThrowsExactly<JsonException>(
+                () => JsonText.Serialize(new Throwing()));
+
+            StringAssert.Contains(error.Message, nameof(Throwing.Value));
+            Assert.IsInstanceOfType<InvalidOperationException>(
+                error.InnerException);
         }
 
         /// <summary>

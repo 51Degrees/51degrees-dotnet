@@ -34,6 +34,7 @@ using System.Linq;
 using System.Net;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -125,6 +126,13 @@ namespace FiftyOne.Pipeline.JsonBuilder
         /// </summary>
         private sealed class Shape
         {
+            // An application can give Newtonsoft.Json's own objects as
+            // values. Their types are known by name, as this package doesn't
+            // use that library.
+            private const string TokenType = "Newtonsoft.Json.Linq.JToken";
+            private const string TokenValueType = "Newtonsoft.Json.Linq.JValue";
+            private const string TokenRawType = "Newtonsoft.Json.Linq.JRaw";
+
             public readonly PropertyInfo LazyValue;
             public readonly PropertyInfo Weighting;
             public readonly PropertyInfo WeightedValue;
@@ -133,6 +141,9 @@ namespace FiftyOne.Pipeline.JsonBuilder
             public readonly KeyValuePair<string, FieldInfo>[] Fields;
             public readonly KeyValuePair<string, PropertyInfo>[] Properties;
             public readonly TypeConverter Text;
+            public readonly PropertyInfo TokenValue;
+            public readonly bool IsToken;
+            public readonly bool IsRaw;
 
             public Shape(Type type)
             {
@@ -168,7 +179,16 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     PairValue = pair.GetProperty("Value");
                 }
                 Text = TextConverter(type);
-                var contract = type.IsDefined(typeof(DataContractAttribute), true);
+                for (var t = type; t != null; t = t.BaseType)
+                {
+                    IsToken |= t.FullName == TokenType;
+                    IsRaw |= t.FullName == TokenRawType;
+                    if (t.FullName == TokenValueType)
+                    {
+                        TokenValue = t.GetProperty("Value");
+                    }
+                }
+                var contract = IsDataContract(type);
                 Fields = Named(
                     type.GetFields(BindingFlags.Public | BindingFlags.Instance),
                     contract);
@@ -177,10 +197,27 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 Properties = Named(
                     type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                         .Where(p => p.GetIndexParameters().Length == 0 &&
-                            p.GetGetMethod() != null)
+                            p.GetGetMethod() != null &&
+                            IsSpan(p.PropertyType) == false)
                         .GroupBy(p => p.Name)
                         .Select(g => g.First()),
                     contract);
+            }
+
+            /// <summary>
+            /// True if the type or one it derives from is a data contract.
+            /// The attribute itself isn't inherited.
+            /// </summary>
+            private static bool IsDataContract(Type type)
+            {
+                for (var t = type; t != null; t = t.BaseType)
+                {
+                    if (t.IsDefined(typeof(DataContractAttribute), false))
+                    {
+                        return true;
+                    }
+                }
+                return false;
             }
 
             /// <summary>
@@ -222,11 +259,20 @@ namespace FiftyOne.Pipeline.JsonBuilder
             }
 
             /// <summary>
+            /// True for a type such as a span, which reflection can't read.
+            /// </summary>
+            private static bool IsSpan(Type type) =>
+                type.IsByRef || type.IsPointer ||
+                type.GetCustomAttributes(false).Any(a => a.GetType().FullName ==
+                    "System.Runtime.CompilerServices.IsByRefLikeAttribute");
+
+            /// <summary>
             /// True if an attribute of any JSON library, or of data
             /// contracts, says to leave the member out. Attributes are
             /// compared by name, so no library is needed to read them.
             /// </summary>
             private static bool IsIgnored(MemberInfo member) =>
+                (member is FieldInfo field && field.IsNotSerialized) ||
                 member.GetCustomAttributes(true).Any(a =>
                     a.GetType().Name == "JsonIgnoreAttribute" ||
                     a.GetType().Name == "IgnoreDataMemberAttribute");
@@ -234,6 +280,19 @@ namespace FiftyOne.Pipeline.JsonBuilder
 
         private static readonly ConcurrentDictionary<Type, Shape> Shapes =
             new ConcurrentDictionary<Type, Shape>();
+
+        /// <summary>
+        /// The options made for a converter, and the names they are for.
+        /// </summary>
+        private sealed class ConverterOptions
+        {
+            public JsonSerializerOptions Options;
+            public bool HasNames;
+            public Func<string, string> Names;
+        }
+
+        private static readonly ConditionalWeakTable<JsonConverter, ConverterOptions>
+            Options = new ConditionalWeakTable<JsonConverter, ConverterOptions>();
 
         /// <summary>
         /// Gives each property name and dictionary key the name the writer
@@ -265,6 +324,8 @@ namespace FiftyOne.Pipeline.JsonBuilder
             private readonly List<object> _parents = new List<object>();
             private int _depth;
 
+            private static readonly Func<string, string> AsIs = n => n;
+
             public Writer(
                 TextWriter output,
                 bool indented,
@@ -274,7 +335,7 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 _output = output;
                 _indented = indented;
                 _hasNames = names != null;
-                _names = names ?? (n => n);
+                _names = names ?? AsIs;
                 _converters = converters ?? Array.Empty<JsonConverter>();
             }
 
@@ -324,6 +385,11 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     }));
                     return;
                 }
+                if (shape.IsToken)
+                {
+                    WriteToken(value, shape);
+                    return;
+                }
                 // A converter added is used for any other type, numbers and
                 // strings included.
                 if (_converters.Count > 0)
@@ -360,12 +426,55 @@ namespace FiftyOne.Pipeline.JsonBuilder
                         WriteString(named.AssemblyQualifiedName);
                         return;
                 }
+                var dayOrTime = DayOrTimeText(value);
+                if (dayOrTime != null)
+                {
+                    WriteString(dayOrTime);
+                    return;
+                }
                 if (shape.Text != null)
                 {
                     WriteString(shape.Text.ConvertToInvariantString(value));
                     return;
                 }
                 WriteInside(value, () => WriteEntries(Members(value, shape)));
+            }
+
+            /// <summary>
+            /// Writes one of Newtonsoft.Json's own values as the JSON it
+            /// holds, with its names as they are.
+            /// </summary>
+            private void WriteToken(object token, Shape shape)
+            {
+                var writer = new Writer(_output, _indented, null, null)
+                {
+                    _depth = _depth,
+                };
+                if (shape.IsRaw)
+                {
+                    _output.Write(shape.TokenValue.GetValue(token));
+                }
+                else if (shape.TokenValue != null)
+                {
+                    writer.WriteValue(shape.TokenValue.GetValue(token));
+                }
+                else if (shape.PairKey != null)
+                {
+                    writer.WriteEntries(((IEnumerable)token).Cast<object>()
+                        .Select(TokenEntry));
+                }
+                else
+                {
+                    writer.WriteItems((IEnumerable)token);
+                }
+            }
+
+            private static KeyValuePair<string, object> TokenEntry(object property)
+            {
+                var type = property.GetType();
+                return Entry(
+                    (string)type.GetProperty("Name").GetValue(property),
+                    type.GetProperty("Value").GetValue(property));
             }
 
             /// <summary>
@@ -415,7 +524,26 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 }
                 foreach (var property in shape.Properties)
                 {
-                    yield return Entry(property.Key, property.Value.GetValue(value));
+                    yield return Entry(property.Key, Read(property.Value, value));
+                }
+            }
+
+            /// <summary>
+            /// The property's value. An error from the property is a JSON
+            /// error, so that the builder reports it as one.
+            /// </summary>
+            private static object Read(PropertyInfo property, object value)
+            {
+                try
+                {
+                    return property.GetValue(value);
+                }
+                catch (TargetInvocationException ex)
+                {
+                    throw new JsonException(
+                        $"Error getting value from '{property.Name}' on " +
+                        $"'{value.GetType()}'.",
+                        ex.InnerException);
                 }
             }
 
@@ -429,6 +557,11 @@ namespace FiftyOne.Pipeline.JsonBuilder
                         return date.ToString(DateFormat, CultureInfo.InvariantCulture);
                     case DateTimeOffset date:
                         return date.ToString(DateOffsetFormat, CultureInfo.InvariantCulture);
+                }
+                var dayOrTime = DayOrTimeText(key);
+                if (dayOrTime != null)
+                {
+                    return dayOrTime;
                 }
                 var converter = Shapes.GetOrAdd(
                     key.GetType(), s => new Shape(s)).Text;
@@ -584,23 +717,46 @@ namespace FiftyOne.Pipeline.JsonBuilder
             /// </summary>
             private void WriteConverted(object value, Type type, JsonConverter converter)
             {
-                var options = new JsonSerializerOptions
-                {
-                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-                    NumberHandling =
-                        JsonNumberHandling.AllowNamedFloatingPointLiterals,
-                    ReferenceHandler = ReferenceHandler.IgnoreCycles,
-                };
-                if (_hasNames)
-                {
-                    options.PropertyNamingPolicy = new NamePolicy(_names);
-                    options.DictionaryKeyPolicy = options.PropertyNamingPolicy;
-                }
-                options.Converters.Add(converter);
+                var options = OptionsFor(converter);
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(value, type, options);
                 using (var document = JsonDocument.Parse(bytes))
                 {
                     WriteElement(document.RootElement);
+                }
+            }
+
+            /// <summary>
+            /// The options to write with the converter, made once for it and
+            /// the names.
+            /// </summary>
+            private JsonSerializerOptions OptionsFor(JsonConverter converter)
+            {
+                var made = Options.GetOrCreateValue(converter);
+                lock (made)
+                {
+                    if (made.Options == null ||
+                        made.HasNames != _hasNames ||
+                        made.Names != _names)
+                    {
+                        var options = new JsonSerializerOptions
+                        {
+                            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                            NumberHandling =
+                                JsonNumberHandling.AllowNamedFloatingPointLiterals,
+                            ReferenceHandler = ReferenceHandler.IgnoreCycles,
+                        };
+                        if (_hasNames)
+                        {
+                            options.PropertyNamingPolicy = new NamePolicy(_names);
+                            options.DictionaryKeyPolicy =
+                                options.PropertyNamingPolicy;
+                        }
+                        options.Converters.Add(converter);
+                        made.Options = options;
+                        made.HasNames = _hasNames;
+                        made.Names = _names;
+                    }
+                    return made.Options;
                 }
             }
 
@@ -667,10 +823,34 @@ namespace FiftyOne.Pipeline.JsonBuilder
             private const string DateOffsetFormat =
                 "yyyy'-'MM'-'dd'T'HH':'mm':'ss.FFFFFFFzzz";
 
-#if NET
+            private const string DayFormat = "yyyy'-'MM'-'dd";
+
             private const string TimeFormat = "HH':'mm':'ss.FFFFFFF";
 
-#endif
+            /// <summary>
+            /// The text of a date without a time, or a time without a date,
+            /// or null for any other value. The .NET Standard build has
+            /// neither type, and runs where they exist, so both are known by
+            /// name.
+            /// </summary>
+            private static string DayOrTimeText(object value)
+            {
+                string format;
+                switch (value.GetType().FullName)
+                {
+                    case "System.DateOnly":
+                        format = DayFormat;
+                        break;
+                    case "System.TimeOnly":
+                        format = TimeFormat;
+                        break;
+                    default:
+                        return null;
+                }
+                return ((IFormattable)value).ToString(
+                    format, CultureInfo.InvariantCulture);
+            }
+
             private static bool IsPrimitive(object value) =>
                 value is string || value is char || value is bool ||
                 value is Enum || value is DateTime || value is DateTimeOffset ||
@@ -720,11 +900,6 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     case DateTimeOffset date:
                         WriteString(date.ToString(DateOffsetFormat, CultureInfo.InvariantCulture));
                         return true;
-#if NET
-                    case TimeOnly time:
-                        WriteString(time.ToString(TimeFormat, CultureInfo.InvariantCulture));
-                        return true;
-#endif
                     case Guid guid:
                         WriteString(guid.ToString("D", CultureInfo.InvariantCulture));
                         return true;

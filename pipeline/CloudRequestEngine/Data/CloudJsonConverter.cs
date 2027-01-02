@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using System;
 using System.Collections.Generic;
@@ -182,9 +183,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Data
                 case JsonValueKind.String:
                     return item.GetString();
                 case JsonValueKind.Number:
-                    return item.TryGetInt64(out var integer) ?
-                        integer.ToString(CultureInfo.InvariantCulture) :
-                        item.GetDouble().ToString(CultureInfo.InvariantCulture);
+                    return ((IFormattable)JsonAsSent.NumberOf(item))
+                        .ToString(null, CultureInfo.InvariantCulture);
                 case JsonValueKind.True:
                     return bool.TrueString;
                 case JsonValueKind.False:

@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- .NET Framework, where only Windows runs it, is a runtime that loads
+         the netstandard2.0 build in practice. -->
+    <TargetFrameworks Condition=" '$(OS)' == 'Windows_NT' ">net10.0;net462</TargetFrameworks>
+    <TargetFrameworks Condition=" '$(OS)' != 'Windows_NT' ">net10.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+
+    <IsPackable>false</IsPackable>
+
+    <Platforms>AnyCPU</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.10.0" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.9.3" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.9.3" />
+  </ItemGroup>
+
+  <ItemGroup Condition=" '$(TargetFramework)' == 'net462' ">
+    <PackageReference Include="System.Text.Json" Version="8.0.6" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The netstandard2.0 build of the JSON builder is the one .NET
+         Framework and .NET 8 applications load. Naming the target framework
+         here makes this project test that build, where
+         JsonBuilderElementTests tests the net10.0 build. -->
+    <ProjectReference
+        Include="..\..\JsonBuilderElement\FiftyOne.Pipeline.JsonBuilder.csproj"
+        SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference
+        Include="..\..\Engines\FiftyOne.Pipeline.Engines.csproj"
+        SetTargetFramework="TargetFramework=netstandard2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\JsonBuilderElementTests\JsonBuilderOutputTests.cs"
+             Link="JsonBuilderOutputTests.cs" />
+    <Compile Include="..\JsonBuilderElementTests\JsonLinqStandIns.cs"
+             Link="JsonLinqStandIns.cs" />
+    <Compile Include="..\JsonBuilderElementTests\JsonTextConverterTests.cs"
+             Link="JsonTextConverterTests.cs" />
+    <Compile Include="..\JsonBuilderElementTests\JsonTextTypesTests.cs"
+             Link="JsonTextTypesTests.cs" />
+  </ItemGroup>
+
+</Project>
