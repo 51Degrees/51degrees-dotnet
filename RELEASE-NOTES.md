@@ -52,6 +52,10 @@ These changes can break an application on any platform:
   `JsonBuilderElementBuilder.SetJsonConverters`. If you've written a converter
   for Newtonsoft.Json, write it again for System.Text.Json. The builder uses
   it for any type it converts, and copies the JSON it writes into its own text.
+- Where one of your own classes is a property's value, the JSON builder leaves
+  out a member marked `JsonIgnore`, from either library, or `IgnoreDataMember`.
+  It follows `DataContract` and `DataMember` too. Newtonsoft.Json's other
+  attributes, and `ShouldSerialize` methods, have no effect now.
 - A cloud engine's values that are JSON objects are
   `Dictionary<string, object>` where they were Newtonsoft.Json's `JObject`. An
   integer too large for `Int32` is an `Int64`, where it was an error.

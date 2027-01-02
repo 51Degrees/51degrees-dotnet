@@ -27,12 +27,14 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -59,9 +61,15 @@ namespace FiftyOne.Pipeline.JsonBuilder
     /// other character is written as it is.</item>
     /// <item>Dates in the ISO 8601 round trip form, a byte array in base 64,
     /// an enum as its number.</item>
-    /// <item>A dictionary as an object, any other sequence as an array, and
-    /// any other object as an object of its public fields and then its
-    /// public properties.</item>
+    /// <item>A dictionary as an object, and any other sequence as an array,
+    /// with an array inside it for each further dimension.</item>
+    /// <item>A value of any other type that converts to text, such as a
+    /// version or a date without a time, as that text.</item>
+    /// <item>Any other object as an object of its public fields and then its
+    /// public properties. One with a <c>JsonIgnore</c> or
+    /// <c>IgnoreDataMember</c> attribute is left out, and so is one that a
+    /// data contract doesn't list. A data contract's own name for a member
+    /// is used.</item>
     /// <item>Indented text uses two spaces for each level, <c>": "</c>
     /// after a name, and the platform's line ending.</item>
     /// </list>
@@ -122,8 +130,9 @@ namespace FiftyOne.Pipeline.JsonBuilder
             public readonly PropertyInfo WeightedValue;
             public readonly PropertyInfo PairKey;
             public readonly PropertyInfo PairValue;
-            public readonly FieldInfo[] Fields;
-            public readonly PropertyInfo[] Properties;
+            public readonly KeyValuePair<string, FieldInfo>[] Fields;
+            public readonly KeyValuePair<string, PropertyInfo>[] Properties;
+            public readonly TypeConverter Text;
 
             public Shape(Type type)
             {
@@ -158,12 +167,69 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     PairKey = pair.GetProperty("Key");
                     PairValue = pair.GetProperty("Value");
                 }
-                Fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
-                Properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(p => p.GetIndexParameters().Length == 0 &&
-                        p.GetGetMethod() != null)
-                    .ToArray();
+                Text = TextConverter(type);
+                var contract = type.IsDefined(typeof(DataContractAttribute), true);
+                Fields = Named(
+                    type.GetFields(BindingFlags.Public | BindingFlags.Instance),
+                    contract);
+                // A property that hides one of a base class comes before it,
+                // and is the one written.
+                Properties = Named(
+                    type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                        .Where(p => p.GetIndexParameters().Length == 0 &&
+                            p.GetGetMethod() != null)
+                        .GroupBy(p => p.Name)
+                        .Select(g => g.First()),
+                    contract);
             }
+
+            /// <summary>
+            /// The members to write, each with the name to write it under.
+            /// </summary>
+            private static KeyValuePair<string, T>[] Named<T>(
+                IEnumerable<T> members, bool contract)
+                where T : MemberInfo
+            {
+                var named = new List<KeyValuePair<string, T>>();
+                foreach (var member in members)
+                {
+                    var listed = contract ?
+                        member.GetCustomAttribute<DataMemberAttribute>(true) :
+                        null;
+                    if (IsIgnored(member) || (contract && listed == null))
+                    {
+                        continue;
+                    }
+                    named.Add(new KeyValuePair<string, T>(
+                        listed?.Name ?? member.Name, member));
+                }
+                return named.ToArray();
+            }
+
+            /// <summary>
+            /// The converter that gives the type's text, or null if it has
+            /// none of its own.
+            /// </summary>
+            private static TypeConverter TextConverter(Type type)
+            {
+                var converter = TypeDescriptor.GetConverter(type);
+                var own = converter.GetType() != typeof(TypeConverter) &&
+                    (converter is ComponentConverter) == false &&
+                    (converter is ReferenceConverter) == false &&
+                    (converter is CollectionConverter) == false;
+                return own && converter.CanConvertTo(typeof(string)) ?
+                    converter : null;
+            }
+
+            /// <summary>
+            /// True if an attribute of any JSON library, or of data
+            /// contracts, says to leave the member out. Attributes are
+            /// compared by name, so no library is needed to read them.
+            /// </summary>
+            private static bool IsIgnored(MemberInfo member) =>
+                member.GetCustomAttributes(true).Any(a =>
+                    a.GetType().Name == "JsonIgnoreAttribute" ||
+                    a.GetType().Name == "IgnoreDataMemberAttribute");
         }
 
         private static readonly ConcurrentDictionary<Type, Shape> Shapes =
@@ -283,9 +349,21 @@ namespace FiftyOne.Pipeline.JsonBuilder
                         WriteInside(value, () => WriteEntries(
                             PairEntries(sequence, shape)));
                         return;
+                    case Array array when array.Rank > 1:
+                        WriteInside(value, () => WriteDimension(
+                            array, new int[array.Rank], 0));
+                        return;
                     case IEnumerable sequence:
                         WriteInside(value, () => WriteItems(sequence));
                         return;
+                    case Type named:
+                        WriteString(named.AssemblyQualifiedName);
+                        return;
+                }
+                if (shape.Text != null)
+                {
+                    WriteString(shape.Text.ConvertToInvariantString(value));
+                    return;
                 }
                 WriteInside(value, () => WriteEntries(Members(value, shape)));
             }
@@ -333,11 +411,11 @@ namespace FiftyOne.Pipeline.JsonBuilder
             {
                 foreach (var field in shape.Fields)
                 {
-                    yield return Entry(field.Name, field.GetValue(value));
+                    yield return Entry(field.Key, field.Value.GetValue(value));
                 }
                 foreach (var property in shape.Properties)
                 {
-                    yield return Entry(property.Name, property.GetValue(value));
+                    yield return Entry(property.Key, property.Value.GetValue(value));
                 }
             }
 
@@ -351,6 +429,15 @@ namespace FiftyOne.Pipeline.JsonBuilder
                         return date.ToString(DateFormat, CultureInfo.InvariantCulture);
                     case DateTimeOffset date:
                         return date.ToString(DateOffsetFormat, CultureInfo.InvariantCulture);
+                }
+                var converter = Shapes.GetOrAdd(
+                    key.GetType(), s => new Shape(s)).Text;
+                if (converter != null)
+                {
+                    return converter.ConvertToInvariantString(key);
+                }
+                switch (key)
+                {
                     case IFormattable formattable:
                         return formattable.ToString(null, CultureInfo.InvariantCulture);
                     default:
@@ -439,6 +526,41 @@ namespace FiftyOne.Pipeline.JsonBuilder
                 }
                 _depth--;
                 if (any)
+                {
+                    NewLine();
+                }
+                _output.Write(']');
+            }
+
+            /// <summary>
+            /// Writes one dimension of an array, with the items of the next
+            /// one inside each of its own.
+            /// </summary>
+            private void WriteDimension(Array array, int[] indices, int dimension)
+            {
+                var first = array.GetLowerBound(dimension);
+                var last = array.GetUpperBound(dimension);
+                _output.Write('[');
+                _depth++;
+                for (var i = first; i <= last; i++)
+                {
+                    if (i > first)
+                    {
+                        _output.Write(',');
+                    }
+                    NewLine();
+                    indices[dimension] = i;
+                    if (dimension == array.Rank - 1)
+                    {
+                        WriteValue(array.GetValue(indices));
+                    }
+                    else
+                    {
+                        WriteDimension(array, indices, dimension + 1);
+                    }
+                }
+                _depth--;
+                if (last >= first)
                 {
                     NewLine();
                 }
@@ -545,6 +667,10 @@ namespace FiftyOne.Pipeline.JsonBuilder
             private const string DateOffsetFormat =
                 "yyyy'-'MM'-'dd'T'HH':'mm':'ss.FFFFFFFzzz";
 
+#if NET
+            private const string TimeFormat = "HH':'mm':'ss.FFFFFFF";
+
+#endif
             private static bool IsPrimitive(object value) =>
                 value is string || value is char || value is bool ||
                 value is Enum || value is DateTime || value is DateTimeOffset ||
@@ -594,11 +720,16 @@ namespace FiftyOne.Pipeline.JsonBuilder
                     case DateTimeOffset date:
                         WriteString(date.ToString(DateOffsetFormat, CultureInfo.InvariantCulture));
                         return true;
+#if NET
+                    case TimeOnly time:
+                        WriteString(time.ToString(TimeFormat, CultureInfo.InvariantCulture));
+                        return true;
+#endif
                     case Guid guid:
                         WriteString(guid.ToString("D", CultureInfo.InvariantCulture));
                         return true;
-                    case TimeSpan time:
-                        WriteString(time.ToString(null, CultureInfo.InvariantCulture));
+                    case TimeSpan span:
+                        WriteString(span.ToString(null, CultureInfo.InvariantCulture));
                         return true;
                     case Uri uri:
                         WriteString(uri.OriginalString);
