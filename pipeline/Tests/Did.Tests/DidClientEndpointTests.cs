@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -73,9 +73,6 @@ namespace FiftyOne.Did.Tests
             Assert.AreEqual(Url, client.Endpoint);
         }
 
-#if NET9_0_OR_GREATER
-        // .NET 8 deletes a variable that is set to an empty value, so an
-        // empty value can only be set up from .NET 9.
         [TestMethod]
         public void NameEmpty_GivesTheDefault()
         {
@@ -85,7 +82,6 @@ namespace FiftyOne.Did.Tests
 
             Assert.AreEqual(DidClient.DefaultEndpoint, client.Endpoint);
         }
-#endif
 
         [TestMethod]
         public void NameNotSet_GivesTheDefault()

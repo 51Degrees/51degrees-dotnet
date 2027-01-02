@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,7 +21,6 @@
  * ********************************************************************* */
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -38,7 +37,7 @@ namespace FiftyOne.Pipeline.Core.Data
     /// met. For a dictionary that is its enumeration order, which .NET does
     /// not guarantee.
     /// </remarks>
-    public class EvidenceKeyFilterWhitelist : IEvidenceKeyFilter
+    public class EvidenceKeyFilterWhitelist : IEvidenceKeyPrefixFilter
     {
 #pragma warning disable CA1051 // Do not declare visible instance fields
         // Extending classes can make direct use of these fields.
@@ -56,6 +55,13 @@ namespace FiftyOne.Pipeline.Core.Data
         protected IEqualityComparer<string> _comparer = 
             StringComparer.OrdinalIgnoreCase;
 #pragma warning restore CA1051 // Do not declare visible instance fields
+
+        /// <summary>
+        /// The names in the inclusion list, made the first time they are
+        /// needed and again where a derived class has replaced the list or
+        /// changed how many keys it has.
+        /// </summary>
+        private volatile Names _names;
 
         /// <summary>
         /// Get the keys in the inclusion list as a read only dictionary.
@@ -182,62 +188,185 @@ namespace FiftyOne.Pipeline.Core.Data
 
         /// <inheritdoc/>
         /// <remarks>
-        /// True when a key in the inclusion list starts with the prefix
-        /// and the separator, ignoring case. A derived class that decides
-        /// <see cref="Include(string)"/> for itself may include keys that
-        /// are not in the list, so for one that does not also decide this,
-        /// every prefix is included.
+        /// Answered from the inclusion list as
+        /// <see cref="ListMightIncludeAny(string)"/> does. The answer is
+        /// always true for a derived class that does not override this,
+        /// because its <see cref="Include(string)"/> can include other keys.
         /// </remarks>
-        public virtual bool IncludesAnyWithPrefix(string prefix)
+        public virtual bool MightIncludeAny(string prefix)
         {
-            return IncludeIsOverridden || InclusionListHasPrefix(prefix);
+            return IsDerived || ListMightIncludeAny(prefix);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Always true for a derived class that does not override this, as
+        /// for <see cref="MightIncludeAny(string)"/>.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown if the name is null.
+        /// </exception>
+        public virtual bool MightInclude(string prefix, string name)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+            return IsDerived || ListMightInclude(prefix, name);
         }
 
         /// <summary>
-        /// True when <see cref="Include(string)"/> is overridden by a class
-        /// derived from the class that overrides
-        /// <see cref="IncludesAnyWithPrefix(string)"/>, so that an answer
-        /// worked out from the list alone could leave out a key the class
-        /// includes.
+        /// Check if the inclusion list might have a key that starts with the
+        /// prefix. A derived class can answer
+        /// <see cref="MightIncludeAny(string)"/> with this and the other
+        /// keys that its <see cref="Include(string)"/> includes.
         /// </summary>
-        protected bool IncludeIsOverridden =>
-            _includeOverridden.GetOrAdd(GetType(), type =>
-            {
-                var include = type.GetMethod(
-                    nameof(Include), new[] { typeof(string) });
-                var prefix = type.GetMethod(
-                    nameof(IncludesAnyWithPrefix), new[] { typeof(string) });
-                return include.DeclaringType.IsSubclassOf(
-                    prefix.DeclaringType);
-            });
-
-        private static readonly ConcurrentDictionary<Type, bool>
-            _includeOverridden = new ConcurrentDictionary<Type, bool>();
+        /// <remarks>
+        /// The answer is false where the list has no keys. Otherwise it is
+        /// true where the list cannot tell, being for a comparer other than
+        /// <see cref="StringComparer.OrdinalIgnoreCase"/>, which can find
+        /// keys equal when their parts are not, and for a prefix that does
+        /// not end at its first separator.
+        /// <para>
+        /// This knows only the list. A derived class that includes other
+        /// keys has to answer true for their prefixes and names as well, in
+        /// both methods, or a web integration can leave those keys out.
+        /// </para>
+        /// <para>
+        /// A class derived from <see cref="EvidenceKeyFilterAggregator"/>
+        /// cannot answer with this, because the filters added to it can
+        /// include keys that its list does not have.
+        /// </para>
+        /// <para>
+        /// Keys can be added to the list later, but one key must not be
+        /// swapped for another after this is first called.
+        /// </para>
+        /// </remarks>
+        /// <param name="prefix">
+        /// The start of the keys with its separator, such as 'query.'.
+        /// </param>
+        /// <returns>
+        /// False if no key in the list starts with the prefix.
+        /// </returns>
+        protected bool ListMightIncludeAny(string prefix)
+        {
+            return _inclusionList.Count > 0 &&
+                (ListCanTell(prefix) == false ||
+                NamesByPrefix().ContainsKey(prefix));
+        }
 
         /// <summary>
-        /// True when a key in the inclusion list starts with the prefix and
-        /// the separator, ignoring case whatever the comparer, so that a
-        /// case sensitive list is never wrongly found to have none.
+        /// Check if the inclusion list might have the key made of the prefix
+        /// followed by the name. A derived class can answer
+        /// <see cref="MightInclude(string, string)"/> with this and the
+        /// other keys that its <see cref="Include(string)"/> includes.
         /// </summary>
+        /// <remarks>
+        /// What <see cref="ListMightIncludeAny(string)"/> says of the list,
+        /// and of the classes that can use it, is true of this as well.
+        /// </remarks>
         /// <param name="prefix">
-        /// The prefix, without the separator that follows it.
+        /// The start of the key with its separator, such as 'header.'.
         /// </param>
-        /// <returns>True when a key in the list has the prefix.</returns>
-        protected bool InclusionListHasPrefix(string prefix)
+        /// <param name="name">
+        /// The rest of the key, such as 'user-agent'.
+        /// </param>
+        /// <returns>
+        /// False if the key is not in the list.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown if the name is null.
+        /// </exception>
+        protected bool ListMightInclude(string prefix, string name)
         {
-            if (prefix == null)
+            if (name == null)
             {
-                return false;
+                throw new ArgumentNullException(nameof(name));
             }
-            var start = prefix + Constants.EVIDENCE_SEPERATOR;
-            foreach (var key in _inclusionList.Keys)
+            return _inclusionList.Count > 0 &&
+                (ListCanTell(prefix) == false ||
+                (NamesByPrefix().TryGetValue(prefix, out var names) &&
+                names.Contains(name)));
+        }
+
+        /// <summary>
+        /// True for a derived class, whose <see cref="Include(string)"/> can
+        /// include keys that are not in the list.
+        /// </summary>
+        private bool IsDerived =>
+            GetType() != typeof(EvidenceKeyFilterWhitelist);
+
+        /// <summary>
+        /// True where the inclusion list can tell whether it has a key from
+        /// the parts of the key.
+        /// </summary>
+        private bool ListCanTell(string prefix) =>
+            _inclusionList.Comparer == StringComparer.OrdinalIgnoreCase &&
+            string.IsNullOrEmpty(prefix) == false &&
+            PrefixLength(prefix) == prefix.Length;
+
+        /// <summary>
+        /// The length of the key's prefix with its separator, or zero if
+        /// the key has no separator.
+        /// </summary>
+        private static int PrefixLength(string key)
+        {
+            var separator = key.IndexOf(
+                Constants.EVIDENCE_SEPERATOR, StringComparison.Ordinal);
+            return separator < 0 ?
+                0 : separator + Constants.EVIDENCE_SEPERATOR.Length;
+        }
+
+        private Dictionary<string, HashSet<string>> NamesByPrefix()
+        {
+            var result = _names;
+            if (result == null || result.AreOf(_inclusionList) == false)
             {
-                if (key.StartsWith(start, StringComparison.OrdinalIgnoreCase))
+                result = new Names(_inclusionList);
+                _names = result;
+            }
+            return result.ByPrefix;
+        }
+
+        /// <summary>
+        /// The names in a list under each prefix with its separator. A key
+        /// with no separator is left out, because no prefix starts it.
+        /// </summary>
+        private sealed class Names
+        {
+            private readonly Dictionary<string, int> _list;
+            private readonly int _count;
+
+            internal Names(Dictionary<string, int> list)
+            {
+                _list = list;
+                _count = list.Count;
+                ByPrefix = new Dictionary<string, HashSet<string>>(
+                    list.Comparer);
+                foreach (var key in list.Keys)
                 {
-                    return true;
+                    var length = PrefixLength(key);
+                    if (length > 0)
+                    {
+                        var prefix = key.Substring(0, length);
+                        if (ByPrefix.TryGetValue(
+                            prefix, out var names) == false)
+                        {
+                            names = new HashSet<string>(list.Comparer);
+                            ByPrefix.Add(prefix, names);
+                        }
+                        names.Add(key.Substring(length));
+                    }
                 }
             }
-            return false;
+
+            internal Dictionary<string, HashSet<string>> ByPrefix { get; }
+
+            /// <summary>
+            /// True if these are the names of the list as it is now.
+            /// </summary>
+            internal bool AreOf(Dictionary<string, int> list) =>
+                ReferenceEquals(_list, list) && _count == list.Count;
         }
 
         /// <summary>

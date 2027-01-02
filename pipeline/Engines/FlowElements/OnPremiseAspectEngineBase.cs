@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -57,6 +57,18 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// Directory to use as a temporary file location when required.
         /// </summary>
         public string TempDataDirPath { get; protected set; }
+
+        /// <summary>
+        /// Held by the engine while it refreshes its data, so one refresh of
+        /// the engine runs at a time, whichever route starts it.
+        /// </summary>
+        /// <remarks>
+        /// The data update service refreshes an engine while it holds a lock
+        /// of its own on the data file, so code run under this lock must not
+        /// start an update through the service or wait for another thread.
+        /// Raise events such as a refresh completed event after releasing it.
+        /// </remarks>
+        protected object RefreshLock { get; } = new object();
 
         /// <summary>
         /// Constructor
@@ -117,7 +129,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// </summary>
         /// <remarks>
         /// Implementors should consider thread-safety to ensure that
-        /// parallel calls to 'Process' will resolve as normal.
+        /// parallel calls to 'Process' will resolve as normal, and hold
+        /// <see cref="RefreshLock"/> while refreshing so that one refresh
+        /// runs at a time.
         /// </remarks>
         /// <param name="dataFileIdentifier">
         /// The identifier of the data file to update. Must match the 
@@ -134,7 +148,9 @@ namespace FiftyOne.Pipeline.Engines.FlowElements
         /// </summary>
         /// <remarks>
         /// Implementors should consider thread-safety to ensure that
-        /// parallel calls to 'Process' will resolve as normal.
+        /// parallel calls to 'Process' will resolve as normal, and hold
+        /// <see cref="RefreshLock"/> while refreshing so that one refresh
+        /// runs at a time.
         /// </remarks>
         /// <param name="dataFileIdentifier">
         /// The identifier of the data file to update. Must match the 

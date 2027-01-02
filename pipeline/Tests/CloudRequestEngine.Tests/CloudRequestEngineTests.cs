@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -23,6 +23,8 @@
 using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Exceptions;
+using FiftyOne.Pipeline.Core.FailHandling.Facade;
+using FiftyOne.Pipeline.Core.FailHandling.Recovery;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Configuration;
 using Microsoft.Extensions.Logging;
@@ -55,8 +57,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         // When set, the mocked JSON answer waits for it, so a test can
         // hold the cloud service's answer back.
         private ManualResetEventSlim _jsonResponseGate;
-        private const int JsonResponseGateMs = 10000;
-        private const int ProcessReturnMs = 2000;
+        // How long the tests that use the gate wait for a step before it
+        // reads as a hang.
+        private const int HangGuardSeconds = 60;
+        private const int HangGuardMs = HangGuardSeconds * 1000;
         private string _evidenceKeysResponse = "['query.User-Agent']";
         private HttpStatusCode _evidenceKeysResponseStatus = HttpStatusCode.OK;
         private string _accessiblePropertiesResponse =
@@ -190,9 +194,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 data.AddEvidence("query.Values", "evidence_values");
                 data.AddEvidence("header.resource", "header_resource");
                 data.AddEvidence("cookie.License", "cookie_license");
-                data.AddEvidence("query.other", "query_other");
-                data.AddEvidence("header.other", "header_other");
-                data.AddEvidence("cookie.cookie-only", "cookie_only");
+                data.AddEvidence("query.51D_other", "query_other");
+                data.AddEvidence("header.51D_other", "header_other");
+                data.AddEvidence("cookie.51D_cookie-only", "cookie_only");
                 data.Process();
             }
 
@@ -203,7 +207,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             Assert.AreEqual(1, names.Count(n => n == "resource"));
             Assert.AreEqual(1, names.Count(n => n == "license"));
-            Assert.AreEqual(1, names.Count(n => n == "other"));
+            Assert.AreEqual(1, names.Count(n => n == "51D_other"));
             Assert.IsFalse(names.Any(n =>
                 n.Equals("values", StringComparison.OrdinalIgnoreCase) ||
                 n.Equals("licence", StringComparison.OrdinalIgnoreCase)));
@@ -219,14 +223,15 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             Assert.DoesNotContain("header_resource", capturedContent);
             Assert.DoesNotContain("cookie_license", capturedContent);
             Assert.AreEqual("query_other",
-                fields.Single(f => f[0] == "other")[1]);
+                fields.Single(f => f[0] == "51D_other")[1]);
             Assert.AreEqual("cookie_only",
-                fields.Single(f => f[0] == "cookie-only")[1]);
+                fields.Single(f => f[0] == "51D_cookie-only")[1]);
         }
 
         /// <summary>
         /// Verify that nested evidence keys like 'query.id.usage' preserve
         /// the full suffix 'id.usage' rather than just the last segment 'usage'.
+        /// The cloud service lists the key, so the engine accepts it.
         /// </summary>
         [TestMethod]
         public void EvidenceNestedKey_PreservesFullSuffix()
@@ -235,6 +240,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             string nestedKey = "query.id.usage";
             string value = "test123";
             string capturedContent = null;
+            _evidenceKeysResponse = "['query.id.usage']";
 
             // Set up mock to capture the request content
             _handlerMock = new Mock<HttpMessageHandler>(MockBehavior.Strict);
@@ -467,8 +473,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// </summary>
         [TestMethod]
         [DataRow(false, "query.User-Agent=iPhone", "header.User-Agent=iPhone")]
-        [DataRow(false, "query.User-Agent=iPhone", "cookie.User-Agent=iPhone")]
-        [DataRow(true, "header.User-Agent=iPhone", "cookie.User-Agent=iPhone")]
+        [DataRow(false, "query.51D_value=1", "cookie.51D_value=1")]
+        [DataRow(true, "header.51D_value=1", "cookie.51D_value=1")]
         [DataRow(false, "query.value=1", "a.value=1")]
         [DataRow(true, "a.value=1", "b.value=1")]
         [DataRow(true, "e.value=1", "f.value=1")]
@@ -513,7 +519,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 logger.AssertMaxErrors(0);
                 Assert.AreEqual(1, logger.WarningEntries.Count());
                 var warning = logger.WarningEntries.Single();
-                Assert.Contains($"'{evidence1}' evidence conflicts with '{evidence2}'", warning);
+                Assert.Contains($"'{evidence1Parts[0]}' evidence conflicts with '{evidence2Parts[0]}'", warning);
             } 
             else
             {
@@ -539,9 +545,9 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         /// Evidence parameters should be added in descending order of precedence.
         /// </summary>
         [TestMethod]
-        [DataRow("header.User-Agent=iPhone", "cookie.User-Agent=iPhone")]
-        [DataRow("header.User-Agent=iPhone", "cookie.User-Agent=iPhone", "a.User-Agent=Samsung")]
-        [DataRow("header.User-Agent=iPhone", "cookie.User-Agent=iPhone", "a.User-Agent=Samsung", "b.User-Agent=Samsung")]
+        [DataRow("header.51D_value=1", "cookie.51D_value=1")]
+        [DataRow("header.51D_value=1", "cookie.51D_value=1", "a.51D_value=2")]
+        [DataRow("header.51D_value=1", "cookie.51D_value=1", "a.51D_value=2", "b.51D_value=2")]
         [DataRow("a.value=1", "b.value=1")]
         [DataRow("a.value=1", "b.value=2")]
         [DataRow("a.value=1", "b.value=2", "c.value=3")]
@@ -624,20 +630,25 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
 
         /// <summary>
-        /// A license key that the cloud service repeats in an error answer
-        /// never appears in full in the exception or the log entries.
-        /// See the <see href="https://github.com/51Degrees/specifications/blob/c9939a787cc71f711e3c82755308482fc1cf63ce/pipeline-specification/features/logging.md#license-keys">Specification</see>
+        /// A license key that the cloud service repeats in an answer never
+        /// appears, in whole or in part, in the exception or the log
+        /// entries. It is replaced whole.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/features/human-confidence.md#what-a-package-never-exposes">Specification</see>
         /// </summary>
         [TestMethod]
-        [DataRow("{'errors':['The license key ABCDEFGH12345678 is not valid']}", HttpStatusCode.BadRequest)]
-        [DataRow("{'detail':'License ABCDEFGH12345678 refused'}", HttpStatusCode.InternalServerError)]
-        [DataRow("{'warnings':['Key ABCDEFGH12345678 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
-        public void Process_LicenseKeyInErrorAnswer_OnlyMaskedFormAppears(
+        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest)]
+        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError)]
+        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK)]
+        [DataRow("{'errors':['The license key ABCDEFGH12345w78 is not valid']}", HttpStatusCode.BadRequest, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{'detail':'License ABCDEFGH12345w78 refused'}", HttpStatusCode.InternalServerError, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        [DataRow("{'warnings':['Key ABCDEFGH12345w78 expires soon'],'device':{'value':'1'}}", HttpStatusCode.OK, "ABCDEFGH12345w78,OTHER-KEY-99")]
+        public void Process_LicenseKeyInAnswer_NoPartAppears(
             string answer,
-            HttpStatusCode status)
+            HttpStatusCode status,
+            string setting = "ABCDEFGH12345w78")
         {
-            const string licenseKey = "ABCDEFGH12345678";
-            const string masked = "************5678";
+            const string licenseKey = "ABCDEFGH12345w78";
+            const string hidden = "(hidden)";
             _jsonResponse = answer;
             _jsonResponseStatus = status;
             ConfigureMockedClient(r => true);
@@ -646,7 +657,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 loggerFactory,
                 _httpClient)
                 .SetResourceKey("resource_key")
-                .SetLicenseKey(licenseKey)
+                .SetLicenseKey(setting)
                 .Build();
 
             var text = new System.Text.StringBuilder();
@@ -678,8 +689,43 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 "The key appears in full in:" + Environment.NewLine + all);
             Assert.IsFalse(all.Contains("ABCDEFGH"),
                 "The start of the key appears in:" + Environment.NewLine + all);
-            Assert.IsTrue(all.Contains(masked),
-                "The masked key is missing from:" + Environment.NewLine + all);
+            Assert.DoesNotContain("5w78", all,
+                "The end of the key appears in:" + Environment.NewLine + all);
+            Assert.Contains(hidden, all,
+                "The hidden key is missing from:" + Environment.NewLine + all);
+        }
+
+        /// <summary>
+        /// The parsed response a cloud engine reads holds what
+        /// <see cref="CloudRequestData.JsonResponse"/> gives.
+        /// </summary>
+        [TestMethod]
+        [DataRow("{'device':{'value':'ABCDEFGH12345w78'}}", "(hidden)")]
+        [DataRow("{'device':{'value':'1'}}", "1")]
+        public void Process_ParsedResponse_AgreesWithJsonResponse(
+            string answer, string expected)
+        {
+            _jsonResponse = answer;
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetLicenseKey("ABCDEFGH12345w78")
+                .Build();
+
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            var result = data.GetFromElement(engine);
+            Assert.AreEqual(
+                expected, (string)result.ParsedResponse["device"]["value"]);
+            Assert.IsTrue(
+                JToken.DeepEquals(
+                    JObject.Parse(result.JsonResponse)["device"],
+                    result.ParsedResponse["device"]),
+                "The parsed response differs from the text.");
         }
 
         /// <summary>
@@ -801,15 +847,18 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// Evidence is sent to the cloud service with its prefix removed,
-        /// so 'query.user-agent', 'header.user-agent' and 'cookie.user-agent'
-        /// all arrive as the 'user-agent' form field and the prefixed name
-        /// never appears in the request body.
+        /// so 'query.user-agent' and 'header.user-agent' arrive as the
+        /// 'user-agent' field, and 'cookie.51D_user-agent' as the
+        /// '51D_user-agent' field, and the prefixed name never appears in
+        /// the request body.
         /// </summary>
         [TestMethod]
-        [DataRow("query.user-agent")]
-        [DataRow("header.user-agent")]
-        [DataRow("cookie.user-agent")]
-        public void Process_EvidencePrefixRemoved(string evidenceKey)
+        [DataRow("query.user-agent", "user-agent")]
+        [DataRow("header.user-agent", "user-agent")]
+        [DataRow("cookie.51D_user-agent", "51D_user-agent")]
+        public void Process_EvidencePrefixRemoved(
+            string evidenceKey,
+            string field)
         {
             string userAgent = "iPhone";
             string jsonContent = null;
@@ -846,8 +895,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 .Split('&')
                 .Select(p => p.Split('=')[0])
                 .ToList();
-            CollectionAssert.Contains(fields, "user-agent",
-                $"'{evidenceKey}' must be sent as the 'user-agent' form field");
+            CollectionAssert.Contains(fields, field,
+                $"'{evidenceKey}' must be sent as the '{field}' field");
             CollectionAssert.DoesNotContain(fields, evidenceKey,
                 $"'{evidenceKey}' must not be sent with its prefix");
         }
@@ -1205,7 +1254,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(_ => true);
 
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1371,7 +1421,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(_ => true);
 
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1411,7 +1462,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 }
             }
 
-            Thread.Sleep(millisecondsTimeout: 200);
+            _now += TimeSpan.FromSeconds(0.1) + Tick;
 
             _jsonResponse = defaultResponses[0];
             _jsonResponseStatus = HttpStatusCode.OK;
@@ -1439,10 +1490,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(_ => true);
 
-            DateTime startTime = DateTime.Now;
-            DateTime unlockTime = startTime.AddMilliseconds(300);
-
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1491,35 +1540,31 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             _accessiblePropertiesResponse = defaultResponses[2];
             _accessiblePropertiesResponseStatus = HttpStatusCode.OK;
 
-            bool didFinish = false;
-            int failures = 0;
-            for (int i = 0; i < 10 && !didFinish; ++i)
+            // Requests are refused up to and at the end of the period, and
+            // the first one after it is made.
+            var failed = _now;
+            foreach (var seconds in new[] { 0, 0.1, 0.2, 0.3 })
             {
-                Thread.Sleep(millisecondsTimeout: 50);
-
+                _now = failed + TimeSpan.FromSeconds(seconds);
                 using var flowData = pipeline.CreateFlowData();
                 flowData.AddEvidence("query.User-Agent", userAgent);
-                try
-                {
-                    flowData.Process();
-                    var result = flowData.GetFromElement(engine).JsonResponse;
-                    Assert.AreEqual("{'device':{'value':'1'}}", result);
-                    Assert.IsTrue(DateTime.Now >= unlockTime,
-                        "New request succeeded within RecoveryPeriod"
-                        + $" Iteration: {i}, "
-                        + $" Offset: {(DateTime.Now - unlockTime).TotalSeconds}s");
-                    didFinish = true;
-                }
-                catch (AggregateException ex)
-                {
-                    ++failures;
-                    Assert.IsInstanceOfType<PipelineTemporarilyUnavailableException>(
-                        ex.InnerException,
-                        "Unexpected error during RecoveryPeriod.");
-                }
+                var ex = Assert.ThrowsExactly<AggregateException>(
+                    () => flowData.Process(),
+                    $"New request made {seconds}s into the recovery period.");
+                Assert.IsInstanceOfType<PipelineTemporarilyUnavailableException>(
+                    ex.InnerException,
+                    "Unexpected error during RecoveryPeriod.");
             }
-            Assert.IsTrue(didFinish, "No request succeeded since first failure.");
-            Assert.IsGreaterThan(0, failures, "First attempt was successful.");
+
+            _now += Tick;
+            using (var flowData = pipeline.CreateFlowData())
+            {
+                flowData.AddEvidence("query.User-Agent", userAgent);
+                flowData.Process();
+                Assert.AreEqual(
+                    "{'device':{'value':'1'}}",
+                    flowData.GetFromElement(engine).JsonResponse);
+            }
         }
 
         /// <summary>
@@ -1548,7 +1593,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             // Warmup discovery succeeds, so the engine builds cleanly and
             // only the per-request json call fails below.
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -1595,7 +1641,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             _jsonResponse = "{'device':{'value':'1'}}";
             _jsonResponseStatus = HttpStatusCode.OK;
 
-            Thread.Sleep(TimeSpan.FromSeconds(initialDelaySeconds + 0.3));
+            _now += TimeSpan.FromSeconds(initialDelaySeconds);
+            Assert.ThrowsExactly<AggregateException>(Process);
+            VerifyJsonPosts(Times.Exactly(1));
+            _now += Tick;
 
             // After the delay the engine comes back alive: the request is
             // attempted again (a second json POST) and succeeds.
@@ -1730,13 +1779,59 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
+        /// Whether three requests, one with a value, one without it, and one
+        /// with another value, share an answer, by the key of the value.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, "query.kept")]
+        [DataRow(false, "header.kept")]
+        [DataRow(false, "Header.KEPT")]
+        [DataRow(false, "server.kept")]
+        [DataRow(false, "kept")]
+        [DataRow(false, "header.dotted.name")]
+        [DataRow(false, "header.51D_x")]
+        [DataRow(false, "server.51d_x")]
+        [DataRow(true, "header.other")]
+        [DataRow(true, "header.x51D_x")]
+        public void ValidateCacheHitOrMiss_ByName(bool hit, string key)
+        {
+            _evidenceKeysResponse = "[ 'query.User-Agent', 'query.kept', 'query.dotted.name' ]";
+            _jsonResponse = @"{ ""device"": { ""ismobile"": true } }";
+            ConfigureMockedClient(r => true);
+
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+
+            using var pipeline = new PipelineBuilder(_loggerFactory).AddFlowElement(engine).Build();
+            var hits = new List<bool>();
+            foreach (var value in new[] { "first", null, "second" })
+            {
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                if (value != null)
+                {
+                    data.AddEvidence(key, value);
+                }
+                data.Process();
+                hits.Add(data.GetFromElement(engine).CacheHit);
+            }
+
+            CollectionAssert.AreEqual(new[] { false, hit, hit }, hits);
+        }
+
+        /// <summary>
         /// For a resource key with differing levels of access, test two 
         /// requests made using the same user-agent but with different lat/lon
-        /// values
+        /// values. The lat/lon values are 51D_ values, which are part of the
+        /// cache key whether or not the cloud lists them, so the second
+        /// request is never answered from the cache.
         /// </summary>
         [TestMethod]
         // Access to device detection only
-        [DataRow(true, "query.User-Agent")]
+        [DataRow(false, "query.User-Agent")]
         // Access to device detection and geo-location
         [DataRow(false, "query.User-Agent", "query.51d_pos_latitude", "query.51d_pos_longitude")]
         // Access to geo-location only
@@ -1880,13 +1975,96 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
-        /// A response without a top-level fodid member is cached as before,
-        /// including one with a fodid member further down.
+        /// A response made for one visitor is never stored in the cache or
+        /// served from it. That covers the browser tests' script and a
+        /// sealed Human Confidence result, which is HumanConfidence text
+        /// other than High, Medium or Low whatever HumanConfidenceSource
+        /// says, as a sealed result can be Passive or Active. Unknown is not
+        /// a HumanConfidence value, so it counts as sealed. Two requests
+        /// with the same Evidence each go to the cloud service.
+        /// </summary>
+        [TestMethod]
+        [DataRow("'browserderived':{{'SomeCheckJavaScript':'run {0}'}}",
+            DisplayName = "A browserderived Property, no list or metadata")]
+        [DataRow("'BrowserDerived':{{'AnotherCheckJavaScript':'run {0}'}}",
+            DisplayName = "A browserderived Property, other element case")]
+        [DataRow("'derived':{{'humanconfidence':'sealed-{0}'," +
+            "'humanconfidencesource':'Passive'}}",
+            DisplayName = "Sealed Passive result")]
+        [DataRow("'derived':{{'humanconfidence':'sealed-{0}'," +
+            "'humanconfidencesource':'Active'}}",
+            DisplayName = "Sealed Active result")]
+        [DataRow("'Derived':{{'HumanConfidence':'sealed-{0}'}}",
+            DisplayName = "Sealed result with no source")]
+        [DataRow("'derived':{{'humanconfidence':'Unknown'," +
+            "'humanconfidencesource':'Passive'}},'marker':'{0}'",
+            DisplayName = "Unknown, which is not a value")]
+        [DataRow("'derived':{{'humanconfidence':'UNKNOWN'}},'marker':'{0}'",
+            DisplayName = "Unknown, other letter case")]
+        public void Cache_ResponseMadeForOneVisitor_NeverStoredOrServed(
+            string part)
+        {
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            foreach (var marker in new[] { "first", "second" })
+            {
+                _jsonResponse = "{'device':{'ismobile':true}," +
+                    string.Format(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        part,
+                        marker) +
+                    "}";
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                data.Process();
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit,
+                    "A response made for one visitor must not be served " +
+                    "from the cache.");
+                StringAssert.Contains(
+                    data.GetFromElement(engine).JsonResponse, marker);
+            }
+
+            VerifyJsonRequests(Times.Exactly(2));
+        }
+
+        /// <summary>
+        /// A response that carries nothing made for one visitor is cached.
+        /// That covers an unsealed HumanConfidence value, being High, Medium
+        /// or Low, whether HumanConfidenceSource is Active or Passive, a
+        /// null or blank HumanConfidence, an empty browser tests' script,
+        /// and a fodid member that is not at the top level.
         /// </summary>
         [TestMethod]
         [DataRow("{'device':{'ismobile':true}}")]
         [DataRow("{'device':{'fodid':'nested'}}")]
-        public void Cache_ResponseWithoutTopLevelFodid_StillCached(string response)
+        [DataRow("{'derived':{'humanconfidence':'High'," +
+            "'humanconfidencesource':'Active'}}",
+            DisplayName = "Unsealed Active value")]
+        [DataRow("{'derived':{'humanconfidence':'low'," +
+            "'humanconfidencesource':'Passive'}}",
+            DisplayName = "Unsealed Passive value")]
+        [DataRow("{'derived':{'humanconfidence':'Medium'}}",
+            DisplayName = "Unsealed value with no source")]
+        [DataRow("{'derived':{'humanconfidence':null," +
+            "'humanconfidencesource':null}}",
+            DisplayName = "Null value")]
+        [DataRow("{'derived':{'humanconfidence':''," +
+            "'humanconfidencesource':'Active'}}",
+            DisplayName = "Blank value")]
+        [DataRow("{'derived':{'humanconfidence':'   '}}",
+            DisplayName = "White space value")]
+        [DataRow("{'browserderived':{'SomeCheckJavaScript':null}}",
+            DisplayName = "A browserderived Property with no value")]
+        [DataRow("{'browserderived':{'SomeCheckJavaScript':''}}",
+            DisplayName = "A browserderived Property that is empty")]
+        public void Cache_ResponseForAnyVisitor_Cached(string response)
         {
             ConfigureMockedClient(r => true);
             var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
@@ -1912,6 +2090,261 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
+        /// A browserderived Property the response's javascriptProperties list
+        /// names, as browserderived.&lt;name&gt; in any letter case, holds a
+        /// JavaScript value, so the response is made for one visitor and is
+        /// not stored. The made-up name is not written into the package. This
+        /// covers the list route and its letter case.
+        /// </summary>
+        [TestMethod]
+        [DataRow("browserderived.SomeCheckJavaScript",
+            DisplayName = "list route")]
+        [DataRow("BROWSERDERIVED.somecheckjavascript",
+            DisplayName = "list route, other letter case")]
+        public void Cache_ListedJavaScriptProperty_NeverStored(string entry)
+        {
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            foreach (var marker in new[] { "first", "second" })
+            {
+                _jsonResponse = "{'device':{'ismobile':true}," +
+                    "'browserderived':{'SomeCheckJavaScript':'run " +
+                    marker + "'}," +
+                    "'javascriptProperties':['" + entry + "']}";
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                data.Process();
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit,
+                    "A listed JavaScript Property must not be served from " +
+                    "the cache.");
+                StringAssert.Contains(
+                    data.GetFromElement(engine).JsonResponse, marker);
+            }
+
+            VerifyJsonRequests(Times.Exactly(2));
+        }
+
+        /// <summary>
+        /// A browserderived Property the accessible Properties give the
+        /// JavaScript type, its name matched in a different letter case and
+        /// the list not naming it, holds a JavaScript value, so the response
+        /// is made for one visitor and is not stored.
+        /// </summary>
+        [TestMethod]
+        public void Cache_AccessibleJavaScriptProperty_NeverStored()
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}]}," +
+                "'device': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'ismobile','Type': 'Boolean'," +
+                "'Category': 'Device'}]}}}";
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            foreach (var marker in new[] { "first", "second" })
+            {
+                _jsonResponse = "{'device':{'ismobile':true}," +
+                    "'browserderived':{'somecheckjavascript':'run " +
+                    marker + "'}}";
+                using var data = pipeline.CreateFlowData();
+                data.AddEvidence("query.User-Agent", "iPhone");
+                data.Process();
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit,
+                    "An accessible JavaScript Property must not be served " +
+                    "from the cache.");
+                StringAssert.Contains(
+                    data.GetFromElement(engine).JsonResponse, marker);
+            }
+
+            VerifyJsonRequests(Times.Exactly(2));
+        }
+
+        /// <summary>
+        /// A browserderived Property the accessible Properties give another
+        /// type, and which the list does not name, is not JavaScript, so a
+        /// response that holds only it is cached.
+        /// </summary>
+        [TestMethod]
+        public void Cache_NonJavaScriptBrowserDerivedProperty_Cached()
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeLabel','Type': 'String'," +
+                "'Category': 'Browser'}]}," +
+                "'device': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'ismobile','Type': 'Boolean'," +
+                "'Category': 'Device'}]}}}";
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            _jsonResponse = "{'device':{'ismobile':true}," +
+                "'browserderived':{'SomeLabel':'a label'}}";
+            for (int i = 0; i < 2; i++)
+            {
+                using (var data = pipeline.CreateFlowData())
+                {
+                    data.AddEvidence("query.User-Agent", "iPhone");
+                    data.Process();
+                    Assert.AreEqual(i == 1,
+                        data.GetFromElement(engine).CacheHit,
+                        "A non-JavaScript browserderived Property must not " +
+                        "stop caching.");
+                }
+            }
+
+            VerifyJsonRequests(Times.Once());
+        }
+
+        /// <summary>
+        /// Only Properties of the browserderived element count. The same name
+        /// under another element, even listed in javascriptProperties under
+        /// that element, does not stop caching.
+        /// </summary>
+        [TestMethod]
+        public void Cache_JavaScriptNameUnderAnotherElement_Cached()
+        {
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true)
+                .Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine).Build();
+
+            _jsonResponse = "{'device':{'ismobile':true," +
+                "'SomeCheckJavaScript':'run first'}," +
+                "'javascriptProperties':['device.SomeCheckJavaScript']}";
+            for (int i = 0; i < 2; i++)
+            {
+                using (var data = pipeline.CreateFlowData())
+                {
+                    data.AddEvidence("query.User-Agent", "iPhone");
+                    data.Process();
+                    Assert.AreEqual(i == 1,
+                        data.GetFromElement(engine).CacheHit,
+                        "A JavaScript Property under another element must " +
+                        "not stop caching.");
+                }
+            }
+
+            VerifyJsonRequests(Times.Once());
+        }
+
+        /// <summary>
+        /// The generic pass-through engine reads every Property of its
+        /// element, with the type the accessible Properties give it, so more
+        /// than one JavaScript Property reaches the Flow Data, and the engine
+        /// names none of them. The made-up names stand for any browser test.
+        /// </summary>
+        [TestMethod]
+        public void PassThrough_ReadsEveryJavaScriptProperty()
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}," +
+                "{'Name': 'AnotherCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}]}}}";
+            _jsonResponse = "{'browserderived':{" +
+                "'somecheckjavascript':'window.__tests={token:1};'," +
+                "'anothercheckjavascript':'window.__more={token:2};'}," +
+                "'javascriptProperties':[" +
+                "'browserderived.somecheckjavascript'," +
+                "'browserderived.anothercheckjavascript']}";
+            ConfigureMockedClient(r => true);
+            var engine = new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                .SetResourceKey("resource_key")
+                .Build();
+            var passThrough = new CloudPassThroughEngineBuilder(
+                _loggerFactory, "browserderived").Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(engine)
+                .AddFlowElement(passThrough)
+                .Build();
+
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            var values = data.GetFromElement(passThrough).AsDictionary();
+            foreach (var expected in new[]
+            {
+                ("somecheckjavascript", "window.__tests"),
+                ("anothercheckjavascript", "window.__more"),
+            })
+            {
+                Assert.IsTrue(values.ContainsKey(expected.Item1),
+                    $"'{expected.Item1}' did not reach the Flow Data.");
+                var value = values[expected.Item1]
+                    as FiftyOne.Pipeline.Engines.Data.IAspectPropertyValue;
+                Assert.IsTrue(value.HasValue,
+                    $"'{expected.Item1}' had no value.");
+                Assert.IsInstanceOfType(value.Value,
+                    typeof(FiftyOne.Pipeline.Core.Data.Types.JavaScript));
+                StringAssert.Contains(value.Value.ToString(), expected.Item2);
+            }
+        }
+
+        /// <summary>
+        /// A browser must not cache a page's script built from a pass-through
+        /// element that holds a script to run. One whose scripts are empty
+        /// does not stop it.
+        /// </summary>
+        [TestMethod]
+        [DataRow("some script", true)]
+        [DataRow("", false)]
+        public void PassThrough_NoCache_OnlyWithAScript(
+            string script, bool expected)
+        {
+            _accessiblePropertiesResponse = "{'Products': {" +
+                "'browserderived': {'DataTier': 'tier','Properties': [" +
+                "{'Name': 'SomeName','Type': 'String','Category': 'Browser'}," +
+                "{'Name': 'SomeCheckJavaScript','Type': 'JavaScript'," +
+                "'Category': 'Browser'}]}}}";
+            _jsonResponse = "{'browserderived':{'somename':'a value'," +
+                "'somecheckjavascript':'" + script + "'}}";
+            ConfigureMockedClient(r => true);
+            var passThrough = new CloudPassThroughEngineBuilder(
+                _loggerFactory, "browserderived").Build();
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(
+                    new CloudRequestEngineBuilder(_loggerFactory, _httpClient)
+                        .SetResourceKey("resource_key")
+                        .Build())
+                .AddFlowElement(passThrough)
+                .Build();
+
+            using var data = pipeline.CreateFlowData();
+            data.AddEvidence("query.User-Agent", "iPhone");
+            data.Process();
+
+            Assert.AreEqual(expected, ((FiftyOne.Pipeline.Engines.Data.INoCacheData)
+                data.GetFromElement(passThrough)).NoCache);
+        }
+
+        /// <summary>
         /// With lazy loading and a results cache, Process returns before the
         /// cloud service answers, and whether the result is cached is decided
         /// once the answer has arrived. A response without a 51Did is then
@@ -1929,7 +2362,10 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 .SetResourceKey("resource_key")
                 .SetCacheSize(10)
                 .SetCacheHitOrMiss(true)
-                .SetLazyLoading(new LazyLoadingConfiguration(JsonResponseGateMs))
+                // The answer is held until Process has returned, so the
+                // limit on the request is longer than the wait for that.
+                .SetTimeOutSeconds(2 * HangGuardSeconds)
+                .SetLazyLoading(new LazyLoadingConfiguration(HangGuardMs))
                 .Build();
             using var pipeline = new PipelineBuilder(_loggerFactory)
                 .AddFlowElement(engine).Build();
@@ -1941,12 +2377,19 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 _jsonResponseGate = gate;
                 first.AddEvidence("query.User-Agent", "iPhone");
                 var process = Task.Run(() => first.Process());
-                var returned = process.Wait(ProcessReturnMs);
-                gate.Set();
+                bool returned;
+                try
+                {
+                    returned = process.Wait(HangGuardMs);
+                }
+                finally
+                {
+                    gate.Set();
+                }
                 Assert.IsTrue(returned,
                     "Process must return before the cloud service answers.");
                 Assert.IsTrue(first.GetFromElement(engine).ProcessTask
-                    .Wait(JsonResponseGateMs));
+                    .Wait(HangGuardMs));
                 StringAssert.Contains(
                     first.GetFromElement(engine).JsonResponse, "ismobile");
             }
@@ -1957,7 +2400,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 second.AddEvidence("query.User-Agent", "iPhone");
                 second.Process();
                 Assert.IsTrue(second.GetFromElement(engine).ProcessTask
-                    .Wait(JsonResponseGateMs));
+                    .Wait(HangGuardMs));
                 Assert.AreEqual(hit, second.GetFromElement(engine).CacheHit,
                     $"cache hit {(hit ? "should" : "shouldn't")} occur.");
             }
@@ -2565,6 +3008,89 @@ cloudEx.Message, "Exception message did not contain the expected text.");
         }
 
         /// <summary>
+        /// A 429 from either discovery endpoint means the cloud service is
+        /// limiting the rate of requests for now (RFC 6585 section 4), so
+        /// Build returns the engine rather than throwing, and first use
+        /// retries discovery once the limit has passed.
+        /// </summary>
+        [TestMethod]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        [DataRow(true, true)]
+        public void Build_RateLimitedDiscovery_ReturnsEngine_AndRetriesOnFirstUse(
+            bool propertiesLimited, bool evidenceKeysLimited)
+        {
+            if (propertiesLimited)
+            {
+                _accessiblePropertiesResponseStatus =
+                    HttpStatusCode.TooManyRequests;
+            }
+            if (evidenceKeysLimited)
+            {
+                _evidenceKeysResponseStatus = HttpStatusCode.TooManyRequests;
+            }
+
+            ConfigureMockedClient(r => true);
+
+            var engine = new CloudRequestEngineBuilder(
+                _loggerFactory,
+                _httpClient)
+                .SetResourceKey("resource_key")
+                .Build();
+
+            Assert.IsNotNull(engine);
+            Assert.IsFalse(engine.IsDisposed);
+            VerifyDiscoveryRequests(Times.Exactly(1));
+
+            // The rate limit passes.
+            _accessiblePropertiesResponseStatus = HttpStatusCode.OK;
+            _evidenceKeysResponseStatus = HttpStatusCode.OK;
+
+            Assert.IsTrue(engine.PublicProperties.Count > 0);
+            Assert.IsNotNull(engine.EvidenceKeyFilter);
+
+            // One rate limited attempt at Build plus one retry for each
+            // endpoint that did not answer, and none for one that did.
+            _handlerMock.Protected().Verify(
+               "SendAsync",
+               propertiesLimited ? Times.Exactly(2) : Times.Exactly(1),
+               ItExpr.Is<HttpRequestMessage>(req =>
+                  req.RequestUri.AbsolutePath.ToLower()
+                    .EndsWith("accessibleproperties")),
+               ItExpr.IsAny<CancellationToken>());
+            _handlerMock.Protected().Verify(
+               "SendAsync",
+               evidenceKeysLimited ? Times.Exactly(2) : Times.Exactly(1),
+               ItExpr.Is<HttpRequestMessage>(req =>
+                  req.RequestUri.AbsolutePath.ToLower()
+                    .EndsWith("evidencekeys")),
+               ItExpr.IsAny<CancellationToken>());
+        }
+
+        /// <summary>
+        /// A 4xx other than 429 from one discovery endpoint still makes
+        /// Build throw when the other answers 429.
+        /// </summary>
+        [TestMethod]
+        public void Build_DefinitiveErrorBesideRateLimit_Throws()
+        {
+            _accessiblePropertiesResponseStatus = HttpStatusCode.Unauthorized;
+            _evidenceKeysResponseStatus = HttpStatusCode.TooManyRequests;
+
+            ConfigureMockedClient(_ => true);
+
+            var exception = Assert.ThrowsExactly<CloudRequestException>(() =>
+            {
+                new CloudRequestEngineBuilder(
+                    _loggerFactory,
+                    _httpClient)
+                    .SetResourceKey("resource_key")
+                    .Build();
+            });
+            Assert.AreEqual(401, exception.HttpStatusCode);
+        }
+
+        /// <summary>
         /// Verify that Build does not throw when the cloud service is
         /// unreachable at the network level (for example a DNS failure or
         /// connection refused - the scenario from issue #44), so that a
@@ -2616,7 +3142,8 @@ cloudEx.Message, "Exception message did not contain the expected text.");
 
             ConfigureMockedClient(r => true);
 
-            var engine = new CloudRequestEngineBuilder(
+            var engine = new ClockedBuilder(
+                () => _now,
                 _loggerFactory,
                 _httpClient)
                 .SetResourceKey(resourceKey)
@@ -2637,7 +3164,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
             });
 
             // Once the recovery period has passed, the engine heals.
-            Thread.Sleep(millisecondsTimeout: 400);
+            _now += TimeSpan.FromSeconds(0.2) + Tick;
             Assert.IsTrue(engine.PublicProperties.Count > 0);
         }
 
@@ -2696,6 +3223,52 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                 "The engine should have been created before warmup failed.");
             Assert.IsTrue(builder.LastEngine.IsDisposed,
                 "The engine should have been disposed when warmup failed.");
+        }
+
+        /// <summary>
+        /// The time on the clock a <see cref="ClockedBuilder"/> is given.
+        /// It moves only when a test moves it.
+        /// </summary>
+        private TimeSpan _now = TimeSpan.FromHours(1);
+
+        /// <summary>
+        /// The smallest step the clock can take.
+        /// </summary>
+        private static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
+
+        /// <summary>
+        /// Builds an engine that measures its recovery period, and the
+        /// window its failures count in, with the clock of a test.
+        /// </summary>
+        private class ClockedBuilder : CloudRequestEngineBuilder
+        {
+            private readonly Func<TimeSpan> _clock;
+
+            public ClockedBuilder(
+                Func<TimeSpan> clock,
+                ILoggerFactory loggerFactory,
+                HttpClient httpClient)
+                : base(loggerFactory, httpClient)
+            {
+                _clock = clock;
+            }
+
+            internal override WindowedFailHandler CreateFailHandler(
+                IRecoveryStrategy strategy, ILogger logger)
+            {
+                if (strategy is SimpleRecoveryStrategy simple)
+                {
+                    simple.Clock = _clock;
+                }
+                else
+                {
+                    ((ExponentialBackoffRecoveryStrategy)strategy).Clock =
+                        _clock;
+                }
+                var handler = base.CreateFailHandler(strategy, logger);
+                handler.Clock = _clock;
+                return handler;
+            }
         }
 
         /// <summary>
@@ -2780,7 +3353,7 @@ cloudEx.Message, "Exception message did not contain the expected text.");
                // Prepare the expected response of the mocked http call
                setup.ReturnsAsync(() =>
                 {
-                    _jsonResponseGate?.Wait(JsonResponseGateMs);
+                    _jsonResponseGate?.Wait();
                     return new HttpResponseMessage()
                     {
                         StatusCode = _jsonResponseStatus,

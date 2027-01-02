@@ -61,6 +61,15 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The signature was not in the request headers, so this element did not check it..
+        /// </summary>
+        internal static string NoValueDetailPassedOn {
+            get {
+                return ResourceManager.GetString("NoValueDetailPassedOn", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to No signature headers were present in the request.
         /// </summary>
         internal static string NoValueDetailAbsent {
@@ -169,6 +178,33 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to {0} of the {1} agent cards in the registry at &apos;{2}&apos; could not be read.
+        /// </summary>
+        internal static string LogRegistryCardsNotRead {
+            get {
+                return ResourceManager.GetString("LogRegistryCardsNotRead", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The agent card at &apos;{0}&apos; is ignored, because the agent card at &apos;{1}&apos; names the same keys and comes first in the registry.
+        /// </summary>
+        internal static string LogRegistryCardIgnored {
+            get {
+                return ResourceManager.GetString("LogRegistryCardIgnored", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The read of the agent card registry at &apos;{0}&apos; ended early because {1}.
+        /// </summary>
+        internal static string LogRegistryReadEnded {
+            get {
+                return ResourceManager.GetString("LogRegistryReadEnded", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The agent card registry at &apos;{0}&apos; could not be read because {1}.
         /// </summary>
         internal static string LogRegistryFetchFailed {
@@ -187,11 +223,38 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The host of &apos;{0}&apos; has {1} addresses that may be fetched from. Only the first {2} are tried.
+        /// </summary>
+        internal static string LogAddressesLeftOut {
+            get {
+                return ResourceManager.GetString("LogAddressesLeftOut", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The key directory at &apos;{0}&apos; had not been fetched after {1}ms, so this request reports the Timeout status.
         /// </summary>
         internal static string LogDirectoryPending {
             get {
                 return ResourceManager.GetString("LogDirectoryPending", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The key directory at &apos;{0}&apos; had not been fetched when the request stopped waiting for it, so this request reports the Timeout status.
+        /// </summary>
+        internal static string LogDirectoryPendingNoLimit {
+            get {
+                return ResourceManager.GetString("LogDirectoryPendingNoLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The key directory at &apos;{0}&apos; was not fetched, because the element was already running as many fetches as it is set to, so this request reports the Timeout status. A later request from this agent can start the fetch.
+        /// </summary>
+        internal static string LogDirectoryNotStarted {
+            get {
+                return ResourceManager.GetString("LogDirectoryNotStarted", resourceCulture);
             }
         }
 
@@ -223,11 +286,29 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The registry address '{0}' may not be fetched, because it is not HTTPS, carries user information or is written as a private address.
+        ///   Looks up a localized string similar to The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.
         /// </summary>
-        internal static string ExceptionRegistryNotFetchable {
+        internal static string LogRegistryIgnored {
             get {
-                return ResourceManager.GetString("ExceptionRegistryNotFetchable", resourceCulture);
+                return ResourceManager.GetString("LogRegistryIgnored", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is beyond what .NET can work with, so {2} is used.
+        /// </summary>
+        internal static string LogPeriodBeyondLimit {
+            get {
+                return ResourceManager.GetString("LogPeriodBeyondLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The agent signature setting {0} of {1} is below -1 ms, which .NET does not accept as a wait, so its default of {2} is used. Timeout.InfiniteTimeSpan sets no limit.
+        /// </summary>
+        internal static string LogPeriodNegative {
+            get {
+                return ResourceManager.GetString("LogPeriodNegative", resourceCulture);
             }
         }
 
@@ -250,11 +331,38 @@ namespace FiftyOne.Pipeline.AgentSignature {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The fixed scheme must be exactly 'http' or 'https', and '{0}' is neither.
+        /// </summary>
+        internal static string ExceptionFixedSchemeInvalid {
+            get {
+                return ResourceManager.GetString("ExceptionFixedSchemeInvalid", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The response limit must allow at least one byte to be read.
         /// </summary>
         internal static string ExceptionMaxResponseBytesTooSmall {
             get {
                 return ResourceManager.GetString("ExceptionMaxResponseBytesTooSmall", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The element must be allowed to run at least one fetch.
+        /// </summary>
+        internal static string ExceptionMaxConcurrentFetchesTooSmall {
+            get {
+                return ResourceManager.GetString("ExceptionMaxConcurrentFetchesTooSmall", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At least one request must be allowed to wait for a fetch.
+        /// </summary>
+        internal static string ExceptionMaxWaitingRequestsTooSmall {
+            get {
+                return ResourceManager.GetString("ExceptionMaxWaitingRequestsTooSmall", resourceCulture);
             }
         }
     }

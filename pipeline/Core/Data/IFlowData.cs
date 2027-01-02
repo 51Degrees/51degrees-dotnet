@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -401,7 +401,8 @@ namespace FiftyOne.Pipeline.Core.Data
 
         /// <summary>
         /// Generate a <see cref="DataKey"/> that contains the evidence 
-        /// data from this instance that matches the specified filter.
+        /// data from this instance that matches the specified filter,
+        /// being the name and value of each included evidence key.
         /// </summary>
         /// <param name="filter">
         /// An <see cref="IEvidenceKeyFilter"/> instance that defines the 

@@ -1,4 +1,4 @@
-# 51Degrees Device Detection Engines
+# 51Degrees Device Detection for .NET
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-dotnet/main/.github/images/logo-160.png "Data rewards the curious")
 **Pipeline API**
@@ -23,10 +23,11 @@ used for working with most of the projects.
 
 The core device detection projects are written in C and C++. The Pipeline
 engines are written in C\# and target .NET Standard 2.0 and .NET 10.
-`FiftyOne.DeviceDetection.PropertyKeyed` targets .NET Standard 2.1, .NET 8 and
-.NET 10, and the two robots.txt packages target .NET 8 and .NET 10. The examples
-target .NET 10, apart from the two `Framework-Web` examples, which target .NET
-Framework 4.6.2. The tests run under .NET 8 and .NET 10.
+`FiftyOne.DeviceDetection.PropertyKeyed` targets .NET Standard 2.1 and .NET 10,
+and the two robots.txt packages target .NET 10 only. The examples target .NET
+10, apart from the two `Framework-Web` examples, which target .NET Framework
+4.6.2. The tests run under .NET 10. On Windows the Hash tests also run under
+.NET Framework 4.6.2.
 
 For the .NET versions we test against, see the
 [tested versions](https://51degrees.com/documentation/_product_summaries__tested_versions.html?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.devicedetection&utm_term=dependencies)
@@ -148,7 +149,7 @@ dotnet pack [Project] -o "[PackagesFolder]" /p:PackageVersion=0.0.0 -c [Configur
 
 ##### ⚠️ Notes on packaging `FiftyOne.DeviceDetection.Hash.Engine.OnPremise`
 
-📝 Using `AnyCPU` might prevent the unmanaged (C++) code from being built into `.Native.dll` library. Use `x86`/`x64`/`arm64` specifically.
+📝 Built as `AnyCPU`, the project compiles the unmanaged (C++) code into a `.Native.dll` library for the machine it is built on. On Windows, name `x86`, `x64`, or `ARM64` to build it for that platform.
 
 📝 If creating cross-platform package from multiple native dlls, put all 6x `FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Native.dll` into respective folders:
 

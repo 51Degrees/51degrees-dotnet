@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -57,7 +57,8 @@ namespace FiftyOne.Pipeline.Core.FlowElements
     /// </para>
     /// See the <see href="https://github.com/51Degrees/specifications/blob/9d12262654fe8914a5497bdacd85ca733898dd8b/pipeline-specification/pipeline-elements/cloud-request-engine.md?plain=1#L263-L271">Specification</see>
     /// </remarks>
-    internal sealed class PipelineEvidenceKeyFilter : IEvidenceKeyFilter
+    internal sealed class PipelineEvidenceKeyFilter :
+        IEvidenceKeyPrefixFilter
     {
         /// <summary>
         /// The Pipeline's Flow Elements, in the order they were added.
@@ -112,6 +113,62 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         }
 
         /// <summary>
+        /// True if any element's filter, asked now, might include a key
+        /// that starts with the prefix.
+        /// </summary>
+        /// <param name="prefix">
+        /// The start of the keys with its separator.
+        /// </param>
+        /// <returns>
+        /// False if no key that starts with the prefix is included.
+        /// </returns>
+        public bool MightIncludeAny(string prefix)
+        {
+            for (int i = 0; i < _elements.Count; i++)
+            {
+                var filter = _elements[i].EvidenceKeyFilter;
+                if (filter != null && filter.MightIncludeAny(prefix))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// True if any element's filter, asked now, might include the key
+        /// made of the prefix followed by the name.
+        /// </summary>
+        /// <param name="prefix">
+        /// The start of the key with its separator.
+        /// </param>
+        /// <param name="name">
+        /// The rest of the key.
+        /// </param>
+        /// <returns>
+        /// False if the key is not included.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown if the name is null.
+        /// </exception>
+        public bool MightInclude(string prefix, string name)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+            for (int i = 0; i < _elements.Count; i++)
+            {
+                var filter = _elements[i].EvidenceKeyFilter;
+                if (filter != null && filter.MightInclude(prefix, name))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// The order of the key, from the elements' filters asked now, with
         /// the precedence <see cref="EvidenceKeyFilterAggregator"/> gives.
         /// That is, first the case insensitive inclusion lists in element
@@ -128,23 +185,6 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         public int? Order(string key)
         {
             return OrderFromLists(key) ?? OrderFromOtherFilters(key);
-        }
-
-        /// <summary>
-        /// True if any element's filter, asked now, could include a key
-        /// under the prefix.
-        /// </summary>
-        public bool IncludesAnyWithPrefix(string prefix)
-        {
-            for (int i = 0; i < _elements.Count; i++)
-            {
-                var filter = _elements[i].EvidenceKeyFilter;
-                if (filter != null && filter.IncludesAnyWithPrefix(prefix))
-                {
-                    return true;
-                }
-            }
-            return false;
         }
 
         /// <summary>

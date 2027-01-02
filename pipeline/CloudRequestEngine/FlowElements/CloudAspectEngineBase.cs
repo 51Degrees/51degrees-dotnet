@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,14 +25,19 @@ using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.Data.Types;
 using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
+using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.Data;
 using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -148,6 +153,11 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// properties for this engine's product.
         /// </summary>
         private volatile bool _productMissing;
+
+        /// <summary>
+        /// 1 once the warning that a given cache is ignored has been logged.
+        /// </summary>
+        private int _cacheIgnoredLogged;
 
         /// <summary>
         /// The name-keyed dictionary <see cref="CreateAPVDictionary"/> last
@@ -317,6 +327,27 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
         
         /// <summary>
+        /// Ignored with a warning, logged once for the engine, because this
+        /// engine uses no Evidence, so a cache would have no key to tell one
+        /// request from another. The engine never reads from or stores in
+        /// the cache. The cache goes on the <see cref="CloudRequestEngine"/>
+        /// instead, which caches the cloud service's responses.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/cloud-aspect-engine.md#configuration-options">Specification</see>
+        /// </summary>
+        /// <param name="cache">
+        /// The cache, which is not used.
+        /// </param>
+        public override void SetCache(IFlowCache cache)
+        {
+            if (Interlocked.Exchange(ref _cacheIgnoredLogged, 1) == 0)
+            {
+                Logger.LogWarning(
+                    Messages.WarningCloudEngineCacheIgnored,
+                    GetType().Name);
+            }
+        }
+
+        /// <summary>
         /// Cleanup any unmanaged resources.
         /// </summary>
         protected override void UnmanagedResourcesCleanup()
@@ -483,13 +514,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         }
 
         /// <summary>
-        /// Retrieve the raw JSON response from the 
+        /// Retrieve the JSON response, as
+        /// <see cref="CloudRequestData.JsonResponse"/> gives it, from the
         /// <see cref="CloudRequestEngine"/> in this pipeline, extract 
         /// the data for this specific engine and populate the 
         /// <code>TData</code> instance accordingly.
         /// </summary>
         /// <param name="data">
-        /// The <see cref="IFlowData"/> to get the raw JSON data from.
+        /// The <see cref="IFlowData"/> to get the JSON data from.
         /// </param>
         /// <param name="aspectData">
         /// The <code>TData</code> instance to populate with values.
@@ -541,7 +573,17 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
                 // empty.
                 if (ProductMissing() == false)
                 {
-                    ProcessCloudEngine(data, aspectData, json);
+                    if (ReadsText)
+                    {
+#pragma warning disable CS0618 // The engine reads the text itself.
+                        ProcessCloudEngine(data, aspectData, json);
+#pragma warning restore CS0618
+                    }
+                    else
+                    {
+                        ProcessCloudEngine(
+                            data, aspectData, requestData.ParsedResponse);
+                    }
                 }
             }
             else
@@ -578,7 +620,117 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
 
         /// <summary>
         /// A virtual method to be implemented by the derived class which
-        /// uses the JsonResponse from the CloudRequestEngine to populate the 
+        /// uses the response from the CloudRequestEngine to populate the
+        /// <code>T</code> instance accordingly.
+        /// </summary>
+        /// <remarks>
+        /// The response is parsed once and the same tokens are given to
+        /// every cloud engine, so they must not be changed. Use
+        /// <see cref="ReadSection"/> to read this engine's part of it.
+        /// A class that overrides the obsolete overload that takes the JSON
+        /// text has that one called instead, unless a class derived from it
+        /// overrides this one.
+        /// </remarks>
+        /// <param name="data">
+        /// The <see cref="IFlowData"/> instance.
+        /// </param>
+        /// <param name="aspectData">
+        /// The <code>TData</code> instance to populate with values.
+        /// </param>
+        /// <param name="response">
+        /// The response from the <see cref="CloudRequestEngine"/>, keyed by
+        /// its top level members, as
+        /// <see cref="CloudRequestData.ParsedResponse"/> gives it.
+        /// </param>
+        protected virtual void ProcessCloudEngine(
+            IFlowData data,
+            T aspectData,
+            IReadOnlyDictionary<string, JToken> response)
+        {
+            if (data == null)
+            {
+                throw new ArgumentNullException(nameof(data));
+            }
+            // Reached where one class has both overloads, as a mocked engine
+            // does, and this one is left to its default.
+            var outer = _calledForText;
+            _calledForText = true;
+            try
+            {
+#pragma warning disable CS0618 // Calls the overload this one replaces.
+                ProcessCloudEngine(
+                    data,
+                    aspectData,
+                    data.GetFromElement(RequestEngine.GetInstance()).JsonResponse);
+#pragma warning restore CS0618
+            }
+            finally
+            {
+                _calledForText = outer;
+            }
+        }
+
+        /// <summary>
+        /// True on a thread while the default for the parsed response calls
+        /// the overload that takes the text, whose default then has no other
+        /// overload to call.
+        /// </summary>
+        [ThreadStatic]
+        private static bool _calledForText;
+
+        /// <summary>
+        /// True when the engine's class overrides the overload that takes
+        /// the JSON text and no class derived from that one overrides the
+        /// overload that takes the parsed response. The text is then passed
+        /// on as it is, without being parsed here.
+        /// </summary>
+        /// <remarks>
+        /// A class made at run time, such as a mock, overrides both and
+        /// passes a call on to the class it was made from. It is given the
+        /// text, which reaches a text overload set up or overridden there,
+        /// and the default for the text goes on to the parsed one.
+        /// </remarks>
+        private bool ReadsText
+        {
+            get
+            {
+                if (_reads == Reads.NotKnown)
+                {
+                    var text = Overrider(typeof(string));
+                    var parsed = Overrider(
+                        typeof(IReadOnlyDictionary<string, JToken>));
+                    _reads = text.IsSubclassOf(parsed) ||
+                        (text == parsed && text.Assembly.IsDynamic) ?
+                        Reads.Text : Reads.Parsed;
+                }
+                return _reads == Reads.Text;
+            }
+        }
+
+        private enum Reads
+        {
+            NotKnown,
+            Text,
+            Parsed,
+        }
+
+        private Reads _reads;
+
+        /// <summary>
+        /// The class that has the engine's own version of the overload of
+        /// ProcessCloudEngine that takes the response as the type given.
+        /// </summary>
+        private Type Overrider(Type response) => GetType().GetMethod(
+            nameof(ProcessCloudEngine),
+            BindingFlags.Instance | BindingFlags.NonPublic |
+                BindingFlags.Public,
+            null,
+            new[] { typeof(IFlowData), typeof(T), response },
+            null).DeclaringType;
+
+        /// <summary>
+        /// A virtual method to be implemented by the derived class which
+        /// uses the JsonResponse from the CloudRequestEngine to populate the
         /// <code>T</code> instance accordingly.
         /// </summary>
         /// <param name="data">
@@ -590,9 +742,230 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
         /// <param name="json">
         /// The JSON response from the <see cref="CloudRequestEngine"/>
         /// </param>
+        [Obsolete("Override ProcessCloudEngine(IFlowData, T, " +
+            "IReadOnlyDictionary<string, JToken>) instead, which is given " +
+            "the response parsed once for every cloud engine. This " +
+            "overload will be removed in the next minor version.")]
         protected virtual void ProcessCloudEngine(IFlowData data, T aspectData, string json)
         {
-            throw new NotImplementedException(Messages.ProcessCloudEngineNotImplemented);
+            // An engine that overrides the text overload of an engine that
+            // reads the parsed response can still call its base.
+            if (_calledForText ||
+                Overrider(typeof(IReadOnlyDictionary<string, JToken>)) ==
+                    typeof(CloudAspectEngineBase<T>))
+            {
+                throw new NotImplementedException(Messages.ProcessCloudEngineNotImplemented);
+            }
+            ProcessCloudEngine(
+                data,
+                aspectData,
+                new ReadOnlyDictionary<string, JToken>(
+                    CloudRequestData.Parse(json)));
+        }
+
+        /// <summary>
+        /// Read one section of the cloud response, such as 'device', as
+        /// the values <see cref="CreateAPVDictionary"/> takes, without
+        /// parsing the response again.
+        /// </summary>
+        /// <param name="response">
+        /// The response, as given to
+        /// <see cref="ProcessCloudEngine(IFlowData, T, IReadOnlyDictionary{string, JToken})"/>.
+        /// </param>
+        /// <param name="name">The name of the section.</param>
+        /// <param name="converters">
+        /// The converters to read the values with, such as
+        /// <see cref="CloudJsonConverter"/>.
+        /// </param>
+        /// <returns>
+        /// The values, or null where the response has no such section or
+        /// the section is null.
+        /// </returns>
+        protected static Dictionary<string, object> ReadSection(
+            IReadOnlyDictionary<string, JToken> response,
+            string name,
+            params JsonConverter[] converters)
+        {
+            if (response == null)
+            {
+                throw new ArgumentNullException(nameof(response));
+            }
+            if (response.TryGetValue(name, out var section) == false)
+            {
+                return null;
+            }
+            return ReadValues(section, converters);
+        }
+
+        /// <summary>
+        /// The object in the response under a name, in any letter case, or
+        /// null where there is none.
+        /// </summary>
+        internal static JObject ObjectIn(
+            IReadOnlyDictionary<string, JToken> response,
+            string name)
+        {
+            if (response == null)
+            {
+                throw new ArgumentNullException(nameof(response));
+            }
+            return (response.TryGetValue(name, out var exact) ?
+                exact :
+                response.FirstOrDefault(p => p.Key.Equals(
+                    name, StringComparison.OrdinalIgnoreCase)).Value) as JObject;
+        }
+
+        /// <summary>
+        /// How deep the objects of a response can be in each other, which is
+        /// Newtonsoft's own default.
+        /// </summary>
+        private const int MaximumDepth = 64;
+
+        /// <summary>
+        /// Read an object in the cloud response as the values
+        /// <see cref="CreateAPVDictionary"/> takes.
+        /// </summary>
+        /// <param name="token">The object.</param>
+        /// <param name="converters">
+        /// The converters to read the values with.
+        /// </param>
+        /// <returns>The values, or null where the token is null.</returns>
+        protected static Dictionary<string, object> ReadValues(
+            JToken token,
+            params JsonConverter[] converters)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+            {
+                return null;
+            }
+            // Created as JsonConvert creates one, so that values are read
+            // as they were when each engine parsed the text itself.
+            var serializer = JsonSerializer.CreateDefault(
+                new JsonSerializerSettings()
+                {
+                    Converters = converters,
+                    // The depth the response was parsed with.
+                    MaxDepth = MaximumDepth,
+                });
+            return token.ToObject<Dictionary<string, object>>(serializer);
+        }
+
+        /// <summary>
+        /// Make the text of each property that an engine gives the type of a
+        /// date a date, also in a weighted list. The response is read with
+        /// its text left as text, so this is done before the values are
+        /// given their types. <see cref="CreateAPVDictionary"/> does it, and
+        /// an engine that does not use that method calls this one.
+        /// </summary>
+        /// <param name="values">The values, which are left as they are.</param>
+        /// <param name="propertyMetaData">
+        /// The meta-data of the properties.
+        /// </param>
+        /// <returns>
+        /// The values given where no property has the type of a date, and
+        /// otherwise a copy with the dates in it.
+        /// </returns>
+        protected static Dictionary<string, object> ReadDates(
+            Dictionary<string, object> values,
+            IEnumerable<IElementPropertyMetaData> propertyMetaData)
+        {
+            if (values == null)
+            {
+                throw new ArgumentNullException(nameof(values));
+            }
+            if (propertyMetaData == null)
+            {
+                throw new ArgumentNullException(nameof(propertyMetaData));
+            }
+            var result = values;
+            foreach (var property in propertyMetaData)
+            {
+                // An engine can have a property without a type.
+                if (property.Type == null ||
+                    _holdsDate.GetOrAdd(property.Type, HoldsDate) == false)
+                {
+                    continue;
+                }
+                if (ReferenceEquals(result, values))
+                {
+                    result = new Dictionary<string, object>(
+                        values, values.Comparer);
+                }
+                foreach (var key in values.Keys.Where(k => k.Equals(
+                    property.Name, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    // A property whose type is not an aspect property
+                    // value has always been given a DateTime, also where
+                    // its type says DateTimeOffset.
+                    result[key] = ReadDate(
+                        values[key],
+                        property.Type,
+                        typeof(IAspectPropertyValue)
+                            .IsAssignableFrom(property.Type));
+                }
+            }
+            return result;
+        }
+
+        private static readonly ConcurrentDictionary<Type, bool> _holdsDate =
+            new ConcurrentDictionary<Type, bool>();
+
+        /// <summary>
+        /// True where the type is that of a date, or has one as its type
+        /// argument, such as a list of weighted dates.
+        /// </summary>
+        private static bool HoldsDate(Type type) =>
+            type == typeof(DateTime) || type == typeof(DateTimeOffset) ||
+            (type.IsGenericType &&
+                type.GetGenericArguments().Length == 1 &&
+                HoldsDate(type.GetGenericArguments()[0]));
+
+        /// <summary>
+        /// The value with its text made a date, as Newtonsoft makes one. A
+        /// text that is not a date is returned as it is, and a list or a
+        /// weighted value as a copy. A DateTimeOffset is only given where
+        /// offsets is true, and a DateTime otherwise.
+        /// </summary>
+        private static object ReadDate(object value, Type type, bool offsets)
+        {
+            if (type != typeof(DateTime) && type != typeof(DateTimeOffset))
+            {
+                // One of a date, being a nullable one, an aspect property
+                // value, a list, or a weighted value.
+                var item = type.GetGenericArguments()[0];
+                if (value is List<object> list)
+                {
+                    return list.Select(i => ReadDate(i, item, offsets)).ToList();
+                }
+                if (value is Dictionary<string, object> given)
+                {
+                    var weighted = new Dictionary<string, object>(
+                        given, given.Comparer);
+                    foreach (var key in given.Keys.Where(k => k.Equals(
+                        "value", StringComparison.OrdinalIgnoreCase)).ToList())
+                    {
+                        weighted[key] =
+                            ReadDate(given[key], item, offsets);
+                    }
+                    return weighted;
+                }
+                return ReadDate(value, item, offsets);
+            }
+            if (!(value is string text))
+            {
+                return value;
+            }
+            using (var reader = new JsonTextReader(
+                new StringReader(JsonConvert.ToString(text)))
+            {
+                DateParseHandling = offsets && type == typeof(DateTimeOffset) ?
+                    DateParseHandling.DateTimeOffset :
+                    DateParseHandling.DateTime,
+            })
+            {
+                reader.Read();
+                return reader.Value;
+            }
         }
 
         /// <summary>
@@ -643,6 +1016,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.FlowElements
             }
 
             var metaDataDictionary = GetMetaDataByName(propertyMetaData);
+            cloudData = ReadDates(cloudData, propertyMetaData);
 
             Dictionary<string, object> result = new Dictionary<string, object>();
             // Iterate through all entries in the source data where the

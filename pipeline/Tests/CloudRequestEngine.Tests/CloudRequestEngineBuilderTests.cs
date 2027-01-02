@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -293,6 +293,37 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
             VerifyPublicPropsTimes(1);
             VerifyEvidenceKeysTimes(1);
+        }
+
+        /// <summary>
+        /// The obsolete constant names the variable the engine reads, so
+        /// code that sets the cloud URL through it still reaches the engine.
+        /// </summary>
+        [TestMethod]
+        public void Endpoint_ObsoleteConstant_NamesTheVariableRead()
+        {
+            var expectedUrl = "http://localhost/test_obsolete_name/";
+#pragma warning disable CS0618 // The obsolete name is what is tested.
+            Assert.AreEqual(
+                Constants.CLOUD_ENDPOINT_ENV_VAR,
+                Constants.FOD_CLOUD_API_URL);
+            Environment.SetEnvironmentVariable(
+                Constants.FOD_CLOUD_API_URL, expectedUrl);
+#pragma warning restore CS0618
+
+            _ = new CloudRequestEngineBuilder(
+                    new LoggerFactory(),
+                    new HttpClient(_handlerMock.Object))
+                .SetResourceKey("abcdefgh")
+                .Build();
+
+            _handlerMock.Protected().Verify(
+               "SendAsync",
+               Times.Once(),
+               ItExpr.Is<HttpRequestMessage>(req =>
+                  req.RequestUri.GetLeftPart(UriPartial.Path) ==
+                    expectedUrl + Constants.PROPERTIES_FILENAME),
+               ItExpr.IsAny<CancellationToken>());
         }
 
         /// <summary>

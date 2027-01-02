@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -37,8 +37,13 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
         public readonly double RecoverySeconds;
 
         private CachedException _exception = null;
-        private DateTime _recoveryDateTime = DateTime.MinValue;
+        private TimeSpan _recoveryMoment = TimeSpan.MinValue;
         private readonly object _lock = new object();
+
+        /// <summary>
+        /// The clock the period is measured with, which a test can replace.
+        /// </summary>
+        internal Func<TimeSpan> Clock { get; set; } = MonotonicClock.Now;
 
         /// <summary>
         /// Designated constructor.
@@ -59,26 +64,27 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
         /// </param>
         public void RecordFailure(CachedException cachedException)
         {
-            var newRecoveryTime = cachedException.DateTime.AddSeconds(RecoverySeconds);
+            var newRecoveryMoment = MonotonicClock.After(
+                cachedException.Moment, RecoverySeconds);
             lock (_lock)
             {
                 _exception = cachedException;
-                _recoveryDateTime = newRecoveryTime;
+                _recoveryMoment = newRecoveryMoment;
             }
         }
 
         /// <inheritdoc cref="IRecoveryStrategy.MayTryNow(out CachedException, out Func{string})"/>
         public bool MayTryNow(out CachedException cachedException, out Func<string> suspensionStatus)
         {
-            DateTime recoveryDateTime;
+            TimeSpan recoveryMoment;
             CachedException lastCachedException;
             lock (_lock)
             {
-                recoveryDateTime = _recoveryDateTime;
+                recoveryMoment = _recoveryMoment;
                 lastCachedException = _exception;
             }
-            var now = DateTime.Now;
-            if (recoveryDateTime < now)
+            var now = Clock();
+            if (recoveryMoment < now)
             {
                 cachedException = null;
                 suspensionStatus = null;
@@ -87,7 +93,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
             else
             {
                 cachedException = lastCachedException;
-                suspensionStatus = () => $"paused for {(now - recoveryDateTime).TotalSeconds} seconds";
+                suspensionStatus = () => $"paused for {(now - recoveryMoment).TotalSeconds} seconds";
                 return false;
             }
         }
@@ -100,7 +106,7 @@ namespace FiftyOne.Pipeline.Core.FailHandling.Recovery
             lock (_lock)
             {
                 _exception = null;
-                _recoveryDateTime = DateTime.MinValue;
+                _recoveryMoment = TimeSpan.MinValue;
             }
         }
     }

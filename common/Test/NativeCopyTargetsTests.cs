@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -113,7 +113,7 @@ public class NativeCopyTargetsTests
         bool hasX86)
     {
         var copied = CopiedLibrary(
-            targets, library, hasX86, "net8.0", "AnyCPU");
+            targets, library, hasX86, "net10.0", "AnyCPU");
         Assert.IsNull(copied, $"Nothing should be copied, not {copied}.");
     }
 

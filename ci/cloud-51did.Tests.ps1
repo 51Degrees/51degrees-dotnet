@@ -24,17 +24,42 @@ BeforeAll {
     # Each call is recorded with the value of every _51DEGREES_ name the
     # tests would see, so a test can check that no key was copied.
     $callsLiteral = "'" + ($Calls -replace "'", "''") + "'"
+    # A test call also writes the results file its trx logger names, with one
+    # result of the outcome in Outcome, or none when Outcome is empty.
+    $outcomeLiteral = "'" + ((Join-Path $Root 'outcome.txt') -replace "'", "''") + "'"
     Set-Content -LiteralPath $Step -Value (@(
         'function dotnet {'
         '  $keys = @(Get-ChildItem env: | Where-Object Name -like "_51DEGREES_*" |'
         '    Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" })'
         "  Add-Content -LiteralPath $callsLiteral -Value ((`$args -join ' ') + ' | ' + (`$keys -join ' '))"
+        '  if ($args[0] -eq "test") {'
+        '    $folder = $args[[array]::IndexOf($args, "--results-directory") + 1]'
+        '    $file = ($args | Where-Object { $_ -like "trx;LogFileName=*" }) -replace "^trx;LogFileName="'
+        "    `$outcome = (Get-Content -Raw -LiteralPath $outcomeLiteral).Trim()"
+        '    if ($outcome -ne "none") {'
+        '      New-Item -ItemType Directory -Force -Path $folder | Out-Null'
+        '      $result = if ($outcome) { "<UnitTestResult testName=`"Live`" outcome=`"$outcome`" />" } else { "" }'
+        '      Set-Content -LiteralPath (Join-Path $folder $file) -Value "<TestRun><Results>$result</Results></TestRun>"'
+        '    }'
+        '  }'
         '  $global:LASTEXITCODE = 0'
         '}'
     ) + $body)
+    # The outcome each test call writes: Passed, NotExecuted, empty for a run
+    # with no results in its file, or none for no file at all.
+    function Set-Outcome([string]$Outcome) {
+        Set-Content -LiteralPath (Join-Path $script:Root 'outcome.txt') -Value $Outcome
+    }
 
+    # From the temporary folder, where the step's results folder, whose
+    # runner.temp expression stays as text here, is made.
     function Invoke-Step {
-        $output = & pwsh -NoProfile -NonInteractive -File $script:Step 2>&1
+        Push-Location $script:Root
+        try {
+            $output = & pwsh -NoProfile -NonInteractive -File $script:Step 2>&1
+        } finally {
+            Pop-Location
+        }
         [pscustomobject]@{
             ExitCode = $LASTEXITCODE
             Output   = ($output | Out-String)
@@ -55,6 +80,8 @@ Describe 'the Cloud 51Did step' {
             Where-Object { $_.Name -like '_51DEGREES_*' })
         $script:Saved | ForEach-Object { Remove-Item "Env:$($_.Name)" }
         Remove-Item -LiteralPath $script:Calls -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $script:Root '${{ runner.temp }}') -Recurse -Force -ErrorAction SilentlyContinue
+        Set-Outcome 'Passed'
         $env:_51DEGREES_RESOURCE_KEY_BASIC = 'resource-basic'
         $env:_51DEGREES_RESOURCE_KEY_BESPOKE = 'resource-bespoke'
         $env:_51DEGREES_RESOURCE_KEY_51DID = 'resource-51did'
@@ -115,15 +142,30 @@ Describe 'the Cloud 51Did step' {
         $result.Calls | Should -BeNullOrEmpty
     }
 
-    # Without 51Did keys the rows for them skip, and the other keys still run.
-    It 'runs the tests when both 51Did keys are empty' {
+    # Every key is required, so with no 51Did keys the run fails naming
+    # each, and nothing runs.
+    It 'fails naming each 51Did key when both are empty' {
         $env:_51DEGREES_RESOURCE_KEY_51DID = ''
         $env:_51DEGREES_LICENSE_KEY_51DID = ''
-
         $result = Invoke-Step
+        $result.ExitCode | Should -Not -Be 0
+        $result.Output | Should -Match '::error::_51DEGREES_RESOURCE_KEY_51DID is empty or missing'
+        $result.Output | Should -Match '::error::_51DEGREES_LICENSE_KEY_51DID is empty or missing'
+        $result.Calls | Should -BeNullOrEmpty
+    }
 
-        $result.ExitCode | Should -Be 0
-        $result.Output | Should -Not -Match '::error::'
-        @($result.Calls | Where-Object { $_ -like 'test *' }).Count | Should -Be 2
+    It 'fails when no test passed, and shows each one that skipped' {
+        Set-Outcome 'NotExecuted'
+        $result = Invoke-Step
+        $result.ExitCode | Should -Not -Be 0
+        $result.Output | Should -Match '::warning::Live skipped'
+        $result.Output | Should -Match '::error::No test in FiftyOne.Did.Tests passed'
+    }
+
+    It 'fails when a test project writes no results' {
+        Set-Outcome 'none'
+        $result = Invoke-Step
+        $result.ExitCode | Should -Not -Be 0
+        $result.Output | Should -Match '::error::FiftyOne.Did.Tests wrote no results'
     }
 }

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -54,7 +54,12 @@ namespace FiftyOne.DeviceDetection
             ILoggerFactory loggerFactory)
         {
             _loggerFactory = loggerFactory;
-            _httpClient = new HttpClient();
+            // The cloud request engine's HTTP client does not follow
+            // redirects.
+            _httpClient = new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            });
             // The data update service makes its own HTTP client, which
             // does not follow redirects.
             _dataUpdateService = new DataUpdateService(

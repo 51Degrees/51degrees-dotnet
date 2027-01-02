@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -158,7 +158,7 @@ namespace FiftyOne.Pipeline.Web.Framework
             if (ClientSideEvidenceEnabled)
             {
                 // Client-side evidence is enabled so make sure the 
-                // JsonBuilderElement and JavaScriptBundlerElement has been 
+                // JsonBuilderElement and JavaScriptBuilderElement have been 
                 // included.
                 var jsonConfig = _options.Elements.Where(e =>
                     e.BuilderName.StartsWith(nameof(JsonBuilderElement),
@@ -233,7 +233,13 @@ namespace FiftyOne.Pipeline.Web.Framework
 
             // Set up common services.
             var loggerFactory = new LoggerFactory();
-            var httpClient = new System.Net.Http.HttpClient();
+            // The HTTP client the Pipeline's elements call the cloud with,
+            // which does not follow redirects.
+            var httpClient = new System.Net.Http.HttpClient(
+                new System.Net.Http.HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                });
             // The data update service makes its own HTTP client, which
             // does not follow redirects.
             var updateService = new DataUpdateService(
@@ -441,12 +447,11 @@ namespace FiftyOne.Pipeline.Web.Framework
                 filler.AddSessionToEvidence(session);
             }
 
-            // Add form parameters to the evidence. Reading the form parses
-            // the body, so it is read only when something wants evidence
-            // under the prefix the parameters go under.
+            // Add form parameters to the evidence, where one of their keys
+            // might be wanted.
             if (request.HttpMethod == Shared.Constants.METHOD_POST &&
                 FormContentType.IsForm(request.ContentType) &&
-                filler.WantsAnyWithPrefix(Core.Constants.EVIDENCE_QUERY_PREFIX))
+                filler.WantsAny(QueryPrefix))
             {
                 filler.CheckAndAddParameters(QueryPrefix, request.Form);
             }
@@ -547,53 +552,66 @@ namespace FiftyOne.Pipeline.Web.Framework
                 _values != null || _evidenceKeyFilter.Include(key);
 
             /// <summary>
-            /// True if a value for some key under the prefix could be kept,
-            /// such as 'query' for the parameters of a form.
+            /// True if a value whose key starts with the prefix might be
+            /// kept. An error from the filter gives true, so the filter is
+            /// asked about each key instead.
             /// </summary>
-            /// <param name="prefix">
-            /// The prefix, without the separator that follows it.
-            /// </param>
-            /// <returns>True if a value could be kept.</returns>
-            public bool WantsAnyWithPrefix(string prefix) =>
-                _values != null ||
-                _evidenceKeyFilter.IncludesAnyWithPrefix(prefix);
-
-            /// <summary>
-            /// Check if the given key is needed by the given flowdata.
-            /// If it is then add it as evidence.
-            /// </summary>
-            /// <param name="key">
-            /// The evidence key
-            /// </param>
-            /// <param name="value">
-            /// The evidence value
-            /// </param>
-            public void CheckAndAdd(string key, object value)
+            internal bool WantsAny(string prefix)
             {
+                if (_values != null)
+                {
+                    return true;
+                }
                 try
                 {
-                    if (_values != null)
-                    {
-                        _values[key] = value;
-                    }
-                    else if (_evidenceKeyFilter.Include(key))
-                    {
-                        _flowData.AddEvidence(key, value);
-                    }
+                    return _evidenceKeyFilter.MightIncludeAny(prefix);
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    AddError(ex);
+                    return true;
                 }
             }
 
             /// <summary>
-            /// True if a value for the key would be kept. An error from the
-            /// filter is kept in <see cref="Errors"/>, as
-            /// <see cref="CheckAndAdd(string, object)"/> keeps it, and the
-            /// key is not wanted.
+            /// True if a value for the key made of the prefix and the name
+            /// would be kept. For a flow data, the key is only built where the
+            /// filter has to see it. An error from the filter about the whole
+            /// key is recorded, and the value is not kept.
             /// </summary>
-            private bool TryWants(string key)
+            private bool Wants(string prefix, string name, out string key)
+            {
+                key = null;
+                if (_values == null && MightWant(prefix, name) == false)
+                {
+                    return false;
+                }
+                key = prefix + name;
+                return Accepts(key);
+            }
+
+            /// <summary>
+            /// True if the key made of the prefix and the name might be
+            /// kept. An error from the filter gives true, so the filter is
+            /// asked about the whole key instead.
+            /// </summary>
+            private bool MightWant(string prefix, string name)
+            {
+                try
+                {
+                    return _evidenceKeyFilter.MightInclude(
+                        prefix, name ?? string.Empty);
+                }
+                catch (Exception)
+                {
+                    return true;
+                }
+            }
+
+            /// <summary>
+            /// True if a value for the key would be kept, with an error from
+            /// the filter recorded.
+            /// </summary>
+            private bool Accepts(string key)
             {
                 try
                 {
@@ -607,8 +625,7 @@ namespace FiftyOne.Pipeline.Web.Framework
             }
 
             /// <summary>
-            /// Keep the value of a key that <see cref="TryWants"/> has
-            /// accepted.
+            /// Keep the value of a key that is wanted.
             /// </summary>
             private void Add(string key, object value)
             {
@@ -629,6 +646,9 @@ namespace FiftyOne.Pipeline.Web.Framework
                 }
             }
 
+            /// <summary>
+            /// Record an error, for the caller to add to the flow data.
+            /// </summary>
             private void AddError(Exception ex)
             {
                 if (_errors is null)
@@ -636,6 +656,24 @@ namespace FiftyOne.Pipeline.Web.Framework
                     _errors = new List<Exception>();
                 }
                 _errors.Add(ex);
+            }
+
+            /// <summary>
+            /// Check if the given key is needed by the given flowdata.
+            /// If it is then add it as evidence.
+            /// </summary>
+            /// <param name="key">
+            /// The evidence key
+            /// </param>
+            /// <param name="value">
+            /// The evidence value
+            /// </param>
+            public void CheckAndAdd(string key, object value)
+            {
+                if (Accepts(key))
+                {
+                    Add(key, value);
+                }
             }
 
             /// <summary>
@@ -652,19 +690,32 @@ namespace FiftyOne.Pipeline.Web.Framework
                 CheckAndAdd(
                     Core.Constants.EVIDENCE_SESSION_KEY,
                     new AspFrameworkSession(session));
-                CheckAndAddAll(prefix, session.Keys, (k) => session[k]);
+                var wantsSession = WantsAny(prefix);
+                foreach (string name in session.Keys)
+                {
+                    // Each value is read whether or not it is wanted, as
+                    // the session can take note that it was used.
+                    var value = session[name];
+                    if (wantsSession && Wants(prefix, name, out var key))
+                    {
+                        Add(key, value);
+                    }
+                }
             }
 
             /// <summary>
-            /// Convenience loop wrapper for enumerable of keys
+            /// Convenience loop wrapper for enumerable of keys. The value
+            /// is only asked for where its key is wanted.
             /// </summary>
             public void CheckAndAddAll(string keyPrefix, System.Collections.IEnumerable keys, Func<string, object> valueGetter)
             {
+                if (WantsAny(keyPrefix) == false)
+                {
+                    return;
+                }
                 foreach (string k in keys)
                 {
-                    // The value is read only once the key is wanted.
-                    var key = keyPrefix + k;
-                    if (TryWants(key))
+                    if (Wants(keyPrefix, k, out var key))
                     {
                         Add(key, valueGetter(k));
                     }
@@ -690,6 +741,10 @@ namespace FiftyOne.Pipeline.Web.Framework
                 string keyPrefix,
                 NameValueCollection parameters)
             {
+                if (WantsAny(keyPrefix) == false)
+                {
+                    return;
+                }
                 foreach (string name in parameters.Keys)
                 {
                     if (name == null)
@@ -697,17 +752,15 @@ namespace FiftyOne.Pipeline.Web.Framework
                         foreach (var bare in
                             parameters.GetValues(name) ?? new string[0])
                         {
-                            CheckAndAdd(keyPrefix + bare, string.Empty);
+                            if (Wants(keyPrefix, bare, out var bareKey))
+                            {
+                                Add(bareKey, string.Empty);
+                            }
                         }
                     }
-                    else
+                    else if (Wants(keyPrefix, name, out var key))
                     {
-                        // The value is read only once the key is wanted.
-                        var key = keyPrefix + name;
-                        if (TryWants(key))
-                        {
-                            Add(key, parameters[name]);
-                        }
+                        Add(key, parameters[name]);
                     }
                 }
             }
@@ -743,7 +796,7 @@ namespace FiftyOne.Pipeline.Web.Framework
             /// <summary>
             /// Add the method, the path and the whole query string of the
             /// request to the evidence, exactly as the request carried
-            /// them.
+            /// them, and the scheme of the connection it arrived on.
             /// </summary>
             /// <remarks>
             /// These are only added where an element in the pipeline has
@@ -762,9 +815,13 @@ namespace FiftyOne.Pipeline.Web.Framework
             /// closest the framework can give.
             /// </para>
             /// <para>
-            /// All three are added together, with an empty query string
+            /// All are added together, with an empty query string
             /// where the request carried none, so that a missing key always
             /// means this integration did not supply the request line.
+            /// </para>
+            /// <para>
+            /// The scheme is what 'IsSecureConnection' gives and never what
+            /// a header says.
             /// </para>
             /// </remarks>
             public void AddRequestLineToEvidence(HttpRequest request)
@@ -774,6 +831,15 @@ namespace FiftyOne.Pipeline.Web.Framework
                     CheckAndAdd(
                         Core.Constants.EVIDENCE_REQUEST_METHOD_KEY,
                         request.HttpMethod ?? string.Empty);
+                }
+                // A request object made by hand has no headers and came over
+                // no connection, so it has no scheme either.
+                if (Wants(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY) &&
+                    request.Headers.Count > 0)
+                {
+                    CheckAndAdd(
+                        Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                        request.IsSecureConnection ? "https" : "http");
                 }
 
                 // The path and the query are split out of the request

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -79,14 +79,22 @@ namespace FiftyOne.Pipeline.Web
             services.AddOptions<PipelineWebIntegrationOptions>()
                 .Configure(o => BindWebIntegrationOptions(configuration, o));
 
-            // The FiftyOneJS view is compiled into this assembly, so MVC
-            // finds it with the view component and nothing is compiled when
-            // the app runs. MVC is still added here, as apps that use the
-            // package have relied on it to add MVC for them.
-            services.AddMvc();
+            // MVC is added here, with Razor runtime compilation for every
+            // view in the app, because apps that use the package rely on it
+            // for both. The FiftyOneJS view is compiled into this assembly,
+            // so it needs no file provider and is not compiled when the app
+            // runs. Microsoft marks the runtime compilation types obsolete
+            // from .NET 10 (ASPDEPR003), and runtime compilation stays on for
+            // the apps that rely on it.
+            services.AddMvc().AddRazorRuntimeCompilation();
 
             // Set up our DI mappings
-            services.AddSingleton<HttpClient>();
+            // The HTTP client the Pipeline's elements call the cloud with,
+            // which does not follow redirects.
+            services.AddSingleton(_ => new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+            }));
             services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
             services.AddSingleton<IFlowDataProvider, FlowDataProvider>();
             services.AddSingleton<IClientsidePropertyService,
@@ -216,7 +224,7 @@ namespace FiftyOne.Pipeline.Web
             if (options.ClientSideEvidenceEnabled)
             {
                 // Client-side evidence is enabled so make sure the 
-                // JsonBuilderElement and JavaScriptBundlerElement has been 
+                // JsonBuilderElement and JavaScriptBuilderElement have been 
                 // included.
                 AddJsElements(options);
             }

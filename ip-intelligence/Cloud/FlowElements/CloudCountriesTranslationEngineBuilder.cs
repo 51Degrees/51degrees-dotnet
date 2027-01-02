@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 using FiftyOne.IpIntelligence.Cloud.Data;
+using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Data;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
@@ -35,7 +36,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
     /// for IP intelligence country name translations.
     /// </summary>
     public class CloudCountriesTranslationEngineBuilder
-        : AspectEngineBuilderBase<
+        : CloudAspectEngineBuilderBase<
             CloudCountriesTranslationEngineBuilder,
             CloudCountriesTranslationEngine>
     {
@@ -48,6 +49,7 @@ namespace FiftyOne.IpIntelligence.Cloud.FlowElements
         /// The factory to use when creating a logger.
         /// </param>
         public CloudCountriesTranslationEngineBuilder(ILoggerFactory loggerFactory)
+            : base(loggerFactory)
         {
             _loggerFactory = loggerFactory;
         }

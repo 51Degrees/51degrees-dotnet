@@ -160,7 +160,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This method should be overridden in the class derived from CloudAspectEngineBase class. The implementation should use the &apos;json&apos; parameter to populate the &apos;aspectData&apos; accordingly. This method will be called by the CloudAspectEngine.ProcessEngine() method after it has successfully retrieved the JsonResponse from the CloudRequestEngine..
+        ///   Looks up a localized string similar to ProcessCloudEngine(IFlowData, T, IReadOnlyDictionary&lt;string, JToken&gt;) should be overridden in the class derived from CloudAspectEngineBase class. The implementation should use the &apos;response&apos; parameter to populate the &apos;aspectData&apos; accordingly. This method will be called by the CloudAspectEngine.ProcessEngine() method after it has successfully retrieved the response from the CloudRequestEngine..
         /// </summary>
         internal static string ProcessCloudEngineNotImplemented {
             get {
@@ -168,6 +168,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; ignores the cache it was given, because a cloud engine takes its results from the Cloud Request Engine.
+        /// </summary>
+        internal static string WarningCloudEngineCacheIgnored {
+            get {
+                return ResourceManager.GetString("WarningCloudEngineCacheIgnored", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to SetCacheSize is ignored on &apos;{0}&apos;, because a cloud engine takes its results from the Cloud Request Engine.
+        /// </summary>
+        internal static string WarningCloudEngineCacheSizeIgnored {
+            get {
+                return ResourceManager.GetString("WarningCloudEngineCacheSizeIgnored", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to The cloud service did not return the requested properties {0} in its answer.
         /// </summary>

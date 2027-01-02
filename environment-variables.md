@@ -29,6 +29,7 @@ and is in neither of the last two tables.
 | Name | What it holds | Default when it is not set |
 | --- | --- | --- |
 | `_51DEGREES_CLOUD_ENDPOINT` | The address of the cloud service to call, ending `/api/v4/` | The public cloud service |
+| `_51DEGREES_CLOUD_TIMEOUT_SECONDS` | How many seconds a Device Detection cloud console example waits for each request, as a whole number above 0. The packages do not read it. | Two seconds |
 | `_51DEGREES_DD_PATH` | The path of a Device Detection data file | The free file in `cxx/data/device-detection` |
 | `_51DEGREES_IPI_PATH` | The path of an IP Intelligence data file | The free file in `cxx/data/ip-intelligence` |
 | `_51DEGREES_EVIDENCE_YAML` | The path of a YAML evidence file for the on-premise example tests | `20000 Evidence Records.yml` for Device Detection and `evidence.yml` for IP Intelligence, found by name under `cxx/data` |
@@ -36,6 +37,11 @@ and is in neither of the last two tables.
 | `_51DEGREES_EXAMPLE_HTTPS_PORTS` | The HTTPS ports a web example listens on | 5001 and 5002 |
 | `_51DEGREES_EXAMPLE_URL` | The address of a web example that is already running, which the browser test suite, [selenium-api-tests](https://github.com/51Degrees/selenium-api-tests), drives | The suite launches an example of its own |
 | `_51DEGREES_EXAMPLE_LANG` | The language of the web example the browser test suite drives | `dotnet` |
+| `_51DEGREES_JA4_HEADER` | The request header in which the Human Confidence JA4 gate example finds the visitor's JA4, set by the TLS terminator or load balancer in front of it | No JA4 is sent |
+| `_51DEGREES_H2_HEADER` | The request header in which the Human Confidence JA4 gate example finds the visitor's HTTP/2 settings | No HTTP/2 settings are sent |
+| `_51DEGREES_GA4_MEASUREMENT_ID` | The GA4 measurement ID, `G-...`, to which the Human Confidence step 1 gate example sends the level | Nothing is sent to GA4 |
+| `_51DEGREES_GA4_API_SECRET` | A Measurement Protocol API secret for that GA4 stream, which stays on the gate's server | Nothing is sent to GA4 |
+| `_51DEGREES_GA4_ENDPOINT` | The Measurement Protocol address the Human Confidence step 1 gate example sends to, such as Google's validation server, `https://www.google-analytics.com/debug/mp/collect` | `https://www.google-analytics.com/mp/collect` |
 | `_51DEGREES_RUN_NETWORK_TESTS` | Set to 1 to let the agent signature tests fetch live key directories | The tests that need the network are skipped |
 | `_51DEGREES_TEST_FILTER` | A pattern of the test assemblies the CI scripts run | Every test assembly |
 | `_51DEGREES_ALLOW_VERSION_BUMP` | `true` to let a publish move a package's major or minor number, read by common-ci's version check | The move is refused |
@@ -85,6 +91,7 @@ reach only the workflow that names them.
 | `CLOUD_STAGING_ENDPOINT` | The address of the staging cloud service, ending `/api/v4/`. An organization variable. It has no default. | `.github/workflows/cloud-human-confidence.yml`, and the Human Confidence tests in the `CloudStaging` category |
 | `RESOURCE_KEY_BESPOKE_STAGING` | A resource key that carries every property and that the staging cloud resolves. An organization secret. | `.github/workflows/cloud-human-confidence.yml`, and the Human Confidence tests in the `CloudStaging` category |
 | `LIVE_CLOUD_TESTS` | `false` on a build entry that leaves out the live cloud tests. `ci/setup-environment.ps1` sets it from `LiveCloudTests` in `ci/options.json`, and removes the resource keys there too. | The tests that run the cloud web examples, which skip when it is `false` |
+| `CACHE_ENCRYPTION_KEY` | The key common-ci's fetch-assets action decrypts its shared daily copy of the data files with. An organization secret. | The Fetch the data files step in `.github/workflows/examples-published.yml` |
 
 ## Names other tools define
 
@@ -96,13 +103,15 @@ These are read or set under the name the tool gives them.
 | `CHROME_BIN` | Chrome and the tools that start it |
 | `CHROMEWEBDRIVER` | The GitHub runner images |
 | `DOTNET_CLI_TELEMETRY_OPTOUT` | The .NET SDK |
+| `DOTNET_MultiCoreJitMinNumCpus` | The .NET runtime |
 | `DOTNET_NOLOGO` | The .NET SDK |
 | `GITHUB_ACTIONS` | GitHub Actions |
 | `GITHUB_JOB` | GitHub Actions |
+| `GITHUB_STEP_SUMMARY` | GitHub Actions |
 | `PATH` | The operating system |
 | `ProgramFiles` | Windows |
 | `PSModulePath` | PowerShell |
 | `RUNNER_TEMP` | GitHub Actions |
-| `SE_BROWSER_VERSION` | Selenium |
 | `SE_SKIP_DRIVER_IN_PATH` | Selenium |
 | `windir` | Windows |
+| `XDG_CACHE_HOME` | The XDG Base Directory Specification |

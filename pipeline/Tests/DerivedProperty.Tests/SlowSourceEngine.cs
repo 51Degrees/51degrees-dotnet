@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -51,6 +51,47 @@ public class SlowSourceData : AspectDataBase
         IAspectEngine engine)
         : base(logger, pipeline, engine)
     {
+    }
+}
+
+/// <summary>
+/// Aspect data for <see cref="SlowSourceEngine"/> that also offers its
+/// values as the strings it stored. As device detection does, the stored
+/// string is read as it stands, without waiting for lazy loading.
+/// </summary>
+public class SlowStringSourceData : SlowSourceData, IProvidesValuesAsString
+{
+    /// <summary>
+    /// Constructor
+    /// </summary>
+    /// <param name="logger">The logger for the new instance to use.</param>
+    /// <param name="pipeline">The pipeline the data belongs to.</param>
+    /// <param name="engine">The engine that creates the data.</param>
+    public SlowStringSourceData(
+        ILogger<AspectDataBase> logger,
+        IPipeline pipeline,
+        IAspectEngine engine)
+        : base(logger, pipeline, engine)
+    {
+    }
+
+    /// <summary>
+    /// The value as it stands, written as a string, or no value where the
+    /// engine has not written it yet.
+    /// </summary>
+    /// <param name="propertyName">The property to read.</param>
+    /// <returns>The stored string, or no value.</returns>
+    IAspectPropertyValue<string> IProvidesValuesAsString.GetValueAsString(
+        string propertyName)
+    {
+        if (TryGetValue(propertyName, out object value) && value != null)
+        {
+            return new AspectPropertyValue<string>(value.ToString());
+        }
+        return new AspectPropertyValue<string>
+        {
+            NoValueMessage = "property not present on this request"
+        };
     }
 }
 

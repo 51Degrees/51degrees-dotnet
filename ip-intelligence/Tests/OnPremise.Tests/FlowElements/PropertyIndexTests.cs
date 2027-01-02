@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -26,6 +26,8 @@ using FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines;
 using FiftyOne.Pipeline.Engines.Data;
+using FiftyOne.Pipeline.Engines.Services;
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -112,6 +114,31 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.FlowElements
             using (var context = NewContext(BuildNames))
             {
                 AssertReadsGoByIndex(context);
+            }
+        }
+
+        /// <summary>
+        /// Results are read at the positions of the engine that made them,
+        /// also where another engine made the data they are in, as the
+        /// engines in one pipeline share it.
+        /// </summary>
+        [TestMethod]
+        public void PropertyIndex_ResultsReadByTheirOwnEngine()
+        {
+            using (var other = NewContext(BuildNames.Reverse().ToArray()))
+            using (var context = NewContext(BuildNames))
+            {
+                var name = context.Read(d => d.RegisteredName);
+                var country = context.Read(d => d.RegisteredCountry);
+                Assert.IsTrue(name.HasValue, name.NoValueMessage);
+                Assert.IsTrue(country.HasValue, country.NoValueMessage);
+
+                Assert.AreEqual(
+                    name.Value,
+                    context.Read(d => d.RegisteredName, other.Engine).Value);
+                Assert.AreEqual(
+                    country.Value,
+                    context.Read(d => d.RegisteredCountry, other.Engine).Value);
             }
         }
 
@@ -369,10 +396,22 @@ namespace FiftyOne.IpIntelligence.OnPremise.Tests.FlowElements
             }
 
             public IAspectPropertyValue<string> Read(
-                Func<IIpIntelligenceData, IAspectPropertyValue<string>> read)
+                Func<IIpIntelligenceData, IAspectPropertyValue<string>> read,
+                IpiOnPremiseEngine dataFrom = null)
             {
                 using (var flowData = _pipeline.CreateFlowData())
                 {
+                    if (dataFrom != null)
+                    {
+                        // The data the engine finds is another engine's.
+                        flowData.GetOrAdd(
+                            Engine.ElementDataKey,
+                            pipeline => new IpDataOnPremise(
+                                _logger.CreateLogger<AspectDataBase>(),
+                                pipeline,
+                                dataFrom,
+                                MissingPropertyService.Instance));
+                    }
                     flowData.AddEvidence("query.client-ip", TestIp);
                     flowData.Process();
                     return read(flowData.Get<IIpIntelligenceData>());

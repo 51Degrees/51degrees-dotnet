@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -98,6 +98,13 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.Metadata
                     // The CloudRequestEngine is actually taking the evidence values and passing
                     // them to the cloud, so that's the engine we want the keys from.
                     OutputEvidenceKeyDetails(pipeline.GetElement<CloudRequestEngine>(), output);
+                    // HardwareVendor needs a paid resource key. When the key
+                    // in use lacks it, say how to get it.
+                    if (ExampleUtils.LacksPaidProperties(pipeline))
+                    {
+                        ExampleUtils.WritePaidKeyNote(
+                            output, ContentSlug, ExampleUtils.PAID_PROPERTY);
+                    }
                 }
             }
 
@@ -177,7 +184,11 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.Metadata
             }
             else
             {
-                new Example().Run(resourceKey, loggerFactory, Console.Out);
+                new Example().Run(
+                    resourceKey,
+                    loggerFactory,
+                    Console.Out,
+                    ExampleUtils.GetCloudTimeoutFromEnv());
             }
 
             // Dispose the logger to ensure any messages get flushed

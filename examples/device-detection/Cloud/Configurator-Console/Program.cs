@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -111,6 +111,19 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.Configurator
                     var device = data.Get<IDeviceData>();
 
                     output.WriteLine($"device.IsMobile: {device.IsMobile.Value}");
+
+                    // HardwareVendor needs a paid resource key. When the key
+                    // in use lacks it, say how to get it.
+                    if (ExampleUtils.LacksPaidProperties(_pipeline))
+                    {
+                        ExampleUtils.WritePaidKeyNote(
+                            output, ContentSlug, ExampleUtils.PAID_PROPERTY);
+                    }
+                    else
+                    {
+                        output.WriteLine("device.HardwareVendor: " +
+                            device.HardwareVendor.GetHumanReadable());
+                    }
                 }
             }
 
@@ -193,7 +206,10 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.Configurator
             string resourceKey = args.Length > 0 ? args[0] :
                 ExampleUtils.GetResourceKeyFromEnv();
 
-            Example.Run(resourceKey, Console.Out);
+            Example.Run(
+                resourceKey,
+                Console.Out,
+                ExampleUtils.GetCloudTimeoutFromEnv());
 
             ExampleUtils.WriteFindOutMore(
                 Console.Out, ContentSlug, onPremise: false);

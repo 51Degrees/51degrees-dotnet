@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -33,7 +33,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
     /// The specification requires rsa-pss-sha512 to be verified. On .NET
     /// Framework, which loads the netstandard2.0 build, RSA.Create() gives
     /// an RSA that cannot verify PSS padding, so these tests run on .NET
-    /// Framework as well as on net8.0.
+    /// Framework as well as on net10.0.
     /// </summary>
     [TestClass]
     public class RsaPssTests
@@ -139,6 +139,101 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
                     Constants.REASON_SIGNATURE_MISMATCH,
                     result.AgentSignatureReason.Value,
                     "Expected the SignatureMismatch reason. " +
+                    Describe(result));
+            }
+        }
+
+        /// <summary>
+        /// An RSA key of 2048 to 8192 bits is checked, and a request signed
+        /// with it reads Verified. A shorter or larger key is not used, so
+        /// a request signed with it reads Invalid with the SignatureMismatch
+        /// reason. The shorter key is 1536 bits, because RSA-PSS with SHA-512
+        /// and a 64 byte salt cannot sign with a 1024 bit key.
+        /// </summary>
+        /// <param name="fixture">The test key's fixture file.</param>
+        /// <param name="keyId">The key's 'kid'.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow("rsapss-8192.json", "rsa-8192",
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("rsapss-8256.json", "rsa-8256",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("rsapss-1536.json", "rsa-1536",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOfAnotherSizeIsNotUsed(
+            string fixture,
+            string keyId,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText(fixture);
+            using (var harness = StandardHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = keyId,
+                        Algorithm = Algorithm,
+                    }));
+
+                Assert.AreEqual(status, result.AgentSignature.Value,
+                    Describe(result));
+                Assert.AreEqual(reason, result.AgentSignatureReason.Value,
+                    Describe(result));
+            }
+        }
+
+        /// <summary>
+        /// A key whose modulus is empty or zero, or whose exponent is
+        /// empty, one byte longer than the limit, or 1, is not
+        /// used, so the signature reads Invalid with the SignatureMismatch
+        /// reason. The first row is the 8192 bit test key as it is.
+        /// </summary>
+        /// <param name="member">The key member to replace, or null.</param>
+        /// <param name="value">The member's value, base64url.</param>
+        /// <param name="status">The status expected.</param>
+        /// <param name="reason">The reason expected.</param>
+        [TestMethod]
+        [DataRow(null, null,
+            Constants.STATUS_VERIFIED, Constants.REASON_VERIFIED)]
+        [DataRow("e", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQAAAAE",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("e", "AQ",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        [DataRow("n", "AAAA",
+            Constants.STATUS_INVALID, Constants.REASON_SIGNATURE_MISMATCH)]
+        public void AnRsaKeyOutsideTheLimitsIsNotUsed(
+            string member,
+            string value,
+            string status,
+            string reason)
+        {
+            var key = Fixtures.ReadText("rsapss-8192.json");
+            using (var harness = StandardHarness.Create())
+            {
+                harness.Handler.AddDirectory(
+                    Fixtures.SignatureAgentDirectoryUrl,
+                    RequestSigner.PublicPart(key, member, value));
+                var result = harness.ProcessSigned(RequestSigner.Sign(
+                    new SigningOptions
+                    {
+                        KeyJson = key,
+                        KeyId = "rsa-8192",
+                        Algorithm = Algorithm,
+                    }));
+
+                Assert.AreEqual(status, result.AgentSignature.Value,
+                    Describe(result));
+                Assert.AreEqual(reason, result.AgentSignatureReason.Value,
                     Describe(result));
             }
         }

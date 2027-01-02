@@ -4,6 +4,12 @@
     <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
     <Platforms>AnyCPU</Platforms>	
 	
+    <!--
+      A shared project for the tests and examples of this repository, which
+      reference it by path. It is not published.
+    -->
+    <IsPackable>false</IsPackable>
+
 	<!-- NuGet package properties -->
 	<PackageId>FiftyOne.Pipeline.Engines.TestHelpers</PackageId>
 	<Title>Helper classes to assist with writing unit tests for engines for the 51Degrees Pipeline API</Title>
@@ -26,7 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Engines\FiftyOne.Pipeline.Engines.csproj" />
+    <FiftyOneReference Include="FiftyOne.Pipeline.Engines" ProjectPath="..\Engines\FiftyOne.Pipeline.Engines.csproj" Version="$(_51DEGREES_PIPELINE_ENGINES_VERSION)" />
   </ItemGroup>
 
   <ItemGroup>

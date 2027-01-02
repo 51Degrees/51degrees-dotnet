@@ -140,5 +140,14 @@ namespace FiftyOne.Pipeline.Web.Shared {
                 return ResourceManager.GetString("MessageJavaScriptCachingError", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A Flow Element's Evidence filter could not say whether it might accept keys with a prefix. It is asked about each key instead..
+        /// </summary>
+        public static string MessagePrefixError {
+            get {
+                return ResourceManager.GetString("MessagePrefixError", resourceCulture);
+            }
+        }
     }
 }

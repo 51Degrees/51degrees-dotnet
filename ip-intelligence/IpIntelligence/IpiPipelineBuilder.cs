@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -53,7 +53,14 @@ namespace FiftyOne.IpIntelligence
             ILoggerFactory loggerFactory) :
             this(
                 loggerFactory,
-                new HttpClient(),
+                // The cloud request engine's HTTP client does not follow
+                // redirects. The client disposes the handler.
+#pragma warning disable CA2000 // Dispose objects before losing scope
+                new HttpClient(new HttpClientHandler
+                {
+                    AllowAutoRedirect = false,
+                }),
+#pragma warning restore CA2000 // Dispose objects before losing scope
                 // The data update service makes its own HTTP client, which
                 // does not follow redirects.
                 new DataUpdateService(

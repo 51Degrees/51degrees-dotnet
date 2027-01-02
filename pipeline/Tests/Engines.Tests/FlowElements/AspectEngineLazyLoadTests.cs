@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,25 +29,41 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
 {
     [TestClass]
-    // These tests depend on timing, so run them on their own.
-    [DoNotParallelize]
     public class AspectEngineLazyLoadTests
     {
         private EmptyEngine _engine;
 
         private TestLoggerFactory _loggerFactory;
-#if DEBUG
-        private int _timeoutMS = 3000;
-#else
-        private int _timeoutMS = 2000;
-#endif
+
+        /// <summary>
+        /// How long a test waits for a step before it reads as a hang. It is
+        /// also the lazy loading timeout in the tests that are not about the
+        /// timeout.
+        /// </summary>
+        private const int HangGuardMS = 60000;
+
+        /// <summary>
+        /// The lazy loading timeout in the tests that let it run out. The
+        /// engine is held for all of it, so its length does not matter.
+        /// </summary>
+        private const int ShortTimeoutMS = 50;
+
+        /// <summary>
+        /// Holds an engine given to <see cref="Hold"/> part way through its
+        /// processing, after it has set the first value and before the
+        /// second, until the test sets it.
+        /// </summary>
+        private readonly ManualResetEventSlim _gate =
+            new ManualResetEventSlim(false);
+
+        private readonly List<EmptyEngine> _engines = new List<EmptyEngine>();
+
         private CancellationTokenSource _cancellationTokenSource = 
             new CancellationTokenSource();
 
@@ -55,15 +71,94 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
         public void Init()
         {
             _loggerFactory = new TestLoggerFactory();
-            _engine = new EmptyEngineBuilder(_loggerFactory)
-                .SetLazyLoading(new LazyLoadingConfiguration(_timeoutMS, 
-                    _cancellationTokenSource.Token))
-                .Build();
+            _engine = Build(new LazyLoadingConfiguration(HangGuardMS,
+                    _cancellationTokenSource.Token));
         }
+
+        /// <summary>
+        /// Builds an engine that is disposed when the test ends. One that
+        /// is not logs a warning when it is collected, which could be
+        /// during the test.
+        /// </summary>
+        private EmptyEngine Build(LazyLoadingConfiguration configuration)
+        {
+            var engine = new EmptyEngineBuilder(_loggerFactory)
+                .SetLazyLoading(configuration)
+                .Build();
+            _engines.Add(engine);
+            return engine;
+        }
+
+        private void Hold(EmptyEngine engine)
+        {
+            engine.OnWillDelayProcessEngine += () => _gate.Wait();
+        }
+
+        /// <summary>
+        /// Fails unless the call returns while the engine is held. What the
+        /// call throws is thrown here.
+        /// </summary>
+        private void AssertReturnsWhileHeld(Action call)
+        {
+            Exception error = null;
+            var thread = new Thread(() =>
+            {
+                try { call(); }
+                catch (Exception e) { error = e; }
+            }) { IsBackground = true };
+            thread.Start();
+            var returned = thread.Join(HangGuardMS);
+            if (returned == false)
+            {
+                _gate.Set();
+                thread.Join();
+            }
+            Assert.IsTrue(returned,
+                "The call waited for the engine to finish processing.");
+            if (error != null)
+            {
+                ExceptionDispatchInfo.Capture(error).Throw();
+            }
+        }
+
+        /// <summary>
+        /// Fails unless the read waits while the engine is held, then lets
+        /// the engine finish and returns what was read.
+        /// </summary>
+        private T AssertWaitsForTheEngine<T>(Func<T> read)
+        {
+            T value = default;
+            Exception error = null;
+            var thread = new Thread(() =>
+            {
+                try { value = read(); }
+                catch (Exception e) { error = e; }
+            }) { IsBackground = true };
+            thread.Start();
+            SpinWait.SpinUntil(
+                () => thread.IsAlive == false || IsWaiting(thread),
+                HangGuardMS);
+            var waited = thread.IsAlive;
+            _gate.Set();
+            thread.Join();
+            Assert.IsNull(error, $"The read failed. {error}");
+            Assert.IsTrue(waited,
+                "The read did not wait for the engine to finish processing.");
+            return value;
+        }
+
+        private static bool IsWaiting(Thread thread) =>
+            (thread.ThreadState & ThreadState.WaitSleepJoin)
+                != 0;
 
         [TestCleanup]
         public void Cleanup()
         {
+            _gate.Set();
+            foreach (var engine in _engines)
+            {
+                engine.Dispose();
+            }
             for(int i = 0, n = _loggerFactory.Loggers.Count; i < n; ++i)
             {
                 foreach (var entry in _loggerFactory.Loggers[i].ExtendedEntries)
@@ -84,13 +179,19 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
         /// 1. The process method returns immediately.
         /// 2. Getting the value from the engine data will cause the 
         /// process to wait until processing has finished.
+        /// Both hold with and without a cancellation token.
         /// </summary>
         [TestMethod]
-        public void AspectEngineLazyLoad_Process()
+        [DataRow(true)]
+        [DataRow(false)]
+        public void AspectEngineLazyLoad_Process(bool withToken)
         {
             // Arrange
-            // Set the process time to half of the configured timeout
-            _engine.SetProcessCost(TimeSpan.TicksPerMillisecond * (_timeoutMS / 2));
+            if (withToken == false)
+            {
+                _engine = Build(new LazyLoadingConfiguration(HangGuardMS));
+            }
+            Hold(_engine);
 
             // Act
             var evidence = new Dictionary<string, object>()
@@ -113,20 +214,16 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
                 });
             var data = mockData.Object;
 
-            // Process the data.
-            _engine.Process(data);
-            // Check that the task is not complete when process returns.
-            bool processReturnedBeforeTaskComplete = 
-                engineData.ProcessTask.IsCompleted == false;
+            // Process the data. This returns before the task is complete.
+            AssertReturnsWhileHeld(() => _engine.Process(data));
+            Assert.IsFalse(engineData.ProcessTask.IsCompleted);
 
             // Assert
-            Assert.AreEqual(2, engineData.ValueTwo);
+            Assert.AreEqual(2,
+                AssertWaitsForTheEngine(() => engineData.ValueTwo));
             // Check that the task is now complete (because the code to get
             // the property value will wait until it is complete)
-            bool valueReturnedAfterTaskComplete =
-                engineData.ProcessTask.IsCompleted == true;
-            Assert.IsTrue(processReturnedBeforeTaskComplete);
-            Assert.IsTrue(valueReturnedAfterTaskComplete);
+            Assert.IsTrue(engineData.ProcessTask.IsCompleted);
         }
 
         /// <summary>
@@ -137,8 +234,10 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
         public void AspectEngineLazyLoad_PropertyTimeout()
         {
             // Arrange
-            // Set the process time to double the configured timeout
-            _engine.SetProcessCost(TimeSpan.TicksPerMillisecond * (_timeoutMS * 2));
+            // An engine that is held for longer than its timeout.
+            _engine = Build(new LazyLoadingConfiguration(ShortTimeoutMS,
+                    _cancellationTokenSource.Token));
+            Hold(_engine);
 
             // Act
             var evidence = new Dictionary<string, object>()
@@ -162,13 +261,14 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
             var data = mockData.Object;
 
             // Process the data
-            _engine.Process(data);
+            AssertReturnsWhileHeld(() => _engine.Process(data));
             // Attempt to get the value. This should cause the timeout
             // to be triggered.
             Assert.ThrowsExactly<TimeoutException>(() =>
-            {
-                var result = engineData.ValueTwo;
-            });
+                AssertReturnsWhileHeld(() =>
+                {
+                    var result = engineData.ValueTwo;
+                }));
         }
 
         /// <summary>
@@ -181,12 +281,10 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
         {
             // Arrange
             // An engine whose lazy loading has a timeout but no
-            // cancellation token, with the process time set to double the
+            // cancellation token, and that is held for longer than the
             // timeout.
-            var engine = new EmptyEngineBuilder(_loggerFactory)
-                .SetLazyLoading(new LazyLoadingConfiguration(_timeoutMS))
-                .Build();
-            engine.SetProcessCost(TimeSpan.TicksPerMillisecond * (_timeoutMS * 2));
+            var engine = Build(new LazyLoadingConfiguration(ShortTimeoutMS));
+            Hold(engine);
 
             // Act
             var evidence = new Dictionary<string, object>()
@@ -210,13 +308,14 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
             var data = mockData.Object;
 
             // Process the data
-            engine.Process(data);
+            AssertReturnsWhileHeld(() => engine.Process(data));
             // Attempt to get the value. This should cause the timeout to be
             // triggered, and not fail on the absent cancellation token.
             Assert.ThrowsExactly<TimeoutException>(() =>
-            {
-                var result = engineData.ValueTwo;
-            });
+                AssertReturnsWhileHeld(() =>
+                {
+                    var result = engineData.ValueTwo;
+                }));
         }
 
         /// <summary>
@@ -228,8 +327,7 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
         public void AspectEngineLazyLoad_ProcessCancelled()
         {
             // Arrange
-            // Set the process time to the configured timeout
-            _engine.SetProcessCost(TimeSpan.TicksPerMillisecond * _timeoutMS);
+            Hold(_engine);
 
             // Act
             var evidence = new Dictionary<string, object>()
@@ -253,27 +351,16 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
             var data = mockData.Object;
 
             // Process the data
-            _engine.Process(data);
+            AssertReturnsWhileHeld(() => _engine.Process(data));
 
-            // Ideally, start a new task that will wait a short time and
-            // then trigger the cancellation token.
-            // If we've only got one core to work with then this approach
-            // can cause the test to fail as the cancellation task may
-            // not get run in time.
-            // If we only have one core then just trigger cancellation
-            // up-front.
-            if (Environment.ProcessorCount > 1)
+            // Cancel once this thread is waiting for the value. The engine
+            // is held, so only the cancellation can end the wait.
+            var reader = Thread.CurrentThread;
+            new Thread(() =>
             {
-                Task.Run(() =>
-                {
-                    Task.Delay(_timeoutMS / 10);
-                    _cancellationTokenSource.Cancel();
-                });
-            }
-            else
-            {
+                SpinWait.SpinUntil(() => IsWaiting(reader), HangGuardMS);
                 _cancellationTokenSource.Cancel();
-            }
+            }) { IsBackground = true }.Start();
 
             // Attempt to get the value.
             Assert.ThrowsExactly<OperationCanceledException>(() =>
@@ -346,10 +433,8 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
             // Arrange
             // Set the engine to throw an exception while processing
             var exceptionMessage = "an exception message";
-            var engine2 = new EmptyEngineBuilder(_loggerFactory)
-                .SetLazyLoading(new LazyLoadingConfiguration(_timeoutMS,
-                    _cancellationTokenSource.Token))
-                .Build();
+            var engine2 = Build(new LazyLoadingConfiguration(HangGuardMS,
+                    _cancellationTokenSource.Token));
             _engine.SetException(new Exception(exceptionMessage));
             engine2.SetException(new Exception(exceptionMessage));
             // Act
@@ -406,18 +491,16 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
         /// enabled works as expected.
         /// <list type="number">
         /// <item>
-        /// The call to <c>flowData.Process()</c> should complete well before
-        /// the configured 'process cost' of the dummy engine.
+        /// The call to <c>flowData.Process()</c> should complete while the
+        /// dummy engine is held part way through its processing.
         /// </item>
         /// <item>
-        /// As 'ValueOne' is populated before the dummy engine starts waiting
-        /// to simulate an expensive operation, it's value should be 
-        /// accessible almost immediately.
+        /// As 'ValueOne' is populated before the dummy engine is held, its
+        /// value should be accessible while it is.
         /// </item>
         /// <item>
-        /// As 'ValueTwo' is populated after the dummy engine has
-        /// finished waiting, it's value should not be accessible 
-        /// until after the configured 'process cost' time has passed.
+        /// As 'ValueTwo' is populated after the dummy engine is let go, its
+        /// value should not be accessible until then.
         /// </item>
         /// </list>
         /// </summary>
@@ -425,83 +508,30 @@ namespace FiftyOne.Pipeline.Engines.Tests.FlowElements
         public void AspectEngineLazyLoad_Itegrated()
         {
             // Arrange
-            // Set the process time to half of the configured timeout
-            var processCostMs = _timeoutMS / 2;
-            _engine.SetProcessCost(TimeSpan.TicksPerMillisecond * processCostMs);
+            var didSetValueOne = new ManualResetEventSlim(false);
+            _engine.OnWillDelayProcessEngine += didSetValueOne.Set;
+            Hold(_engine);
             var pipeline = new PipelineBuilder(_loggerFactory)
                 .AddFlowElement(_engine)
                 .Build();
 
             // Act
-            var stopwatch = new Stopwatch();
-            long gotDataTimeMs;
-            long processStartedTimeMs = -1;
-            long valueOneTimeMs;
-            long valueTwoTimeMs;
             using (var flowData = pipeline.CreateFlowData())
             {
-                var logsEvents = new List<Action>();
-                _engine.OnProcessEngineEntered += () =>
-                {
-                    processStartedTimeMs = stopwatch.ElapsedMilliseconds;
-                    logsEvents.Add(() => Trace.WriteLine(
-                        $"{nameof(_engine.OnProcessEngineEntered)} triggerred at {processStartedTimeMs} ms"));
-                };
-                var didSetValueOne = new ManualResetEventSlim(false);
-                _engine.OnWillDelayProcessEngine += didSetValueOne.Set;
-                Trace.WriteLine("Process starting");
-                stopwatch.Start();
-                flowData.Process();
-                long processTimeMs = stopwatch.ElapsedMilliseconds;
-                try
-                {
-                    logsEvents.Add(() => Trace.WriteLine($"Process complete in {processTimeMs} ms"));
-                    Assert.IsLessThan(processCostMs,
-processTimeMs, $"Process time should have been less than " +
-                        $"{processCostMs} ms but it took {processTimeMs} ms.");
+                AssertReturnsWhileHeld(() => flowData.Process());
 
-                    // Assert
-                    var data = flowData.Get<EmptyEngineData>();
-                    gotDataTimeMs = stopwatch.ElapsedMilliseconds;
-                    logsEvents.Add(() => Trace.WriteLine($"Got data at {gotDataTimeMs} ms"));
+                // Assert
+                var data = flowData.Get<EmptyEngineData>();
+                Assert.IsNotNull(data);
+                Assert.IsTrue(didSetValueOne.Wait(HangGuardMS),
+                    "The engine did not start processing.");
 
-                    Assert.IsNotNull(data);
-                    didSetValueOne.Wait(processCostMs); // wait for ValueOne to actually be set, to prevent delay on access
-
-                    Assert.AreEqual(1, data.ValueOne);
-                    valueOneTimeMs = stopwatch.ElapsedMilliseconds;
-                    logsEvents.Add(() => Trace.WriteLine($"Value one accessed at {valueOneTimeMs} ms"));
-                    Assert.AreEqual(2, data.ValueTwo);
-                    valueTwoTimeMs = stopwatch.ElapsedMilliseconds;
-                    logsEvents.Add(() => Trace.WriteLine($"Value two accessed at {valueTwoTimeMs} ms"));
-                } 
-                finally
-                {
-                    foreach(var logEvent in logsEvents)
-                    {
-                        logEvent();
-                    }
-                }
-
-                Assert.IsGreaterThanOrEqualTo(
-0,
-                    processStartedTimeMs, $"{nameof(processStartedTimeMs)} should be non-negative, got {processStartedTimeMs}");
-                Assert.IsLessThan(
-processCostMs,
-                    processStartedTimeMs, $"{nameof(processStartedTimeMs)} is not within {nameof(processCostMs)}: {processStartedTimeMs} vs {processCostMs}");
-
-                Assert.IsLessThan(processCostMs,
-valueOneTimeMs, $"Accessing value one should have taken less than " +
-                    $"{processCostMs} ms from the time the Process method" +
-                    $"was called but it took {valueOneTimeMs} ms.");   
-
-                // Note - this should really take at least 'processCostMs'
-                // but the accuracy of the timer seems to cause issues
-                // if we are being that exact.
-                Assert.IsGreaterThanOrEqualTo(processCostMs / 2,
-valueTwoTimeMs, $"Accessing value two should have taken at least " +
-                    $"{processCostMs / 2} ms from the time the Process method" +
-                    $"was called but it only took {valueTwoTimeMs} ms.");
+                var valueOne = 0;
+                AssertReturnsWhileHeld(() => valueOne = data.ValueOne);
+                Assert.AreEqual(1, valueOne);
+                Assert.IsFalse(data.ProcessTask.IsCompleted);
+                Assert.AreEqual(2,
+                    AssertWaitsForTheEngine(() => data.ValueTwo));
             }
         }
 
@@ -516,38 +546,23 @@ valueTwoTimeMs, $"Accessing value two should have taken at least " +
         public void AspectEngineLazyLoad_Itegrated_AsDictionary()
         {
             // Arrange
-            var processCostMs = _timeoutMS / 2;
-            _engine.SetProcessCost(TimeSpan.TicksPerMillisecond * processCostMs);
+            Hold(_engine);
             var pipeline = new PipelineBuilder(_loggerFactory)
                 .AddFlowElement(_engine)
                 .Build();
 
             // Act
-            var stopwatch = new Stopwatch();
             using (var flowData = pipeline.CreateFlowData())
             {
-                Trace.WriteLine("Process starting");
-                stopwatch.Start();
-                flowData.Process();
-                long processTimeMs = stopwatch.ElapsedMilliseconds;
-                Trace.WriteLine($"Process complete in {processTimeMs} ms");
+                AssertReturnsWhileHeld(() => flowData.Process());
 
                 // Assert
                 var data = flowData.Get<EmptyEngineData>();
                 Assert.IsNotNull(data);
-                var dictionary = data.AsDictionary();
-                long dictTimeMs = stopwatch.ElapsedMilliseconds;
-                Trace.WriteLine($"Dictionary retrieved after {dictTimeMs} ms");
+                var dictionary =
+                    AssertWaitsForTheEngine(() => data.AsDictionary());
                 Assert.AreEqual(1, dictionary[EmptyEngineData.VALUE_ONE_KEY]);
                 Assert.AreEqual(2, dictionary[EmptyEngineData.VALUE_TWO_KEY]);
-
-                // Note - this should really take at least 'processCostMs'
-                // but the accuracy of the timer seems to cause issues
-                // if we are being that exact.
-                Assert.IsGreaterThan(processCostMs / 2,
-dictTimeMs, $"Accessing the dictionary should have taken at least " +
-                    $"{processCostMs / 2} ms from the time the Process method" +
-                    $"was called but it only took {dictTimeMs} ms.");
             }
         }
     }

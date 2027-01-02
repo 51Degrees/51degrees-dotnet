@@ -5,6 +5,12 @@
     <Platforms>AnyCPU</Platforms>
     <AssemblyName>FiftyOne.Pipeline.Examples.Shared</AssemblyName>
     
+    <!--
+      A shared project for the tests and examples of this repository, which
+      reference it by path. It is not published.
+    -->
+    <IsPackable>false</IsPackable>
+
 	<!-- NuGet package properties -->
 	<PackageId>FiftyOne.Pipeline.Examples.Shared</PackageId>
 	<Title>Helper classes to assist with writing examples for the 51Degrees Pipeline API</Title>
@@ -27,8 +33,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Core\FiftyOne.Pipeline.Core.csproj" />
-    <ProjectReference Include="..\Engines\FiftyOne.Pipeline.Engines.csproj" />
+    <FiftyOneReference Include="FiftyOne.Pipeline.Core" ProjectPath="..\Core\FiftyOne.Pipeline.Core.csproj" Version="$(_51DEGREES_PIPELINE_CORE_VERSION)" />
+    <FiftyOneReference Include="FiftyOne.Pipeline.Engines" ProjectPath="..\Engines\FiftyOne.Pipeline.Engines.csproj" Version="$(_51DEGREES_PIPELINE_ENGINES_VERSION)" />
   </ItemGroup>
 
 </Project>

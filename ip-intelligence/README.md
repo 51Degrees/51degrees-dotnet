@@ -1,4 +1,4 @@
-# 51Degrees IP Intelligence Engines
+# 51Degrees IP Intelligence for .NET
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-dotnet/main/.github/images/logo-160.png "Data rewards the curious") **Pipeline API**
 
@@ -7,6 +7,8 @@
 ## Introduction
 
 This repository contains the IP intelligence engines for the .NET implementation of the Pipeline API.
+
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
 
 The
 [specification](https://github.com/51Degrees/specifications/blob/main/ip-intelligence-specification/README.md)
@@ -20,7 +22,7 @@ Visual Studio 2019 or later is recommended. Although Visual Studio Code can be u
 The core IP intelligence projects are written in C and C++.
 The Pipeline engines are written in C# and target .NET Standard 2.0 and .NET 10.
 The examples target .NET 10, apart from the two `Framework-Web` examples, which
-target .NET Framework 4.6.2. The tests run under .NET 8 and .NET 10.
+target .NET Framework 4.6.2. The tests run under .NET 10.
 
 For the .NET versions we test against, see the
 [tested versions](https://51degrees.com/documentation/_product_summaries__tested_versions.html?utm_source=nuget&utm_medium=package&utm_campaign=51degrees-dotnet&utm_content=fiftyone.ipintelligence&utm_term=dependencies)
@@ -121,7 +123,7 @@ dotnet pack [Project] -o "[PackagesFolder]" /p:PackageVersion=0.0.0 -c [Configur
 
 ##### ⚠️ Notes on packaging `FiftyOne.IpIntelligence.Engine.OnPremise`
 
-📝 Using `AnyCPU` might prevent the unmanaged (C++) code from being built into `.Native.dll` library. Use `x64`/`arm64` specifically.
+📝 Built as `AnyCPU`, the project compiles the unmanaged (C++) code into a `.Native.dll` library for the machine it is built on. On Windows, name `x64` or `ARM64` to build it for that platform.
 
 📝 If creating cross-platform package from multiple native dlls, put all 4x `FiftyOne.IpIntelligence.Engine.OnPremise.Native.dll` into respective folders:
 

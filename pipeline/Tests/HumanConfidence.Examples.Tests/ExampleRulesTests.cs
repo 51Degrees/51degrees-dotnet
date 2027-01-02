@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -36,8 +36,9 @@ namespace FiftyOne.HumanConfidence.Examples.Tests;
 /// listens on port 5151 unless told otherwise, reads its resource key and
 /// its endpoint from the agreed variables, ends its page with a Find out
 /// more section whose links are tagged, links to contact us for a key that
-/// does not carry the property, and never says how the cloud works the
-/// level out, because a cloud property is read, not re-derived.
+/// does not carry the property, redeems the sealed value on the server as
+/// the documentation says, and never says how the cloud works the level
+/// out, because a cloud property is read, not re-derived.
 /// </summary>
 [TestClass]
 public class ExampleRulesTests
@@ -120,8 +121,11 @@ public class ExampleRulesTests
         ExampleWithoutKey.RepositoryRoot(),
         ExampleFolder.Replace('/', Path.DirectorySeparatorChar));
 
+    // Line endings become '\n', so the checks read the same text on Windows,
+    // where the files are checked out with CRLF.
     private static string Text(string relative) => File.ReadAllText(
-        Path.Combine(Root(), relative.Replace('/', Path.DirectorySeparatorChar)));
+        Path.Combine(Root(), relative.Replace('/', Path.DirectorySeparatorChar)))
+        .Replace("\r\n", "\n");
 
     /// <summary>
     /// The example's source files, as paths relative to its folder with
@@ -214,6 +218,191 @@ public class ExampleRulesTests
             Text(Program).Contains("accessibleproperties", StringComparison.Ordinal),
             $"{Program} should ask accessibleproperties whether the key " +
             "carries HumanConfidence, so the page can show the link.");
+    }
+
+    /// <summary>
+    /// Wording that says to add Human Confidence to the key or account in
+    /// use. A Resource Key's properties are fixed when it's created, so
+    /// the example must say to create one that includes it instead.
+    /// </summary>
+    private static readonly string[] SaysToAddIt =
+    {
+        "add it",
+        "adding",
+        "to your account",
+    };
+
+    /// <summary>
+    /// The sentence the page and the console show for a key without Human
+    /// Confidence, up to the configuration link, with the link itself.
+    /// </summary>
+    private const string CreateAKey =
+        "It needs a Pro or Bespoke Resource Key. Create one that includes it";
+
+    /// <summary>
+    /// The configuration page link, tagged with the file it's in and the
+    /// term for creating a key.
+    /// </summary>
+    private static string ConfigureLink(string content, string amp) =>
+        "https://51degrees.com/configure?utm_source=code" +
+        $"{amp}utm_medium=example{amp}utm_campaign=51degrees-dotnet" +
+        $"{amp}utm_content={content}{amp}utm_term=create-key";
+
+    /// <summary>
+    /// Only a Pro or Bespoke Resource Key has Human Confidence, and a key's
+    /// properties can't be changed after it's created. So the page's
+    /// paragraph for a key without it says which key it needs, links to the
+    /// configuration page to create one, and to contact us, and never says
+    /// to add it to the key or account in use.
+    /// </summary>
+    [TestMethod]
+    public void ThePageSaysToCreateAKeyThatIncludesTheProperty()
+    {
+        var paragraph = Regex.Match(Text(Page),
+            @"<p[^>]*id=""no-property""[^>]*>(?<text>.*?)</p>",
+            RegexOptions.Singleline);
+        Assert.IsTrue(paragraph.Success,
+            $"{Page} should hold the no-property paragraph.");
+        var text = Regex.Replace(
+            paragraph.Groups["text"].Value, @"\s+", " ");
+        StringAssert.Contains(text,
+            CreateAKey + " on the <a href=\"" +
+            ConfigureLink(
+                "examples-humanconfidence-humanconfidenceweb-page.html",
+                "&amp;") +
+            "\">configuration page</a>, or <a href=\"https://51degrees.com/" +
+            "contact-us?utm_source=code&amp;");
+        AssertNoAddWording(text, Page);
+    }
+
+    /// <summary>
+    /// The console line the server writes at start for a key without Human
+    /// Confidence says the same as the page.
+    /// </summary>
+    [TestMethod]
+    public void TheConsoleSaysToCreateAKeyThatIncludesTheProperty()
+    {
+        var program = Text(Program);
+        var start = program.IndexOf("if (carries == \"no\")",
+            StringComparison.Ordinal);
+        Assert.IsTrue(start >= 0,
+            $"{Program} should say what to do for a key without " +
+            "HumanConfidence.");
+        var end = program.IndexOf("}", start, StringComparison.Ordinal);
+        // The message is joined from string literals, so join them back.
+        var message = string.Concat(
+            Regex.Matches(program.Substring(start, end - start),
+                    @"""(?<part>[^""]*)""|(?<name>\bConfigure\b|\bContactUs\b)")
+                .Skip(1)
+                .Select(m => m.Groups["part"].Success ?
+                    m.Groups["part"].Value :
+                    "{" + m.Groups["name"].Value + "}"));
+        StringAssert.Contains(message,
+            CreateAKey + " at {Configure}, or contact us about which key " +
+            "you need at {ContactUs}.");
+        StringAssert.Contains(program,
+            "const string Configure =\n    \"" +
+            ConfigureLink(
+                "examples-humanconfidence-humanconfidenceweb-program.cs",
+                "&") + "\";");
+        AssertNoAddWording(message, Program);
+    }
+
+    private static void AssertNoAddWording(string text, string file)
+    {
+        var found = SaysToAddIt.Where(w => text.Contains(
+            w, StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.AreEqual(0, found.Count,
+            $"{file} should say to create a Resource Key that includes " +
+            "Human Confidence, not to add it. It says: " +
+            string.Join(", ", found));
+    }
+
+    /// <summary>
+    /// The server redeems the sealed value at hc/redeem, posting it as
+    /// sealedResult with the session's transaction value, and sends the
+    /// License Key in the X-51D-License-Key header. Only a status of
+    /// success gives a level, and the License Key is never in the page.
+    /// </summary>
+    [TestMethod]
+    public void TheServerRedeemsAtHcRedeemWithTheLicenseKeyInAHeader()
+    {
+        var program = Text(Program);
+        foreach (var expected in new[]
+        {
+            "api + \"hc/redeem\"",
+            "[\"sealedResult\"] = sealedValue",
+            "[\"transaction\"] = transaction",
+            "request.Headers.Add(\"X-51D-License-Key\", license)",
+            "status.GetString() == \"success\"",
+        })
+        {
+            StringAssert.Contains(program, expected,
+                $"{Program} should redeem as the documentation says.");
+        }
+        var page = Text(Page);
+        foreach (var name in new[] { "_51DEGREES_LICENSE_KEY", "X-51D-License-Key" })
+        {
+            Assert.DoesNotContain(name, page,
+                $"{Page} should not hold the License Key.");
+        }
+        Assert.DoesNotContain("hc/redeem", page,
+            $"{Page} should leave redeeming to the server.");
+    }
+
+    /// <summary>
+    /// The server makes a transaction value for each session, puts it in
+    /// the 51Degrees script's address, and takes it out of the session when
+    /// it redeems. The page loads the cloud's script,
+    /// not one from a server Pipeline.
+    /// </summary>
+    [TestMethod]
+    public void EachSessionsScriptAddressCarriesItsTransaction()
+    {
+        var program = Text(Program);
+        var page = Text(Page);
+        StringAssert.Contains(program, "\".js?transaction=\"",
+            $"{Program} should put the transaction in the script address.");
+        StringAssert.Contains(program, "session.Remove(TransactionKey)",
+            $"{Program} should take the transaction value out of the session.");
+        StringAssert.Contains(program, "CacheControl = \"no-store\"",
+            $"{Program} should keep the page out of every cache.");
+        StringAssert.Contains(page, "script.src = SCRIPT_URL;",
+            $"{Page} should load the script from that address.");
+        Assert.DoesNotContain("51Degrees.core.js", page + program,
+            "The page loads the cloud's script, not a Pipeline's.");
+    }
+
+    /// <summary>
+    /// The page, and the page code the README gives, only pass the sealed
+    /// value on. Neither reads a level, because the browser only holds a
+    /// sealed value and the server decides.
+    /// </summary>
+    [TestMethod]
+    public void ThePageSendsTheSealedValueOn_AndNeverReadsALevel()
+    {
+        var page = Text(Page);
+        var script = page.Substring(
+            page.IndexOf("<script>", StringComparison.Ordinal));
+        var readMe = Text(ReadMe);
+        var start = readMe.IndexOf("```javascript", StringComparison.Ordinal);
+        Assert.IsTrue(start >= 0,
+            $"{ReadMe} should give the page code a consumer writes.");
+        var end = readMe.IndexOf("```", start + 3, StringComparison.Ordinal);
+        var pageCode = readMe.Substring(start, end - start);
+        foreach (var (name, code) in new[] { (Page, script), (ReadMe, pageCode) })
+        {
+            StringAssert.Contains(code, "humanconfidence: ",
+                $"{name} should send the sealed value to the server.");
+            foreach (var level in new[] { "\"High\"", "\"Medium\"", "\"Low\"" })
+            {
+                Assert.DoesNotContain(level, code,
+                    $"{name} should not read a level.");
+            }
+            Assert.DoesNotContain(".humanconfidencesource",
+                code.ToLowerInvariant(),
+                $"{name} should not read HumanConfidenceSource.");
+        }
     }
 
     [TestMethod]

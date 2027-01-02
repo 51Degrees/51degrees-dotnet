@@ -74,6 +74,33 @@ function Find-ChromeDriver {
     return Find-OnPath $names
 }
 
+# Starts a program with its output and error output going to files, and gives
+# its process.
+#
+# On Linux and macOS, Start-Process copies redirected output to the files
+# itself. When something the program started writes after the program has
+# ended, as Chrome's own processes can, that copy fails on a closed file and
+# ends PowerShell. There a shell points the output at the files and then
+# becomes the program, so nothing is copied and the process is the program's
+# own.
+function Start-ToFiles {
+    param([string]$FilePath, [string[]]$Arguments, [string]$Output, [string]$Errors)
+    if ($IsWindows) {
+        return Start-Process -FilePath $FilePath -ArgumentList $Arguments -PassThru -NoNewWindow `
+            -RedirectStandardOutput $Output -RedirectStandardError $Errors
+    }
+    $start = [System.Diagnostics.ProcessStartInfo]::new('/bin/sh')
+    $start.UseShellExecute = $false
+    $start.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
+    # Each file is emptied and then added to, so a late write from a program
+    # started earlier with the same files goes at the end.
+    $script = 'output=$1; errors=$2; shift 2; : >"$output"; : >"$errors"; exec "$@" >>"$output" 2>>"$errors"'
+    foreach ($argument in @('-c', $script, 'sh', $Output, $Errors, $FilePath) + $Arguments) {
+        $start.ArgumentList.Add($argument)
+    }
+    return [System.Diagnostics.Process]::Start($start)
+}
+
 # Runs a program, stopping it after the limit. Gives the seconds it took, its
 # exit code, or -1 when it was stopped, and the start of its error output.
 function Measure-Start {
@@ -82,8 +109,7 @@ function Measure-Start {
     $errors = [System.IO.Path]::GetTempFileName()
     try {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        $process = Start-Process -FilePath $FilePath -ArgumentList $Arguments -PassThru -NoNewWindow `
-            -RedirectStandardOutput $output -RedirectStandardError $errors
+        $process = Start-ToFiles -FilePath $FilePath -Arguments $Arguments -Output $output -Errors $errors
         # Reading the handle now keeps the exit code readable after the exit.
         $null = $process.Handle
         $exitCode = -1
@@ -155,6 +181,16 @@ function Get-FreePort {
     }
 }
 
+# The number of ports the driver is started on before giving up.
+$DriverPortAttempts = 5
+
+# True if the driver's output says the port it was given was in use.
+function Test-PortTaken {
+    param([string[]]$Paths)
+    $text = ($Paths | ForEach-Object { Get-Content -Raw -LiteralPath $_ -ErrorAction SilentlyContinue }) -join "`n"
+    return $text -match 'Address already in use|port not available'
+}
+
 # Sends one WebDriver command and gives the seconds it took and its value.
 function Invoke-DriverCommand {
     param([string]$Method, [string]$Uri, $Body)
@@ -186,15 +222,30 @@ function Measure-DriverSession {
     $session = $null
     try {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        $process = Start-Process -FilePath $Driver -ArgumentList "--port=$(([uri]$base).Port)" `
-            -PassThru -NoNewWindow -RedirectStandardOutput $output -RedirectStandardError $errors
         $ready = $false
-        while (-not $ready -and -not $process.HasExited -and
-            $watch.Elapsed.TotalSeconds -lt $LimitSeconds) {
-            try {
-                $ready = [bool](Invoke-RestMethod -Uri "$base/status" -TimeoutSec 5).value.ready
-            } catch {
-                Start-Sleep -Milliseconds 250
+        for ($attempt = 1; $attempt -le $DriverPortAttempts; $attempt++) {
+            if ($attempt -gt 1) {
+                $base = "http://127.0.0.1:$(Get-FreePort)"
+            }
+            $process = Start-ToFiles -FilePath $Driver -Arguments "--port=$(([uri]$base).Port)" `
+                -Output $output -Errors $errors
+            while (-not $ready -and -not $process.HasExited -and
+                $watch.Elapsed.TotalSeconds -lt $LimitSeconds) {
+                try {
+                    # Another process that took the port could answer too,
+                    # so the driver counts as ready only while it runs.
+                    $ready = [bool](Invoke-RestMethod -Uri "$base/status" -TimeoutSec 5).value.ready -and
+                        -not $process.HasExited
+                } catch {
+                    Start-Sleep -Milliseconds 250
+                }
+            }
+            # Another process can take the port between Get-FreePort and the
+            # driver's start, and the driver then exits, so it is started
+            # again on another port.
+            if ($ready -or -not $process.HasExited -or
+                -not (Test-PortTaken -Paths $output, $errors)) {
+                break
             }
         }
         $readySeconds = [math]::Round($watch.Elapsed.TotalSeconds, 1)

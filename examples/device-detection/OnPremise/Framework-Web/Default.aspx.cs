@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -79,7 +79,7 @@ using System.Web.UI;
 /// `cxx\data\device-detection` by the data repository's scripts.
 /// Alternatively, you can obtain a [license key](https://51degrees.com/pricing?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-onpremise-framework-web-default.aspx.cs&amp;utm_term=header) which can be used 
 /// to download a data file from our 
-/// [Distributor](/documentation/4.5/_services__distributor.html) service.
+/// [Distributor](https://51degrees.com/documentation/_services__distributor.html?utm_source=code&amp;utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;utm_content=examples-onpremise-framework-web-default.aspx.cs&amp;utm_term=header) service.
 /// 
 /// @include OnPremise/Framework-Web/App_Data/51Degrees.json
 /// 

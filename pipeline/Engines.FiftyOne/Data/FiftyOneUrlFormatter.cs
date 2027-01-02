@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -35,7 +35,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         /// <summary>
         /// Constructor for a formatter that names no product. When the
         /// license keys hold several products, the data update service
-        /// asks for the product of the data file the engine has loaded.
+        /// asks for the product of the data file the engine has loaded,
+        /// or, when that is not known or not offered, takes the first
+        /// product listed and logs a warning.
         /// </summary>
         public FiftyOneUrlFormatter()
         {

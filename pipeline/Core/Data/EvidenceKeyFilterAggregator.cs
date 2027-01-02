@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -22,6 +22,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FiftyOne.Pipeline.Core.Data
 {
@@ -32,8 +33,12 @@ namespace FiftyOne.Pipeline.Core.Data
     /// of an evidence key then this aggregator will allow it as well, even
     /// if none of the other child filters do.
     /// </summary>
-    public class EvidenceKeyFilterAggregator : EvidenceKeyFilterWhitelist, IEvidenceKeyFilter
+    public class EvidenceKeyFilterAggregator : EvidenceKeyFilterWhitelist, IEvidenceKeyFilter, IVaryHeaders
     {
+        private const string HeaderPrefix =
+            Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Constants.EVIDENCE_SEPERATOR;
+
         private List<IEvidenceKeyFilter> _filters;
 
         /// <summary>
@@ -94,6 +99,36 @@ namespace FiftyOne.Pipeline.Core.Data
         }
         
         /// <summary>
+        /// The headers for Vary from the child filters whose keys aren't in
+        /// this instance's own list.
+        /// </summary>
+        public IEnumerable<string> VaryHeaders
+        {
+            get
+            {
+                var names = new List<string>();
+                foreach (var filter in _filters)
+                {
+                    if (filter is EvidenceKeyFilterWhitelist list)
+                    {
+                        names.AddRange(list.Whitelist.Keys
+                            .Where(key => key.StartsWith(
+                                HeaderPrefix,
+                                StringComparison.OrdinalIgnoreCase))
+                            .Select(key =>
+                                key.Substring(HeaderPrefix.Length)));
+                    }
+                    if ((filter as IVaryHeaders)?.VaryHeaders is
+                        IEnumerable<string> named)
+                    {
+                        names.AddRange(named);
+                    }
+                }
+                return names;
+            }
+        }
+
+        /// <summary>
         /// Check if the specified evidence key is included by this filter.
         /// </summary>
         /// <param name="key">
@@ -121,41 +156,14 @@ namespace FiftyOne.Pipeline.Core.Data
         }
 
         /// <summary>
-        /// Check if this filter could include any key under the specified
-        /// prefix, being when the aggregated inclusion list has such a key
-        /// or one of the filters added to it could include one.
-        /// </summary>
-        /// <param name="prefix">
-        /// The prefix, without the separator that follows it.
-        /// </param>
-        /// <returns>
-        /// True if a key under the prefix could be included.
-        /// </returns>
-        public override bool IncludesAnyWithPrefix(string prefix)
-        {
-            if (IncludeIsOverridden || InclusionListHasPrefix(prefix))
-            {
-                return true;
-            }
-            foreach (var filter in _filters)
-            {
-                if (filter.IncludesAnyWithPrefix(prefix))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /// <summary>
         /// Get the order of precedence of the specified key
         /// </summary>
         /// <param name="key">
         /// The key to check
         /// </param>
         /// <returns>
-        /// The order, where lower values indicate a higher order of
-        /// precedence.
+        /// The order, where lower values indicate a higher order of 
+        /// precedence. 
         /// Null if the key is not included by the filter.
         /// </returns>
         public override int? Order(string key)

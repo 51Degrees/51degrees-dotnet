@@ -21,8 +21,15 @@
     <ProjectReference Include="@(_FiftyOneAnyCpuReference->'%(ProjectPath)')" SetPlatform="Platform=AnyCPU" />
   </ItemGroup>
 
+  <!--
+    In Package mode a shared project, which is never published, is still
+    referenced by path. It is Any CPU, as the other families are.
+  -->
   <ItemGroup Condition="'$(_51DEGREES_REFERENCES)' != 'Project'">
-    <PackageReference Include="@(FiftyOneReference)" />
+    <_FiftyOnePackageReference Include="@(FiftyOneReference)" Exclude="$(_FiftyOneSharedProjects)" />
+    <_FiftyOneSharedReference Include="@(FiftyOneReference)" Exclude="@(_FiftyOnePackageReference)" />
+    <PackageReference Include="@(_FiftyOnePackageReference)" />
+    <ProjectReference Include="@(_FiftyOneSharedReference->'%(ProjectPath)')" SetPlatform="Platform=AnyCPU" />
   </ItemGroup>
 
   <!--

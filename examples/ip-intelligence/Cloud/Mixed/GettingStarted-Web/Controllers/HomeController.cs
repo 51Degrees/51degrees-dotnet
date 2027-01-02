@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -73,6 +73,16 @@ namespace FiftyOne.IpIntelligence.Examples.Mixed.Cloud.GettingStartedWeb.Control
             // Get the translated country lists from the cloud countries
             // translation engine. These power the country dropdown in the view.
             model.Countries = flowData.Get<ICountriesTranslationData>();
+
+            // Town, RegisteredName, and HardwareVendor need a paid Resource
+            // Key. When the key in use lacks one, the page says which key
+            // the missing ones need.
+            model.MissingPaidProperties =
+                ExampleUtils.MissingPaidProperties(flowData.Pipeline)
+                    .Concat(ExampleUtils.MissingProperties(
+                        flowData.Pipeline, "device",
+                        new[] { "HardwareVendor" }))
+                    .ToList();
 
             // Check if a custom IP was provided via query parameter
             var clientIp = Request.Query["client-ip"].FirstOrDefault();

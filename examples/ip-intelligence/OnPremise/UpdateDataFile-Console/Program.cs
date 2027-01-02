@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -117,7 +117,8 @@ using System.Net.Http;
 /// IP Intelligence data file, and to replace the file currently in use with the new one. This is
 /// useful, for example, if you wish to download and update the IP Intelligence file "manually" -
 /// i.e. you would download it then drop it into place with the same path as the currently loaded
-/// file.
+/// file. The new file is loaded only when it was published later than the one in use, by the date
+/// in its header.
 ///
 /// ## Pre-Requisites
 /// - a license key
@@ -361,14 +362,17 @@ namespace FiftyOne.IpIntelligence.Examples.OnPremise.UpdateDataFile
                     if (startup == AutoUpdateStatus.AUTO_UPDATE_SUCCESS ||
                         startup == AutoUpdateStatus.AUTO_UPDATE_NOT_NEEDED)
                     {
-                        Logger.LogInformation("Modifying downloaded file to trigger reload ... " +
+                        Logger.LogInformation("Changing the data file's write time to trigger a check ... " +
                                               "please wait for that to complete");
                         // wait for the dataUpdateService to notify us that it has updated
                         _completionListener.Reset();
 
-                        // it's the same file but changing the file metadata will trigger reload,
-                        // demonstrating that if you download a new file and replace the
-                        // existing one, then it will be loaded
+                        // The new write time makes the file system watcher check the
+                        // file, as it does when you put a new file in its place. A file
+                        // is loaded only when the published date in its header is later
+                        // than that of the data in use. This is the same file, so it is
+                        // not loaded and the status is AUTO_UPDATE_NOT_NEEDED. A file
+                        // published later is loaded, with AUTO_UPDATE_SUCCESS.
                         try
                         {
                             new FileInfo(dataFile).LastWriteTimeUtc = DateTime.UtcNow;
@@ -382,13 +386,21 @@ namespace FiftyOne.IpIntelligence.Examples.OnPremise.UpdateDataFile
                         try
                         {
                             _completionListener.WaitForComplete(_updateTimeout);
-                            Logger.LogInformation($"Update on file modification complete, " +
+                            Logger.LogInformation($"Check on file modification complete, " +
                                                   $"status: {_completionListener.Result.Status}");
                         }
                         catch (TimeoutException)
                         {
-                            Logger.LogError("Timeout waiting for engine to refresh data.");
+                            Logger.LogError("Timeout waiting for the data file to be checked.");
                         }
+                    }
+                    else if (startup ==
+                        AutoUpdateStatus.AUTO_UPDATE_ERR_429_TOO_MANY_ATTEMPTS)
+                    {
+                        // The pipeline was built from the existing data
+                        // file, as a failed update on start-up leaves it.
+                        Logger.LogWarning("Auto update failed with 429 status code, " +
+                                          "abandoning example");
                     }
                     else
                     {

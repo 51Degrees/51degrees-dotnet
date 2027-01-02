@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -41,7 +41,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
     /// would put far more evidence into a pipeline than the elements need,
     /// and every cache key and ETag would depend on it.
     /// </remarks>
-    public class EvidenceKeyFilterShareUsage : IEvidenceKeyFilter
+    public class EvidenceKeyFilterShareUsage :
+        IEvidenceKeyFilter, IEvidenceValueFilter
     {
         /// <summary>
         /// If true then the asp.net session cookie will be included in
@@ -69,8 +70,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         /// Any header names added here are hard-coded to be blocked
         /// regardless of the settings passed to the constructor. 'cookie' is
         /// the header that carries every cookie, including the ones this
-        /// filter leaves out, and is the only header the specification
-        /// blocks by default.
+        /// filter leaves out. <see cref="SentEvidence"/> names the other
+        /// headers that are never shared.
         /// </summary>
         private HashSet<string> _blockedHttpHeaders = new HashSet<string>()
         {
@@ -87,10 +88,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
 
         /// <summary>
         /// Evidence keys that are never shared, regardless of the share-all
-        /// setting. They are matched on a whole-segment boundary by
-        /// <see cref="Include"/>, so both the bare key and any prefixed form
-        /// ('id.email', 'query.id.email', 'header.id.email') are excluded
-        /// while an unrelated key such as 'query.valid.email' is not.
+        /// setting, besides the headers <see cref="SentEvidence"/> names.
+        /// They are matched on a whole-segment boundary by
+        /// <see cref="Include"/>, so both the bare key and any prefixed
+        /// form ('id.email', 'query.id.email', 'header.id.email') are
+        /// excluded while an unrelated key such as 'query.valid.email' is
+        /// not.
         /// </summary>
         /// <remarks>
         /// 'id.email' and 'id.salt' carry caller-supplied secrets, being the
@@ -122,6 +125,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         /// starting 51D_ are shared as their own 'cookie.' keys.
         /// </para>
         /// <para>
+        /// 'humanconfidence' is a sealed Human Confidence result and
+        /// 'humanconfidencepage' the page id it is sent back with, which
+        /// only the server that served the page may use.
+        /// </para>
+        /// <para>
         /// An element that needs either value still receives it in evidence,
         /// because this filter governs only what usage sharing sends, not
         /// what a pipeline collects.
@@ -134,6 +142,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
             "request-query",
             "request-path",
             "header.cookie",
+            // A sealed Human Confidence result, and the page id it is sent
+            // back with, are for the server that served the page alone.
+            "humanconfidence",
+            "humanconfidencepage",
         };
 
         /// <summary>
@@ -156,8 +168,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         /// Using this constructor will create a filter that allows all
         /// evidence. I.e. All evidence will be shared, except for the
         /// hard-coded exceptions that <see cref="Include"/> never shares
-        /// regardless of this setting, such as caller-supplied personal data
-        /// and every cookie whose name does not start 51D_.
+        /// regardless of this setting, such as caller-supplied personal data,
+        /// the Authorization and Proxy-Authorization headers, and every
+        /// cookie whose name does not start 51D_.
         /// </summary>
         public EvidenceKeyFilterShareUsage()
         {
@@ -310,6 +323,15 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
                 return false;
             }
 
+            // The headers that are never sent, whatever the settings.
+            // See https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/usage-sharing-element.md#what-is-never-shared
+            // The query keys that name a part of a request are the same.
+            if (SentEvidence.IsNeverSent(key) ||
+                SentEvidence.IsRequestKey(key))
+            {
+                return false;
+            }
+
             // The keys listed in _neverSharedEvidenceKeys must never leave
             // the server, even when every other piece of evidence is
             // shared. Matched on a whole-segment boundary - the bare key or
@@ -389,6 +411,13 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         }
 
         /// <summary>
+        /// The value as usage sharing shares it, being Referer without its
+        /// query string, and any other value whole.
+        /// </summary>
+        object IEvidenceValueFilter.UsedValue(string key, object value) =>
+            SentEvidence.Value(key, value);
+
+        /// <summary>
         /// Return the 'order of precedence of the specified evidence
         /// key.
         /// Lower values indicate evidence where the value is more likely
@@ -406,16 +435,6 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Data
         public int? Order(string key)
         {
             return 100;
-        }
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// Which keys are shared depends on the settings and on the keys
-        /// the Pipeline uses, so any prefix could be.
-        /// </remarks>
-        public virtual bool IncludesAnyWithPrefix(string prefix)
-        {
-            return true;
         }
     }
 }

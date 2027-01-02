@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -41,28 +41,6 @@ namespace FiftyOne.Pipeline.Core.Data
         /// True if the key is included and false if not.
         /// </returns>
         bool Include(string key);
-
-        /// <summary>
-        /// Check if this filter could include any key under the specified
-        /// prefix, such as 'query' for every key that starts 'query.'.
-        /// A web integration asks this before it reads every value under a
-        /// prefix, so that a pipeline that wants none of them does not pay
-        /// for reading them, such as for parsing the body of a form.
-        /// </summary>
-        /// <remarks>
-        /// An answer of true when no key is included costs only the work
-        /// that could have been saved, whereas false when a key is
-        /// included loses that evidence. A filter that cannot tell returns
-        /// true.
-        /// </remarks>
-        /// <param name="prefix">
-        /// The prefix, without the separator that follows it.
-        /// </param>
-        /// <returns>
-        /// True if a key under the prefix could be included, and false if
-        /// none is.
-        /// </returns>
-        bool IncludesAnyWithPrefix(string prefix);
 
         /// <summary>
         /// Get the order of precedence of the specified key

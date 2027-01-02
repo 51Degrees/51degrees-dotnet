@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -95,7 +95,14 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
 
             public override bool IsSecure() => _secure;
 
-            public override byte[] GetPreloadedEntityBody() => _body;
+            /// <summary>How many times the body was asked for.</summary>
+            public int BodyReads { get; private set; }
+
+            public override byte[] GetPreloadedEntityBody()
+            {
+                BodyReads++;
+                return _body;
+            }
 
             public override int GetPreloadedEntityBodyLength() =>
                 _body.Length;
@@ -198,6 +205,69 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
         }
 
         /// <summary>
+        /// A form is only read where a 'query' key might be wanted, as that
+        /// is what its parameters are added under.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("header.user-agent", false)]
+        [DataRow("query.field", true)]
+        public void Form_ReadOnlyWhereAQueryKeyIsWanted(
+            string wanted, bool read)
+        {
+            var data = Substitute.For<IFlowData>();
+            data.EvidenceKeyFilter.Returns(
+                new EvidenceKeyFilterWhitelist(new List<string> { wanted }));
+            var worker = new WorkerRequest(
+                verb: "POST",
+                known: new Dictionary<int, string>
+                {
+                    {
+                        HttpWorkerRequest.HeaderContentType,
+                        "application/x-www-form-urlencoded"
+                    },
+                },
+                body: Encoding.UTF8.GetBytes("field=value"));
+
+            WebPipeline.AddEvidenceFromRequest(
+                data, new HttpContext(worker).Request);
+
+            Assert.AreEqual(read, worker.BodyReads > 0);
+            data.Received(read ? 1 : 0).AddEvidence("query.field", "value");
+        }
+
+        /// <summary>
+        /// The view of the request that usage sharing reads has the form's
+        /// parameters, whatever the Pipeline wants.
+        /// </summary>
+        [TestMethod]
+        public void RequestView_HasTheFormThatThePipelineDoesNotWant()
+        {
+            IReadOnlyDictionary<string, object> view = null;
+            var data = Substitute.For<IFlowData>();
+            data.EvidenceKeyFilter.Returns(new EvidenceKeyFilterWhitelist(
+                new List<string> { "header.user-agent" }));
+            data.When(d => d.AddEvidence(
+                "server.http-request", Arg.Any<object>()))
+                .Do(call => view =
+                    (IReadOnlyDictionary<string, object>)call[1]);
+            var request = new HttpContext(new WorkerRequest(
+                verb: "POST",
+                known: new Dictionary<int, string>
+                {
+                    {
+                        HttpWorkerRequest.HeaderContentType,
+                        "application/x-www-form-urlencoded"
+                    },
+                },
+                body: Encoding.UTF8.GetBytes("field=value"))).Request;
+
+            WebPipeline.AddEvidenceFromRequest(data, request);
+
+            data.DidNotReceive().AddEvidence("query.field", "value");
+            Assert.AreEqual("value", view["query.field"]);
+        }
+
+        /// <summary>
         /// The protocol comes from the request when it is secure, then
         /// from X-Origin-Proto, then from X-Forwarded-Proto, and is http
         /// otherwise. Each header holds a different value, so the value
@@ -225,6 +295,10 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
             }
             var data = AcceptingEverything();
             var request = new HttpContext(new WorkerRequest(
+                known: new Dictionary<int, string>
+                {
+                    { HttpWorkerRequest.HeaderHost, "example.com" },
+                },
                 secure: secure,
                 unknown: unknown.ToArray())).Request;
 
@@ -233,6 +307,74 @@ namespace FiftyOne.Pipeline.Web.Framework.Tests
 
             data.Received(1).AddEvidence(
                 Core.Constants.EVIDENCE_PROTOCOL, expected);
+        }
+
+        /// <summary>
+        /// The scheme of the connection is added where an element asks for
+        /// it, and is never what a header says. The protocol is unchanged
+        /// beside it.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow(true, "http", "http", "https", "https")]
+        [DataRow(true, null, "http", "https", "https")]
+        [DataRow(true, null, null, "https", "https")]
+        [DataRow(false, "https", "https", "http", "https")]
+        [DataRow(false, null, "https", "http", "https")]
+        [DataRow(false, null, null, "http", "http")]
+        public void SchemeOfTheConnection_Source(
+            bool secure,
+            string originProto,
+            string forwardedProto,
+            string expected,
+            string expectedProtocol)
+        {
+            var unknown = new List<string[]>();
+            if (originProto != null)
+            {
+                unknown.Add(new[] { "X-Origin-Proto", originProto });
+            }
+            if (forwardedProto != null)
+            {
+                unknown.Add(new[] { "X-Forwarded-Proto", forwardedProto });
+            }
+            var data = AcceptingEverything();
+            var request = new HttpContext(new WorkerRequest(
+                known: new Dictionary<int, string>
+                {
+                    { HttpWorkerRequest.HeaderHost, "example.com" },
+                },
+                secure: secure,
+                unknown: unknown.ToArray())).Request;
+
+            WebPipeline.AddEvidenceFromRequest(data, request);
+
+            data.Received(1).AddEvidence(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY, expected);
+            data.Received(1).AddEvidence(
+                Core.Constants.EVIDENCE_PROTOCOL, expectedProtocol);
+        }
+
+        /// <summary>
+        /// A request object made by hand came over no connection, so it has
+        /// no scheme.
+        /// </summary>
+        [TestMethod]
+        public void Scheme_NoConnection_NotAdded()
+        {
+            var filter = Substitute.For<IEvidenceKeyFilter>();
+            filter.Include(Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY)
+                .Returns(true);
+            var data = Substitute.For<IFlowData>();
+            data.EvidenceKeyFilter.Returns(filter);
+            var request = new HttpRequest(
+                string.Empty, "https://example.com/", string.Empty);
+
+            var filler = new WebPipeline.EvidenceFiller(data);
+            filler.AddRequestLineToEvidence(request);
+
+            data.DidNotReceive().AddEvidence(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                Arg.Any<object>());
         }
 
         /// <summary>

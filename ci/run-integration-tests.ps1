@@ -64,6 +64,27 @@ if ($Depth -eq 'standard') {
 $Exclude = @(
     if (-not $WebExamples) { '^FiftyOne\.DeviceDetection\.Example\.Tests\.Web\.' }
 ) -join '|'
+# Tests FiftyOne.Pipeline.Web in bare .NET Framework sites like a
+# customer's, which test-bare-sites.ps1 describes. On a publish that
+# releases FiftyOne.Pipeline.Web, that is the package about to be published.
+# On a pull request, or a nightly or publish that builds no
+# FiftyOne.Pipeline.Web package, it is the one packed from the branch, on
+# the Windows x64 msbuild job. A failure is
+# raised when this script ends, so the example tests and the contract
+# still run.
+$bareSites = $null
+try {
+    & "$PSScriptRoot/test-bare-sites.ps1" -Configuration $Configuration -Arch $Arch -BuildMethod $BuildMethod
+} catch {
+    Write-Host "::error title=Bare sites::$_"
+    $bareSites = $_
+}
+function Assert-BareSites {
+    if ($bareSites) {
+        throw $bareSites
+    }
+}
+
 # The first start of Chrome on a runner takes many times longer than the
 # starts after it, so it is made here, before the browser tests, where it
 # counts against no test's limit. Linux on Arm64 has no Chrome driver, and
@@ -94,10 +115,12 @@ if ($LASTEXITCODE -ne 0) {
 # properties the contract needs, so on-premise runs only with the TAC file.
 if (-not $SeleniumContract) {
     Write-Host "Another entry runs the Selenium contract for this pull request."
+    Assert-BareSites
     return
 }
 if ($IsLinux -and $Arch -eq 'arm64') {
     Write-Host "::warning title=Selenium skipped::No selenium-manager build for linux-arm64. The contract runs on x64 and macOS."
+    Assert-BareSites
     return
 }
 # The contract needs every property, so the cloud example runs with the key
@@ -105,6 +128,7 @@ if ($IsLinux -and $Arch -eq 'arm64') {
 $resourceKey = $env:_51DEGREES_RESOURCE_KEY_BESPOKE
 if (-not $resourceKey) {
     Write-Host "::warning title=No Resource Key::_51DEGREES_RESOURCE_KEY_BESPOKE is not set, so the Selenium contract is not run."
+    Assert-BareSites
     return
 }
 if (-not (Test-Path selenium-api-tests)) {
@@ -157,17 +181,22 @@ function Invoke-ContractTests {
     }
 }
 
-# The examples build in the job's own configuration, which build-project.ps1
-# has already built, so nothing is rebuilt here. Building the cloud example
-# as Release on a Debug job rebuilt the pipeline projects in Release while
-# an MSBuild node from the earlier build still held their output.
+# The examples build in the job's own configuration, as build-project.ps1 or
+# install-package.ps1 built them. The cloud example is built again here as
+# AnyCPU, because those scripts build it for the job's platform, into another
+# folder. Building the cloud example as Release on a Debug job rebuilt the
+# pipeline projects in Release while an MSBuild node from the earlier build
+# still held their output.
 $references = $Version ? @() : @("-p:_51DEGREES_REFERENCES=Project")
 $failed = @()
 $cloudProject = "$RepoName/examples/device-detection/Cloud/GettingStarted-Web"
 $onPremiseProject = "$RepoName/examples/device-detection/OnPremise/GettingStarted-Web"
 try {
+    # Platform is named, as build-package.ps1 does. Without it the shared
+    # projects are built twice into one folder, once with no Platform and
+    # once as AnyCPU, and the two builds can write the same file at once.
     Invoke-ContractTests -Label 'cloud' -Project $cloudProject -Port 8095 `
-        -BuildArgs (@('-c', $Configuration) + $references) `
+        -BuildArgs (@('-c', $Configuration, '-p:Platform=AnyCPU') + $references) `
         -ExampleEnv @{ _51DEGREES_RESOURCE_KEY = $resourceKey }
 } catch {
     Write-Host "::error title=Selenium contract (cloud)::$_"
@@ -192,3 +221,4 @@ Remove-Item Env:_51DEGREES_EXAMPLE_LANG -ErrorAction SilentlyContinue
 if ($failed) {
     throw "The Selenium contract failed against the $($failed -join ' and ') example."
 }
+Assert-BareSites

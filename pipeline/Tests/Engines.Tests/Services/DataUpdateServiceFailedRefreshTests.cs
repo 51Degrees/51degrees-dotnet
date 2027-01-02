@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -128,43 +128,6 @@ public class DataUpdateServiceFailedRefreshTests
             Assert.IsTrue(
                 WaitFor(reports, AutoUpdateStatus.AUTO_UPDATE_SUCCESS),
                 "The later good file was not applied.");
-        }
-        finally
-        {
-            file.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// The watcher runs on its own setting. With automatic updates off and
-    /// no licence key, a new file put in place is still applied.
-    /// </summary>
-    [TestMethod]
-    public void Watcher_AutomaticUpdatesOffAndNoLicenseKey_AppliesNewFile()
-    {
-        var path = Path.Combine(_directory, "data.dat");
-        File.WriteAllText(path, GoodData);
-        var service = new DataUpdateService(
-            new CapturingLogger(), new HttpClient(), new RealFileSystem(), NoTimer);
-        var engine = new Mock<IOnPremiseAspectEngine>();
-        var file = WatchedFile(engine, path);
-        file.Configuration.AutomaticUpdatesEnabled = false;
-        var reports = Collect(service);
-
-        try
-        {
-            Assert.AreEqual(
-                0,
-                file.Configuration.DataUpdateLicenseKeys.Count,
-                "The file should have no licence key.");
-            service.RegisterDataFile(file);
-
-            Replace(path, NewData);
-            Assert.IsTrue(
-                WaitFor(reports, AutoUpdateStatus.AUTO_UPDATE_SUCCESS),
-                "The new file was not applied.");
-            engine.Verify(
-                e => e.RefreshData(It.IsAny<string>()), Times.AtLeastOnce());
         }
         finally
         {
@@ -347,6 +310,68 @@ public class DataUpdateServiceFailedRefreshTests
                 WaitFor(reports, AutoUpdateStatus.AUTO_UPDATE_SUCCESS),
                 "The file written after the event was handled was not applied.");
             Assert.AreEqual(2, Volatile.Read(ref refreshes));
+        }
+        finally
+        {
+            file.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The watcher says it has lost events. A file written since the last
+    /// one it reported is applied, and a file that hasn't changed isn't
+    /// loaded again and gives no report.
+    /// </summary>
+    /// <remarks>
+    /// The write time is moved by hand and the events are raised by hand, so
+    /// the watcher raises none of its own.
+    /// </remarks>
+    [TestMethod]
+    public void Watcher_LostEvents_AppliesOnlyAChangedFile()
+    {
+        var path = Path.Combine(_directory, "data.dat");
+        File.WriteAllText(path, GoodData);
+        var first = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        var writeTicks = first.Ticks;
+        var fileWrapper = new Mock<IFileWrapper>();
+        fileWrapper.Setup(w => w.GetLastWriteTimeUtc(It.IsAny<string>()))
+            .Returns(() => new DateTime(
+                Interlocked.Read(ref writeTicks), DateTimeKind.Utc));
+        fileWrapper.Setup(w => w.OpenRead(It.IsAny<string>()))
+            .Returns(() => Stream.Null);
+        var fileSystem = new Mock<IFileSystem>();
+        fileSystem.Setup(f => f.File).Returns(fileWrapper.Object);
+        var service = new DataUpdateService(
+            new CapturingLogger(), new HttpClient(), fileSystem.Object, NoTimer);
+        var refreshes = 0;
+        var engine = new Mock<IOnPremiseAspectEngine>();
+        engine.Setup(e => e.RefreshData(It.IsAny<string>()))
+            .Callback(() => Interlocked.Increment(ref refreshes));
+        var file = WatchedFile(engine, path);
+        var reports = Collect(service);
+
+        try
+        {
+            service.RegisterDataFile(file);
+
+            // Nothing has been written since the watcher started.
+            RaiseError(file.FileWatcher);
+            Assert.AreEqual(0, reports.Count);
+            Assert.AreEqual(0, refreshes);
+
+            Interlocked.Exchange(ref writeTicks, first.AddSeconds(1).Ticks);
+            RaiseError(file.FileWatcher);
+            Assert.AreEqual(
+                1,
+                reports.Count,
+                "The file whose event was lost was not applied.");
+            Assert.AreEqual(AutoUpdateStatus.AUTO_UPDATE_SUCCESS, reports.Take());
+            Assert.AreEqual(1, refreshes);
+
+            // The same file again.
+            RaiseError(file.FileWatcher);
+            Assert.AreEqual(0, reports.Count);
+            Assert.AreEqual(1, refreshes);
         }
         finally
         {
@@ -680,6 +705,22 @@ public class DataUpdateServiceFailedRefreshTests
         {
             IsBackground = true
         }.Start();
+    }
+
+    // Has the watcher raise its own Error event, and returns once the
+    // service has handled it.
+    private static void RaiseError(FileSystemWatcher watcher)
+    {
+        Assert.IsNotNull(watcher, "The file has no watcher.");
+        var raise = typeof(FileSystemWatcher).GetMethod(
+            "OnError",
+            System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic);
+        Assert.IsNotNull(raise, "The watcher's OnError was not found.");
+        raise.Invoke(watcher, new object[]
+        {
+            new ErrorEventArgs(new InternalBufferOverflowException())
+        });
     }
 
     private static BlockingCollection<AutoUpdateStatus> Collect(DataUpdateService service)

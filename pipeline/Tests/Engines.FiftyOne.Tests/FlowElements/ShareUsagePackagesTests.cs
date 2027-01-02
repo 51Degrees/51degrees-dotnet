@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -39,7 +39,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements;
 /// version, being the package that holds the Pipeline, the package that
 /// holds each flow element, and every 51Degrees package those depend on.
 /// The Pipeline here holds the Sequence Element and the usage sharing
-/// element, from one package, and an engine from another.
+/// element, from one package, and an engine from a shared test project,
+/// which ships in no package and so is not named.
 /// </summary>
 [TestClass]
 public class ShareUsagePackagesTests
@@ -58,9 +59,8 @@ public class ShareUsagePackagesTests
         {
             // The package that holds the Pipeline.
             "FiftyOne.Pipeline.Core",
-            // The packages that hold the flow elements.
+            // The package that holds the flow elements.
             "FiftyOne.Pipeline.Engines.FiftyOne",
-            "FiftyOne.Pipeline.Engines.TestHelpers",
             // Packages those depend on.
             "FiftyOne.Pipeline.Engines",
             "FiftyOne.Caching",
@@ -68,6 +68,9 @@ public class ShareUsagePackagesTests
         {
             CollectionAssert.Contains(names, expected);
         }
+        CollectionAssert.DoesNotContain(
+            names, "FiftyOne.Pipeline.Engines.TestHelpers");
+        CollectionAssert.DoesNotContain(names, "none");
         CollectionAssert.AllItemsAreUnique(names);
     }
 
@@ -153,24 +156,20 @@ public class ShareUsagePackagesTests
     {
         var capture = new UsageMessageCapture();
         using var http = new HttpClient(capture);
-        var pipeline = new PipelineBuilder(_loggerFactory)
+        var shareUsage = new ShareUsageBuilder(_loggerFactory, http)
+            .SetSharePercentage(1)
+            .SetMinimumEntriesPerMessage(1)
+            .Build();
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
             .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
             .AddFlowElement(new EmptyEngineBuilder(_loggerFactory).Build())
-            .AddFlowElement(new ShareUsageBuilder(_loggerFactory, http)
-                .SetSharePercentage(1)
-                .SetMinimumEntriesPerMessage(1)
-                .Build())
-            .Build();
-        try
+            .AddFlowElement(shareUsage)
+            .Build())
         {
             using var data = pipeline.CreateFlowData();
             data.AddEvidence("header.user-agent", "Mozilla/5.0 (packages)");
             data.Process();
-        }
-        finally
-        {
-            // Disposing sends every record still queued.
-            pipeline.Dispose();
+            shareUsage.WaitUntilSent();
         }
 
         xml = string.Concat(capture.Xml);

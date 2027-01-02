@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -31,7 +31,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests.Standard
 {
     /// <summary>
     /// Checks the JSON reading paths of the netstandard2.0 build of the
-    /// element, which reads with Newtonsoft where the net8.0 build reads
+    /// element, which reads with Newtonsoft where the net10.0 build reads
     /// with System.Text.Json. Everything here runs through the element
     /// and its public surface, because the internal reader is only
     /// granted to the main test assembly. The paths that differ between

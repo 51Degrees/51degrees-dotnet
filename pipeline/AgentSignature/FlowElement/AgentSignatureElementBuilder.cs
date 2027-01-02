@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -21,8 +21,10 @@
  * ********************************************************************* */
 
 using FiftyOne.Pipeline.AgentSignature.Data;
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.Core.Attributes;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
@@ -72,14 +74,27 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 throw new ArgumentNullException(nameof(loggerFactory));
             }
             LoggerFactory = loggerFactory;
-            _dataLogger = loggerFactory.CreateLogger<AgentSignatureData>();
+            _dataLogger = new GuardedLogger<AgentSignatureData>(
+                loggerFactory.CreateLogger<AgentSignatureData>());
         }
 
         /// <summary>
         /// Set the client the element fetches key directories and agent
         /// cards with. By default the element makes a client of its own and
-        /// disposes it with itself. A client set here is not disposed by the
-        /// element, because whoever supplied it owns it.
+        /// disposes it with itself. That client resolves each name once,
+        /// connects only to an address the IANA Special-Purpose Address
+        /// Registries do not mark as not globally reachable, follows no
+        /// redirect and uses no proxy. A client set here is used as it is
+        /// given, and the element still refuses such an address written in
+        /// a URL before calling it. Such a client resolves names itself, so
+        /// it resolves each name once, checks every address against the
+        /// same rule, and connects only to a checked address, or it sends
+        /// the fetches through a proxy that does. Such a client cannot
+        /// tell the element that it refused a name's addresses, so the
+        /// element logs that refusal as a warning, as it does an outage. A
+        /// client set here is not disposed by the element, because whoever
+        /// supplied it owns it.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/fbed089ddd8f5c0be09e52ff87109333ffb5b5ff/pipeline-specification/pipeline-elements/agent-signature-element.md?plain=1#L621-L633">Specification</see>
         /// </summary>
         /// <param name="httpClient">The client.</param>
         /// <returns>This builder.</returns>
@@ -164,7 +179,69 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
-        /// Set the time limit on a single key directory fetch.
+        /// Set the number of key directory fetches the element runs at once.
+        /// A request that needs another reports the Timeout status at once
+        /// and starts none, so a later request from that agent can start it.
+        /// Fetches that refresh a directory the cache holds are counted on
+        /// their own, up to the same number. A directory whose refresh cannot
+        /// start yet still answers requests until it is twice the cache
+        /// lifetime old, and then reads as one the cache does not hold.
+        /// </summary>
+        /// <param name="fetches">The number of fetches.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the number is less than one.
+        /// </exception>
+        [DefaultValue(Constants.DEFAULT_MAX_CONCURRENT_FETCHES)]
+        public AgentSignatureElementBuilder SetMaxConcurrentFetches(
+            int fetches)
+        {
+            if (fetches < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(fetches),
+                    fetches,
+                    Messages.ExceptionMaxConcurrentFetchesTooSmall);
+            }
+            Configuration.MaxConcurrentFetches = fetches;
+            return this;
+        }
+
+        /// <summary>
+        /// Set the number of requests that wait at once for a key directory
+        /// fetch, or for a card from a registry. Each holds its thread while
+        /// it waits. Any other request goes on without waiting, as though its
+        /// wait budget had run out, and the fetch keeps running. So the first
+        /// request from an agent can report the Timeout status, and a later
+        /// one finds the result. The default is half the number of
+        /// processors, and at least two.
+        /// </summary>
+        /// <param name="requests">The number of requests.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the number is less than one.
+        /// </exception>
+        public AgentSignatureElementBuilder SetMaxWaitingRequests(
+            int requests)
+        {
+            if (requests < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(requests),
+                    requests,
+                    Messages.ExceptionMaxWaitingRequestsTooSmall);
+            }
+            Configuration.MaxWaitingRequests = requests;
+            return this;
+        }
+
+        /// <summary>
+        /// Set the time limit on a single fetch. Each key directory has the
+        /// whole of it, as does each registry and each agent card a registry
+        /// lists. An agent card that a request names shares it with the key
+        /// set the card names. Within it the element's own client tries at
+        /// most 8 of a host's addresses. Requests wait for a card from a
+        /// registry only within this time from the start of its read.
         /// </summary>
         /// <param name="fetchTimeout">The period.</param>
         /// <returns>This builder.</returns>
@@ -217,27 +294,33 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// than one registry. No registry is read by default.
         /// </summary>
         /// <remarks>
-        /// The registries are read once for the life of the process, so a
-        /// registry or card that cannot be fetched at that read, for any
-        /// reason including a network fault, is not tried again until the
-        /// process restarts. This is unlike a key directory fetch, which is
-        /// retried and recovers on its own. A missing card never changes a
-        /// signature status, only the card properties reported alongside
-        /// one.
+        /// A registry and each card it lists are kept for one hour from the
+        /// end of their own fetch. The registry and its cards are then read
+        /// again, once a signature arrives that names a key directory or a
+        /// 'jwks_uri'. One that could not be fetched is not tried again
+        /// before that. A missing card never changes a signature status, only
+        /// the card properties reported alongside one.
+        /// <para>
+        /// The read runs in the background, and a card is used as soon as it
+        /// has been read. Until then the one from the read before is used. A
+        /// request with neither waits within its wait budget, but only in the
+        /// first fetch timeout of the read. Where two cards name the same
+        /// keys, the first one listed is used, and the first registry added
+        /// comes first. A read can end early, and a warning then says so.
+        /// </para>
+        /// <para>
+        /// A URL that is not HTTPS, carries user information or is written
+        /// as a private address is not read. The element is built without
+        /// it and logs one warning naming it.
+        /// </para>
         /// </remarks>
         /// <param name="url">The registry URL.</param>
         /// <returns>This builder.</returns>
-        /// <exception cref="ArgumentException">
-        /// Thrown when the URL is not HTTPS, carries user information or is
-        /// written as a private address, which the element may not fetch.
-        /// </exception>
         public AgentSignatureElementBuilder SetRegistry(string url)
         {
             if (string.IsNullOrEmpty(url) == false)
             {
-                Configuration.Registries.Add(
-                    AgentSignatureConfiguration.CheckRegistry(
-                        url, nameof(url)));
+                Configuration.Registries.Add(url);
             }
             return this;
         }
@@ -266,6 +349,16 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// evidence and a typed query string look the same once they have
         /// arrived.
         /// </para>
+        /// <para>
+        /// With it on, the scheme a gateway gives in the Forwarded,
+        /// X-Origin-Proto or X-Forwarded-Proto header also counts, unless
+        /// <see cref="SetFixedScheme"/> is used. Turn it on only where the
+        /// gateway sets each of the three on every request, or removes the
+        /// one the sender wrote. With it off, or where no header gives a
+        /// scheme, the scheme is that of the connection the request arrived
+        /// on, which a web integration gives as
+        /// <see cref="Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY"/>.
+        /// </para>
         /// </remarks>
         /// <param name="trust">True to trust forwarded evidence.</param>
         /// <returns>This builder.</returns>
@@ -274,6 +367,29 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             bool trust)
         {
             Configuration.TrustForwardedEvidence = trust;
+            return this;
+        }
+
+        /// <summary>
+        /// Set the scheme every request to the site is taken to have when a
+        /// signature is checked, exactly 'http' or 'https'. None is set by
+        /// default, and the scheme is worked out for each request.
+        /// </summary>
+        /// <remarks>
+        /// Set it where a gateway takes HTTPS and calls the site over HTTP,
+        /// so that no header has to be trusted for the scheme. A signature
+        /// that was forwarded is checked with the protocol that was
+        /// forwarded with it.
+        /// </remarks>
+        /// <param name="scheme">The scheme, or null for none.</param>
+        /// <returns>This builder.</returns>
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown when the scheme is neither 'http' nor 'https'.
+        /// </exception>
+        public AgentSignatureElementBuilder SetFixedScheme(string scheme)
+        {
+            Configuration.FixedScheme =
+                AgentSignatureConfiguration.CheckFixedScheme(scheme);
             return this;
         }
 
@@ -363,7 +479,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         /// <summary>
         /// Set the source of the current time, so that a test can check
-        /// signatures whose times are fixed.
+        /// signatures whose times are fixed. It does not move the clock
+        /// <see cref="SetTimestamp"/> sets.
         /// </summary>
         /// <param name="clock">The source of the current time.</param>
         /// <returns>This builder.</returns>
@@ -371,6 +488,22 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             Func<DateTimeOffset> clock)
         {
             Configuration.Clock = clock;
+            return this;
+        }
+
+        /// <summary>
+        /// Set the clock that how long a key directory, an agent card, or a
+        /// failed fetch is kept, and the limits on warnings, are measured
+        /// on, so that a test can move it.
+        /// </summary>
+        /// <param name="timestamp">
+        /// The clock, as <see cref="Keys.WarnedItems"/> takes it.
+        /// </param>
+        /// <returns>This builder.</returns>
+        internal AgentSignatureElementBuilder SetTimestamp(
+            Func<long> timestamp)
+        {
+            Configuration.Timestamp = timestamp;
             return this;
         }
 

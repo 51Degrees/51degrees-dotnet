@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -32,11 +32,17 @@ using System.Collections.Generic;
 using System.Net.Http;
 using FiftyOne.Common.TestHelpers;
 using FiftyOne.Pipeline.Engines.TestHelpers;
+using FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements;
+using FiftyOne.Pipeline.Tests.Shared;
 
 namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Performance
 {
     /// <summary>
-    /// The tests measure time, so they do not run alongside others.
+    /// The tests measure the processor time of the calling thread, which other
+    /// work on the machine is not counted in. They do not run alongside others,
+    /// which could slow it by sharing its processor's caches. Processor time
+    /// does not show a wait, which <see cref="ShareUsageRequestWaitTests"/>
+    /// checks for.
     /// </summary>
     [TestClass]
     [DoNotParallelize]
@@ -86,17 +92,19 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Performance
                     data.Add(flowData);
                 }
             }
-            var start = DateTime.UtcNow;
+            var start = ThreadCpuTime.Now;
             foreach (var entry in data)
             {
                 entry.Process();
             }
-            var end = DateTime.UtcNow;
+            var end = ThreadCpuTime.Now;
 
             double msOverheadPerCall =
-                end.Subtract(start).TotalMilliseconds / iterations;
-            // The shared Intel macOS runner measures about 0.106 ms here and
-            // gets twice the budget, which still catches a gross problem.
+                (end - start).TotalMilliseconds / iterations;
+            // Both limits are processor time. The most measured on macOS on
+            // Intel was about 0.106 ms, by elapsed time, which is no less,
+            // so its limit has a margin of nearly twice that. Elsewhere the
+            // limit is half as much.
             double maxMs = IsIntelMac ? 0.2 : 0.1;
             Assert.IsLessThan(maxMs,
 msOverheadPerCall, $"Pipeline with share usage overhead per Process call was " +
@@ -132,15 +140,15 @@ msOverheadPerCall, $"Pipeline with share usage overhead per Process call was " +
                     data.Add(flowData);
                 }
             }
-            var start = DateTime.UtcNow;
+            var start = ThreadCpuTime.Now;
             foreach (var entry in data)
             {
                 entry.Process();
             }
-            var end = DateTime.UtcNow;
+            var end = ThreadCpuTime.Now;
 
             double msOverheadPerCall =
-                end.Subtract(start).TotalMilliseconds / iterations;
+                (end - start).TotalMilliseconds / iterations;
             Assert.IsLessThan(10,
 msOverheadPerCall, $"Pipeline with share usage overhead per Process call was " +
                 $"{msOverheadPerCall}ms. Maximum permitted is 10ms");

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,7 +29,7 @@ using System;
 using System.Collections.Generic;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.Core.Exceptions;
-using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Examples.CloudEngine.FlowElements
 {
@@ -57,30 +57,44 @@ namespace Examples.CloudEngine.FlowElements
         
         public override string ElementDataKey => "starsign";
 
-        public override IEvidenceKeyFilter EvidenceKeyFilter =>
+        public override IEvidenceKeyFilter EvidenceKeyFilter { get; } =
             // This engine needs no evidence. 
             // It works from the cloud request data.
             new EvidenceKeyFilterWhitelist(new List<string>());
 
-        protected override void ProcessCloudEngine(IFlowData data, IStarSignData aspectData, string json)
+        protected override void ProcessCloudEngine(
+            IFlowData data,
+            IStarSignData aspectData,
+            IReadOnlyDictionary<string, JToken> response)
         {
             // Cast aspectData to StarSignData so the 'setter' is available.
             StarSignData starSignData = (StarSignData)aspectData;
-            
-            // Extract data from json to the aspectData instance.
-            var dictionary = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
-            // A response with no section for this engine leaves its data
-            // without values.
-            if (dictionary.TryGetValue(ElementDataKey, out var section) == false ||
-                section == null)
+
+            // The response has already been parsed, once for every cloud
+            // engine. Read this engine's section of it. A response with no
+            // section for this engine leaves its data without values.
+            var section = ReadSection(response, ElementDataKey);
+            if (section == null)
             {
                 return;
             }
             // Get the results for the star sign component.
-            var starSign = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-            JsonConvert.PopulateObject(section.ToString(), starSign);
-            // Now get the values from the star sign results.
-            starSignData.StarSign = starSign["starsign"].ToString();
+            var starSign = new Dictionary<string, object>(
+                section, StringComparer.OrdinalIgnoreCase);
+            // Now get the value from the star sign results. Where there is
+            // none, the response can say why, under the property's name
+            // followed by 'nullreason'.
+            var value = new AspectPropertyValue<string>();
+            if (starSign.TryGetValue("starsign", out var name) && name != null)
+            {
+                value.Value = name.ToString();
+            }
+            else
+            {
+                starSign.TryGetValue("starsignnullreason", out var reason);
+                value.NoValueMessage = reason?.ToString() ?? "Unknown";
+            }
+            starSignData.StarSign = value;
         }
     }
     //! [class]

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -65,7 +65,7 @@ namespace FiftyOne.Pipeline.Engines.Data.Readers
         {
             // System.Text.Json does not load reliably on .NET Framework (the
             // netstandard2.0 consumers) without binding redirects, so use it only
-            // on net8.0 and keep Newtonsoft.Json for the netstandard2.0 build.
+            // on net10.0 and keep Newtonsoft.Json for the netstandard2.0 build.
 #if NET8_0_OR_GREATER
             return JsonSerializer.Deserialize<T>(reader.ReadToEnd(), _options);
 #else

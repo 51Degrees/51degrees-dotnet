@@ -64,7 +64,7 @@
     "DependsOn": [
       "FiftyOne.Common"
     ],
-    "Publish": true,
+    "Publish": false,
     "Family": "common",
     "Project": "common/TestHelpers/FiftyOne.Common.TestHelpers.csproj",
     "Property": "_51DEGREES_COMMON_TEST_HELPERS_VERSION"
@@ -162,7 +162,7 @@
     "DependsOn": [
       "FiftyOne.Pipeline.Engines"
     ],
-    "Publish": true,
+    "Publish": false,
     "Family": "pipeline",
     "Project": "pipeline/Engines.TestHelpers/FiftyOne.Pipeline.Engines.TestHelpers.csproj",
     "Property": "_51DEGREES_PIPELINE_ENGINES_TEST_HELPERS_VERSION"
@@ -179,7 +179,7 @@
       "FiftyOne.Pipeline.Core",
       "FiftyOne.Pipeline.Engines"
     ],
-    "Publish": true,
+    "Publish": false,
     "Family": "pipeline",
     "Project": "pipeline/Examples.Shared/FiftyOne.Pipeline.Examples.Shared.csproj",
     "Property": "_51DEGREES_PIPELINE_EXAMPLES_SHARED_VERSION"

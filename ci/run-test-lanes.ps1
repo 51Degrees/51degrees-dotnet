@@ -5,6 +5,10 @@ param (
     [Parameter(Mandatory)][string]$Filter,
     [Parameter(Mandatory)][string]$OutputFolder,
     [string]$BlameHangTimeout = "20m",
+    # How long one assembly may run. $BlameHangTimeout only ends a test that
+    # hangs, so an assembly whose tests are all slow could use up the job's
+    # own limit. The longest a run has taken is 25 minutes.
+    [TimeSpan]$AssemblyLimit = "00:50:00",
     # Assemblies matching this are left out, even when they match $Filter.
     [string]$Exclude,
     # A 'dotnet test --filter' expression by assembly name pattern. An
@@ -24,17 +28,24 @@ $ErrorActionPreference = "Stop"
 #   exclusive  assemblies that need the runner to themselves. Some assert on
 #              timings, such as the share usage and pipeline overhead budgets
 #              and the loading dictionary, and fail when they share the CPU.
-#              The IP Intelligence engine tests load the 6 GB Enterprise file
+#              The IP Intelligence engine tests load the 8 GB Enterprise file
 #              in profiles that hold it in memory, and could not allocate
 #              their collections on a 16 GB runner with other tests alongside.
 #
-# Then three lanes alongside each other:
+# Then two lanes alongside each other:
 #
-#   ports      the web example tests, which bind the fixed ports 5001, 5002
-#              and 5151, so only one of them can run at a time.
 #   memory     the IP Intelligence example tests, which also load the
 #              Enterprise file, one at a time.
 #   pool       everything else, one fewer at once than the runner has cores.
+#
+# And a third once the memory lane has finished, alongside the pool lane if
+# it is still running:
+#
+#   ports      the web example tests, which bind the fixed ports 5001, 5002
+#              and 5151, so only one of them can run at a time. They start
+#              real browsers, and on a 4 core runner a browser can take
+#              longer than the driver's one minute limit to start while the
+#              memory lane is loading the Enterprise file.
 #
 # A test project's builds for each target framework share a file name, and in
 # a lane they run one after another rather than at the same time, because some
@@ -109,23 +120,110 @@ foreach ($lane in $lanes.Keys) {
 }
 Write-Host "The pool runs $poolSize at once"
 
+# Waits for the limit, then writes to $LimitLog what the assembly's processes
+# were doing, being their processor time, their memory and the stacks of their
+# threads, and ends them. No memory dump is kept. The test host is ended first,
+# so that 'dotnet test' can still name the test that was running.
+$endAtLimit = {
+    param($Assembly, $Limit, $LimitLog)
+    # An error here must never lead to ending an assembly before its limit.
+    $ErrorActionPreference = 'Stop'
+    Start-Sleep -Milliseconds ([TimeSpan]$Limit).TotalMilliseconds
+    $ErrorActionPreference = 'Continue'
+    $name = [IO.Path]::GetFileNameWithoutExtension($Assembly)
+    $folder = [IO.Path]::GetDirectoryName($Assembly)
+    # Get-Process gives no command line on macOS, so ps is asked there.
+    function Get-CommandLines {
+        if ($IsMacOS) {
+            & /bin/ps -axww -o 'pid=,command=' | ForEach-Object {
+                $id, $command = $_.Trim() -split ' ', 2
+                [pscustomobject]@{ Id = [int]$id; Command = $command }
+            }
+        } else {
+            Get-Process | ForEach-Object {
+                [pscustomobject]@{ Id = $_.Id; Command = "$($_.CommandLine)" }
+            }
+        }
+    }
+    function Get-Running([string]$Holding = $name) {
+        $ids = @(Get-CommandLines | Where-Object {
+            $_.Id -ne $PID -and $_.Command.Contains($folder) -and
+            $_.Command.Contains($name) -and $_.Command.Contains($Holding)
+        } | ForEach-Object Id)
+        if ($ids.Count -gt 0) {
+            @(Get-Process -Id $ids -ErrorAction SilentlyContinue)
+        }
+    }
+    $running = @(Get-Running)
+    Add-Content $LimitLog "The assembly was still running after $Limit, so it was ended."
+    foreach ($process in $running) {
+        Add-Content $LimitLog ("Process {0} {1}: {2:N0}s of processor time, {3:N0} MB" -f
+            $process.Id, $process.ProcessName, $process.CPU, ($process.WorkingSet64 / 1MB))
+    }
+    $hosts = @(Get-Running 'testhost')
+    try {
+        $tools = Join-Path ([IO.Path]::GetTempPath()) "dotnet-stack-$([Guid]::NewGuid())"
+        # Nothing here may take longer than a few minutes, or the assembly
+        # would not be ended.
+        $install = Start-Process dotnet -PassThru -NoNewWindow `
+            -ArgumentList 'tool', 'install', 'dotnet-stack', '--tool-path', "`"$tools`"" `
+            -RedirectStandardOutput "$LimitLog.install" -RedirectStandardError "$LimitLog.errors"
+        if (-not $install.WaitForExit(120000)) {
+            $install.Kill($true)
+            throw "dotnet-stack took longer than two minutes to install."
+        }
+        if (-not (Test-Path $tools)) { throw "dotnet-stack was not installed." }
+        $tool = Get-ChildItem $tools -Recurse -Force -Filter 'dotnet-stack.dll' |
+            Select-Object -First 1
+        foreach ($process in $hosts) {
+            # Run on the newest .NET there is, as the tool can be built for one
+            # that isn't installed.
+            $stacks = Start-Process dotnet -PassThru -NoNewWindow `
+                -ArgumentList 'exec', '--roll-forward', 'LatestMajor', "`"$($tool.FullName)`"",
+                    'report', '--process-id', $process.Id `
+                -RedirectStandardOutput "$LimitLog.stacks" -RedirectStandardError "$LimitLog.errors"
+            if (-not $stacks.WaitForExit(60000)) { $stacks.Kill($true) }
+            Get-Content "$LimitLog.stacks" | Add-Content $LimitLog
+        }
+    } catch {
+        Add-Content $LimitLog "The stacks could not be read: $($_.Exception.Message)"
+    }
+    Remove-Item "$LimitLog.install", "$LimitLog.stacks", "$LimitLog.errors" -ErrorAction SilentlyContinue
+    $hosts | Stop-Process -Force -ErrorAction SilentlyContinue
+    if ($hosts.Count -gt 0) { Start-Sleep -Seconds 60 }
+    Get-Running | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
 # Runs one assembly and returns its name, exit code, time and log file. On
 # macOS a test host killed within a second of starting is retried, as the
 # shared step does.
 $runOne = {
-    param($Assembly, $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $TestFilter)
+    param($Assembly, $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $TestFilter, $AssemblyLimit, $EndAtLimit)
     $log = [IO.Path]::Combine($LogPath, [IO.Path]::GetFileNameWithoutExtension($Assembly) + "-" +
         [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($Assembly)) + ".log")
     $filterArgs = $TestFilter ? @('--filter', $TestFilter) : @()
     $attempt = 0
     do {
         $attempt++
+        $limitLog = "$log.limit"
+        Remove-Item $limitLog -ErrorAction SilentlyContinue
+        # A runspace of its own, as a thread job would count towards the
+        # lanes' limit.
+        $guard = [powershell]::Create().AddScript("$EndAtLimit").AddArgument($Assembly).AddArgument($AssemblyLimit).AddArgument($limitLog)
+        $guard.BeginInvoke() | Out-Null
         $sw = [Diagnostics.Stopwatch]::StartNew()
         & dotnet test $Assembly --no-build --configuration $Configuration `
             --results-directory $ResultPath @filterArgs `
             --blame-crash --blame-hang-timeout $BlameHangTimeout -l trx *> $log
         $code = $LASTEXITCODE
         $sw.Stop()
+        $guard.Stop()
+        $guard.Dispose()
+        if (Test-Path $limitLog) {
+            Get-Content $limitLog | Add-Content $log
+            Remove-Item $limitLog
+            if ($code -eq 0) { $code = 1 }
+        }
         $retry = $IsMacOS -and $code -eq 137 -and $sw.ElapsedMilliseconds -lt 1000 -and $attempt -le 2
     } while ($retry)
     [pscustomobject]@{ Assembly = $Assembly; ExitCode = $code; Seconds = [int]$sw.Elapsed.TotalSeconds; Log = $log; TestFilter = $TestFilter }
@@ -140,50 +238,75 @@ function Write-Result($Result, $Lane) {
     Write-Host "::endgroup::"
 }
 
-foreach ($assembly in $exclusive) {
-    # The time is read the same way whatever the runner's culture, because
-    # a culture of its own would write a different separator.
-    $started = [DateTime]::UtcNow.ToString(
+# The time now. It is written the same way whatever the runner's culture,
+# because a culture of its own would write a different separator.
+function Get-UtcTime {
+    [DateTime]::UtcNow.ToString(
         'HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
-    Write-Host "Starting $(Get-AssemblyLabel $assembly) at $started UTC"
-    $result = & $runOne $assembly $Configuration $ResultPath $LogPath $BlameHangTimeout $testFilters[$assembly]
+}
+
+foreach ($assembly in $exclusive) {
+    Write-Host "Starting $(Get-AssemblyLabel $assembly) at $(Get-UtcTime) UTC"
+    $result = & $runOne $assembly $Configuration $ResultPath $LogPath $BlameHangTimeout $testFilters[$assembly] $AssemblyLimit $endAtLimit
     $results += $result
     Write-Result $result "exclusive"
 }
 
-$jobs = @()
-foreach ($lane in $lanes.Keys) {
-    $items = $lanes[$lane]
-    if ($items.Count -eq 0) { continue }
-    $throttle = $lane -eq 'pool' ? $poolSize : 1
+# Starts a lane as a thread job and returns the job, or returns nothing when
+# the lane has no assemblies.
+function Start-Lane([string]$Lane) {
+    $items = $lanes[$Lane]
+    if ($items.Count -eq 0) { return }
+    $throttle = $Lane -eq 'pool' ? $poolSize : 1
     $groups = @($items | Group-Object { [IO.Path]::GetFileName($_) } |
         ForEach-Object { , @($_.Group) })
-    $jobs += Start-ThreadJob -Name $lane -ThrottleLimit 3 -ScriptBlock {
-        param($Groups, $Throttle, $RunOne, $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $TestFilters)
+    Start-ThreadJob -Name $Lane -ThrottleLimit 3 -ScriptBlock {
+        param($Groups, $Throttle, $RunOne, $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $TestFilters, $AssemblyLimit, $EndAtLimit)
         $Groups | ForEach-Object -ThrottleLimit $Throttle -Parallel {
             $run = [scriptblock]::Create($using:RunOne)
             $filters = $using:TestFilters
             foreach ($assembly in $_) {
-                & $run $assembly $using:Configuration $using:ResultPath $using:LogPath $using:BlameHangTimeout $filters[$assembly]
+                & $run $assembly $using:Configuration $using:ResultPath $using:LogPath $using:BlameHangTimeout $filters[$assembly] $using:AssemblyLimit $using:EndAtLimit
             }
         }
-    } -ArgumentList $groups, $throttle, $runOne.ToString(), $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $testFilters
+    } -ArgumentList $groups, $throttle, $runOne.ToString(), $Configuration, $ResultPath, $LogPath, $BlameHangTimeout, $testFilters, $AssemblyLimit, $endAtLimit.ToString()
 }
 
-# Print each assembly's output as it finishes.
-while ($jobs.Count -gt 0) {
-    foreach ($job in $jobs) {
-        foreach ($result in @(Receive-Job $job)) {
-            $results += $result
-            Write-Result $result "$($job.Name) lane"
-        }
+# Prints the output of each assembly the lane's job has finished since it was
+# last asked.
+function Receive-Lane($Job) {
+    foreach ($result in @(Receive-Job $Job)) {
+        $script:results += $result
+        Write-Result $result "$($Job.Name) lane"
     }
-    if (@($jobs | Where-Object { $_.State -in 'NotStarted', 'Running' }).Count -eq 0) {
+}
+
+function Test-Running($Job) {
+    $Job -and $Job.State -in 'NotStarted', 'Running'
+}
+
+# The memory and pool lanes start now, and the ports lane once the memory
+# lane has finished, or at once when the memory lane has nothing to run.
+$jobs = @(foreach ($lane in 'memory', 'pool') { Start-Lane $lane })
+$memoryJob = $jobs | Where-Object Name -eq 'memory'
+$portsStarted = $false
+while ($true) {
+    foreach ($job in $jobs) { Receive-Lane $job }
+    if (-not $portsStarted -and -not (Test-Running $memoryJob)) {
+        $portsStarted = $true
+        if ($lanes.ports.Count -gt 0) {
+            # The memory lane's last output is printed first, so the log
+            # shows it finished before the ports lane started.
+            if ($memoryJob) { Receive-Lane $memoryJob }
+            $after = $memoryJob ? 'after the memory lane' : 'with no memory lane to wait for'
+            Write-Host "Starting the ports lane at $(Get-UtcTime) UTC, $after"
+            $jobs += Start-Lane 'ports'
+        }
+        continue
+    }
+    if (@($jobs | Where-Object { Test-Running $_ }).Count -eq 0) {
         foreach ($job in $jobs) {
-            foreach ($result in @(Receive-Job $job)) {
-                $results += $result
-                Write-Result $result "$($job.Name) lane"
-            }
+            Receive-Lane $job
             if ($job.State -eq 'Failed') { throw "The $($job.Name) lane failed: $($job.ChildJobs[0].JobStateInfo.Reason)" }
         }
         break

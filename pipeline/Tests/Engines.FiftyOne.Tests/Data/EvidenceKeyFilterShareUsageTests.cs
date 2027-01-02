@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -47,6 +47,45 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
             Assert.IsTrue(filter.Include("header.user-agent"));
         }
 
+        /// <summary>
+        /// A sealed Human Confidence result and the page id it is sent back
+        /// with are never shared, whether all evidence is shared or the
+        /// query string parameters are filtered.
+        /// </summary>
+        [TestMethod]
+        public void HumanConfidenceKeys_AreNeverShared()
+        {
+            var all = new EvidenceKeyFilterShareUsage();
+            var filtered = new EvidenceKeyFilterShareUsage(
+                blockedHttpHeaders: new List<string>(),
+                includedQueryStringParams: null,
+                includeSession: false,
+                aspSessionCookieName: "asp.net_sessionid");
+
+            // A query parameter is shared where the Pipeline uses it, and a
+            // Pipeline that gives Human Confidence takes both keys.
+            var pipeline = new Moq.Mock<Core.FlowElements.IPipeline>();
+            pipeline.Setup(p => p.EvidenceKeyFilter).Returns(
+                new Core.Data.EvidenceKeyFilterWhitelist(
+                    new List<string>
+                    {
+                        "query.humanconfidence",
+                        "query.humanconfidencepage",
+                        "query.used",
+                    }));
+
+            foreach (var filter in new[] { all, filtered })
+            {
+                filter.UsePipeline(pipeline.Object);
+                Assert.IsTrue(filter.Include("query.used"),
+                    "A query parameter the Pipeline uses is shared.");
+                Assert.IsFalse(filter.Include("query.humanconfidence"));
+                Assert.IsFalse(filter.Include("query.HumanConfidencePage"));
+                Assert.IsFalse(filter.Include("cookie.humanconfidence"));
+                Assert.IsTrue(filter.Include("header.user-agent"));
+            }
+        }
+
         [TestMethod]
         public void ShareAll_NeverSharedKeys_AreCaseInsensitive()
         {
@@ -69,6 +108,17 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
 
             Assert.IsTrue(filter.Include("server.request-method"));
             Assert.IsTrue(filter.Include("server.client-ip"));
+        }
+
+        /// <summary>
+        /// The scheme of the connection is shared as the method is, and for
+        /// the same reasons.
+        /// </summary>
+        [TestMethod]
+        public void ShareAll_IncludesTheSchemeOfTheConnection()
+        {
+            Assert.IsTrue(new EvidenceKeyFilterShareUsage().Include(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY));
         }
 
         /// <summary>
@@ -212,11 +262,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         }
 
         /// <summary>
-        /// By default every header but Cookie is shared, so a header named
-        /// Cookies is shared like any other header.
+        /// By default every header but Cookie, Authorization, and
+        /// Proxy-Authorization is shared, so a header named Cookies is
+        /// shared like any other header.
         /// </summary>
         [TestMethod]
-        public void Filtered_OnlyTheCookieHeaderIsBlockedByDefault()
+        public void Filtered_CookieAndAuthorizationHeadersAreBlockedByDefault()
         {
             var filter = new EvidenceKeyFilterShareUsage(
                 new List<string>(),
@@ -225,6 +276,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
                 "asp.net_sessionid");
 
             Assert.IsFalse(filter.Include("header.cookie"));
+            Assert.IsFalse(filter.Include("header.authorization"));
+            Assert.IsFalse(filter.Include("header.proxy-authorization"));
             Assert.IsTrue(filter.Include("header.cookies"));
             Assert.IsTrue(filter.Include("header.Cookies"));
         }

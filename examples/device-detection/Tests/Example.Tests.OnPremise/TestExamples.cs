@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -153,6 +153,57 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
         }
 
         /// <summary>
+        /// Test the UpdateDataFile Example against a stand-in that answers
+        /// every request with 429 (Too many requests). The update on
+        /// start-up fails, the pipeline is built from the data file the
+        /// example starts from, and the example ends without an exception.
+        /// </summary>
+        [TestMethod]
+        public void Example_OnPremise_UpdateDataFile_TooManyRequests()
+        {
+            var product = DataFileProduct();
+            var directory = Directory.CreateTempSubdirectory(
+                "51Degrees-UpdateDataFile-");
+            try
+            {
+                var dataFile = Path.Combine(
+                    directory.FullName, Path.GetFileName(DataFile));
+                File.Copy(DataFile, dataFile);
+                var published = DataUpdateStandIn.ReadPublished(dataFile);
+
+                using (var standIn = new DataUpdateStandIn(
+                    new[] { product }, null, 429))
+                {
+                    Examples.OnPremise.UpdateDataFile.Program.Initialize(
+                        dataFile, StandInLicenseKey, false, product,
+                        standIn.Url);
+                    Assert.AreEqual(
+                        new DataUpdateRequest(product, 429),
+                        standIn.Requests.FirstOrDefault(),
+                        "The update on start-up should have asked the " +
+                        "stand-in for the product given.");
+                }
+                Assert.AreEqual(
+                    published,
+                    DataUpdateStandIn.ReadPublished(dataFile),
+                    "The example's data file should be unchanged.");
+            }
+            finally
+            {
+                try
+                {
+                    directory.Delete(true);
+                }
+                catch (Exception ex) when (
+                    ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // A file the engine has not yet released is left for
+                    // the system to clear from the temporary folder.
+                }
+            }
+        }
+
+        /// <summary>
         /// Test the match metrics Example
         /// </summary>
         [TestMethod]
@@ -194,10 +245,23 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
         /// from an engine that has loaded the file, such as 'V4TAC' for
         /// 'TAC-HashV41.hash'. The update example refuses the free Lite
         /// data file, so the test needs a file the Distributor serves, which
-        /// CI fetches and names in '_51DEGREES_DD_PATH'.
+        /// CI fetches and names in '_51DEGREES_DD_PATH'. The test fails where
+        /// that setting names the Lite file or a file that isn't there. It
+        /// is skipped only where the setting isn't there and the file found
+        /// is the Lite file.
         /// </summary>
         private string DataFileProduct()
         {
+            const string needed =
+                "The update example needs a data file other than the free " +
+                "Lite file, such as 'TAC-HashV41.hash', given in " +
+                $"'{Constants.DEVICE_DETECTION_DATA_FILE_ENV_VAR}'.";
+            var isNamed = ExampleUtils.GetDataFilePathFromEnv() != null;
+            if (isNamed && File.Exists(DataFile) == false)
+            {
+                Assert.Fail(
+                    $"{needed} That setting names a file that wasn't found.");
+            }
             using (var loggerFactory = new LoggerFactory())
             using (var engine = new DeviceDetectionHashEngineBuilder(
                     loggerFactory)
@@ -208,10 +272,15 @@ namespace FiftyOne.DeviceDetection.Example.Tests.OnPremise
                 .SetDataUpdateOnStartup(false)
                 .Build(DataFile, false))
             {
-                Assert.AreNotEqual("Lite", engine.DataSourceTier,
-                    $"The update example needs a data file other than the " +
-                    $"free Lite file, such as 'TAC-HashV41.hash', given in " +
-                    $"'{Constants.DEVICE_DETECTION_DATA_FILE_ENV_VAR}'.");
+                if (engine.DataSourceTier == "Lite")
+                {
+                    if (isNamed)
+                    {
+                        Assert.Fail(
+                            $"{needed} That setting names the Lite file.");
+                    }
+                    Assert.Inconclusive(needed);
+                }
                 var dataFile = (Pipeline.Engines.Data.AspectEngineDataFile)
                     engine.DataFiles[0];
                 var product = dataFile.DataUpdateProduct;

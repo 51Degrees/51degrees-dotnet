@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -91,14 +91,15 @@ namespace FiftyOne.Pipeline.Core.FlowElements
         /// A new <see cref="IPipeline"/> instance containing the configured
         /// <see cref="IFlowElement"/> instances.
         /// </returns>
-        /// <exception cref="Exceptions.PipelineConfigurationException">
-        /// Thrown if an <see cref="IUsageSharingElement"/> is not the last
-        /// element or is in a parallel group.
-        /// </exception>
+        /// <remarks>
+        /// A Pipeline whose <see cref="IUsageSharingElement"/> is not the
+        /// last element, or is in a parallel group, is built with one
+        /// warning.
+        /// </remarks>
         public virtual IPipeline Build()
         {
             OnPreBuild();
-            UsageSharingPosition.Check(FlowElements);
+            UsageSharingPosition.Check(FlowElements, Logger);
             return new Pipeline(
                 LoggerFactory.CreateLogger<Pipeline>(),
                 NewFlowData,

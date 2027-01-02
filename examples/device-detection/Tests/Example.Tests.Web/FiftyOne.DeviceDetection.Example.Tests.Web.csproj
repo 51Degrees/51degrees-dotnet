@@ -13,9 +13,9 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <FiftyOneReference Include="FiftyOne.Pipeline.Web" ProjectPath="..\..\..\..\pipeline\Web\FiftyOne.Pipeline.Web.csproj" Version="$(_51DEGREES_PIPELINE_WEB_VERSION)" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.33" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.33" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.34" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.34" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.1" />
     <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
     <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
     <PackageReference Include="Selenium.WebDriver" Version="4.49.0" />

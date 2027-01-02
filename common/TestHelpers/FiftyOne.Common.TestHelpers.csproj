@@ -7,6 +7,12 @@
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
 
+    <!--
+      A shared project for the tests and examples of this repository, which
+      reference it by path. It is not published.
+    -->
+    <IsPackable>false</IsPackable>
+
     <!-- NuGet package properties -->
     <PackageId>FiftyOne.Common.TestHelpers</PackageId>
     <Title>51Degrees automated test helper classes</Title>
@@ -39,7 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Common\FiftyOne.Common.csproj" />
+    <FiftyOneReference Include="FiftyOne.Common" ProjectPath="..\Common\FiftyOne.Common.csproj" Version="$(_51DEGREES_COMMON_VERSION)" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -71,6 +71,15 @@ namespace FiftyOne.Did.Examples.Tests
         /// test with everything it printed when it does not succeed.
         /// </summary>
         private static string Run(string program, params string[] arguments)
+            => Run(program, null, arguments);
+
+        /// <summary>
+        /// Runs a program with environment variables of its own added.
+        /// </summary>
+        private static string Run(
+            string program,
+            IDictionary<string, string>? environment,
+            params string[] arguments)
         {
             var start = new ProcessStartInfo(program)
             {
@@ -81,6 +90,13 @@ namespace FiftyOne.Did.Examples.Tests
             foreach (var argument in arguments)
             {
                 start.ArgumentList.Add(argument);
+            }
+            if (environment != null)
+            {
+                foreach (var variable in environment)
+                {
+                    start.Environment[variable.Key] = variable.Value;
+                }
             }
             Process? process;
             try
@@ -117,7 +133,18 @@ namespace FiftyOne.Did.Examples.Tests
         /// The identifier the page is opened with, which is the
         /// transplant path. Null creates one instead.
         /// </param>
-        private static JsonElement RunPage(string? given = null)
+        /// <param name="verifyAnswer">
+        /// The JSON the verify call answers with. Null gives the answer of
+        /// a cloud release before <c>sealedResult</c>.
+        /// </param>
+        /// <param name="keyWithout51Did">
+        /// True to have the client script answer as for a resource key that
+        /// does not include 51Did.
+        /// </param>
+        private static JsonElement RunPage(
+            string? given = null,
+            string? verifyAnswer = null,
+            bool keyWithout51Did = false)
         {
             var arguments = new List<string>
             {
@@ -128,7 +155,16 @@ namespace FiftyOne.Did.Examples.Tests
             {
                 arguments.Add(given);
             }
-            var printed = Run("node", arguments.ToArray())
+            var environment = new Dictionary<string, string>();
+            if (verifyAnswer != null)
+            {
+                environment["VERIFY_ANSWER"] = verifyAnswer;
+            }
+            if (keyWithout51Did)
+            {
+                environment["NO_51DID"] = "1";
+            }
+            var printed = Run("node", environment, arguments.ToArray())
                 .Trim()
                 .Split('\n')
                 .Last()
@@ -181,6 +217,42 @@ namespace FiftyOne.Did.Examples.Tests
                 File.Delete(file);
             }
             Assert.AreEqual(0, Strings(RunPage(), "errors").Count);
+        }
+
+        /// <summary>
+        /// A resource key without 51Did gives the page no identifier. The
+        /// page says so and shows where to create a Resource Key that
+        /// includes it, as a key's properties can't be changed after it is
+        /// created, or ask about it, with the contact link tagged in the
+        /// order the link lint checks.
+        /// </summary>
+        [TestMethod]
+        public void AKeyWithout51DidSaysWhereToAskForIt()
+        {
+            var record = RunPage(keyWithout51Did: true);
+            Assert.AreEqual("failed", Row(record, "s-create"));
+            CollectionAssert.Contains(
+                Strings(record, "revealed"), "no-51did",
+                "the page should show why no identifier was created");
+            Assert.IsFalse(
+                Strings(RunPage(), "revealed").Contains("no-51did"),
+                "a key with 51Did should not be told it lacks it");
+            var box = Regex.Match(
+                PageText(),
+                "<div class=\"c-eg-message\" id=\"no-51did\".*?</div>",
+                RegexOptions.Singleline);
+            Assert.IsTrue(box.Success, "the page has the no-51Did box");
+            StringAssert.Contains(
+                Regex.Replace(box.Value, @"\s+", " "),
+                "Create a Resource Key that includes it on the <a href");
+            Assert.IsFalse(box.Value.Contains("Add it to the key"),
+                "a key's properties cannot be changed, so the box must not " +
+                "say to add 51Did to it");
+            StringAssert.Contains(box.Value,
+                "https://51degrees.com/contact-us?utm_source=code&amp;" +
+                "utm_medium=example&amp;utm_campaign=51degrees-dotnet&amp;" +
+                "utm_content=examples-did-creatorcontextweb-page.html&amp;" +
+                "utm_term=51did-not-in-key\"");
         }
 
         /// <summary>
@@ -246,6 +318,20 @@ namespace FiftyOne.Did.Examples.Tests
         }
 
         /// <summary>
+        /// The single-use value goes to the verification as
+        /// <c>transaction</c> and again as <c>challenge</c>, the name
+        /// earlier cloud releases read, with the same value.
+        /// </summary>
+        [TestMethod]
+        public void TheVerificationSendsTheTransactionUnderBothNames()
+        {
+            var verify = Strings(RunPage(), "fetches")
+                .Single(address => address.Contains("id/verify-full"));
+            StringAssert.Contains(verify, "?transaction=test-challenge&");
+            StringAssert.Contains(verify, "&challenge=test-challenge");
+        }
+
+        /// <summary>
         /// The licence key lives on the server, so the sealed result goes
         /// there and the verdict comes back from there.
         /// </summary>
@@ -260,6 +346,42 @@ namespace FiftyOne.Did.Examples.Tests
             StringAssert.Contains(redeem[0], "result=sealed-result");
             Assert.AreEqual("verified", Row(record, "s-signature"));
             Assert.AreEqual("verified", Row(record, "s-context"));
+        }
+
+        /// <summary>
+        /// The current cloud names the sealed result <c>sealedResult</c>, so
+        /// the page reads that name first and falls back to <c>result</c>.
+        /// </summary>
+        [TestMethod]
+        [DataRow("{\"sealedResult\":\"sealed-new\"}")]
+        [DataRow("{\"sealedResult\":\"sealed-new\",\"result\":\"sealed-old\"}")]
+        public void TheSealedResultIsReadFirst(string verifyAnswer)
+        {
+            var record = RunPage(verifyAnswer: verifyAnswer);
+            var redeem = Strings(record, "fetches")
+                .Where(address => address.StartsWith("/redeem?"))
+                .ToList();
+            Assert.AreEqual(1, redeem.Count);
+            StringAssert.Contains(redeem[0], "result=sealed-new");
+            Assert.IsFalse(redeem[0].Contains("sealed-old"), redeem[0]);
+            Assert.AreEqual("verified", Row(record, "s-context"));
+        }
+
+        /// <summary>
+        /// An answer that has a <c>sealedResult</c> member is read from it
+        /// alone, even where it is empty, so <c>result</c> is never
+        /// redeemed in its place. An empty sealed result is nothing to
+        /// redeem.
+        /// </summary>
+        [TestMethod]
+        public void AnEmptySealedResultIsNotReplacedByResult()
+        {
+            var record = RunPage(verifyAnswer:
+                "{\"sealedResult\":\"\",\"result\":\"sealed-old\","
+                + "\"signature\":\"verified\",\"context\":\"verified\"}");
+            Assert.IsFalse(
+                Strings(record, "fetches").Any(address => address.StartsWith("/redeem?")),
+                "nothing is redeemed");
         }
 
         /// <summary>

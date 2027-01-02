@@ -61,6 +61,9 @@
   <data name="NoValueDetailAbsent" xml:space="preserve">
     <value>No signature headers were present in the request</value>
   </data>
+  <data name="NoValueDetailPassedOn" xml:space="preserve">
+    <value>The signature was not in the request headers, so this element did not check it.</value>
+  </data>
   <data name="NoValueDetailNotSent" xml:space="preserve">
     <value>The signature did not carry this information</value>
   </data>
@@ -94,14 +97,32 @@
   <data name="LogCardFetchFailed" xml:space="preserve">
     <value>The agent card at '{0}' could not be read because {1}. The signature status is unaffected.</value>
   </data>
+  <data name="LogRegistryCardsNotRead" xml:space="preserve">
+    <value>{0} of the {1} agent cards in the registry at '{2}' could not be read.</value>
+  </data>
+  <data name="LogRegistryCardIgnored" xml:space="preserve">
+    <value>The agent card at '{0}' is ignored, because the agent card at '{1}' names the same keys and comes first in the registry.</value>
+  </data>
+  <data name="LogRegistryReadEnded" xml:space="preserve">
+    <value>The read of the agent card registry at '{0}' ended early because {1}.</value>
+  </data>
   <data name="LogRegistryFetchFailed" xml:space="preserve">
     <value>The agent card registry at '{0}' could not be read because {1}. The signature status is unaffected.</value>
   </data>
   <data name="LogMillisecondKeyTimes" xml:space="preserve">
     <value>The key directory at '{0}' carried key times in milliseconds where the standard uses seconds, so the times were divided by 1,000.</value>
   </data>
+  <data name="LogAddressesLeftOut" xml:space="preserve">
+    <value>The host of '{0}' has {1} addresses that may be fetched from. Only the first {2} are tried.</value>
+  </data>
   <data name="LogDirectoryPending" xml:space="preserve">
     <value>The key directory at '{0}' had not been fetched after {1}ms, so this request reports the Timeout status. The fetch keeps running, so a later request from this agent finds the result.</value>
+  </data>
+  <data name="LogDirectoryPendingNoLimit" xml:space="preserve">
+    <value>The key directory at '{0}' had not been fetched when the request stopped waiting for it, so this request reports the Timeout status. The fetch keeps running, so a later request from this agent finds the result.</value>
+  </data>
+  <data name="LogDirectoryNotStarted" xml:space="preserve">
+    <value>The key directory at '{0}' was not fetched, because the element was already running as many fetches as it is set to, so this request reports the Timeout status. A later request from this agent can start the fetch.</value>
   </data>
   <data name="LogSharedSecretAlgorithm" xml:space="preserve">
     <value>A request was signed with the shared secret algorithm '{0}' using key id '{1}'. The Web Bot Auth protocol forbids shared secrets, so the signature was not verified. This points at a misconfigured agent and is worth an operator's attention.</value>
@@ -112,8 +133,14 @@
   <data name="NoValueDetailInlineDirectory" xml:space="preserve">
     <value>The agent sent its key with the request rather than publishing it, which this element does not accept.</value>
   </data>
-  <data name="ExceptionRegistryNotFetchable" xml:space="preserve">
-    <value>The registry address '{0}' may not be fetched, because it is not HTTPS, carries user information or is written as a private address.</value>
+  <data name="LogRegistryIgnored" xml:space="preserve">
+    <value>The agent card registry at '{0}' is ignored. The element reads a registry only at an HTTPS address that carries no user information and is not written as a private address. The signature status is unaffected.</value>
+  </data>
+  <data name="LogPeriodNegative" xml:space="preserve">
+    <value>The agent signature setting {0} of {1} is below -1 ms, which .NET does not accept as a wait, so its default of {2} is used. Timeout.InfiniteTimeSpan sets no limit.</value>
+  </data>
+  <data name="LogPeriodBeyondLimit" xml:space="preserve">
+    <value>The agent signature setting {0} of {1} is beyond what .NET can work with, so {2} is used.</value>
   </data>
   <data name="ExceptionPeriodOutOfRange" xml:space="preserve">
     <value>The period must not be negative and must not be longer than {0}.</value>
@@ -121,7 +148,16 @@
   <data name="ExceptionCacheSizeTooSmall" xml:space="preserve">
     <value>The cache must be allowed to hold at least one key directory.</value>
   </data>
+  <data name="ExceptionFixedSchemeInvalid" xml:space="preserve">
+    <value>The fixed scheme must be exactly 'http' or 'https', and '{0}' is neither.</value>
+  </data>
   <data name="ExceptionMaxResponseBytesTooSmall" xml:space="preserve">
     <value>The response limit must allow at least one byte to be read.</value>
+  </data>
+  <data name="ExceptionMaxConcurrentFetchesTooSmall" xml:space="preserve">
+    <value>The element must be allowed to run at least one fetch.</value>
+  </data>
+  <data name="ExceptionMaxWaitingRequestsTooSmall" xml:space="preserve">
+    <value>At least one request must be allowed to wait for a fetch.</value>
   </data>
 </root>

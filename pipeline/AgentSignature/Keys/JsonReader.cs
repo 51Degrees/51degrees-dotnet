@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -38,7 +38,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
     /// </summary>
     /// <remarks>
     /// The engines project this element builds on carries System.Text.Json
-    /// on net8.0 and Newtonsoft.Json on netstandard2.0, because
+    /// on net10.0 and Newtonsoft.Json on netstandard2.0, because
     /// System.Text.Json does not load reliably on the .NET Framework
     /// consumers of the netstandard2.0 build. This class follows the same
     /// split so that the element itself needs no JSON package of its own.
@@ -75,6 +75,10 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                     value = Convert(document.RootElement);
                 }
 #else
+                if (JsonSyntax.IsValid(json) == false)
+                {
+                    return false;
+                }
                 using (var reader = new JsonTextReader(
                     new System.IO.StringReader(json)))
                 {
@@ -156,7 +160,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 case JTokenType.String:
                     return token.Value<string>();
                 case JTokenType.Integer:
-                    return token.Value<long>();
+                    // One too large for a long is held as a BigInteger, and
+                    // is read as a double, as the other library reads it.
+                    return ((JValue)token).Value is long whole
+                        ? (object)whole
+                        : (double)token;
                 case JTokenType.Float:
                     return token.Value<double>();
                 case JTokenType.Boolean:
@@ -230,7 +238,11 @@ namespace FiftyOne.Pipeline.AgentSignature.Keys
                 }
                 if (value is double fraction)
                 {
-                    return (long)fraction;
+                    // A number past the range of a long is read as the
+                    // nearest long.
+                    return fraction >= long.MaxValue ? long.MaxValue :
+                        fraction <= long.MinValue ? long.MinValue :
+                        (long)fraction;
                 }
                 if (value is string text &&
                     long.TryParse(

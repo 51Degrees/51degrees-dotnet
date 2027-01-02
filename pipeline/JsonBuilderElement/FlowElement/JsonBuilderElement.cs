@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -248,8 +248,15 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
 
             if(_pipelineConfigs.TryGetValue(data.Pipeline, out PipelineConfig config) == false)
             {
-                config = PopulateMetaDataCollections(data.Pipeline);
-                config = _pipelineConfigs.GetOrAdd(data.Pipeline, config);
+                config = PopulateMetaDataCollections(data.Pipeline, out var complete);
+                if (complete)
+                {
+                    config = _pipelineConfigs.GetOrAdd(data.Pipeline, config);
+                }
+                else if (elementData is JsonBuilderElementData jsonData)
+                {
+                    jsonData.NoCache = true;
+                }
             }
 
             var jsonString = BuildJson(data, config, requireSequenceNumber);
@@ -499,7 +506,8 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
             if (data.Errors != null && data.Errors.Count > 0)
             {
                 var errors = data.Errors
-                    .Select(e => e.ExceptionData.Message)
+                    .Select(e => ErrorLog.MessageOf(
+                        e.FlowElement, e.ExceptionData, data))
                     .ToArray();
 
                 allProperties.Add("errors", errors);
@@ -876,16 +884,17 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
         }
 
         /// <summary>
-        /// Executed on first request in order to build some collections 
-        /// from the meta-data exposed by the Pipeline.
+        /// Executed on each request until every element has loaded its
+        /// properties, to build some collections from their meta-data.
         /// </summary>
-        private PipelineConfig PopulateMetaDataCollections(IPipeline pipeline)
+        private PipelineConfig PopulateMetaDataCollections(IPipeline pipeline, out bool complete)
         {
             var config = new PipelineConfig();
+            var available = pipeline.ElementAvailableProperties;
 
             // Populate the collection that contains a list of the
             // properties with 'delay execution' = true.
-            foreach (var element in pipeline.ElementAvailableProperties)
+            foreach (var element in available)
             {
                 foreach (var propertyName in GetDelayedPropertyNames(
                     element.Key.ToLowerInvariant(), 
@@ -899,7 +908,7 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
             // evidence property links that we need.
             // This means only those where the evidence property has
             // the delayed execution flag set.
-            foreach (var element in pipeline.ElementAvailableProperties)
+            foreach (var element in available)
             {
                 foreach (var property in GetEvidencePropertyNames(
                     config.DelayedExecutionProperties,
@@ -913,6 +922,9 @@ namespace FiftyOne.Pipeline.JsonBuilder.FlowElement
                 }
             }
 
+            // The pipeline keeps its list only once every element has loaded its
+            // properties. Until then each read makes a new one.
+            complete = ReferenceEquals(available, pipeline.ElementAvailableProperties);
             return config;
         }
 

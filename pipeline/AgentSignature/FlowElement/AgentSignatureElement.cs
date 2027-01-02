@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,11 +25,11 @@ using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Parsing;
 using FiftyOne.Pipeline.AgentSignature.Verification;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Data;
 using Microsoft.Extensions.Logging;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Net.Http;
@@ -49,6 +49,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
     /// A request with no signature reports the Absent status, which is the
     /// normal case, because only a handful of agents sign today. An absent
     /// signature is never evidence against a request.
+    ///
+    /// The element gives Properties of its own, and writes nothing into the
+    /// results of any other Flow Element.
     /// </remarks>
     public class AgentSignatureElement :
         FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>
@@ -59,23 +62,20 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         private readonly HttpClient _httpClient;
         private readonly bool _ownsHttpClient;
         private readonly DirectoryCache _cache;
-        private bool _disposing;
         private readonly DirectoryFetcher _fetcher;
-        private readonly Lazy<Task<IDictionary<string, AgentCard>>>
-            _cardsByKeyUrl;
-        private readonly ConcurrentDictionary<string, bool>
-            _sharedSecretKeysLogged =
-                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, bool>
-            _pendingDirectoriesLogged =
-                new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        private readonly WarnedItems _sharedSecretKeysWarned;
+        private readonly WarnedItems _pendingDirectoriesWarned;
 
         /// <summary>
-        /// The number of key ids remembered for the once per key warning
-        /// about shared secrets, after which no more are remembered and no
-        /// more warnings are written.
+        /// What writes the lines about requests, fetches and registries.
         /// </summary>
-        private const int MAXIMUM_LOGGED_KEYS = 1000;
+        internal GuardedLogger Lines { get; }
+
+        /// <summary>
+        /// The registries the element reads, leaving out any address it does
+        /// not fetch.
+        /// </summary>
+        internal RegistrySet Registries { get; }
 
         /// <summary>
         /// The number of signatures carrying the Web Bot Auth tag that one
@@ -107,31 +107,48 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// <exception cref="ArgumentNullException">
         /// Thrown when the configuration is null.
         /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// Thrown when a period in the configuration is negative or longer
-        /// than a year.
+        /// <exception cref="PipelineConfigurationException">
+        /// Thrown when the fixed scheme is neither 'http' nor 'https'.
         /// </exception>
-        /// <exception cref="ArgumentException">
-        /// Thrown when a registry address in the configuration is not HTTPS,
-        /// carries user information or is written as a private address.
-        /// </exception>
+        /// <remarks>
+        /// A period the element cannot work with is replaced, for the
+        /// element only, with one warning. A WaitBudget or FetchTimeout
+        /// below -1 ms, counted in whole milliseconds as .NET counts it,
+        /// becomes its default, and a WaitBudget, FetchTimeout, CacheLifetime or
+        /// ClockSkew beyond what .NET can work with becomes the furthest
+        /// it can. A registry address that is not HTTPS, carries user
+        /// information or is written as a private address is ignored with
+        /// one warning. The configuration itself is not changed.
+        /// </remarks>
         public AgentSignatureElement(
             ILogger<AgentSignatureElement> logger,
             Func<IPipeline,
                 FlowElementBase<IAgentSignatureData, IElementPropertyMetaData>,
                 IAgentSignatureData> elementDataFactory,
             AgentSignatureConfiguration configuration)
-            : base(logger, elementDataFactory)
+            : base(
+                logger == null
+                    ? null
+                    : new GuardedLogger<AgentSignatureElement>(logger),
+                elementDataFactory)
         {
             if (configuration == null)
             {
                 throw new ArgumentNullException(nameof(configuration));
             }
-            configuration.Check(nameof(configuration));
+            AgentSignatureConfiguration.CheckFixedScheme(
+                configuration.FixedScheme);
+            Lines = GuardedLogger.For(Logger);
+            configuration.WarnOfPeriodsReplaced(Logger);
             _configuration = configuration;
+            var registries = configuration.RegistriesToRead(Logger);
+            _sharedSecretKeysWarned =
+                new WarnedItems(configuration.Timestamp);
+            _pendingDirectoriesWarned =
+                new WarnedItems(configuration.Timestamp);
 
             _evidenceKeyFilter = new AgentSignatureEvidenceKeyFilter(
-                configuration.TrustForwardedEvidence);
+                configuration);
 
             _properties = new List<IElementPropertyMetaData>()
             {
@@ -151,40 +168,40 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
             _ownsHttpClient = configuration.HttpClient == null;
             // A client the element makes for itself does not follow
-            // redirects. The address fetched is chosen by whoever sent the
-            // request, and a redirect would move the fetch somewhere the
-            // checks made before the request never saw. A client supplied
-            // through the builder is used as it was given, so whoever
-            // supplies one decides that for themselves.
+            // redirects, and connects only to an address it has checked. A
+            // client supplied through the builder is used as it was given,
+            // so whoever supplies one decides that for themselves.
             _httpClient = configuration.HttpClient ??
-                new HttpClient(new HttpClientHandler()
-                {
-                    AllowAutoRedirect = false,
-                });
+                configuration.Connector.CreateClient();
             _fetcher = new DirectoryFetcher(
                 _httpClient,
-                logger,
-                configuration.Clock,
-                configuration.MaxResponseBytes);
+                Lines,
+                configuration.MaxResponseBytes,
+                configuration.Timestamp);
+            var waits = new WaitPlaces(
+                Math.Max(1, configuration.MaxWaitingRequests));
             _cache = new DirectoryCache(
                 _fetcher,
-                configuration.Clock,
                 configuration.CacheSize,
-                configuration.CacheLifetime,
+                configuration.CacheLifetimeUsed,
                 configuration.NegativeCacheLifetime,
-                configuration.WaitBudget,
-                configuration.FetchTimeout,
-                configuration.Concurrency);
-            // The read is queued on the thread pool. Lazy runs this inside
-            // its lock, and starting a network request can block, so the
-            // read starts on another thread and no request waits on the
-            // lock for it.
-            _cardsByKeyUrl =
-                new Lazy<Task<IDictionary<string, AgentCard>>>(
-                    () => Task.Run(LoadCards));
+                configuration.WaitBudgetUsed,
+                configuration.FetchTimeoutUsed,
+                configuration.Concurrency,
+                configuration.MaxConcurrentFetches,
+                waits);
+            Registries = new RegistrySet(
+                registries, _fetcher, configuration, waits);
             _createData = CreateElementData;
             StartReachabilityCheck();
         }
+
+        /// <summary>
+        /// The check made in the background, or null where no address to
+        /// check has been configured. This is here so that the tests can
+        /// wait for it to end.
+        /// </summary>
+        internal Task ReachabilityCheck { get; private set; }
 
         /// <summary>
         /// Where an address to check has been configured, fetch it once in
@@ -201,8 +218,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// nothing. Nothing is awaited, nothing is thrown and no request
         /// waits for it, because an element that reached the network
         /// whilst being built would stop a site starting at all when the
-        /// network was down, which is the fault this repository already
-        /// fixed once in issues 44 and 312.
+        /// network was down.
         /// </para>
         /// </remarks>
         private void StartReachabilityCheck()
@@ -212,35 +228,36 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 return;
             }
             var url = _configuration.ReachabilityCheckUrl;
-            _ = Task.Run(async () =>
+            // The check writes a line of its own, so its fetcher has no
+            // logger, and takes none of the warnings requests have.
+            var fetcher = new DirectoryFetcher(
+                _httpClient,
+                null,
+                _configuration.MaxResponseBytes);
+            ReachabilityCheck = Task.Run(async () =>
             {
                 try
                 {
                     using (var source = new CancellationTokenSource(
-                        _configuration.FetchTimeout))
+                        _configuration.FetchTimeoutUsed))
                     {
-                        var entry = await _fetcher.FetchAsync(
+                        var entry = await fetcher.FetchAsync(
                             url,
                             Constants.AGENT_TYPE_DIRECTORY,
-                            source.Token).ConfigureAwait(false);
+                            new FetchLimit(
+                                source.Token,
+                                _configuration.FetchTimeoutUsed,
+                                fetcher.Timestamp)).ConfigureAwait(false);
                         if (entry.Success)
                         {
-                            Logger.LogInformation(string.Format(
+                            Lines.Write(LogLevel.Information, string.Format(
                                 CultureInfo.InvariantCulture,
                                 Messages.LogReachabilityGood,
                                 url));
                         }
-                        // An element disposed whilst the check was still
-                        // running reaches here rather than the catch, and
-                        // must not raise the alarm either. The fetcher
-                        // treats the cancellation and the disposed client
-                        // that a shutdown produces as network failures and
-                        // hands back a failed entry instead of throwing,
-                        // so this branch sees an ordinary shutdown as an
-                        // unreachable directory unless it checks too.
-                        else if (Volatile.Read(ref _disposing) == false)
+                        else
                         {
-                            Logger.LogError(string.Format(
+                            Lines.Write(LogLevel.Error, string.Format(
                                 CultureInfo.InvariantCulture,
                                 Messages.LogReachabilityBad,
                                 url,
@@ -261,17 +278,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     // An element disposed whilst the check was still
                     // running takes the client with it, and that is an
                     // ordinary shutdown rather than a deployment that
-                    // cannot reach the keys, so it must not raise the
-                    // alarm that says signature checking is switched off.
-                    if (Volatile.Read(ref _disposing))
-                    {
-                        return;
-                    }
-                    Logger.LogError(string.Format(
+                    // cannot reach the keys. The line is Debug then, as every
+                    // line is once the element is disposed.
+                    Lines.Write(LogLevel.Error, string.Format(
                         CultureInfo.InvariantCulture,
                         Messages.LogReachabilityBad,
                         url,
-                        exception.Message));
+                        LogText.CleanMessage(exception)));
                 }
             });
         }
@@ -317,7 +330,14 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
             if (hasSignature == false)
             {
-                ApplyAbsent(elementData);
+                if (WasPassedOn(data))
+                {
+                    ApplyPassedOn(elementData);
+                }
+                else
+                {
+                    ApplyAbsent(elementData);
+                }
                 return;
             }
 
@@ -345,8 +365,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Constants.EVIDENCE_SIGNATURE_INPUT_NAME,
                 out var inputValue);
 
-            var outcome = Evaluate(data, source, signatureValue, inputValue);
-            Apply(outcome, elementData);
+            Apply(
+                Evaluate(data, source, signatureValue, inputValue),
+                elementData);
         }
 
         /// <summary>
@@ -379,11 +400,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // forwarded evidence may turn this on, because forwarded
             // evidence and a typed query string cannot be told apart once
             // they have arrived.
+            // A value with nothing in it counts as not sent.
             if (_configuration.TrustForwardedEvidence &&
-                (data.TryGetEvidence<object>(
-                        QuerySignatureKey, out _) ||
-                    data.TryGetEvidence<object>(
-                        QuerySignatureInputKey, out _)))
+                HasSignatureHeaders(data, true))
             {
                 return true;
             }
@@ -410,9 +429,51 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     : HeaderSignatureInputKey);
         }
 
+        /// <summary>
+        /// Whether a request with no signature headers has a Web Bot Auth
+        /// signature under the query prefix that is not checked. The values
+        /// are only searched for the tag, and never parsed.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#a-signature-that-was-passed-on">Specification</see>
+        /// </summary>
+        /// <param name="data">The flow data.</param>
+        /// <returns>True where there is one.</returns>
+        private bool WasPassedOn(IFlowData data)
+        {
+            return _configuration.TrustForwardedEvidence == false &&
+                data.TryGetEvidence(QuerySignatureInputKey, out object raw) &&
+                raw?.ToString().IndexOf(
+                    Constants.TAG_WEB_BOT_AUTH,
+                    StringComparison.Ordinal) >= 0 &&
+                HasValue(data, QuerySignatureKey);
+        }
+
         private static bool HasValue(IFlowData data, string key)
         {
-            return data.TryGetEvidence(key, out object raw) && raw != null;
+            return data.TryGetEvidence(key, out object raw) &&
+                IsSent(raw?.ToString());
+        }
+
+        /// <summary>
+        /// Whether a signature header with this value counts as sent. RFC
+        /// 9651 section 3.2 gives an empty Dictionary no field at all, so a
+        /// value of nothing but the spaces and tabs a field can have at its
+        /// ends is read as though the header were not there.
+        /// </summary>
+        /// <param name="value">The value, or null for none.</param>
+        /// <returns>True where there is anything else in it.</returns>
+        private static bool IsSent(string value)
+        {
+            if (value != null)
+            {
+                foreach (var character in value)
+                {
+                    if (character != ' ' && character != '\t')
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -469,11 +530,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// <inheritdoc/>
         protected override void ManagedResourcesCleanup()
         {
-            // Read by the start up check, which runs on a thread nobody
-            // waits for and would otherwise report an ordinary shutdown
-            // as a deployment that cannot reach the keys.
-            Volatile.Write(ref _disposing, true);
+            // Before anything is stopped, so that no fetch this stops can
+            // write a warning.
+            Lines.Close();
             _cache.Dispose();
+            Registries.Dispose();
             if (_ownsHttpClient)
             {
                 _httpClient.Dispose();
@@ -496,13 +557,23 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 MissingDetailMessage = Messages.NoValueDetailNotSent,
             };
 
+            var comparer = StringComparer.Ordinal;
             if (signatureHeader == null ||
                 inputHeader == null ||
                 StructuredFieldParser.TryParseDictionary(
-                    inputHeader, out var input) == false ||
+                    inputHeader, comparer, out var input) == false ||
                 StructuredFieldParser.TryParseDictionary(
-                    signatureHeader, out var signature) == false ||
-                SignatureCandidate.TryBuild(
+                    signatureHeader,
+                    comparer,
+                    out var signature) == false)
+            {
+                return Fail(
+                    outcome,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NoValueDetailMalformed);
+            }
+            if (SignatureCandidate.TryBuild(
                     input, signature, out var candidates) == false)
             {
                 return Fail(
@@ -513,16 +584,20 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             IList<SignatureAgentEntry> agents = null;
+            SfDictionary agentMembers = null;
             if (TryGetBySource(
                 data,
                 source,
                 Constants.EVIDENCE_SIGNATURE_AGENT_NAME,
-                out var agentValue))
+                out var agentValue) &&
+                IsSent(agentValue))
             {
                 if (SignatureAgentEntry.TryParse(
                     agentValue,
                     _configuration.AllowLegacySignatureAgent,
-                    out agents) == false)
+                    comparer,
+                    out agents,
+                    out agentMembers) == false)
                 {
                     return Fail(
                         outcome,
@@ -535,6 +610,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     outcome.Agent = agents[0].Value;
                 }
             }
+
+            // What was read above, for this request alone.
+            var headers = new SignatureHeaders(
+                signature, input, agentMembers);
 
             // Every signature carrying the Web Bot Auth tag is checked,
             // because the protocol draft has a verifier validate each one
@@ -549,6 +628,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // long header.
             AgentSignatureOutcome firstTagged = null;
             var checked_ = 0;
+            // One wait budget for the whole request, shared by all its
+            // signatures.
+            var wait = new RequestWait(
+                _configuration.WaitBudgetUsed, _configuration.Timestamp);
             foreach (var possible in candidates)
             {
                 if (string.Equals(
@@ -569,12 +652,19 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Agent = outcome.Agent,
                 };
                 var result = EvaluateCandidate(
-                    data, source, possible, agents, attempt);
+                    data,
+                    source,
+                    headers,
+                    possible,
+                    agents,
+                    attempt,
+                    wait);
                 if (string.Equals(
                     result.Status,
                     Constants.STATUS_VERIFIED,
                     StringComparison.Ordinal))
                 {
+                    ApplyRegistryCard(result, data.GetStopToken(), wait);
                     return result;
                 }
                 if (firstTagged == null)
@@ -584,6 +674,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
             if (firstTagged != null)
             {
+                ApplyRegistryCard(firstTagged, data.GetStopToken(), wait);
                 return firstTagged;
             }
             return Fail(
@@ -603,23 +694,45 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// The evidence prefix this request's signature arrived under,
         /// which every other part of the request is read from too.
         /// </param>
+        /// <param name="headers">
+        /// The signature headers of this request, already read.
+        /// </param>
         /// <param name="candidate">The signature being checked.</param>
         /// <param name="agents">
         /// The 'Signature-Agent' members the request carried, or null when
         /// the header was not sent.
         /// </param>
         /// <param name="outcome">The outcome being filled in.</param>
+        /// <param name="wait">
+        /// The request's one wait budget, shared by every signature it
+        /// carries.
+        /// </param>
         /// <returns>The outcome.</returns>
         private AgentSignatureOutcome EvaluateCandidate(
             IFlowData data,
             string source,
+            in SignatureHeaders headers,
             SignatureCandidate candidate,
             IList<SignatureAgentEntry> agents,
-            AgentSignatureOutcome outcome)
+            AgentSignatureOutcome outcome,
+            RequestWait wait)
         {
             outcome.KeyId = candidate.KeyId;
             outcome.Nonce = candidate.Nonce;
             outcome.Algorithm = candidate.Algorithm;
+            // RFC 9421 section 2 has each component identifier occur
+            // only once in a list of covered components, so a list that
+            // repeats one breaks the standard, and the signature is not
+            // checked any further.
+            if (SignatureBase.HasRepeatedIdentifier(
+                candidate.CoveredComponents))
+            {
+                return Fail(
+                    outcome,
+                    Constants.STATUS_INVALID,
+                    Constants.REASON_MALFORMED,
+                    Messages.NoValueDetailMalformed);
+            }
             // A 'created' or 'expires' outside the range of times the
             // framework can hold is not a time at all, so the signature
             // parameters cannot be read. Carrying such a value forward as
@@ -684,6 +797,18 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Messages.NoValueDetailNoAgent);
             }
             outcome.Agent = agent.Value;
+            // Only a card that a registry lists can match the address, and
+            // the card of a member of type 'cimd' is kept with its keys. The
+            // reads run in the background, and the request waits for them
+            // only once every signature has had its key directory.
+            if (agent.KeyUrl != null &&
+                string.Equals(
+                    agent.Type,
+                    Constants.AGENT_TYPE_CIMD,
+                    StringComparison.Ordinal) == false)
+            {
+                Registries.StartDue();
+            }
 
             // A key set carried in the header is chosen by whoever sent
             // the request, so a signature that checks out against it shows
@@ -714,13 +839,23 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                     Messages.NoValueDetailUnbound);
             }
 
-            var resolver = new FlowDataComponentResolver(data, source);
+            var resolver = new FlowDataComponentResolver(
+                data, source, headers, _configuration);
             if (SignatureBase.TryBuild(
                 candidate.CoveredComponents,
                 candidate.SignatureParams,
                 resolver,
-                out var signatureBase) == false)
+                out var signatureBase,
+                out var tooLarge) == false)
             {
+                if (tooLarge)
+                {
+                    return Fail(
+                        outcome,
+                        Constants.STATUS_UNVERIFIED,
+                        Constants.REASON_BASE_TOO_LARGE,
+                        Messages.NoValueDetailNotSent);
+                }
                 return Fail(
                     outcome,
                     Constants.STATUS_UNVERIFIED,
@@ -729,10 +864,21 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             var lookup = _cache.Lookup(
-                agent, data.GetStopToken(), out var entry);
-            if (lookup == DirectoryLookupOutcome.Pending)
+                agent,
+                data.GetStopToken(),
+                wait.Remaining(),
+                out var entry,
+                text => ErrorLog.TextOf(this, text, data));
+            if (lookup != DirectoryLookupOutcome.Resolved)
             {
-                LogDirectoryPending(agent.KeyUrl);
+                if (lookup == DirectoryLookupOutcome.NotStarted)
+                {
+                    LogDirectoryNotStarted(agent.KeyUrl, data);
+                }
+                else
+                {
+                    LogDirectoryPending(agent.KeyUrl, wait.Waited(), data);
+                }
                 return Fail(
                     outcome,
                     Constants.STATUS_TIMEOUT,
@@ -750,7 +896,14 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
             outcome.DirectoryWasRead = true;
             outcome.Purpose = entry.Directory.Purpose;
-            ApplyCard(outcome, entry, agent, data.GetStopToken());
+            if (entry.Card != null)
+            {
+                ApplyCard(outcome, entry.Card);
+            }
+            else
+            {
+                outcome.RegistryKeyUrl = agent.KeyUrl;
+            }
 
             var key = entry.Directory.FindKey(candidate.KeyId);
             if (key == null)
@@ -775,7 +928,8 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             outcome.Algorithm = algorithm.Name;
             if (algorithm.Supported == false)
             {
-                ReportUnsupportedAlgorithm(algorithm.Name, candidate.KeyId);
+                ReportUnsupportedAlgorithm(
+                    algorithm.Name, candidate.KeyId, data);
                 return Fail(
                     outcome,
                     Constants.STATUS_UNVERIFIED,
@@ -789,6 +943,34 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Encoding.ASCII.GetBytes(signatureBase),
                 candidate.Signature) == false)
             {
+                // The evidence does not say whether a target with an empty
+                // query ended in a '?', and RFC 3986 section 6.2.3 has the
+                // two be different addresses. So a signature that matches
+                // only with the '?' covers a part of the request that
+                // cannot be rebuilt. A base that would pass the limit with
+                // it is not built, so whether the signature matches then is
+                // not known, and the answer is the same.
+                if (resolver.QueryOfTargetUriIsEmpty)
+                {
+                    resolver.EndTargetUriWithQuestionMark = true;
+                    if (SignatureBase.TryBuild(
+                            candidate.CoveredComponents,
+                            candidate.SignatureParams,
+                            resolver,
+                            out signatureBase) == false ||
+                        SignatureVerifier.Verify(
+                            algorithm.Name,
+                            key,
+                            Encoding.ASCII.GetBytes(signatureBase),
+                            candidate.Signature))
+                    {
+                        return Fail(
+                            outcome,
+                            Constants.STATUS_UNVERIFIED,
+                            Constants.REASON_COMPONENT_UNAVAILABLE,
+                            Messages.NoValueDetailNotSent);
+                    }
+                }
                 return Fail(
                     outcome,
                     Constants.STATUS_INVALID,
@@ -808,11 +990,11 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             // an 'expires' far outside the range the framework can hold,
             // which arrives here as the smallest or largest value it can
             // hold, and adding or subtracting the skew from either of
-            // those throws. The builder holds the skew and the maximum
-            // lifetime to a range that keeps the arithmetic below inside
-            // what a long can carry.
+            // those throws. The skew used is held to a range that keeps
+            // the arithmetic below inside what a long can carry, and the
+            // difference of two times always fits.
             var now = _configuration.Clock().UtcTicks;
-            var skew = _configuration.ClockSkew.Ticks;
+            var skew = _configuration.ClockSkewUsed.Ticks;
             var created = outcome.Created.Value.UtcTicks;
             var expires = outcome.Expires.Value.UtcTicks;
             if (created - skew > now)
@@ -880,7 +1062,13 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     continue;
                 }
-                var label = component.GetStringParameter("key");
+                // RFC 9421 section 2.1.2 gives 'key' "as a String value",
+                // so a key written as a Token names no agent.
+                var label = component.GetQuotedStringParameter("key");
+                if (label == null && component.TryGetParameter("key", out _))
+                {
+                    return null;
+                }
                 if (label == null)
                 {
                     // The whole header is covered, so it has to name one
@@ -900,18 +1088,33 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             return null;
         }
 
-        private void ApplyCard(
+        /// <summary>
+        /// Look for the reported outcome's agent card in the configured
+        /// registries, with what is left of the request's wait budget. The
+        /// signature's status is already decided, and stands whether or not
+        /// the card arrives.
+        /// </summary>
+        private void ApplyRegistryCard(
             AgentSignatureOutcome outcome,
-            DirectoryEntry entry,
-            SignatureAgentEntry agent,
-            CancellationToken stopToken)
+            CancellationToken stopToken,
+            RequestWait wait)
         {
-            var card = entry.Card ??
-                FindCardInRegistries(agent.KeyUrl, stopToken);
-            if (card == null)
+            if (outcome.RegistryKeyUrl == null)
             {
                 return;
             }
+            var card = FindCardInRegistries(
+                outcome.RegistryKeyUrl, stopToken, wait);
+            if (card != null)
+            {
+                ApplyCard(outcome, card);
+            }
+        }
+
+        private static void ApplyCard(
+            AgentSignatureOutcome outcome,
+            AgentCard card)
+        {
             outcome.Name = card.ClientName;
             outcome.ProductToken = card.ProductToken;
             outcome.CardUrl = card.ClientId;
@@ -923,32 +1126,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
 
         private AgentCard FindCardInRegistries(
             string keyUrl,
-            CancellationToken stopToken)
+            CancellationToken stopToken,
+            RequestWait wait)
         {
-            if (_configuration.Registries.Count == 0 || keyUrl == null)
-            {
-                return null;
-            }
             try
             {
-                var task = _cardsByKeyUrl.Value;
-                // The registries are read once, in the background. A
-                // request that arrives before that finishes simply gets no
-                // agent card, because a card never changes whether a
-                // signature is valid. The stop token is honoured here as
-                // it is on the directory wait, so a request whose caller
-                // has already gone does not sit out the budget.
-                if (task.Wait(
-                    (int)Math.Min(
-                        _configuration.WaitBudget.TotalMilliseconds,
-                        int.MaxValue),
-                    stopToken) == false)
-                {
-                    return null;
-                }
-                return task.Result.TryGetValue(keyUrl, out var card)
-                    ? card
-                    : null;
+                // The stop token is honoured here as it is on the directory
+                // wait, so a request whose caller has already gone does not
+                // sit out the budget.
+                return Registries.Find(keyUrl, stopToken, wait);
             }
 #pragma warning disable CA1031 // Do not catch general exception types
             catch (Exception)
@@ -956,70 +1142,10 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             {
                 // An agent card only adds description to a result that is
                 // already decided, so nothing here is worth failing a
-                // request for, whether the wait was cancelled or the load
+                // request for, whether the wait was canceled or something
                 // threw where it was not expected to.
                 return null;
             }
-        }
-
-        private async Task<IDictionary<string, AgentCard>> LoadCards()
-        {
-            var result = new Dictionary<string, AgentCard>(
-                StringComparer.Ordinal);
-            try
-            {
-                using (var source = new CancellationTokenSource(
-                    _configuration.FetchTimeout))
-                {
-                    // The whole load shares one time limit, and the cards
-                    // are fetched one after another, so both loops stop
-                    // once it runs out. Without the checks every card left
-                    // in a long registry would still be asked for with a
-                    // token that has already fired, throwing and being
-                    // logged once each for no result.
-                    foreach (var registry in _configuration.Registries)
-                    {
-                        if (source.Token.IsCancellationRequested)
-                        {
-                            break;
-                        }
-                        var cardUrls = await _fetcher
-                            .FetchRegistryAsync(registry, source.Token)
-                            .ConfigureAwait(false);
-                        foreach (var cardUrl in cardUrls)
-                        {
-                            if (source.Token.IsCancellationRequested)
-                            {
-                                break;
-                            }
-                            var card = await _fetcher
-                                .FetchCardAsync(cardUrl, source.Token)
-                                .ConfigureAwait(false);
-                            if (card != null &&
-                                string.IsNullOrEmpty(card.JwksUri) == false)
-                            {
-                                result[card.JwksUri] = card;
-                            }
-                        }
-                    }
-                }
-            }
-#pragma warning disable CA1031 // Do not catch general exception types
-            catch (Exception exception)
-#pragma warning restore CA1031
-            {
-                // The catch is deliberately broad, for the same reason as the
-                // one in the directory cache. A request reads this task with
-                // Result, and an agent card never changes whether a signature
-                // is valid, so a registry that cannot be read must cost the
-                // request nothing more than the card properties.
-                Logger.LogWarning(string.Format(
-                    CultureInfo.InvariantCulture,
-                    Messages.LogRegistryFetchFailed,
-                    string.Join(", ", _configuration.Registries),
-                    exception.Message));
-            }
-            return result;
         }
 
         private static AgentSignatureOutcome Fail(
@@ -1061,65 +1187,68 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
         }
 
-        private void ReportUnsupportedAlgorithm(string algorithm, string keyId)
+        private void ReportUnsupportedAlgorithm(
+            string algorithm, string keyId, IFlowData data)
         {
-            // The checks are made in this order on purpose. Logging is
-            // asked about first, so that a key id is not marked as already
-            // logged when nothing would have been written and the line is
-            // then lost if logging is turned up later. The count is checked
-            // next, because the key id is chosen by whoever holds the
-            // directory, so without a bound the set of remembered key ids
-            // would grow for as long as the process runs. Once the bound is
-            // reached the fault has been reported plenty of times already.
             if (string.Equals(
                     algorithm,
                     Constants.ALGORITHM_HMAC_SHA256,
-                    StringComparison.Ordinal) &&
-                Logger.IsEnabled(LogLevel.Warning) &&
-                _sharedSecretKeysLogged.Count < MAXIMUM_LOGGED_KEYS &&
-                _sharedSecretKeysLogged.TryAdd(keyId ?? string.Empty, true))
+                    StringComparison.Ordinal) == false)
             {
-                // A shared secret arriving from an agent points at a
-                // misconfigured agent, which is worth an operator's eye, but
-                // only once for each key rather than on every request.
-                Logger.LogWarning(string.Format(
+                return;
+            }
+            // A shared secret arriving from an agent points at a
+            // misconfigured agent, which is worth an operator's eye, but
+            // only once for each key in a period rather than on every
+            // request. The others are Debug.
+            Lines.WriteOnce(
+                _sharedSecretKeysWarned,
+                keyId,
+                () => string.Format(
                     CultureInfo.InvariantCulture,
                     Messages.LogSharedSecretAlgorithm,
                     algorithm,
-                    keyId));
-            }
+                    Shown(keyId, data)));
         }
 
-        private void LogDirectoryPending(string keyUrl)
+        /// <summary>
+        /// What a line shows for text a request sent: the text as the Flow
+        /// Elements of the Pipeline give it, then cleaned and shortened.
+        /// </summary>
+        private string Shown(string text, IFlowData data) =>
+            LogText.CleanQuoted(ErrorLog.TextOf(this, text, data));
+
+        private void LogDirectoryPending(
+            string keyUrl, TimeSpan? waited, IFlowData data)
         {
-            // The first Timeout for each directory is written at Warning,
-            // so that a struggling or unreachable agent directory shows in
-            // production logs the way the cloud service surfaces its
-            // entitlement lookups timing out. Every occurrence after that
-            // is Debug, because one line per request would drown the log
-            // the moment a popular agent's directory slowed down. The set
-            // of directories remembered shares the bound used for the
-            // shared secret warning.
-            if (Logger.IsEnabled(LogLevel.Warning) &&
-                _pendingDirectoriesLogged.Count < MAXIMUM_LOGGED_KEYS &&
-                _pendingDirectoriesLogged.TryAdd(
-                    keyUrl ?? string.Empty, true))
-            {
-                Logger.LogWarning(string.Format(
+            // The first Timeout for each directory in a period is written at
+            // Warning, and every one after that at Debug.
+            Lines.WriteOnce(
+                _pendingDirectoriesWarned,
+                keyUrl,
+                () => waited.HasValue
+                    ? string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.LogDirectoryPending,
+                        Shown(keyUrl, data),
+                        Math.Round(waited.Value.TotalMilliseconds))
+                    : string.Format(
+                        CultureInfo.InvariantCulture,
+                        Messages.LogDirectoryPendingNoLimit,
+                        Shown(keyUrl, data)));
+        }
+
+        private void LogDirectoryNotStarted(string keyUrl, IFlowData data)
+        {
+            // Takes the same warning as a Timeout after a wait, so each
+            // directory has one of the two in a period.
+            Lines.WriteOnce(
+                _pendingDirectoriesWarned,
+                keyUrl,
+                () => string.Format(
                     CultureInfo.InvariantCulture,
-                    Messages.LogDirectoryPending,
-                    keyUrl,
-                    _configuration.WaitBudget.TotalMilliseconds));
-                return;
-            }
-            if (Logger.IsEnabled(LogLevel.Debug))
-            {
-                Logger.LogDebug(string.Format(
-                    CultureInfo.InvariantCulture,
-                    Messages.LogDirectoryPending,
-                    keyUrl,
-                    _configuration.WaitBudget.TotalMilliseconds));
-            }
+                    Messages.LogDirectoryNotStarted,
+                    Shown(keyUrl, data)));
         }
 
         private static void ApplyAbsent(AgentSignatureData elementData)
@@ -1132,6 +1261,28 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             elementData.AgentSignatureCreated = SharedValues.AbsentTime;
             elementData.AgentSignatureExpires = SharedValues.AbsentTime;
             elementData.AgentSignatureNonce = SharedValues.AbsentText;
+            elementData.AgentSignaturePurpose = SharedValues.PurposeNotRead;
+            elementData.AgentSignatureName = SharedValues.NoCard;
+            elementData.AgentSignatureProductToken = SharedValues.NoCard;
+            elementData.AgentSignatureCardUrl = SharedValues.NoCard;
+        }
+
+        /// <summary>
+        /// Fills the Element Data for a signature that was passed on and is
+        /// not checked, from values that never change.
+        /// </summary>
+        /// <param name="elementData">The data to fill.</param>
+        private static void ApplyPassedOn(AgentSignatureData elementData)
+        {
+            elementData.AgentSignature = SharedValues.StatusUnverified;
+            elementData.AgentSignatureReason =
+                SharedValues.ReasonForwardedNotTrusted;
+            elementData.AgentSignatureAgent = SharedValues.PassedOnText;
+            elementData.AgentSignatureKeyId = SharedValues.PassedOnText;
+            elementData.AgentSignatureAlgorithm = SharedValues.PassedOnText;
+            elementData.AgentSignatureCreated = SharedValues.PassedOnTime;
+            elementData.AgentSignatureExpires = SharedValues.PassedOnTime;
+            elementData.AgentSignatureNonce = SharedValues.PassedOnText;
             elementData.AgentSignaturePurpose = SharedValues.PurposeNotRead;
             elementData.AgentSignatureName = SharedValues.NoCard;
             elementData.AgentSignatureProductToken = SharedValues.NoCard;
@@ -1209,6 +1360,39 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
+        /// The three signature headers of one request as they were read.
+        /// </summary>
+        private readonly struct SignatureHeaders
+        {
+            /// <summary>
+            /// Constructor
+            /// </summary>
+            /// <param name="signature">The 'Signature' header.</param>
+            /// <param name="signatureInput">
+            /// The 'Signature-Input' header.
+            /// </param>
+            /// <param name="signatureAgent">
+            /// The 'Signature-Agent' header, or null where there is none or
+            /// it is not a dictionary.
+            /// </param>
+            public SignatureHeaders(
+                SfDictionary signature,
+                SfDictionary signatureInput,
+                SfDictionary signatureAgent)
+            {
+                Signature = signature;
+                SignatureInput = signatureInput;
+                SignatureAgent = signatureAgent;
+            }
+
+            public SfDictionary Signature { get; }
+
+            public SfDictionary SignatureInput { get; }
+
+            public SfDictionary SignatureAgent { get; }
+        }
+
+        /// <summary>
         /// Rebuilds the covered components of a request signature from the
         /// evidence the pipeline holds.
         /// </summary>
@@ -1226,13 +1410,15 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// signature covering '\@target-uri', '\@method', '\@path' or
         /// '\@query' cannot be rebuilt and reads Unverified with the
         /// ComponentUnavailable reason.
-        /// See the <see href="https://github.com/51Degrees/specifications/blob/4612778babd00c032a69ad41608e5c6fed38dc33/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</see>
+        /// One scheme decides '\@scheme', the default port in '\@authority'
+        /// and the start of '\@target-uri', see <see cref="ReadScheme"/>.
+        /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#rebuilding-the-signature-base">Specification</see>
         /// </remarks>
         private sealed class FlowDataComponentResolver : IComponentResolver
         {
             /// <summary>
             /// The headers the element accepts as evidence, being the
-            /// header names among the eight accepted keys.
+            /// header names among the eight published keys.
             /// </summary>
             private static readonly string[] AcceptedHeaderNames =
             {
@@ -1243,16 +1429,59 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 "protocol",
             };
 
+            private const int SignatureHeader = 0;
+
+            private const int SignatureInputHeader = 1;
+
+            private const int SignatureAgentHeader = 2;
+
+            /// <summary>
+            /// How many of the accepted headers are dictionaries, which
+            /// are the first ones.
+            /// </summary>
+            private const int DictionaryHeaders = 3;
+
             private readonly IFlowData _data;
 
             private readonly string _source;
 
+            private readonly SignatureHeaders _headers;
+
+            /// <summary>
+            /// The value of each accepted header that a component covers
+            /// whole, in the order of <see cref="AcceptedHeaderNames"/>,
+            /// or null until there is one.
+            /// </summary>
+            private string[] _wholeHeaders;
+
+            /// <summary>
+            /// True once '\@target-uri' was built for a request whose query
+            /// is empty in the evidence.
+            /// </summary>
+            public bool QueryOfTargetUriIsEmpty { get; private set; }
+
+            /// <summary>
+            /// True to end '\@target-uri' with a '?' where the query is
+            /// empty.
+            /// </summary>
+            public bool EndTargetUriWithQuestionMark { get; set; }
+
+            private readonly AgentSignatureConfiguration _configuration;
+
+            private string _scheme;
+
+            private bool _schemeRead;
+
             public FlowDataComponentResolver(
                 IFlowData data,
-                string source)
+                string source,
+                in SignatureHeaders headers,
+                AgentSignatureConfiguration configuration)
             {
                 _data = data;
                 _source = source;
+                _headers = headers;
+                _configuration = configuration;
             }
 
             public bool TryResolve(
@@ -1265,71 +1494,80 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 {
                     return false;
                 }
+                // RFC 9421 section 2.5 has a component with a parameter that
+                // is not known, or does not apply to it, not be rebuilt.
+                // The one parameter this element rebuilds a component with
+                // is 'key', which applies to a header that is a dictionary.
+                var header = IndexOfAcceptedHeader(name);
+                if (SignatureBase.HasNoParameterBut(
+                    component,
+                    header < DictionaryHeaders && header >= 0
+                        ? "key" : null) == false)
+                {
+                    return false;
+                }
                 if (name[0] == '@')
                 {
-                    return TryResolveDerived(name, component, out value);
+                    return TryResolveDerived(name, out value);
                 }
-                // A component of a related request rather than of this one,
-                // which only makes sense when signing a response.
-                if (component.TryGetParameter("req", out _))
+                if (header < 0)
                 {
                     return false;
                 }
-                if (IsAcceptedHeader(name) == false ||
-                    GetHeader(name, out var header) == false)
-                {
-                    return false;
-                }
-                var label = component.GetStringParameter("key");
+                // RFC 9421 section 2.1.2 gives 'key' "as a String value",
+                // so a key written as a Token names no member to rebuild.
+                var label = component.GetQuotedStringParameter("key");
                 if (label != null)
                 {
                     return TryResolveDictionaryMember(
                         header, label, out value);
                 }
-                // The strict and byte sequence forms would need the header
-                // re-serialised, which this element does not do.
-                if (component.TryGetParameter("sf", out _) ||
-                    component.TryGetParameter("bs", out _) ||
-                    component.TryGetParameter("tr", out _))
+                if (component.TryGetParameter("key", out _))
                 {
                     return false;
                 }
-                value = header.Trim();
-                return true;
+                return TryGetWholeHeader(header, out value);
+            }
+
+            /// <summary>
+            /// The value of an accepted header without the white space
+            /// around it.
+            /// </summary>
+            private bool TryGetWholeHeader(int header, out string value)
+            {
+                value = _wholeHeaders?[header];
+                if (value == null)
+                {
+                    if (GetHeader(
+                        AcceptedHeaderNames[header], out var sent) == false)
+                    {
+                        return false;
+                    }
+                    value = SignatureBase.TrimHeader(sent);
+                    if (_wholeHeaders == null)
+                    {
+                        _wholeHeaders = new string[AcceptedHeaderNames.Length];
+                    }
+                    _wholeHeaders[header] = value;
+                }
+                // An empty 'Signature-Agent' counts as not sent. The other
+                // two signature headers have a value here, or there would
+                // be no signature to check.
+                return header != SignatureAgentHeader || value.Length > 0;
             }
 
             private bool TryResolveDerived(
                 string name,
-                SfItem component,
                 out string value)
             {
                 value = null;
-                if (component.TryGetParameter("req", out _))
-                {
-                    return false;
-                }
                 switch (name)
                 {
                     case "@authority":
-                        if (GetHeader("host", out var host) == false)
-                        {
-                            return false;
-                        }
-                        GetHeader(
-                            "protocol",
-                            out var scheme);
-                        value = SignatureBase.BuildAuthority(
-                            host, scheme?.Trim().ToLowerInvariant());
-                        return value != null;
+                        return GetHeader("host", out var host) &&
+                            TryBuildAuthority(host, out value);
                     case "@scheme":
-                        if (GetHeader(
-                            "protocol",
-                            out var protocol) == false)
-                        {
-                            return false;
-                        }
-                        value = protocol.Trim().ToLowerInvariant();
-                        return true;
+                        return TryGetScheme(out value);
                     case "@method":
                         // RFC 9421 section 2.2.1 takes the method as the
                         // request carried it. The published text is
@@ -1381,6 +1619,147 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             /// <summary>
+            /// Read the scheme of the request, once for each signature.
+            /// </summary>
+            /// <param name="scheme">
+            /// 'http' or 'https', or null where the scheme is not known.
+            /// </param>
+            /// <returns>True if the scheme is known.</returns>
+            private bool TryGetScheme(out string scheme)
+            {
+                if (_schemeRead == false)
+                {
+                    _scheme = ReadScheme();
+                    _schemeRead = true;
+                }
+                scheme = _scheme;
+                return scheme != null;
+            }
+
+            /// <summary>
+            /// Read the scheme of the request.
+            /// </summary>
+            /// <remarks>
+            /// A forwarded request has the protocol its caller sent with it.
+            /// Any other has the first of these that there is.
+            /// <list type="number">
+            /// <item><description>
+            /// The fixed scheme the element is built with.
+            /// </description></item>
+            /// <item><description>
+            /// Where forwarded evidence is trusted, the scheme a gateway
+            /// gives in its headers. Where they do not agree, or one cannot
+            /// be read, the scheme is not known.
+            /// </description></item>
+            /// <item><description>
+            /// The scheme of the connection the request arrived on, which
+            /// the web server gives.
+            /// </description></item>
+            /// <item><description>
+            /// The protocol evidence, unless the evidence has a header of a
+            /// gateway. A web integration can take the protocol from one, so
+            /// the scheme is then not known.
+            /// </description></item>
+            /// </list>
+            /// </remarks>
+            /// <returns>
+            /// 'http' or 'https', or null where the scheme is not known.
+            /// </returns>
+            private string ReadScheme()
+            {
+                if (string.Equals(
+                    _source,
+                    Core.Constants.EVIDENCE_HTTPHEADER_PREFIX,
+                    StringComparison.Ordinal))
+                {
+                    if (_configuration.FixedScheme != null)
+                    {
+                        return _configuration.FixedScheme;
+                    }
+                    if (_configuration.TrustForwardedEvidence)
+                    {
+                        if (TryReadGateway(out var given) == false)
+                        {
+                            return null;
+                        }
+                        if (given != null)
+                        {
+                            return given;
+                        }
+                    }
+                    if (GetEvidence(
+                        Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                        out var connection))
+                    {
+                        return GatewayScheme.Read(connection);
+                    }
+                    if (GetEvidence(ForwardedKey, out _) ||
+                        GetEvidence(OriginProtoKey, out _) ||
+                        GetEvidence(ForwardedProtoKey, out _))
+                    {
+                        return null;
+                    }
+                }
+                return GetHeader("protocol", out var protocol)
+                    ? GatewayScheme.Read(protocol)
+                    : null;
+            }
+
+            /// <summary>
+            /// Read the scheme from the three headers a gateway can give it
+            /// in.
+            /// </summary>
+            /// <param name="scheme">
+            /// The scheme they give, or null where none of them gives one.
+            /// </param>
+            /// <returns>
+            /// False where one of them is there but cannot be read as a
+            /// scheme, or two give different ones.
+            /// </returns>
+            private bool TryReadGateway(out string scheme)
+            {
+                scheme = null;
+                if (GetEvidence(ForwardedKey, out var forwarded) &&
+                    GatewayScheme.TryReadForwarded(
+                        forwarded, out scheme) == false)
+                {
+                    return false;
+                }
+                return (GetEvidence(OriginProtoKey, out var origin) == false ||
+                        Agrees(GatewayScheme.Read(origin), ref scheme)) &&
+                    (GetEvidence(ForwardedProtoKey, out var list) == false ||
+                        Agrees(GatewayScheme.ReadLast(list), ref scheme));
+            }
+
+            private static bool Agrees(string given, ref string scheme)
+            {
+                scheme = scheme ?? given;
+                return given != null && string.Equals(
+                    given, scheme, StringComparison.Ordinal);
+            }
+
+            /// <summary>
+            /// Build the '\@authority' component. Its default port is that
+            /// of the scheme. Where the scheme is not known, only an
+            /// authority that is the same for both schemes is built, being
+            /// one with no port, an empty one, or any but 80 and 443.
+            /// </summary>
+            private bool TryBuildAuthority(string host, out string value)
+            {
+                if (TryGetScheme(out var scheme))
+                {
+                    value = SignatureBase.BuildAuthority(host, scheme);
+                    return value != null;
+                }
+                value = SignatureBase.BuildAuthority(host, "http");
+                if (value != SignatureBase.BuildAuthority(host, "https"))
+                {
+                    value = null;
+                }
+                return value != null;
+            }
+
+            /// <summary>
             /// Build the '\@target-uri' component from the parts that make
             /// it up. Every part has to be there, because a target address
             /// missing its path or its query is a different address and
@@ -1389,64 +1768,46 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             private bool TryResolveTargetUri(out string value)
             {
                 value = null;
-                if (GetHeader(
-                        "protocol",
-                        out var scheme) == false ||
+                if (TryGetScheme(out var scheme) == false ||
                     GetHeader("host", out var host) == false ||
                     GetRequestLineValue(
                         Core.Constants.EVIDENCE_REQUEST_PATH_KEY,
                         out var path) == false ||
                     GetRequestLineValue(
                         Core.Constants.EVIDENCE_REQUEST_QUERY_KEY,
-                        out var query) == false)
+                        out var query) == false ||
+                    TryBuildAuthority(host, out var authority) == false)
                 {
                     return false;
                 }
-                var authority = SignatureBase.BuildAuthority(
-                    host, scheme.Trim().ToLowerInvariant());
-                if (authority == null)
-                {
-                    return false;
-                }
-                // A request that carried no query at all and one that
-                // carried an empty query, being a target ending in a bare
-                // '?', both arrive here as an empty string, because the
-                // evidence keys hold the query without its leading '?'
-                // and there is nothing left to tell the two apart. The
-                // common case by far is no query at all, and its target
-                // address carries no '?', so that is what is built here.
-                //
-                // A request for '/search?' therefore resolves to
-                // 'https://host/search' whilst '@query' resolves to '?'
-                // for the same request, which is right for '@query' under
-                // RFC 9421 section 2.2.7. An agent that signs over both
-                // components of such a target reads as a mismatch rather
-                // than as unverifiable, which is the one answer this
-                // element otherwise avoids giving a genuine agent.
-                //
-                // Telling the two apart needs the evidence to carry the
-                // '?' where the request had one, which is a change to the
-                // Pipeline specification and so to every language, not
-                // something to do here alone. Raised as issue #391.
-                value = scheme.Trim().ToLowerInvariant() + "://" +
-                    authority +
+                // The evidence keys hold the query without its leading '?',
+                // so a request with no query and one whose target ends in a
+                // bare '?' both arrive here with an empty one. The common
+                // case by far is no query, whose address has no '?', so
+                // that is what is built first. '\@query' is '?' for both,
+                // as RFC 9421 section 2.2.7 has it.
+                QueryOfTargetUriIsEmpty = query.Length == 0;
+                value = scheme + "://" + authority +
                     (path.Length == 0 ? "/" : path) +
-                    (query.Length == 0 ? string.Empty : "?" + query);
+                    (query.Length > 0 || EndTargetUriWithQuestionMark
+                        ? "?" + query
+                        : string.Empty);
                 return true;
             }
 
-            private static bool TryResolveDictionaryMember(
-                string header,
+            private bool TryResolveDictionaryMember(
+                int header,
                 string label,
                 out string value)
             {
                 value = null;
-                if (StructuredFieldParser.TryParseDictionary(
-                    header, out var dictionary) == false)
-                {
-                    return false;
-                }
-                if (dictionary.TryGetValue(label, out var member) == false)
+                var dictionary = header == SignatureHeader
+                    ? _headers.Signature
+                    : header == SignatureInputHeader
+                        ? _headers.SignatureInput
+                        : _headers.SignatureAgent;
+                if (dictionary == null ||
+                    dictionary.TryGetValue(label, out var member) == false)
                 {
                     return false;
                 }
@@ -1460,18 +1821,23 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             }
 
             /// <summary>
-            /// True if the name is a header whose evidence key the
-            /// element accepts. A covered header with any other name
-            /// cannot be rebuilt.
+            /// The place of a header in <see cref="AcceptedHeaderNames"/>,
+            /// or -1 for one the element does not accept, which cannot be
+            /// rebuilt.
             /// </summary>
-            private static bool IsAcceptedHeader(string name)
+            private static int IndexOfAcceptedHeader(string name)
             {
-                return Array.Exists(
-                    AcceptedHeaderNames,
-                    accepted => string.Equals(
-                        accepted,
+                for (var i = 0; i < AcceptedHeaderNames.Length; i++)
+                {
+                    if (string.Equals(
+                        AcceptedHeaderNames[i],
                         name,
-                        StringComparison.OrdinalIgnoreCase));
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        return i;
+                    }
+                }
+                return -1;
             }
 
             /// <summary>
@@ -1535,18 +1901,44 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         }
 
         /// <summary>
+        /// The Forwarded header of RFC 7239, which a gateway can say the
+        /// scheme it was called with in, as in the two below.
+        /// </summary>
+        private const string ForwardedKey =
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR + "forwarded";
+
+        private const string OriginProtoKey =
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR + "x-origin-proto";
+
+        private const string ForwardedProtoKey =
+            Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
+            Core.Constants.EVIDENCE_SEPERATOR + "x-forwarded-proto";
+
+        /// <summary>
         /// The evidence this element accepts.
         /// </summary>
         /// <remarks>
         /// The element accepts the three signature headers, the host and
-        /// the protocol, which '\@authority' and '\@scheme' are built
-        /// from, and the three request line values, which '\@method',
+        /// the protocol, which '\@authority', '\@scheme' and '\@target-uri'
+        /// are built from, and the three request line values, which '\@method',
         /// '\@path', '\@query' and '\@target-uri' are built from. A
-        /// pipeline's accepted evidence decides its cache keys, the ETag and
-        /// the Vary header, so only evidence that can change the result is
-        /// accepted. Any other header a signature covers is read without
-        /// being accepted, see <see cref="FlowDataComponentResolver"/>.
+        /// pipeline's accepted evidence decides its cache keys and the ETag,
+        /// and the headers its elements name decide the Vary header, so only
+        /// evidence that can change the result is accepted. Any other header
+        /// a signature covers is not read, see
+        /// <see cref="FlowDataComponentResolver"/>.
         /// See the <see href="https://github.com/51Degrees/specifications/blob/main/pipeline-specification/pipeline-elements/agent-signature-element.md#accepted-evidence">Specification</see>
+        /// <para>
+        /// Where the element is built with no fixed scheme, the scheme of
+        /// the connection and the three headers a gateway can give the
+        /// scheme in are accepted as well, whether or not forwarded evidence
+        /// is trusted, because the scheme is worked out from them. They are
+        /// not published. An integration that does not supply the scheme of
+        /// the connection still supplies the headers, which say that its
+        /// protocol evidence could have come from one of them.
+        /// </para>
         /// <para>
         /// Where forwarded evidence is trusted, the same eight names under
         /// the 'query' prefix are accepted as well and no other 'query'
@@ -1555,7 +1947,9 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// started as 'header.signature' reaches the cloud as
         /// 'query.signature'. Accepting both is what lets one element
         /// serve a request that arrived directly and one that was
-        /// forwarded.
+        /// forwarded. Where it is not trusted, only 'query.signature' and
+        /// 'query.signature-input' are accepted, to see whether a signature
+        /// was passed on.
         /// </para>
         /// <para>
         /// The class derives from the whitelist filter, holding the keys
@@ -1567,7 +1961,7 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
         /// </para>
         /// </remarks>
         private sealed class AgentSignatureEvidenceKeyFilter
-            : EvidenceKeyFilterWhitelist
+            : EvidenceKeyFilterWhitelist, IVaryHeaders
         {
             private static readonly string _headerPrefix =
                 Core.Constants.EVIDENCE_HTTPHEADER_PREFIX +
@@ -1588,29 +1982,74 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
                 Core.Constants.EVIDENCE_REQUEST_QUERY_KEY,
             };
 
-            private readonly bool _trustForwarded;
+            /// <summary>
+            /// Every key that is accepted, being the named keys, the keys of
+            /// the scheme where no fixed scheme is set, and the named keys
+            /// under the query prefix where forwarded evidence is trusted.
+            /// Where it isn't, the two signature keys are, to see whether a
+            /// signature was passed on. Only the named keys are published. It
+            /// answers for whole keys and for their parts, so the two answers
+            /// always agree.
+            /// </summary>
+            private readonly EvidenceKeyFilterWhitelist _accepted;
 
             /// <summary>
-            /// The named keys under the query prefix, which are accepted
-            /// where forwarded evidence is trusted but never published.
+            /// The keys the scheme is worked out from beside the protocol,
+            /// which are accepted where no fixed scheme is set but never
+            /// published.
             /// </summary>
-            private readonly HashSet<string> _forwardedKeys;
+            private static readonly string[] _schemeKeys = new[]
+                {
+                    Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY,
+                    ForwardedKey,
+                    OriginProtoKey,
+                    ForwardedProtoKey,
+                };
 
-            public AgentSignatureEvidenceKeyFilter(bool trustForwarded)
+            public AgentSignatureEvidenceKeyFilter(
+                AgentSignatureConfiguration configuration)
                 : base(NamedKeys())
             {
-                _trustForwarded = trustForwarded;
-                _forwardedKeys = new HashSet<string>(
-                    StringComparer.OrdinalIgnoreCase);
-                foreach (var key in Whitelist.Keys)
+                var accepted = NamedKeys();
+                if (configuration.FixedScheme == null)
                 {
-                    _forwardedKeys.Add(
-                        _queryPrefix + key.Substring(
-                            key.IndexOf(
-                                Core.Constants.EVIDENCE_SEPERATOR,
-                                StringComparison.Ordinal) + 1));
+                    accepted.AddRange(_schemeKeys);
                 }
+                if (configuration.TrustForwardedEvidence)
+                {
+                    foreach (var key in Whitelist.Keys)
+                    {
+                        accepted.Add(
+                            _queryPrefix + key.Substring(
+                                key.IndexOf(
+                                    Core.Constants.EVIDENCE_SEPERATOR,
+                                    StringComparison.Ordinal) + 1));
+                    }
+                }
+                else
+                {
+                    // Only to see whether a signature was passed on.
+                    accepted.Add(QuerySignatureKey);
+                    accepted.Add(QuerySignatureInputKey);
+                }
+                _accepted = new EvidenceKeyFilterWhitelist(accepted);
+                VaryHeaders = configuration.FixedScheme == null &&
+                    configuration.TrustForwardedEvidence
+                    ? new[]
+                    {
+                        ForwardedKey.Substring(_headerPrefix.Length),
+                        OriginProtoKey.Substring(_headerPrefix.Length),
+                        ForwardedProtoKey.Substring(_headerPrefix.Length),
+                    }
+                    : new string[0];
             }
+
+            /// <summary>
+            /// The headers a gateway gives the scheme in, where they are
+            /// read for it. They are not in the list, which says what
+            /// callers send.
+            /// </summary>
+            public IEnumerable<string> VaryHeaders { get; }
 
             /// <summary>
             /// The keys this element cannot do without, named under the
@@ -1686,31 +2125,23 @@ namespace FiftyOne.Pipeline.AgentSignature.FlowElement
             /// <inheritdoc/>
             /// <remarks>
             /// The named keys are accepted, and where forwarded evidence is
-            /// trusted, the same names under the query prefix as well.
+            /// trusted, the same names under the query prefix as well. Where
+            /// it isn't, only the two signature keys are under that prefix.
+            /// Where no fixed scheme is set, so are the keys the scheme is
+            /// worked out from.
             /// </remarks>
             public override bool Include(string key)
             {
-                if (key == null)
-                {
-                    return false;
-                }
-                return base.Include(key) ||
-                    (_trustForwarded && _forwardedKeys.Contains(key));
+                return key != null && _accepted.Include(key);
             }
 
             /// <inheritdoc/>
-            /// <remarks>
-            /// The prefixes of the named keys, and where forwarded evidence
-            /// is trusted, the query prefix as well.
-            /// </remarks>
-            public override bool IncludesAnyWithPrefix(string prefix)
-            {
-                return InclusionListHasPrefix(prefix) ||
-                    (_trustForwarded && string.Equals(
-                        prefix,
-                        Core.Constants.EVIDENCE_QUERY_PREFIX,
-                        StringComparison.OrdinalIgnoreCase));
-            }
+            public override bool MightIncludeAny(string prefix) =>
+                _accepted.MightIncludeAny(prefix);
+
+            /// <inheritdoc/>
+            public override bool MightInclude(string prefix, string name) =>
+                _accepted.MightInclude(prefix, name);
 
             /// <inheritdoc/>
             public override int? Order(string key)

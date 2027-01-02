@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -85,7 +85,12 @@ public class WatcherDisposeTests
                 Path.Combine(directory, "temp")).FullName);
             builder.SetDataFileSystemWatcher(true);
             builder.SetDataUpdateOnStartup(false);
-            builder.SetAutoUpdate(false);
+            // Automatic updates must be on for the watcher. The polling timer
+            // is left for a day so the test never downloads anything.
+            builder.SetAutoUpdate(true);
+            builder.SetDataUpdateLicenseKey("not-used");
+            builder.SetUpdatePollingInterval(TimeSpan.FromDays(1));
+            builder.SetUpdateRandomisationMax(TimeSpan.Zero);
             engine = builder.Build(master, true);
             var dataFile = engine.DataFiles.Single();
 

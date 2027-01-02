@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -582,7 +582,7 @@ namespace FiftyOne.Caching.Tests
             var getter = Task.Run(() => dict[value, _token.Token]);
             try
             {
-                getter.Wait(millis * 2);
+                getter.Wait(CANCELLED_GET_TIMEOUT_MS);
                 Assert.Fail(
                     "The prior cancel of the token should prevent getting here");
             }
@@ -670,7 +670,7 @@ namespace FiftyOne.Caching.Tests
             var getter = Task.Run(() => dict.TryGet(value, _token.Token, out _));
             try
             {
-                getter.Wait(millis * 2);
+                getter.Wait(CANCELLED_GET_TIMEOUT_MS);
                 Assert.Fail(
                     "The prior cancel of the token should prevent getting here");
             }
@@ -884,8 +884,7 @@ namespace FiftyOne.Caching.Tests
 
             var value = "testvalue";
             // The second get waits for the load to finish, so this is time
-            // the test spends. A second still outlasts the cancel, which
-            // happens as the load starts.
+            // the test spends.
             var millis = 1000;
             var loader = new ReturnKeyLoader<string>(millis);
             var dict = new LoadingDictionary<string, string>(_logger.Object, loader);
@@ -894,19 +893,24 @@ namespace FiftyOne.Caching.Tests
             // Act
 
             loader.OnTaskStarted += _ => _token.Cancel();
-            var getter = Task.Run(() => _ = dict[value, _token.Token]);
-            try
+            // The load is held until the first get has ended, so the get
+            // sees the cancel however slowly the runner reaches its wait.
+            // A load that finished first would let the get return a value.
+            using (HoldLoad(loader))
             {
-                _ = getter.Result;
-            }
-            catch (AggregateException e)
-            {
-                exception = e.InnerException;
+                var getter = Task.Run(() => _ = dict[value, _token.Token]);
+                try
+                {
+                    _ = getter.Result;
+                }
+                catch (AggregateException e)
+                {
+                    exception = e.InnerException;
+                }
             }
             Assert.IsNotNull(exception);
 
             _token = new CancellationTokenSource();
-            Thread.Sleep(100);
             Assert.IsNotNull(dict[value, _token.Token]);
             // Assert
 
@@ -959,7 +963,7 @@ namespace FiftyOne.Caching.Tests
 
             var value = "testvalue";
             // As in LoadingDictionary_GetCanceledIsReused, the second call
-            // waits for the load, and a second outlasts the cancel.
+            // waits for the load.
             var millis = 1000;
             var loader = new ReturnKeyLoader<string>(millis);
             var dict = new LoadingDictionary<string, string>(_logger.Object, loader);
@@ -967,11 +971,18 @@ namespace FiftyOne.Caching.Tests
             // Act
 
             loader.OnTaskStarted += _ => _token.Cancel();
-            var getter = Task.Run(() => dict.TryGet(value, _token.Token, out _));
-            Assert.ThrowsException<AggregateException>(() =>
+            // The load is held until the first call has ended, so the call
+            // sees the cancel however slowly the runner reaches its wait.
+            // A load that finished first would let the call return true.
+            using (HoldLoad(loader))
             {
-                _ = getter.Result;
-            });
+                var getter = Task.Run(
+                    () => dict.TryGet(value, _token.Token, out _));
+                Assert.ThrowsException<AggregateException>(() =>
+                {
+                    _ = getter.Result;
+                });
+            }
 
             _token = new CancellationTokenSource();
             Assert.IsTrue(dict.TryGet(value, _token.Token, out _));

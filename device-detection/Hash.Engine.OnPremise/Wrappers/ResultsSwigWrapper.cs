@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -157,6 +157,36 @@ namespace FiftyOne.DeviceDetection.Hash.Engine.OnPremise.Wrappers
         public IValueSwigWrapper<VectorStringSwig> getValues(string propertyName)
         {
             return new VectorValueSwigWrapper(Object.getValues(propertyName));
+        }
+
+        public IValueSwigWrapper<bool> getValueAsBool(int requiredPropertyIndex)
+        {
+            return new BoolValueSwigWrapper(
+                Object.getValueAsBool(requiredPropertyIndex));
+        }
+
+        public IValueSwigWrapper<double> getValueAsDouble(int requiredPropertyIndex)
+        {
+            return new DoubleValueSwigWrapper(
+                Object.getValueAsDouble(requiredPropertyIndex));
+        }
+
+        public IValueSwigWrapper<int> getValueAsInteger(int requiredPropertyIndex)
+        {
+            return new IntegerValueSwigWrapper(
+                Object.getValueAsInteger(requiredPropertyIndex));
+        }
+
+        public IValueSwigWrapper<string> getValueAsString(int requiredPropertyIndex)
+        {
+            return new StringValueSwigWrapper(
+                Object.getValueAsString(requiredPropertyIndex));
+        }
+
+        public IValueSwigWrapper<VectorStringSwig> getValues(int requiredPropertyIndex)
+        {
+            return new VectorValueSwigWrapper(
+                Object.getValues(requiredPropertyIndex));
         }
 
         public void Dispose()
