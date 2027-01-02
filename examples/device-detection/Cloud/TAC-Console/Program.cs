@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -239,6 +239,8 @@ namespace FiftyOne.DeviceDetection.Examples.Cloud.TacLookup
             {
                 options.SetResourceKey(resourceKey);
             }
+            // Wait as long for each cloud request as the environment says, if it does.
+            options.SetCloudTimeout(ExampleUtils.GetCloudTimeoutFromEnv());
 
             // Each failure is reported in plain words and the example still
             // ends with the Find out more section. A failed request to the

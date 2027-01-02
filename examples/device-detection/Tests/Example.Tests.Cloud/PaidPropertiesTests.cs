@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -209,11 +209,7 @@ public class PaidPropertiesTests
         var (exitCode, output) = ExampleWithoutKey.Run(
             projectFolder,
             assemblyName,
-            new Dictionary<string, string>
-            {
-                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
-                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
-            });
+            standIn.ExampleEnvironment(StandInKey));
 
         Console.WriteLine(output);
         Assert.AreEqual(0, exitCode,
@@ -250,11 +246,7 @@ public class PaidPropertiesTests
         var (exitCode, output) = ExampleWithoutKey.Run(
             projectFolder,
             assemblyName,
-            new Dictionary<string, string>
-            {
-                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
-                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
-            });
+            standIn.ExampleEnvironment(StandInKey));
 
         Console.WriteLine(output);
         Assert.AreEqual(0, exitCode,
@@ -263,6 +255,44 @@ public class PaidPropertiesTests
                 StringComparison.Ordinal),
             $"{assemblyName} should not ask a paid key to get a paid key.");
         StringAssert.Contains(output, "Find out more");
+    }
+
+    /// <summary>
+    /// Every console example reads how long to wait for a cloud request
+    /// from its environment, and names the variable when its value is not
+    /// a number of seconds, or is more than a request can wait.
+    /// </summary>
+    [TestMethod]
+    [DataRow("GettingStarted",
+        "FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole")]
+    [DataRow("Configurator",
+        "FiftyOne.DeviceDetection.Examples.Cloud.Configurator")]
+    [DataRow("GetAllProperties",
+        "FiftyOne.DeviceDetection.Examples.Cloud.GetAllProperties")]
+    [DataRow("Metadata", "Examples.Cloud.Metadata")]
+    [DataRow("TAC", "FiftyOne.DeviceDetection.Examples.Cloud.TacLookup")]
+    [DataRow("NativeModel",
+        "FiftyOne.DeviceDetection.Examples.Cloud.NativeModelLookup")]
+    [DataRow("GettingStarted",
+        "FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole",
+        "2147483647")]
+    public void Example_TimeoutThatIsNotSeconds_NamesTheVariable(
+        string example,
+        string assemblyName,
+        string value = "soon")
+    {
+        using var standIn = new CloudStandIn(StandInAnswer.PaidKey);
+        var environment = standIn.ExampleEnvironment(StandInKey);
+        environment[ExampleUtils.CLOUD_TIMEOUT_ENV_VAR] = value;
+
+        var (exitCode, output) = ExampleWithoutKey.Run(
+            $"examples/device-detection/Cloud/{example}-Console",
+            assemblyName,
+            environment);
+
+        Console.WriteLine(output);
+        Assert.AreNotEqual(0, exitCode);
+        StringAssert.Contains(output, ExampleUtils.CLOUD_TIMEOUT_ENV_VAR);
     }
 
     /// <summary>
@@ -288,6 +318,9 @@ public class PaidPropertiesTests
         var cloud = new CloudRequestEngineBuilder(loggerFactory, http)
             .SetEndPoint(standIn.EndPoint)
             .SetResourceKey(StandInKey)
+            // The stand-in is on this machine, so a slow answer means a busy
+            // machine, and no limit is wanted.
+            .SetTimeOutSeconds(0)
             .SetLazyLoading(new LazyLoadingConfiguration(
                 LazyLoadingTimeoutMilliseconds))
             .Build();
@@ -305,7 +338,8 @@ public class PaidPropertiesTests
     /// How long the pipeline in <see cref="LacksPaidProperties_ByWhatTheCloudSays"/>
     /// waits for the stand-in.
     /// </summary>
-    private const int LazyLoadingTimeoutMilliseconds = 10000;
+    private const int LazyLoadingTimeoutMilliseconds =
+        CloudStandIn.RequestTimeoutSeconds * 1000;
 
     /// <summary>
     /// The properties the examples show that the free cloud product,
@@ -329,6 +363,9 @@ public class PaidPropertiesTests
         var cloud = new CloudRequestEngineBuilder(loggerFactory, http)
             .SetEndPoint(standIn.EndPoint)
             .SetResourceKey(StandInKey)
+            // The stand-in is on this machine, so a slow answer means a busy
+            // machine, and no limit is wanted.
+            .SetTimeOutSeconds(0)
             .Build();
         var device = new DeviceDetectionCloudEngineBuilder(loggerFactory)
             .Build();
@@ -359,11 +396,7 @@ public class PaidPropertiesTests
         var (exitCode, output) = ExampleWithoutKey.Run(
             "examples/device-detection/Cloud/GettingStarted-Console",
             "FiftyOne.DeviceDetection.Examples.Cloud.GettingStartedConsole",
-            new Dictionary<string, string>
-            {
-                [ExampleUtils.CLOUD_RESOURCE_KEY_ENV_VAR] = StandInKey,
-                [ExampleUtils.CLOUD_ENDPOINT_ENV_VAR] = standIn.EndPoint,
-            });
+            standIn.ExampleEnvironment(StandInKey));
 
         Console.WriteLine(output);
         Assert.AreEqual(0, exitCode);

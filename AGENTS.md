@@ -271,14 +271,10 @@ configure arguments `ci/cmake-warning-args.ps1` writes for the installed
 CMake. Each CI script that builds sets the variable, and every MSBuild
 project's `TreatWarningsAsErrors` depends on it too (the root
 `Directory.Build.targets`). Without it, as in a build from a clone, warnings
-in this repository's code are shown and do not stop the build. The cxx the
-submodule pins sets `CMAKE_COMPILE_WARNING_AS_ERROR` itself, whatever the
-variable says, so each engine turns the wrapper's `COMPILE_WARNING_AS_ERROR`
-off again when the variable is not `true`, and the cxx libraries still stop on
-a warning. The engine also sets cxx's CMake option
-`_51DEGREES_WARNINGS_AS_ERRORS` to `ON` or `OFF` from the same test before it
-includes cxx, which a cxx that reads the option follows and the pinned cxx
-ignores. Fix a warning where it comes from, and a warning in `cxx/` in the
+in this repository's code and in cxx are shown and do not stop the build. The
+engine sets cxx's CMake option `_51DEGREES_WARNINGS_AS_ERRORS` to `ON` or
+`OFF` from the same test before it includes cxx, and cxx makes its own
+warnings errors only when that's `ON`. Fix a warning where it comes from, and a warning in `cxx/` in the
 cxx repository. Never turn one off.
 `ci/native-warnings.Tests.ps1` checks this, and fails when a CI script or
 workflow builds without the variable.
@@ -355,7 +351,27 @@ any other branch.
 ## Tests that fail on timing
 
 A test that fails on a time limit, a performance threshold or a timeout is
-fixed, not run again until it passes. Either the limit is set to fit the
-slowest runner the test runs on, with each runner's measurement behind it, or
-the reason it takes too long is found and fixed. A failure that comes and goes
-costs everyone who meets it the time to look into it.
+fixed, not run again until it passes. A failure that comes and goes costs
+everyone who meets it the time to look into it.
+
+A test does not assert on how long something took by the clock on the wall,
+because other work on the machine changes that. It uses one of these instead:
+
+- The processor time of the work, for a performance limit. It does not
+  show a wait, such as a sleep, so a test of its own checks for those.
+- A count of how often the thread waited, for work that must not wait. The
+  tests can read one on Linux only.
+- A clock the test sets, for a period that has to pass.
+- A clock that only moves forward, such as `Stopwatch`, for a deadline.
+- A count of operations, for work that must not be repeated.
+
+To show that a call does not wait for something, the test holds that
+something and checks that the call returns while it is held.
+
+A larger number for a time limit is not a fix, and a limit is not set to fit
+the slowest runner. A long limit that only ends a hang can stay, if it is many
+times longer than the work.
+
+A fix comes with two runs. The old test fails under load, and the new test
+still fails when the code it covers is made slow or wrong. Where no such test
+can be written, the pull request says so and gives the measurement.

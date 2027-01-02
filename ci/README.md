@@ -56,6 +56,7 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | `setup-environment.ps1` | The data file paths, the https certificate and the browser driver settings | Same |
 | `build-project.ps1` | Every family and the examples, Project mode, and on the x64 msbuild job the pages of the .NET Framework sites. That job first checks that every nuspec declares what its projects reference | |
 | `run-unit-tests.ps1` | The library tests | |
+| `check-tests-ran.ps1` | Called by `run-unit-tests.ps1`, fails when a results file has no tests | |
 | `get-next-package-version.ps1` | | Prints the plan, each package's last and next version and why it is or is not released |
 | `release-plan-filter.ps1` | | Called by the plan, leaves out a project file or nuspec whose only changes are to package metadata |
 | `package-update-required.ps1` | | Whether the plan releases any package |
@@ -71,7 +72,7 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 [`.github/workflows/examples-published.yml`](../.github/workflows/examples-published.yml)
 tests the examples against the packages a customer installs today. It runs
 nightly, by hand, from another workflow through `workflow_call`, and on a pull
-request that changes it or its two scripts.
+request that changes it, its scripts, or `unreleased-examples.json`.
 `build-examples-against-published.ps1` asks nuget.org for the newest listed
 version of every package in `packages.json`, changes the references of the
 pipeline and location examples and their tests from the package projects to
@@ -82,6 +83,10 @@ package project was built. `test-examples-against-published.ps1` fails when a
 key or free data file the tests read is missing, runs the example tests as
 `run-integration-tests.ps1` does on the free data files, and lists every test
 that did not pass in the job summary.
+An example or test that needs a change not yet released goes in
+`unreleased-examples.json`, with the last version that doesn't have the change.
+`get-left-out-examples.ps1` leaves it out until a later version is published, and
+the job summary names it.
 
 `select-options.ps1` chooses the entries a pull request runs. The standard set
 is `Ubuntu_x64_Release`, with the Selenium contract, and `Windows_x64_Release`,

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -108,6 +108,17 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
 
             Assert.IsTrue(filter.Include("server.request-method"));
             Assert.IsTrue(filter.Include("server.client-ip"));
+        }
+
+        /// <summary>
+        /// The scheme of the connection is shared as the method is, and for
+        /// the same reasons.
+        /// </summary>
+        [TestMethod]
+        public void ShareAll_IncludesTheSchemeOfTheConnection()
+        {
+            Assert.IsTrue(new EvidenceKeyFilterShareUsage().Include(
+                Core.Constants.EVIDENCE_REQUEST_SCHEME_KEY));
         }
 
         /// <summary>
@@ -251,11 +262,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
         }
 
         /// <summary>
-        /// By default every header but Cookie is shared, so a header named
-        /// Cookies is shared like any other header.
+        /// By default every header but Cookie, Authorization, and
+        /// Proxy-Authorization is shared, so a header named Cookies is
+        /// shared like any other header.
         /// </summary>
         [TestMethod]
-        public void Filtered_OnlyTheCookieHeaderIsBlockedByDefault()
+        public void Filtered_CookieAndAuthorizationHeadersAreBlockedByDefault()
         {
             var filter = new EvidenceKeyFilterShareUsage(
                 new List<string>(),
@@ -264,6 +276,8 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.Data
                 "asp.net_sessionid");
 
             Assert.IsFalse(filter.Include("header.cookie"));
+            Assert.IsFalse(filter.Include("header.authorization"));
+            Assert.IsFalse(filter.Include("header.proxy-authorization"));
             Assert.IsTrue(filter.Include("header.cookies"));
             Assert.IsTrue(filter.Include("header.Cookies"));
         }

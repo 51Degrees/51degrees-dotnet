@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -49,9 +49,14 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
     [TestClass]
     public class HumanConfidenceTests
     {
-        private const string LicenseKey = "LICENSEkeyZXCV98765";
+        // Only ends a test that hangs.
+        private const int HangGuardMs = 60000;
+
+        // No four characters in a row are all digits, because the tests look
+        // for parts of these in a log that also holds numbers.
+        private const string LicenseKey = "LICENSEkeyZXCV9k7w5";
         private const string ResourceKey = "resource_key";
-        private const string SealedResult = "SEALEDresultQWERTY123456";
+        private const string SealedResult = "SEALEDresultQWERTY12w456";
         private const string Page = "1b4e28ba-2fa1-11d2-883f-0016d3cca427";
         private const string OtherPage = "6fa459ea-ee8a-3ca4-894e-db77e160355e";
         private const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64)";
@@ -889,8 +894,8 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         {
             var pipeline = NewPipeline(
                 NewEngineBuilder().SetLazyLoading(
-                    new LazyLoadingConfiguration(5000)),
-                d => d.SetLazyLoading(new LazyLoadingConfiguration(5000)));
+                    new LazyLoadingConfiguration(HangGuardMs)),
+                d => d.SetLazyLoading(new LazyLoadingConfiguration(HangGuardMs)));
             CallFromPage(pipeline);
             _handler.Answer = () => throw new HttpRequestException("Refused");
 
@@ -1258,7 +1263,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 warning = _loggers.Logger.Entries.Single(e =>
                     e.Contains("evidence conflicts"));
             }
-            StringAssert.Contains(warning, "server.page=fromserver");
+            StringAssert.Contains(warning, "'server.page'");
             Assert.DoesNotContain("humanconfidencepage", warning);
             Assert.DoesNotContain(pageId, warning);
         }
@@ -1390,10 +1395,13 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         }
         /// <summary>
         /// A request that carries a page id and no sealed result makes the
-        /// same call as one without it, so the results cache serves it.
+        /// same call as one without it. It goes around the results cache, and
+        /// the answer stored for other requests is still served to them.
         /// </summary>
         [TestMethod]
-        public void Cache_RequestWithAPageIdAlone_IsServed()
+        [DataRow(false, DisplayName = "No transaction kept")]
+        [DataRow(true, DisplayName = "A transaction kept")]
+        public void Cache_RequestWithAPageIdAlone_NotServed(bool kept)
         {
             var pipeline = NewPipeline(NewEngineBuilder()
                 .SetCacheSize(10)
@@ -1403,15 +1411,20 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             {
             }
 
-            var pageId = RenderPage(pipeline);
+            var pageId = kept ? RenderPage(pipeline) : "no-such-page";
             using (var data = Process(pipeline,
                 ("query.humanconfidencepage", pageId)))
             {
-                Assert.IsTrue(data.GetFromElement(engine).CacheHit);
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit);
+            }
+            using (var plain = Process(pipeline))
+            {
+                Assert.IsTrue(plain.GetFromElement(engine).CacheHit);
             }
 
-            Assert.HasCount(1, _handler.DataCalls());
-            Assert.IsFalse(_handler.DataCalls().Single().ContainsKey("transaction"));
+            Assert.HasCount(2, _handler.DataCalls());
+            Assert.IsFalse(_handler.DataCalls().Any(
+                c => c.ContainsKey("transaction")));
         }
         /// <summary>
         /// A call that redeems names HumanConfidence where the configured
@@ -1969,9 +1982,10 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
 
         /// <summary>
         /// A request whose query.humanconfidence is only white space sends
-        /// the transaction the caller issued, and is stored in and served
-        /// from the results cache, as a request with no sealed result is.
-        /// A request that carries a sealed result does neither. No Flow
+        /// the transaction the caller issued. With no transaction or
+        /// challenge it is stored in and served from the results cache, as a
+        /// request with no sealed result is. With either, or with a sealed
+        /// result, it is not. No Flow
         /// Element in the Pipeline accepts the challenge, so it is not
         /// sent.
         /// </summary>
@@ -1979,7 +1993,7 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
         [DataRow(" ", false, DisplayName = "One space")]
         [DataRow("\t ", false, DisplayName = "A tab and a space")]
         [DataRow(SealedResult, true, DisplayName = "A sealed result")]
-        public void WhiteSpaceSealedResult_TransactionFromTheRequestSentAndCached(
+        public void WhiteSpaceSealedResult_TransactionFromTheRequestSent(
             string value,
             bool isSealed)
         {
@@ -1988,17 +2002,24 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
                 .SetCacheHitOrMiss(true));
             var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
 
-            foreach (var cacheHit in new[] { false, isSealed == false })
+            for (var i = 0; i < 2; i++)
             {
                 using var data = Process(pipeline,
                     ("query.humanconfidence", value),
                     ("query.transaction", "issuedbythecaller"),
                     ("query.challenge", "challengebythecaller"));
-                Assert.AreEqual(cacheHit, data.GetFromElement(engine).CacheHit);
+                Assert.IsFalse(data.GetFromElement(engine).CacheHit);
             }
 
             var calls = _handler.DataCalls();
-            Assert.HasCount(isSealed ? 2 : 1, calls);
+            Assert.HasCount(2, calls);
+            foreach (var cacheHit in new[] { false, isSealed == false })
+            {
+                using var data = Process(pipeline,
+                    ("query.humanconfidence", value));
+                Assert.AreEqual(cacheHit, data.GetFromElement(engine).CacheHit);
+            }
+            Assert.HasCount(isSealed ? 4 : 3, _handler.DataCalls());
             foreach (var call in calls)
             {
                 Assert.IsFalse(call.ContainsKey("humanconfidence"));
@@ -2009,6 +2030,34 @@ namespace FiftyOne.Pipeline.CloudRequestEngine.Tests
             {
                 Assert.AreEqual("issuedbythecaller", calls[0]["transaction"]);
             }
+        }
+
+        /// <summary>
+        /// A transaction, a challenge, or a page id that is only white space
+        /// leaves a request to use the results cache.
+        /// </summary>
+        [TestMethod]
+        [DataRow("query.transaction", " ")]
+        [DataRow("query.transaction", "")]
+        [DataRow("query.challenge", "\t ")]
+        [DataRow("header.challenge", " ")]
+        [DataRow("query.humanconfidencepage", " ")]
+        public void WhiteSpaceValue_CacheUsed(
+            string name,
+            string value)
+        {
+            var pipeline = NewPipeline(NewEngineBuilder()
+                .SetCacheSize(10)
+                .SetCacheHitOrMiss(true));
+            var engine = pipeline.GetElement<FlowElements.CloudRequestEngine>();
+
+            foreach (var cacheHit in new[] { false, true })
+            {
+                using var data = Process(pipeline, (name, value));
+                Assert.AreEqual(cacheHit, data.GetFromElement(engine).CacheHit);
+            }
+
+            Assert.HasCount(1, _handler.DataCalls());
         }
 
         /// <summary>

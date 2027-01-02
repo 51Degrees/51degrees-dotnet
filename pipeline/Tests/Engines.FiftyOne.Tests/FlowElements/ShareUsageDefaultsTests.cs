@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -58,7 +58,8 @@ public class ShareUsageDefaultsTests
             ("query.51D_ScreenPixelsWidth", "1024"));
 
         Assert.DoesNotContain("spring", xml);
-        Assert.Contains("<![CDATA[1024]]>", xml);
+        Assert.Contains(
+            "<query Name=\"51D_ScreenPixelsWidth\">1024</query>", xml);
     }
 
     /// <summary>
@@ -80,7 +81,8 @@ public class ShareUsageDefaultsTests
 
         Assert.DoesNotContain("newsletter", xml);
         Assert.DoesNotContain("spring", xml);
-        Assert.Contains("<![CDATA[1024]]>", xml);
+        Assert.Contains(
+            "<query Name=\"51D_ScreenPixelsWidth\">1024</query>", xml);
     }
 
     /// <summary>
@@ -96,7 +98,8 @@ public class ShareUsageDefaultsTests
             ("cookie.site_theme", "dark-mode"),
             (SessionCookieKey, "session-a"));
 
-        Assert.Contains("<![CDATA[1024]]>", xml);
+        Assert.Contains(
+            "<cookie Name=\"51D_ScreenPixelsWidth\">1024</cookie>", xml);
         Assert.DoesNotContain("site_theme", xml);
         Assert.DoesNotContain("dark-mode", xml);
         Assert.DoesNotContain("session-a", xml);
@@ -157,11 +160,11 @@ public class ShareUsageDefaultsTests
         using var http = new HttpClient(capture);
         var builder = new ShareUsageBuilder(_loggerFactory, http);
         builder.SetSharePercentage(1).SetMinimumEntriesPerMessage(1);
-        var pipeline = new PipelineBuilder(_loggerFactory)
+        var shareUsage = configure(builder).Build();
+        using (var pipeline = new PipelineBuilder(_loggerFactory)
             .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
-            .AddFlowElement(configure(builder).Build())
-            .Build();
-        try
+            .AddFlowElement(shareUsage)
+            .Build())
         {
             foreach (var evidence in calls)
             {
@@ -172,12 +175,8 @@ public class ShareUsageDefaultsTests
                     data.AddEvidence(key, value);
                 }
                 data.Process();
+                shareUsage.WaitUntilSent();
             }
-        }
-        finally
-        {
-            // Disposing sends every record still queued.
-            pipeline.Dispose();
         }
         return string.Concat(capture.Xml);
     }

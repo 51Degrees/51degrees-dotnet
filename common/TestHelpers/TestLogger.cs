@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -83,19 +83,31 @@ namespace FiftyOne.Common.TestHelpers
         }
 
         /// <summary>
-        /// List of log entries sent to the logger. 
+        /// List of log entries sent to the logger. Read and written with
+        /// itself locked, as an element can log from a thread of its own
+        /// while a test reads what was logged.
         /// </summary>
         private readonly List<ExtendedLogEntry> _entries = new List<ExtendedLogEntry>();
 
         /// <summary>
         /// List of log entries sent to the logger. 
         /// </summary>
-        public IReadOnlyList<ExtendedLogEntry> ExtendedEntries => CurrentEntries.ToList();
+        public IReadOnlyList<ExtendedLogEntry> ExtendedEntries => CurrentEntries;
         
         /// <summary>
-        /// Locks the length of the collection to allow mutations during enumeration without causing exception.
+        /// A copy of the entries logged so far, which later ones don't
+        /// change.
         /// </summary>
-        private IEnumerable<ExtendedLogEntry> CurrentEntries => _entries.Take(_entries.Count);
+        private ExtendedLogEntry[] CurrentEntries
+        {
+            get
+            {
+                lock (_entries)
+                {
+                    return _entries.ToArray();
+                }
+            }
+        }
 
         /// <summary>
         /// List of log entries sent to the logger. 
@@ -224,11 +236,14 @@ namespace FiftyOne.Common.TestHelpers
             Func<TState, Exception, string> formatter)
         {
             var value = formatter(state, exception);
-            _entries.Add(new ExtendedLogEntry(
-                DateTime.Now,
-                logLevel,
-                value,
-                exception));
+            lock (_entries)
+            {
+                _entries.Add(new ExtendedLogEntry(
+                    DateTime.Now,
+                    logLevel,
+                    value,
+                    exception));
+            }
         }
     }
 }

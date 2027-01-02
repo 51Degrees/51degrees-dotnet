@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -523,7 +523,9 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
         public void JsonBuilder_LazyLoading()
         {
             var engine = new EmptyEngineBuilder(_loggerFactory)
-                .SetLazyLoadingTimeout(1000)
+                // Only ends the test if processing hangs, as the test is
+                // about the values and not the limit.
+                .SetLazyLoadingTimeout(60000)
                 .SetProcessCost(TimeSpan.FromMilliseconds(500).Ticks)
                 .Build();
             var jsonBuilder = new JsonBuilderElementBuilder(_loggerFactory)
@@ -1163,6 +1165,39 @@ namespace FiftyOne.Pipeline.JsonBuilderElementTests
 
         public class JsonBuilder
         {
+        }
+
+        /// <summary>
+        /// Check that the details of an element's properties are in the JSON
+        /// once they've loaded, when they hadn't for an earlier flow data of
+        /// the same pipeline.
+        /// </summary>
+        [TestMethod]
+        public void JsonBuilder_PropertiesLoadedLater()
+        {
+            var loaded = false;
+            _testEngine.As<IFlowElement>().Setup(e => e.Properties).Returns(() => loaded
+                ? new List<IElementPropertyMetaData>() {
+                    new ElementPropertyMetaData(_testEngine.Object, "jsproperty", typeof(JavaScript), true, "", null, true) }
+                : throw new PropertiesNotYetLoadedException("not yet"));
+            _testEngine.Setup(e => e.EvidenceKeyFilter).Returns(new EvidenceKeyFilterWhitelist(new List<string>()));
+            _testEngine.Setup(e => e.Process(It.IsAny<IFlowData>())).Callback((IFlowData d) =>
+                d.GetOrAdd("test", p => _elementDataMock.Object));
+            using var pipeline = new PipelineBuilder(_loggerFactory)
+                .AddFlowElement(_testEngine.Object)
+                .AddFlowElement(new SequenceElementBuilder(_loggerFactory).Build())
+                .AddFlowElement(_jsonBuilderElement)
+                .Build();
+            string Json()
+            {
+                using var flowData = pipeline.CreateFlowData();
+                flowData.Process();
+                return flowData.Get<IJsonBuilderElementData>().Json;
+            }
+
+            Assert.DoesNotContain("jspropertydelayexecution", Json());
+            loaded = true;
+            Assert.Contains("jspropertydelayexecution", Json());
         }
 
         private string TestIteration(int iteration,

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,7 +25,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenQA.Selenium;
 using System;
 using System.Diagnostics;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
@@ -53,21 +52,19 @@ namespace FiftyOne.DeviceDetection.Example.Tests.Web.Cloud.ClientOnly
         [TestMethod]
         public void ResetBrowserState_BrowserStallsLongerThanTheDefault()
         {
-            // The loop starts a second after the script returns, so the
-            // driver has finished with the script, and the reset's first
-            // command meets a page that answers nothing. The page can't be
-            // asked whether the loop has started, because it doesn't
-            // answer once it has, so the test waits for longer than the
-            // delay.
+            // The loop starts as the page is left, which is the first thing
+            // the reset does, so it's always the reset that meets a page
+            // that answers nothing. A timer in the page can fire while the
+            // driver is still finishing the script, and then the script's
+            // own command waits for the loop instead.
             Driver.Navigate().GoToUrl("about:blank");
             ((IJavaScriptExecutor)Driver).ExecuteScript(
                 "var stall = arguments[0];" +
-                "setTimeout(function () {" +
+                "addEventListener('pagehide', function () {" +
                 "  var end = Date.now() + stall;" +
                 "  while (Date.now() < end) { }" +
-                "}, 1000);",
+                "});",
                 (long)STALL.TotalMilliseconds);
-            Thread.Sleep(TimeSpan.FromSeconds(2));
             var waited = Stopwatch.StartNew();
 
             ResetBrowserState();

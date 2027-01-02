@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -29,6 +29,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -52,6 +53,13 @@ public static class ExampleUtils
     /// appsettings.json configuration for testing custom end points.
     /// </summary>
     public const string CLOUD_ENDPOINT_ENV_VAR = "_51DEGREES_CLOUD_ENDPOINT";
+
+    /// <summary>
+    /// The environment variable that holds how many seconds a console
+    /// example that uses the cloud waits for each request.
+    /// </summary>
+    public const string CLOUD_TIMEOUT_ENV_VAR =
+        "_51DEGREES_CLOUD_TIMEOUT_SECONDS";
 
     /// <summary>
     /// The value of an environment variable.
@@ -1053,6 +1061,39 @@ public static class ExampleUtils
         var value = Environment.GetEnvironmentVariable(
             CLOUD_RESOURCE_KEY_ENV_VAR);
         return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    /// <summary>
+    /// The most seconds an HttpClient can be told to wait, as it holds
+    /// the time as a whole number of milliseconds.
+    /// </summary>
+    private const int MAX_CLOUD_TIMEOUT_SECONDS = int.MaxValue / 1000;
+
+    /// <summary>
+    /// Get how many seconds to wait for each cloud request from the
+    /// environment.
+    /// </summary>
+    /// <returns>
+    /// The seconds, or null to use the default if the variable is not set.
+    /// </returns>
+    public static int? GetCloudTimeoutFromEnv()
+    {
+        var value = FromEnvironment(CLOUD_TIMEOUT_ENV_VAR);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        if (int.TryParse(value, NumberStyles.None,
+            CultureInfo.InvariantCulture, out var seconds) == false ||
+            seconds == 0 ||
+            seconds > MAX_CLOUD_TIMEOUT_SECONDS)
+        {
+            throw new ArgumentException(
+                $"The environment variable '{CLOUD_TIMEOUT_ENV_VAR}' must " +
+                $"be a whole number of seconds from 1 to " +
+                $"{MAX_CLOUD_TIMEOUT_SECONDS}, and it is '{value}'.");
+        }
+        return seconds;
     }
 
     /// <summary>

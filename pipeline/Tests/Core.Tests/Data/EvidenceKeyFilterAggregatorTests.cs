@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -50,6 +50,30 @@ namespace FiftyOne.Pipeline.Core.Tests.Data
             Assert.IsTrue(_filter.Include("key3"));
             Assert.IsTrue(_filter.Include("key4"));
             Assert.IsFalse(_filter.Include("key5"));
+        }
+
+        /// <summary>
+        /// The headers of a child filter whose list isn't merged, because
+        /// its keys are case sensitive, are given for Vary, and so are those
+        /// a child filter names itself.
+        /// </summary>
+        [TestMethod]
+        public void EvidenceKeyFilterAggregator_VaryHeaders()
+        {
+            var naming = new Moq.Mock<IEvidenceKeyFilter>();
+            naming.As<IVaryHeaders>()
+                .SetupGet(f => f.VaryHeaders).Returns(new[] { "Two" });
+            _filter = new EvidenceKeyFilterAggregator();
+            _filter.AddFilter(
+                new EvidenceKeyFilterWhitelist(new List<string>() { "header.Merged" }));
+            _filter.AddFilter(new EvidenceKeyFilterWhitelist(
+                new List<string>() { "Header.One", "query.none" },
+                StringComparer.Ordinal));
+            _filter.AddFilter(naming.Object);
+
+            CollectionAssert.AreEqual(
+                new[] { "One", "Two" }, new List<string>(_filter.VaryHeaders));
+            Assert.IsTrue(_filter.Whitelist.ContainsKey("header.merged"));
         }
 
         [TestMethod]

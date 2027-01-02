@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -40,10 +40,11 @@ namespace Examples.CloudEngine.Data
         {
         }
         
-        public string StarSign
+        public IAspectPropertyValue<string> StarSign
         {
-            // Get the star sign from the internal IDictionary as a string.
-            get { return GetAs<string>("starsign"); }
+            // Get the star sign from the internal IDictionary,
+            // with its reason if it has no value.
+            get { return GetAs<IAspectPropertyValue<string>>("starsign"); }
             // Add the star sign to the internal IDictionary.
             set { base["starsign"] = value; }
         }

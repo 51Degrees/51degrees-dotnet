@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,6 +28,7 @@ using FiftyOne.Pipeline.CloudRequestEngine.Data;
 using FiftyOne.Pipeline.CloudRequestEngine.FlowElements;
 using FiftyOne.Pipeline.CloudRequestEngine.Services;
 using FiftyOne.Pipeline.Core.Data;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Core.TypedMap;
 using FiftyOne.Pipeline.Engines.Data;
@@ -122,6 +123,49 @@ public class IpiCloudEngineProcessTests
     }
 
     /// <summary>
+    /// Each property is also exposed as a weighted value, as the IP
+    /// Intelligence data model says. A single value from the cloud service
+    /// has all of the weighting, and a weighted one keeps its own.
+    /// </summary>
+    [TestMethod]
+    public void GetWeighted_CloudValues_AreWeighted()
+    {
+        using var pipeline = BuildPipeline(@"{
+            ""ip"": {
+                ""asnname"": ""Example Networks"",
+                ""latitude"": 51.455,
+                ""mcc"": [
+                    { ""rawweighting"": 65000, ""value"": ""234"" },
+                    { ""rawweighting"": 535, ""value"": ""235"" }
+                ],
+                ""town"": null,
+                ""townnullreason"": ""No town.""
+            }
+        }");
+        using var data = pipeline.CreateFlowData();
+        data.Process();
+        var ip = data.Get<IIpIntelligenceData>();
+
+        var name = ip.GetWeighted<string>("AsnName").Value;
+        Assert.HasCount(1, name);
+        Assert.AreEqual("Example Networks", name[0].Value);
+        Assert.AreEqual(1f, name[0].Weighting());
+        var latitude = ip.GetWeighted<float>("latitude").Value;
+        Assert.HasCount(1, latitude);
+        Assert.AreEqual(ip.Latitude.Value, latitude[0].Value);
+        CollectionAssert.AreEqual(
+            new[] { ((ushort)65000, "234"), ((ushort)535, "235") },
+            ip.GetWeighted<string>("Mcc").Value
+                .Select(v => (v.RawWeighting, v.Value)).ToList());
+        var town = ip.GetWeighted<string>("Town");
+        Assert.IsFalse(town.HasValue);
+        Assert.AreEqual("No town.", town.NoValueMessage);
+        Assert.AreEqual(ip.Town.NoValueMessage, town.NoValueMessage);
+        Assert.ThrowsExactly<PipelineException>(
+            () => ip.GetWeighted<int>("AsnName"));
+    }
+
+    /// <summary>
     /// A response with no ip section, from a key whose product list has ip,
     /// leaves the data without values and records no error.
     /// </summary>
@@ -191,6 +235,9 @@ public class IpiCloudEngineProcessTests
         var properties = new List<PropertyMetaData>
         {
             new PropertyMetaData { Name = "AsnName", Type = "String" },
+            new PropertyMetaData { Name = "Latitude", Type = "Single" },
+            new PropertyMetaData { Name = "Mcc", Type = "WeightedString" },
+            new PropertyMetaData { Name = "Town", Type = "String" },
         };
         return new Dictionary<string, ProductMetaData>
         {

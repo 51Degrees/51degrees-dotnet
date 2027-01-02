@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -61,6 +61,12 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
                 set => _time = value;
             }
         }
+
+        /// <summary>
+        /// The clock the interval is measured with, which a test can
+        /// replace.
+        /// </summary>
+        internal SteadyUtcClock Clock { get; set; } = SteadyUtcClock.Default;
 
         /// <summary>
         /// The time each entry was last shared.
@@ -179,7 +185,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
         /// The <see cref="IFlowData"/> to use as a key.
         /// </param>
         /// <param name="value">
-        /// The time to store.
+        /// The time to store. The tracker's own times are the UTC time when
+        /// its clock was made plus the time that has passed since, which
+        /// differs from <see cref="DateTime.UtcNow"/> by any later change to
+        /// the computer's clock.
         /// </param>
         public override void Put(IFlowData data, DateTime? value)
         {
@@ -233,6 +242,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
             {
                 return base.GenerateKey(data);
             }
+            var valueFilter = _filter as IEvidenceValueFilter;
             var builder = new DataKeyBuilder();
             foreach (var entry in ShareUsageEvidence.Find(evidence))
             {
@@ -241,7 +251,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
                     builder.Add(
                         _filter.Order(entry.Key) ?? int.MinValue,
                         entry.Key,
-                        entry.Value);
+                        valueFilter == null ?
+                            entry.Value :
+                            valueFilter.UsedValue(entry.Key, entry.Value));
                 }
             }
             return builder.Build();
@@ -263,7 +275,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
         /// </returns>
         protected override bool Match(IFlowData data, DateTime? value)
         {
-			var now = DateTime.UtcNow;
+			var now = Clock.UtcNow;
 			if (value <= (now - _interval))
 			{
 				Put(data, now);
@@ -285,7 +297,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Trackers
         /// </returns>
         protected override DateTime? NewValue(IFlowData data)
         {
-            return DateTime.UtcNow;
+            return Clock.UtcNow;
         }
 
         /// <summary>

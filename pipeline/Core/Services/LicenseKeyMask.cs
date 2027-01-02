@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -53,10 +53,15 @@ namespace FiftyOne.Pipeline.Core.Services
         // 1 once the fallback's warning has been logged in this process.
         internal static int TimeoutLogged;
 
+        // What stands in for a value that is hidden already.
+        private static readonly string[] HiddenAlready =
+            { "(hidden)", "[hidden]" };
+
         // A query parameter that holds license keys, such as LicenseKeys=a|b.
+        // A value that is hidden already is part of it, brackets included.
         private static readonly Regex KeyParameter = new Regex(
             "(?<![A-Za-z0-9_])(?<name>license[_-]?keys?|licen[cs]e)=" +
-            "(?<value>[^&\\s'\"#)<>]*)",
+            "(?<value>(?:\\(hidden\\)|[^&\\s'\"#)<>])*)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
             RegexTimeout);
 
@@ -284,7 +289,11 @@ namespace FiftyOne.Pipeline.Core.Services
             var parts = KeySeparator.Split(value);
             for (int i = 0; i < parts.Length; i += 2)
             {
-                parts[i] = Mask(parts[i]);
+                // A full stop can end the sentence the value is in.
+                if (HiddenAlready.Contains(parts[i].TrimEnd('.')) == false)
+                {
+                    parts[i] = Mask(parts[i]);
+                }
             }
             return string.Concat(parts);
         }

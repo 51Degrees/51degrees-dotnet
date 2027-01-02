@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -22,8 +22,10 @@
 
 using FiftyOne.Pipeline.AgentSignature.Data;
 using FiftyOne.Pipeline.AgentSignature.FlowElement;
+using FiftyOne.Pipeline.AgentSignature.Keys;
 using FiftyOne.Pipeline.AgentSignature.Tests.Helpers;
 using FiftyOne.Pipeline.Core.Configuration;
+using FiftyOne.Pipeline.Core.Exceptions;
 using FiftyOne.Pipeline.Core.FlowElements;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -111,7 +113,9 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     .SetRegistry(FirstRegistry)
                     .SetRegistry(SecondRegistry)
                     .SetAllowLegacySignatureAgent(false)
-                    .SetAllowInlineDirectory(true);
+                    .SetAllowInlineDirectory(true)
+                    .SetTrustForwardedEvidence(true)
+                    .SetFixedScheme("http");
 
                 var settings = builder.Settings;
                 Assert.AreSame(
@@ -159,6 +163,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     settings.AllowInlineDirectory,
                     "Expected a key set carried in the header to be " +
                     "accepted, because the builder was told to accept one.");
+                Assert.IsTrue(
+                    settings.TrustForwardedEvidence,
+                    "Expected forwarded evidence to be trusted, because " +
+                    "the builder was told to trust it.");
+                Assert.AreEqual(
+                    "http",
+                    settings.FixedScheme,
+                    "Expected the fixed scheme given to the builder.");
                 Assert.AreEqual(
                     2,
                     settings.Registries.Count,
@@ -177,6 +189,83 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         #region Settings the builder refuses
+
+        /// <summary>
+        /// A fixed scheme is exactly 'http' or 'https'. The builder refuses
+        /// any other, in code and from a configuration file, and so does the
+        /// element where its settings are filled in without the builder.
+        /// </summary>
+        /// <param name="scheme">The scheme.</param>
+        [TestMethod]
+        [DataRow("")]
+        [DataRow(" ")]
+        [DataRow("HTTPS")]
+        [DataRow("Http")]
+        [DataRow(" https")]
+        [DataRow("https ")]
+        [DataRow("https:")]
+        [DataRow("https://")]
+        [DataRow("ftp")]
+        [DataRow("http\u017f")]
+        public void AnyOtherFixedSchemeIsRefused(string scheme)
+        {
+            var inCode = Assert.ThrowsException<
+                PipelineConfigurationException>(
+                () => new TestBuilder().SetFixedScheme(scheme));
+            StringAssert.Contains(inCode.Message, "'" + scheme + "'");
+
+            var fromFile = Assert.ThrowsException<
+                PipelineConfigurationException>(() => new PipelineBuilder(
+                    NullLoggerFactory.Instance).BuildFromConfiguration(
+                        FixedSchemeOptions(scheme)));
+            StringAssert.Contains(fromFile.Message, inCode.Message);
+
+            Assert.ThrowsException<PipelineConfigurationException>(
+                () => ElementHarness.CreateFromConfiguration(
+                    new AgentSignatureConfiguration
+                    {
+                        FixedScheme = scheme,
+                    }));
+        }
+
+        /// <summary>
+        /// There is no fixed scheme unless one is set, and one is set in a
+        /// configuration file by its name.
+        /// </summary>
+        /// <param name="scheme">The scheme, or null for none.</param>
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("http")]
+        [DataRow("https")]
+        public void TheFixedSchemeIsSetInAConfigurationFile(string scheme)
+        {
+            Assert.IsNull(new AgentSignatureConfiguration().FixedScheme);
+            using (var pipeline = new PipelineBuilder(
+                NullLoggerFactory.Instance).BuildFromConfiguration(
+                    FixedSchemeOptions(scheme)))
+            {
+                Assert.AreEqual(
+                    scheme,
+                    Settings(pipeline.FlowElements
+                        .OfType<AgentSignatureElement>().Single())
+                        .FixedScheme);
+            }
+        }
+
+        private static PipelineOptions FixedSchemeOptions(string scheme)
+        {
+            var element = new ElementOptions
+            {
+                BuilderName = "AgentSignatureElement",
+            };
+            if (scheme != null)
+            {
+                element.BuildParameters.Add("FixedScheme", scheme);
+            }
+            var options = new PipelineOptions();
+            options.Elements.Add(element);
+            return options;
+        }
 
         /// <summary>
         /// The six settings that are given a period, each with a way to set
@@ -456,7 +545,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     harness.FetchCount,
                     "Expected one fetch for the first request.");
 
-                harness.Now = harness.Now.AddMinutes(5);
+                harness.Age(TimeSpan.FromMinutes(5));
                 harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     1,
@@ -465,7 +554,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "minutes, because the lifetime is ten minutes, and " +
                     "there were " + harness.FetchCount + " fetches.");
 
-                harness.Now = harness.Now.AddMinutes(10);
+                harness.Age(TimeSpan.FromMinutes(10));
                 var result = harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     2,
@@ -503,7 +592,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 harness.Handler.AddDirectory(
                     Fixtures.SignatureAgentDirectoryUrl,
                     RequestSigner.PublicPart(Fixtures.Ed25519Key()));
-                harness.Now = harness.Now.AddMinutes(5);
+                harness.Age(TimeSpan.FromMinutes(5));
                 var remembered = harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     1,
@@ -513,7 +602,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                     "minutes, and there were " + harness.FetchCount +
                     " fetches. " + Describe(remembered));
 
-                harness.Now = harness.Now.AddMinutes(10);
+                harness.Age(TimeSpan.FromMinutes(10));
                 var fresh = harness.ProcessSigned(signed);
                 Assert.AreEqual(
                     Constants.STATUS_VERIFIED,
@@ -562,6 +651,43 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
+        /// An element whose builder is given no wait budget and no fetch
+        /// timeout uses the defaults, and a request that waits for the
+        /// default budget reads Timeout while its fetch is held.
+        /// </summary>
+        [TestMethod]
+        public void DefaultWaitBudgetIsUsedAndEndsTheWait()
+        {
+            var settings = new TestBuilder().Settings;
+            Assert.AreEqual(
+                TimeSpan.FromMilliseconds(350), settings.WaitBudgetUsed);
+            Assert.AreEqual(
+                TimeSpan.FromSeconds(5), settings.FetchTimeoutUsed);
+
+            using (var harness = ElementHarness.CreateWithTestKey(
+                builder => builder.SetWaitBudget(settings.WaitBudget)))
+            {
+                harness.Handler.Hold();
+                try
+                {
+                    var result = harness.ProcessSigned(
+                        RequestSigner.Sign(new SigningOptions()));
+
+                    Assert.AreEqual(
+                        Constants.STATUS_TIMEOUT,
+                        result.AgentSignature.Value,
+                        "Expected Timeout, because the fetch was held for " +
+                        "longer than the default budget. " +
+                        Describe(result));
+                }
+                finally
+                {
+                    harness.Handler.Release();
+                }
+            }
+        }
+
+        /// <summary>
         /// A fetch that takes longer than the fetch timeout is given up on,
         /// so the request reads Unverified rather than waiting out its whole
         /// wait budget.
@@ -571,8 +697,7 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         {
             using (var harness = ElementHarness.CreateWithTestKey(
                 builder => builder
-                    .SetFetchTimeout(TimeSpan.FromMilliseconds(100))
-                    .SetWaitBudget(TimeSpan.FromSeconds(10))))
+                    .SetFetchTimeout(TimeSpan.FromMilliseconds(100))))
             {
                 harness.Handler.Hold();
                 try
@@ -1018,12 +1143,14 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
         }
 
         /// <summary>
-        /// The client the element makes for itself follows no redirect, so
-        /// a fetch cannot be moved to an address the checks made before it
-        /// never saw. A local server answers the first request with a
-        /// redirect to a second address, and the request through the
-        /// element's client ends with that redirect, the second address
-        /// never asked for.
+        /// The client the element makes for itself follows no redirect. The element makes it with
+        /// <see cref="CheckedConnector.CreateClient"/>, which this test
+        /// calls with a connector that resolves the name to a public
+        /// address and reaches a local server, since the element's own
+        /// connector refuses the loopback address. The server answers the
+        /// first request with a redirect to a second address, and the
+        /// request ends with that redirect, the second address never asked
+        /// for.
         /// </summary>
         [TestMethod]
         public void TheClientTheElementMakesFollowsNoRedirect()
@@ -1032,12 +1159,30 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                 NullLoggerFactory.Instance).Build();
             try
             {
-                var client = OwnedClient(element);
                 Assert.IsNotNull(
-                    client,
+                    OwnedClient(element),
                     "Expected the element to have made a client of its own.");
-                using (var server = new RedirectServer())
-                using (var response = client.GetAsync(server.Address)
+            }
+            finally
+            {
+                element.Dispose();
+            }
+            using (var server = new RedirectServer())
+            {
+                var connector = new CheckedConnector(
+                    (host, token) => Task.FromResult(
+                        new[] { IPAddress.Parse("8.8.8.8") }),
+                    async (endPoint, token) =>
+                    {
+                        var tcp = new TcpClient();
+                        await tcp.ConnectAsync(
+                            IPAddress.Loopback, server.Address.Port);
+                        return (System.IO.Stream)tcp.GetStream();
+                    });
+                using (var client = connector.CreateClient())
+                using (var response = client.GetAsync(
+                        "http://directory.example:" + server.Address.Port +
+                        "/start")
                     .GetAwaiter().GetResult())
                 {
                     var status = response.StatusCode;
@@ -1054,10 +1199,6 @@ namespace FiftyOne.Pipeline.AgentSignature.Tests
                         "Expected the server to be asked once, and the " +
                         "redirect was followed.");
                 }
-            }
-            finally
-            {
-                element.Dispose();
             }
         }
 

@@ -5,14 +5,13 @@
 # ci/build-package-requirements.ps1 configures each engine with
 # -Werror=deprecated and -Werror=dev (-Werror=author on CMake 4.4 and later),
 # and names this file in CMAKE_PROJECT_TOP_LEVEL_INCLUDES. The cxx submodule
-# fetches googletest 1.12.1, whose CMake files predate both settings.
+# fetches googletest 1.18.0.
 #
-# On CMake older than 4.0, googletest's request for CMake 3.5 is reported as
-# deprecated. cxx sets CMAKE_POLICY_VERSION_MINIMUM around googletest for
-# that, but only CMake 4.0 and later read it. So this provider turns
-# CMAKE_ERROR_DEPRECATED off while googletest is added and turns it back on
-# after. CMake 4.4 warns when CMAKE_ERROR_DEPRECATED is read at all, so later
-# versions leave it alone.
+# On CMake older than 4.0, this provider turns CMAKE_ERROR_DEPRECATED off
+# while googletest is added and turns it back on after. googletest 1.12.1
+# needed it, as it asked for CMake 3.5, which CMake reports as deprecated.
+# googletest 1.18.0 asks for 3.16 and doesn't. CMake 4.4 warns when
+# CMAKE_ERROR_DEPRECATED is read at all, so later versions leave it alone.
 #
 # On CMake 4.4 and later, googletest's include_directories calls raise the
 # non-target-directive author diagnostic. A diagnostic setting made around

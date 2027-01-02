@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -55,8 +55,6 @@ public class ShareUsageAcceptsNoEvidenceTests
     private const string HttpRequestKey = "server.http-request";
 
     private const string BlockedHeader = "x-blocked";
-
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     private readonly LoggerFactory _loggerFactory = new LoggerFactory();
     private UsageMessageCapture _capture;
@@ -140,17 +138,16 @@ public class ShareUsageAcceptsNoEvidenceTests
                 }));
 
         data.Process();
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
 
         var xml = string.Concat(_capture.Xml);
         Assert.Contains(
-            "<header Name=\"x-test\"><![CDATA[test-value]]></header>", xml);
+            "<header Name=\"x-test\">test-value</header>", xml);
         Assert.Contains(
-            "<header Name=\"user-agent\"><![CDATA[from-evidence]]></header>",
+            "<header Name=\"user-agent\">from-evidence</header>",
             xml);
         Assert.Contains(
-            "<cookie Name=\"51D_ScreenPixelsWidth\"><![CDATA[1080]]></cookie>",
+            "<cookie Name=\"51D_ScreenPixelsWidth\">1080</cookie>",
             xml);
         Assert.Contains("<ClientIP>1.2.3.4</ClientIP>", xml);
         Assert.DoesNotContain("from-request", xml);
@@ -184,7 +181,7 @@ public class ShareUsageAcceptsNoEvidenceTests
                         { "header.x-test", value },
                     }));
             data.Process();
-            shareUsage.SendDataTask?.Wait(Wait);
+            shareUsage.WaitUntilSent();
         }
 
         Share("first");
@@ -194,8 +191,8 @@ public class ShareUsageAcceptsNoEvidenceTests
         var xml = string.Concat(_capture.Xml);
         Assert.AreEqual(2, xml.Split("<Device>").Length - 1,
             "Two different requests should be shared, once each.");
-        Assert.Contains("[first]", xml);
-        Assert.Contains("[second]", xml);
+        Assert.Contains(">first<", xml);
+        Assert.Contains(">second<", xml);
     }
 
     /// <summary>
@@ -229,20 +226,19 @@ public class ShareUsageAcceptsNoEvidenceTests
                 }));
 
         data.Process();
-        Assert.IsTrue(shareUsage.SendDataTask.Wait(Wait),
-            "The usage sharing message was not sent.");
+        shareUsage.WaitUntilSent();
 
         var xml = string.Concat(_capture.Xml);
         Assert.Contains(
-            $"<server Name=\"ja4\"><![CDATA[{ja4}]]></server>", xml);
+            $"<server Name=\"ja4\">{ja4}</server>", xml);
         Assert.Contains(
-            $"<server Name=\"h2\"><![CDATA[{h2}]]></server>", xml);
+            $"<server Name=\"h2\">{h2}</server>", xml);
         Assert.Contains(
-            $"<fiftyone Name=\"{billingName}\"><![CDATA[{billingValue}]]>" +
+            $"<fiftyone Name=\"{billingName}\">{billingValue}" +
             "</fiftyone>",
             xml);
         Assert.Contains(
-            "<header Name=\"user-agent\"><![CDATA[from-request]]></header>",
+            "<header Name=\"user-agent\">from-request</header>",
             xml);
     }
 }

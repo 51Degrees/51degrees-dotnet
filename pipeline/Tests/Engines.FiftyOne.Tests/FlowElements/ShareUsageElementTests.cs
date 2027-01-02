@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -61,6 +61,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         private Mock<IPipeline> _pipeline;
         private Mock<ITracker> _tracker;
         private HttpClient _httpClient;
+
+        /// <summary>
+        /// Only ends a test that hangs.
+        /// </summary>
+        private static readonly TimeSpan HangGuard = TimeSpan.FromMinutes(1);
 
         // Test instance data.
         private List<string> _xmlContent = new List<string>();
@@ -224,7 +229,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 ITracker tracker,
                 Func<string> lookUp,
                 int? waitMilliseconds = null)
-                : base(logger, httpClient, 2, 100, tracker)
+                : base(logger, httpClient, 2, 100, tracker, Timeout.Infinite)
             {
                 Lookup = new HostAddressLookup(lookUp);
                 _waitMilliseconds = waitMilliseconds;
@@ -241,15 +246,15 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         /// <summary>
         /// Takes the address of the machine from a lookup that does not
         /// finish until the test releases it, as on a machine whose own name
-        /// is slow to look up. Disposal keeps the product's bound.
+        /// is slow to look up.
         /// </summary>
         private class SlowHostAddressElement : LookupHostAddressElement
         {
             /// <summary>
-            /// The longest the lookup blocks if the test never releases it.
+            /// The longest a test waits for the lookup once it is released.
             /// </summary>
             internal static readonly TimeSpan LookupLimit =
-                TimeSpan.FromSeconds(30);
+                TimeSpan.FromMinutes(1);
 
             public SlowHostAddressElement(
                 ILogger<ShareUsageBase> logger,
@@ -259,7 +264,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 int? waitMilliseconds = null)
                 : base(logger, httpClient, tracker, () =>
                 {
-                    release.Wait(LookupLimit);
+                    release.Wait();
                     return "192.0.2.1";
                 }, waitMilliseconds)
             {
@@ -340,8 +345,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
         /// <summary>
         /// A lookup of the machine's address that has not finished holds up
-        /// no send. Disposal, with the product's bound, still sends the entry
-        /// queued, with an empty ServerIP.
+        /// no send. Disposal still sends the entry queued, with an empty
+        /// ServerIP. The lookup is held until disposal is over, and the
+        /// product waits for it for less time than disposal has.
         /// </summary>
         [TestMethod]
         public void ShareUsageElement_Dispose_SlowHostAddressLookup_StillSends()
@@ -353,11 +359,20 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 element.AddPipeline(_pipeline.Object);
                 element.Enqueue("10.3.0.1");
 
-                var timer = System.Diagnostics.Stopwatch.StartNew();
-                element.Dispose();
-                timer.Stop();
-                release.Set();
+                try
+                {
+                    AssertDisposes(element);
+                }
+                finally
+                {
+                    release.Set();
+                }
 
+                Assert.IsLessThan(
+                    Constants.SHARE_USAGE_DISPOSE_TIMEOUT_MILLISECONDS,
+                    Constants.SHARE_USAGE_HOST_ADDRESS_WAIT_MILLISECONDS,
+                    "The wait for the address would use up all the time " +
+                    "that disposal has.");
                 var sent = _xmlContent
                     .SelectMany(xml => Regex.Matches(xml, "<ClientIP>([^<]+)</ClientIP>")
                         .Cast<System.Text.RegularExpressions.Match>()
@@ -365,8 +380,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                     .ToList();
                 CollectionAssert.AreEqual(new[] { "10.3.0.1" }, sent,
                     "The entry queued was not sent while the lookup of the " +
-                    "machine's address had not finished. Disposal took " +
-                    $"{timer.ElapsedMilliseconds} ms.");
+                    "machine's address had not finished.");
                 StringAssert.Matches(_xmlContent[0],
                     new Regex("<ServerIP\\s*/>|<ServerIP></ServerIP>"),
                     "ServerIP was not empty while the lookup had not finished.");
@@ -455,8 +469,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
         /// <summary>
         /// One timeout bounds the whole of disposal, so an endpoint that
-        /// never answers cannot hold it up. Disposal returns when the time is
-        /// up, and logs a warning that says how many entries were not sent.
+        /// never answers cannot hold it up. The answer is held until disposal
+        /// has returned, so returning at all shows that the time was up. A
+        /// warning says how many entries were not sent, and in what time.
         /// </summary>
         [TestMethod]
         public void ShareUsageElement_Dispose_EndpointNeverAnswers_Bounded()
@@ -468,7 +483,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             {
                 _httpHandler.SetupResponse(request =>
                 {
-                    release.Wait(TimeSpan.FromSeconds(60));
+                    release.Wait();
                     return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
                 });
                 var element = new QueueOpenShareUsageElement(
@@ -480,17 +495,27 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                     element.Enqueue($"10.3.0.{i}");
                 }
 
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                element.Dispose();
-                watch.Stop();
-                release.Set();
+                try
+                {
+                    AssertDisposes(element);
+                }
+                finally
+                {
+                    release.Set();
+                }
+                Assert.IsTrue(element.DisposeTask.Wait(HangGuard),
+                    "What disposal started did not end.");
 
-                Assert.IsLessThan(boundMilliseconds * 6, watch.ElapsedMilliseconds,
-                    "Disposal was held up by an endpoint that never answers.");
+                // No send at all is right too, where disposal gave up before
+                // the first one started.
+                Assert.IsLessThanOrEqualTo(1, _httpHandler.SendCallCount,
+                    "A message was sent after disposal had given up.");
                 Assert.AreEqual(1, _logger.WarningEntries.Count(
                     w => w.Contains("not sent")),
                     "Expected one warning that entries were not sent.");
                 var warning = _logger.WarningEntries.First(w => w.Contains("not sent"));
+                StringAssert.Contains(warning, $"{boundMilliseconds}",
+                    "The warning should say how long disposal waited.");
                 // The warning opens with the entries still queued. Disposal
                 // starts one message, which the endpoint never answers, so
                 // the count is the queue less however many of that message's
@@ -511,7 +536,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         /// <summary>
         /// The same timeout covers a send already running when disposal
         /// starts, so an endpoint that never answers it cannot hold disposal
-        /// up, and no further message is sent once that send returns.
+        /// up, and no further message is sent once that send returns. The
+        /// answer is held until disposal has returned. The sends are counted
+        /// once everything disposal started has ended.
         /// </summary>
         [TestMethod]
         public void ShareUsageElement_Dispose_RunningSendNeverAnswers_Bounded()
@@ -523,7 +550,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 _httpHandler.SetupResponse(request =>
                 {
                     started.Set();
-                    release.Wait(TimeSpan.FromSeconds(20));
+                    release.Wait();
                     return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
                 });
                 var element = new QueueOpenShareUsageElement(
@@ -535,17 +562,19 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                     element.Enqueue($"10.5.0.{i}");
                 }
                 element.StartSending();
-                Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(10)),
-                    "The first send did not start.");
+                try
+                {
+                    Assert.IsTrue(started.Wait(HangGuard),
+                        "The first send did not start.");
+                    AssertDisposes(element);
+                }
+                finally
+                {
+                    release.Set();
+                }
+                Assert.IsTrue(element.DisposeTask.Wait(HangGuard),
+                    "What disposal started did not end.");
 
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                element.Dispose();
-                watch.Stop();
-                release.Set();
-                Thread.Sleep(1000);
-
-                Assert.IsLessThan(boundMilliseconds * 6, watch.ElapsedMilliseconds,
-                    "Disposal was held up by a running send that never answers.");
                 Assert.AreEqual(1, _httpHandler.SendCallCount,
                     "A message was sent after disposal had given up.");
                 var warning = _logger.WarningEntries.First(w => w.Contains("not sent"));
@@ -592,9 +621,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             }
             // Check that the expected values are populated.
             Assert.Contains("<ClientIP>1.2.3.4</ClientIP>", _xmlContent[0]);
-            Assert.Contains("<header Name=\"x-forwarded-for\"><![CDATA[5.6.7.8]]></header>", _xmlContent[0]);
-            Assert.Contains("<header Name=\"forwarded-for\"><![CDATA[2001::]]></header>", _xmlContent[0]);
-            Assert.Contains($"<cookie Name=\"{Engines.Constants.FIFTYONE_COOKIE_PREFIX}Profile\"><![CDATA[123456]]></cookie>", _xmlContent[0]);
+            Assert.Contains("<header Name=\"x-forwarded-for\">5.6.7.8</header>", _xmlContent[0]);
+            Assert.Contains("<header Name=\"forwarded-for\">2001::</header>", _xmlContent[0]);
+            Assert.Contains($"<cookie Name=\"{Engines.Constants.FIFTYONE_COOKIE_PREFIX}Profile\">123456</cookie>", _xmlContent[0]);
             Assert.DoesNotContain("<cookie Name=\"RemoveMe\">", _xmlContent[0]);
         }
 
@@ -739,7 +768,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             }
             // Check that the expected values are populated.
             Assert.Contains("<ClientIP>1.2.3.4</ClientIP>", _xmlContent[0]);
-            Assert.Contains($"<header Name=\"user-agent\"><![CDATA[{useragent}]]></header>", _xmlContent[0]);
+            Assert.Contains($"<header Name=\"user-agent\">{useragent}</header>", _xmlContent[0]);
             Assert.DoesNotContain("<header Name=\"x-forwarded-for\">", _xmlContent[0]);
             Assert.DoesNotContain("<header Name=\"forwarded-for\">", _xmlContent[0]);
         }
@@ -769,13 +798,14 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 requiredEvents <= 1000000)
             {
                 _shareUsageElement.Process(data.Object);
-                if (requiredEvents % 200000 == 0) {
-                    Thread.Sleep(1000);
-                }
                 requiredEvents++;
+                if (_shareUsageElement.SendDataTask != null)
+                {
+                    // Enough events were shared for a message, so wait for
+                    // it to be sent and not feed more in the meantime.
+                    WaitForSendDataTask();
+                }
             }
-            // Wait for the consumer task to finish.
-            WaitForSendDataTask();
 
             // Assert
             // On average, the number of required events should be around
@@ -855,8 +885,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             // Act - dispose without any usage.
             _shareUsageElement.Dispose();
-            // Allow any (erroneously) started background task to run.
-            Thread.Sleep(200);
+            WaitForDisposeTask(_shareUsageElement);
 
             // Assert - no POST attempted and no error logged.
             _httpHandler.VerifySendCalled(0);
@@ -877,7 +906,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             // Act - force a send attempt with an empty queue via dispose.
             _shareUsageElement.Dispose();
-            Thread.Sleep(200);
+            WaitForDisposeTask(_shareUsageElement);
 
             // Assert - nothing in the queue => nothing sent.
             _httpHandler.VerifySendCalled(0);
@@ -1162,7 +1191,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
         /// </summary>
         /// <param name="config"></param>
         [TestMethod]
-        public void ShareUsageElement_BadSchema()
+        public void ShareUsageElement_InvalidXmlCharacter_Escaped()
         {
             // Arrange
             CreateShareUsage(1, 1, 1, new List<string>(), new List<string>(), new List<KeyValuePair<string, string>>());
@@ -1191,9 +1220,10 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 while (xr.Read()) { }
             }
             // Check that the expected values are populated.
-            Assert.Contains(@"iPhone\x0018", _xmlContent[0]);
+            Assert.Contains(
+                @"<header escaped=""true"" Name=""user-agent"">iPhone\x0018</header>",
+                _xmlContent[0]);
             Assert.Contains("<BadSchema>true</BadSchema>", _xmlContent[0]);
-
         }
 
         /// <summary>
@@ -1264,7 +1294,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             Assert.Contains("a\U0001F600\\x0001b", xml);
             Assert.Contains("kept", xml);
+            Assert.Contains("<query escaped=\"true\" Name=\"51D_Emoji\">", xml);
             Assert.Contains("<BadSchema>true</BadSchema>", xml);
+            Assert.Contains("<query Name=\"51D_Other\">", xml);
         }
 
         /// <summary>
@@ -1281,7 +1313,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             Assert.Contains(@"a\xfffeb\xffffc", xml);
             Assert.Contains("kept", xml);
+            Assert.Contains("<query escaped=\"true\" Name=\"51D_Fffe\">", xml);
             Assert.Contains("<BadSchema>true</BadSchema>", xml);
+            Assert.Contains("<query Name=\"51D_Other\">", xml);
         }
 
         /// <summary>
@@ -1298,7 +1332,155 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
 
             Assert.Contains(@"a\xd83db", xml);
             Assert.Contains("kept", xml);
+            Assert.Contains("<query escaped=\"true\" Name=\"51D_Lone\">", xml);
             Assert.Contains("<BadSchema>true</BadSchema>", xml);
+            Assert.Contains("<query Name=\"51D_Other\">", xml);
+        }
+
+        /// <summary>
+        /// The limit counts whole characters of the value as it was given. A
+        /// value of exactly the limit is not cut, one that is longer is cut
+        /// between characters, and a character that is replaced counts as
+        /// one.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a", 0, false)]
+        [DataRow("a", 1, true)]
+        [DataRow("\U0001F600", 0, false)]
+        [DataRow("\U0001F600", 1, true)]
+        [DataRow("\u0001", 0, false)]
+        [DataRow("\u0001", 1, true)]
+        public void ShareUsageElement_LimitCountsCharacters(
+            string character, int extra, bool truncated)
+        {
+            var max = Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH;
+            var xml = ShareAllAndGetMessage(new KeyValuePair<string, object>(
+                "query.51D_Long",
+                string.Concat(Enumerable.Repeat(character, max + extra))));
+
+            var escaped = character == "\u0001";
+            var expected = string.Concat(Enumerable.Repeat(
+                escaped ? "\\x0001" : character, max));
+            Assert.Contains(
+                "<query" +
+                (escaped ? " escaped=\"true\"" : string.Empty) +
+                (truncated ? " truncated=\"true\"" : string.Empty) +
+                $" Name=\"51D_Long\">{expected}</query>",
+                xml);
+        }
+
+        /// <summary>
+        /// Text that XML gives a meaning to reads back as it was given.
+        /// </summary>
+        [TestMethod]
+        [DataRow("a<b>&amp;\"'")]
+        [DataRow("<![CDATA[a]]>")]
+        public void ShareUsageElement_Markup_ReadsBackAsGiven(string value)
+        {
+            var xml = ShareAllAndGetMessage(
+                new KeyValuePair<string, object>("query.51D_Markup", value),
+                new KeyValuePair<string, object>(".note", value));
+
+            var read = System.Xml.Linq.XDocument.Parse(xml);
+            Assert.AreEqual(value, read.Descendants("query").Single().Value);
+            Assert.AreEqual(value, read.Descendants("note").Single().Value);
+            Assert.DoesNotContain("<![CDATA[", xml);
+            Assert.DoesNotContain("escaped=", xml);
+        }
+
+        /// <summary>
+        /// Writes one record to text.
+        /// </summary>
+        private sealed class RecordWriter : ShareUsageElement
+        {
+            private readonly HttpClient _client;
+
+            public RecordWriter() : this(new HttpClient())
+            {
+            }
+
+            private RecordWriter(HttpClient client)
+                : base(new Mock<ILogger<ShareUsageBase>>().Object,
+                      client, 1, 100, 1000, 100, 100, 1, false,
+                      "http://51Degrees.com/test", new List<string>(),
+                      new List<string>(),
+                      new List<KeyValuePair<string, string>>(),
+                      Engines.Constants.DEFAULT_ASP_COOKIE_NAME,
+                      new Mock<ITracker>().Object, false)
+            {
+                _client = client;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                base.Dispose(disposing);
+                if (disposing)
+                {
+                    _client.Dispose();
+                }
+            }
+
+            public string Write(string sessionId, string clientIp)
+            {
+                var text = new StringWriter();
+                using (var writer = XmlWriter.Create(text, WriterSettings))
+                {
+                    WriteData(writer, new ShareUsageData()
+                    {
+                        SessionId = sessionId,
+                        ClientIP = clientIp,
+                    });
+                }
+                return text.ToString();
+            }
+        }
+
+        /// <summary>
+        /// The session id and the client IP have their own elements, and are
+        /// written with the same characters replaced.
+        /// </summary>
+        [TestMethod]
+        public void ShareUsageElement_SessionIdAndClientIp_Written()
+        {
+            using var element = new RecordWriter();
+
+            var xml = element.Write("s\u0001", "1.2.3.4\u0001");
+
+            Assert.Contains(@"<SessionId>s\x0001</SessionId>", xml);
+            Assert.Contains(@"<ClientIP>1.2.3.4\x0001</ClientIP>", xml);
+            Assert.Contains("<BadSchema>true</BadSchema>", xml);
+        }
+
+        /// <summary>
+        /// A replaced character in the name of a field marks the record, as
+        /// the attribute is about the value.
+        /// </summary>
+        [TestMethod]
+        public void ShareUsageElement_NameWithInvalidCharacter_MarksTheRecord()
+        {
+            var xml = ShareAllAndGetMessage(
+                new KeyValuePair<string, object>("query.51D_a\u0001", "v"));
+
+            Assert.Contains(@"<query Name=""51D_a\x0001"">v</query>", xml);
+            Assert.Contains("<BadSchema>true</BadSchema>", xml);
+        }
+
+        /// <summary>
+        /// An element that the field names, because its key has no prefix,
+        /// is marked like any other.
+        /// </summary>
+        [TestMethod]
+        public void ShareUsageElement_NoPrefix_ValueMarked()
+        {
+            var max = Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH;
+            var xml = ShareAllAndGetMessage(
+                new KeyValuePair<string, object>(
+                    ".note", "\u0001" + new string('a', max)));
+
+            Assert.Contains(
+                "<note escaped=\"true\" truncated=\"true\">\\x0001" +
+                new string('a', max - 1) + "</note>",
+                xml);
         }
 
         /// <summary>
@@ -1541,11 +1723,11 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 while (xr.Read()) { }
             }
             // Check that the expected values are populated.
-            Assert.Contains("<header Name=\"notblocked\"><![CDATA[abc]]></header>", _xmlContent[0]);
+            Assert.Contains("<header Name=\"notblocked\">abc</header>", _xmlContent[0]);
             Assert.DoesNotContain("<query Name=\"somevalue\">", _xmlContent[0]);
             Assert.DoesNotContain("zyx", _xmlContent[0]);
-            Assert.Contains("<cookie Name=\"51D_mycookie\"><![CDATA[wvu]]></cookie>", _xmlContent[0]);
-            Assert.Contains("<someprefix Name=\"anothervalue\"><![CDATA[987]]></someprefix>", _xmlContent[0]);
+            Assert.Contains("<cookie Name=\"51D_mycookie\">wvu</cookie>", _xmlContent[0]);
+            Assert.Contains("<someprefix Name=\"anothervalue\">987</someprefix>", _xmlContent[0]);
         }
 
         /// <summary>
@@ -1600,7 +1782,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             }
             // Check that the expected values are populated or not.
             Assert.AreEqual(expected, _xmlContent[0].Contains(
-                $"<{prefix} Name=\"somevalue\"><![CDATA[123]]></{prefix}>"));
+                $"<{prefix} Name=\"somevalue\">123</{prefix}>"));
         }
 
         /// <summary>
@@ -1652,7 +1834,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 var key = pair.Key.Substring(pair.Key.IndexOf('.') + 1);
                 var value = pair.Value;
                 Assert.AreEqual(expected, _xmlContent[0].Contains(
-                    $"<{prefix} Name=\"{key}\"><![CDATA[{value}]]></{prefix}>"),
+                    $"<{prefix} Name=\"{key}\">{value}</{prefix}>"),
                     $"Expected '{pair.Key}' to be present");
             }
         }
@@ -1711,7 +1893,7 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
             element.StartSending();
             var paused = System.Diagnostics.Stopwatch.StartNew();
             while (_logger.WarningEntries.Any(w => w.Contains("paused")) == false &&
-                paused.Elapsed < TimeSpan.FromSeconds(10))
+                paused.Elapsed < HangGuard)
             {
                 Thread.Sleep(10);
             }
@@ -1862,7 +2044,9 @@ namespace FiftyOne.Pipeline.Engines.FiftyOne.Tests.FlowElements
                 // Wait for send task to complete between batches
                 if (_shareUsageElement.SendDataTask != null)
                 {
-                    _shareUsageElement.SendDataTask.Wait(10000);
+                    Assert.IsTrue(
+                        _shareUsageElement.SendDataTask.Wait(HangGuard),
+                        "A send did not end.");
                 }
             }
 
@@ -1889,7 +2073,7 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
             CreateShareUsage(1, 1, 1, new List<string>(), new List<string>(), new List<KeyValuePair<string, string>>());
 
             string longValue = new string('a', Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH + 100);
-            string expectedValue = "[TRUNCATED BY USAGE SHARING] " +
+            string expectedValue =
                 new string('a', Constants.SHARE_USAGE_MAX_EVIDENCE_LENGTH);
             Dictionary<string, object> evidenceData = new Dictionary<string, object>()
             {
@@ -1914,7 +2098,7 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
                 while (xr.Read()) { }
             }
             // Check that the value was truncated and marked as such.
-            Assert.Contains($"<header Name=\"user-agent\"><![CDATA[{expectedValue}]]></header>", _xmlContent[0]);
+            Assert.Contains($"<header truncated=\"true\" Name=\"user-agent\">{expectedValue}</header>", _xmlContent[0]);
             Assert.DoesNotContain(longValue, _xmlContent[0]);
         }
 
@@ -1930,13 +2114,14 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
             int minimumEntries = 2;
             int maximumEntries = minimumEntries * 2;
             int sendCount = 0;
+            using var queued = new ManualResetEventSlim(false);
             _httpHandler.SetupResponse(request =>
             {
-                // Slow the first send so that the queue fills up while
-                // it is in flight.
+                // Hold the first send so that the queue fills up while it
+                // is in flight.
                 if (Interlocked.Increment(ref sendCount) == 1)
                 {
-                    Thread.Sleep(300);
+                    queued.Wait();
                 }
                 StoreRequestXml(request);
                 return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
@@ -1945,14 +2130,12 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
                 };
             });
 
-            CreateShareUsage(
-                sharePercentage: 1,
-                minimumEntriesPerMessage: minimumEntries,
-                maximumQueueSize: 20,
-                interval: 1,
-                blockedHeaders: new List<string>(),
-                includedQueryStringParams: new List<string>(),
-                ignoreDataEvidenceFiler: new List<KeyValuePair<string, string>>());
+            // Disposal is given no time bound, because the subject is what
+            // each message holds.
+            var element = new QueueOpenShareUsageElement(
+                _logger, _httpClient, minimumEntries, 20, _tracker.Object,
+                Timeout.Infinite);
+            element.AddPipeline(_pipeline.Object);
 
             // Act
             // Queue three times the maximum so that both the first send and
@@ -1965,13 +2148,12 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
                     { Core.Constants.EVIDENCE_CLIENTIP_KEY, $"1.2.3.{i}" },
                 };
                 var data = MockFlowData.CreateFromEvidence(evidenceData, false);
-                _shareUsageElement.Process(data.Object);
+                element.Process(data.Object);
             }
-            // Wait for the first send to finish, then dispose to flush
-            // the remaining entries.
-            WaitForSendDataTask();
-            _shareUsageElement.Dispose();
-            Thread.Sleep(200);
+            // Let the first send finish, then dispose to flush the
+            // remaining entries. Disposal waits for both.
+            queued.Set();
+            element.Dispose();
 
             // Assert
             Assert.IsGreaterThanOrEqualTo(2, _xmlContent.Count,
@@ -2026,6 +2208,35 @@ callCount, $"Expected more than {failUntil} HTTP attempts, got {callCount}");
                 index = xml.IndexOf("<Device>", index + 1, StringComparison.Ordinal);
             }
             return count;
+        }
+
+        /// <summary>
+        /// Fails if disposal does not return. It runs on a thread of its
+        /// own, and the guard only ends a test that hangs.
+        /// </summary>
+        private static void AssertDisposes(ShareUsageElement element)
+        {
+            Exception error = null;
+            var thread = new Thread(() =>
+            {
+                try { element.Dispose(); }
+                catch (Exception e) { error = e; }
+            }) { IsBackground = true };
+            thread.Start();
+            Assert.IsTrue(thread.Join(HangGuard),
+                "Disposal waited for something the test holds.");
+            Assert.IsNull(error, $"Disposal failed. {error}");
+        }
+
+        /// <summary>
+        /// Waits for what disposal started to end, so that a send it should
+        /// not have made is counted.
+        /// </summary>
+        private static void WaitForDisposeTask(ShareUsageElement element)
+        {
+            Assert.IsNull(element.SendDataTask, "No send should be started.");
+            Assert.IsTrue(element.DisposeTask.Wait(HangGuard),
+                "What disposal started did not end.");
         }
 
         /// <summary>

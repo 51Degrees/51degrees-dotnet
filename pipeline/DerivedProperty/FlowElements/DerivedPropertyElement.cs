@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -46,9 +46,15 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
     /// request with a sealed Human Confidence result in
     /// query.humanconfidence, because it cannot redeem one.
     /// </summary>
+    /// <remarks>
+    /// This element reads the Element Data of the elements before it. The
+    /// data of an on-premise Engine is not safe to use from several threads
+    /// at once, so do not put this element in a parallel group with another
+    /// that reads the same Engine's data.
+    /// </remarks>
     public class DerivedPropertyElement :
         FlowElementBase<IDerivedPropertyData, IElementPropertyMetaData>,
-        IDerivedPropertyElement
+        IDerivedPropertyElement, IChangesElementData
     {
         /// <summary>
         /// The element data key every derived property element in a
@@ -163,6 +169,19 @@ namespace FiftyOne.Pipeline.DerivedProperty.FlowElements
 
         /// <inheritdoc/>
         public IReadOnlyList<DerivedScript> Scripts => _scripts;
+
+        /// <inheritdoc/>
+        bool IChangesElementData.Changes(string elementDataKey) =>
+            _scripts.Any(s => string.Equals(
+                s.Output.ElementDataKey,
+                elementDataKey,
+                StringComparison.OrdinalIgnoreCase));
+
+        /// <inheritdoc/>
+        IReadOnlyCollection<string> IChangesElementData.OtherEvidence =>
+            _writesHumanConfidence
+                ? new[] { SealedResultEvidence }
+                : new string[0];
 
         /// <summary>
         /// Checks the rest of the pipeline for the source properties every

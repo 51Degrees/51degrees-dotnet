@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ using FiftyOne.Pipeline.Core.FlowElements;
 using FiftyOne.Pipeline.Engines.Caching;
 using FiftyOne.Pipeline.Engines.FiftyOne.Data;
 using FiftyOne.Pipeline.Engines.FiftyOne.FlowElements;
+using FiftyOne.Pipeline.Engines.FlowElements;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
@@ -45,7 +46,8 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
     /// range that the IP address fall within
     /// </summary>
     public class IpiOnPremiseEngine : OnPremiseIpiEngineBase<IIpDataOnPremise>,
-        IDataFileProductEngine
+        IDataFileProductEngine, IDataFilePublishedDateEngine,
+        IDataTierEngine
     {
         /// <summary>
         /// Factory used to create a new <see cref="IEngineSwigWrapper"/> when
@@ -277,10 +279,16 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
         }
 
         /// <summary>
-        /// The tier of the data that is currently being used by this engine.
-        /// For example, 'Lite' or 'Enterprise'
+        /// The type of the data file that is currently being used by this
+        /// engine, which is 'IPIV41' for every tier.
         /// </summary>
         public override string DataSourceTier => _engine.getType();
+
+        /// <summary>
+        /// The product of the data file, for example 'IPIV4Enterprise', which
+        /// is what the properties name in their data tiers.
+        /// </summary>
+        string IDataTierEngine.DataTier => _engine.getProduct();
 
         /// <summary>
         /// True if the data used by this engine will automatically be
@@ -472,7 +480,8 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
                 var results = _engine.process(relevantEvidence);
                 (ipData as IpDataOnPremise).SetResults(
                     results,
-                    ReferenceEquals(present, PresentProperties) ? present : null);
+                    ReferenceEquals(present, PresentProperties) ? present : null,
+                    this);
             }
 
             (ipData as IpDataOnPremise).SetEchoIp(
@@ -663,6 +672,73 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
             }
             return new DateTime();
         }
+
+        /// <summary>
+        /// Read the published date from the header of a data file without
+        /// loading it. The data update service loads a watched or downloaded
+        /// file only when this date is later than that of the loaded data.
+        /// </summary>
+        /// <param name="dataFileIdentifier">
+        /// The identifier of the data file the file is for.
+        /// This engine only uses one file so this parameter is ignored.
+        /// </param>
+        /// <param name="filePath">
+        /// The path of the file to read.
+        /// </param>
+        /// <returns>
+        /// The start of the published date, in UTC, as
+        /// <see cref="GetDataFilePublishedDate"/> gives for the loaded data.
+        /// </returns>
+        /// <exception cref="ApplicationException">
+        /// The file is missing, is not a data file this engine reads, or its
+        /// header has no valid published date.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// The native library is from an earlier release and has no function
+        /// that reads the date.
+        /// </exception>
+        DateTime IDataFilePublishedDateEngine.GetDataFilePublishedDate(
+            string dataFileIdentifier,
+            string filePath) => ReadPublishedDate(filePath);
+
+        /// <summary>
+        /// Read the published date from the header of a data file, for the
+        /// engine and for its builder, which has no engine to ask yet.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(string filePath) =>
+            ReadPublishedDate(filePath, EngineIpiSwig.getPublishedTimeFromFile);
+
+        /// <summary>
+        /// Read the published date with the native function given.
+        /// </summary>
+        internal static DateTime ReadPublishedDate(
+            string filePath,
+            Func<string, Date> read)
+        {
+            try
+            {
+                using (var value = read(filePath))
+                {
+                    return new DateTime(
+                        value.getYear(),
+                        value.getMonth(),
+                        value.getDay(),
+                        0,
+                        0,
+                        0,
+                        DateTimeKind.Utc);
+                }
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                throw new InvalidOperationException(
+                    "The native library of the on-premise engine cannot " +
+                    "read the published date of a data file, because it is " +
+                    "from an earlier release than this assembly. Deploy the " +
+                    "native library from the same package version.", ex);
+            }
+        }
+
         private DateTime GetDataFileUpdateAvailableTime()
         {
             if (_engine != null)
@@ -705,7 +781,7 @@ namespace FiftyOne.IpIntelligence.Engine.OnPremise.FlowElements
 
         /// <summary>
         /// Get the product value held in the data file being used by the
-        /// engine, for example 'Enterprise'. The data update service
+        /// engine, for example 'IPIV4Enterprise'. The data update service
         /// makes the name of the product to request from it.
         /// </summary>
         /// <param name="identifier">
