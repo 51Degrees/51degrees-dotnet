@@ -56,6 +56,7 @@ Invoke-Pester ci/packages.Tests.ps1, ci/release-plan-filter.Tests.ps1
 | `setup-environment.ps1` | The data file paths, the https certificate and the browser driver settings | Same |
 | `build-project.ps1` | Every family and the examples, Project mode, and on the x64 msbuild job the pages of the .NET Framework sites. That job first checks that every nuspec declares what its projects reference | |
 | `run-unit-tests.ps1` | The library tests | |
+| `check-tests-ran.ps1` | Called by `run-unit-tests.ps1`, fails when a results file has no tests | |
 | `get-next-package-version.ps1` | | Prints the plan, each package's last and next version and why it is or is not released |
 | `release-plan-filter.ps1` | | Called by the plan, leaves out a project file or nuspec whose only changes are to package metadata |
 | `package-update-required.ps1` | | Whether the plan releases any package |
