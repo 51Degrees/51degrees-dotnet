@@ -300,7 +300,9 @@ namespace FiftyOne.Pipeline.JsonBuilder
             /// compared by name, so no library is needed to read them.
             /// </summary>
             private static bool IsIgnored(MemberInfo member) =>
+#pragma warning disable SYSLIB0050 // Reads the attribute, serializes nothing
                 (member is FieldInfo field && field.IsNotSerialized) ||
+#pragma warning restore SYSLIB0050
                 member.GetCustomAttributes(true).Any(a =>
                     a.GetType().Name == "JsonIgnoreAttribute" ||
                     a.GetType().Name == "IgnoreDataMemberAttribute");
